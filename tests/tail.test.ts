@@ -358,9 +358,15 @@ describe('B 방식 (자동)', () => {
       const from = run.object().x;
       run.clear();
       run.input.pressed.attack = true;
-      run.seconds(1.5);
+      // 2026-11-30 밤부터 B 공격은 몸을 반 바퀴 돌려 꼬리로 후려친다(PLAN 7.3). 예전 물리 꼬리의 반동으로 몸이 5도 넘게 기울던 것 대신,
+      // 몸이 칠 쪽으로 엉덩이를 돌리는지 본다.
+      let turned = false;
+      for (let i = 0; i < Math.round(1.5 / FIXED_DT); i += 1) {
+        run.seconds(FIXED_DT);
+        turned ||= run.sim.tori.turn * facing < -0.9;
+      }
       expect((run.object().x - from) * facing).toBeGreaterThan(1);
-      expect(run.maxTilt).toBeGreaterThan(5);
+      expect(turned).toBe(true);
       expect(run.maxTilt).toBeLessThan(45);
       run.seconds(1.5);
       expect(Math.abs(run.sim.tori.tilt) / DEG).toBeLessThan(8);

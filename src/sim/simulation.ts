@@ -56,6 +56,8 @@ export class Simulation {
   /** 방을 다시 만들 때마다 1씩 커진다. 그리기 쪽은 이 값이 바뀌면 그림을 다시 만든다. */
   generation = 0;
   stepCount = 0;
+  /** 히트스톱으로 남은 멈춤 스텝 수. 꼬리가 상대를 맞히면 모두가 auto.hitStopSeconds 동안 멈춘다. */
+  private frozen = 0;
 
   private scheme: Scheme;
   private readonly config: GameConfig;
@@ -225,6 +227,11 @@ export class Simulation {
 
   /** 고정 스텝 한 번 */
   step(input: InputState): void {
+    // 히트스톱(사쿠라이 마사히로가 설명한 손맛의 무게): 맞힌 순간 토리와 상대가 함께 멈춘다. 그동안 누른 키는 지우지 않고 다음 스텝에 쓴다.
+    if (this.frozen > 0) {
+      this.frozen -= 1;
+      return;
+    }
     this.holdCutKey(input);
     this.handleTalk(input);
     this.stepDuels(input);
@@ -239,6 +246,9 @@ export class Simulation {
     this.physics.step();
     this.stepCount += 1;
     this.strikes.after(this.world, tori, this.objects, config, this.stepCount, foes, this.abilities.whipPower, command.strike ?? !command.idle);
+    if (this.strikes.recent.some((strike) => strike.step === this.stepCount && strike.damage > 0)) {
+      this.frozen = Math.round(config.auto.hitStopSeconds / FIXED_DT);
+    }
     for (const duel of this.room.duels) duel.afterStep(tori, this.state);
     // 방을 다시 만들면 지금 월드를 지우므로 스텝의 맨 끝에서 한다
     if (this.sequence.advance(FIXED_DT, config.cut.rewindSeconds)) this.finishRewind();

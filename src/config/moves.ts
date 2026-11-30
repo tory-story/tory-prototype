@@ -39,14 +39,15 @@ export const MOVES: Record<MoveName, Move> = {
   // 1타. 몸을 C자로 말며 웅크리는 동안 반 바퀴 돌아 엉덩이를 칠 쪽으로 돌리고, 꼬리를 머리 위로 휘둘러 칠 쪽으로 곧게 내리친 뒤 되돌아선다.
   // 실제 왕도마뱀과 이구아나는 몸을 틀어 꼬리로 친다. 꼬리 밑동이 몸 뒤에 있어 머리 위로 넘겨서는 코끝을 넘지 못한다(2026-11-30 밤에 잰 것).
   // 도는 시간(0.24초)은 머리가 한 프레임에 0.18m 넘게 옮겨지지 않는 짧은 값이다(tests/motion.test.ts). 꼬리는 웅크릴 때 미리 들어 늦지 않게 한다.
+  // 후려칠 때 꼬리를 6도 아래로 뻗어, 큰 상대의 몸과 바닥의 0.3m 상자를 함께 친다(꼬리 끝이 바닥에서 0.17m쯤).
   spinLash: {
     keys: [
       { at: 0, ...REST_KEY },
       { at: 0.08, dy: 0.04, pitch: -4, head: -10 },
       { at: 0.1, root: 25, curl: -2 },
       { at: 0.12, arch: 12 },
-      { at: 0.24, face: -1, dy: 0.03, pitch: 0, arch: 4, head: 5, root: 4, curl: 0, push: 1.4 },
-      { at: 0.42, face: -1, root: 8 },
+      { at: 0.24, face: -1, dy: 0.03, pitch: 0, arch: 4, head: 5, root: -6, curl: 0, push: 1.4 },
+      { at: 0.42, face: -1, root: -2 },
       { at: 0.66, face: 1, dy: 0.01, arch: 0, head: 0, root: -18, curl: 2 },
       { at: 0.74, dy: 0 },
     ],
@@ -56,7 +57,7 @@ export const MOVES: Record<MoveName, Move> = {
   // 2타. 1타로 등을 돌린 채 엉덩이를 들어 등을 휘고, 꼬리를 치켜들었다가 칠 쪽 바닥으로 내려찍은 뒤 되돌아선다.
   rearChop: {
     keys: [
-      { at: 0, face: -1, dy: 0.03, pitch: 0, arch: 4, head: 5, root: 8, curl: 0 },
+      { at: 0, face: -1, dy: 0.03, pitch: 0, arch: 4, head: 5, root: -2, curl: 0 },
       { at: 0.1, dy: 0.05, pitch: 5, arch: -5, head: 6, root: 20, curl: -2 },
       { at: 0.26, dy: 0, pitch: -12, arch: 15, head: -8, root: 60, curl: -6 },
       { at: 0.36, dy: 0.03, pitch: -6, head: -4, root: -12, curl: 0.5, push: 1.2 },
