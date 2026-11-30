@@ -784,7 +784,10 @@ export function toriPaint(config: GameConfig, pose: ToriPose): Paint[] {
     }
   }
 
-  rims(look, [...far.flatMap(({ shape }) => shape.outlines), tail.outline, trunk.outline, headLine, head.farEyeOutline, ...near.flatMap(({ shape }) => shape.outlines)], out);
+  // 먼 쪽 다리는 그늘 속에 있어 밝은 테를 두르지 않는다. 가는 다리에 테를 두르면 게임 화면 크기에서 다리가 밝아 보인다
+  const lit = [tail.outline, trunk.outline, headLine, head.farEyeOutline, ...near.flatMap(({ shape }) => shape.outlines)];
+  if (look.rim > 0) strokeAll(lit, look.outline + look.rim, look.colorRim, out, RIM_ALPHA);
+  if (look.outline > 0) strokeAll([...far.flatMap(({ shape }) => shape.outlines), ...lit], look.outline, look.colorOutline, out);
 
   for (const { shape } of far) out.push(...shape.paints);
 

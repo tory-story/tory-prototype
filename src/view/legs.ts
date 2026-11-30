@@ -86,6 +86,8 @@ export class LegRig {
   }
 
   update(dt: number, config: GameConfig, input: LegInput): void {
+    // 처음 서는 자세는 그림과 같게 둔다. 가까운 앞발이 뒤에, 먼 앞발이 앞에 놓여 턱 밑을 채운다(known-issues 28번)
+    if (!this.started) this.restSign = input.turn >= 0 ? -1 : 1;
     const landed = input.grounded && !this.wasGrounded;
     this.wasGrounded = input.grounded;
     this.advanceClock(dt, config, input, landed);
