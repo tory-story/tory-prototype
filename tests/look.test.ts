@@ -6,19 +6,10 @@ import { initPhysics } from '../src/physics/world';
 import type { Point, RoomData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
-import {
-  bodySamples,
-  emptyShapes,
-  firstLinkIndex,
-  headLook,
-  outlineContrast,
-  pathLength,
-  spotPlaces,
-  tailSamples,
-  tailWidth,
-  totalLinks,
-  tube,
-} from '../src/tori/look';
+import { DRAWING_PX_PER_M, HEAD_AT, headOutline, HIP_AT, severedPaint, TORSO_AT, toriPaint, trunkOutline } from '../src/tori/drawing';
+import type { LegPose, ToriPose } from '../src/tori/drawing';
+import { firstLinkIndex, outlineContrast, pathLength, spotPlaces, tailSamples, tailWidth, totalLinks } from '../src/tori/look';
+import type { Paint } from '../src/tori/paint';
 import type { TailLink } from '../src/tori/tail';
 import { ground, room } from './testRooms';
 
@@ -34,8 +25,10 @@ function joints(sim: Simulation, links: readonly TailLink[]): Point[] {
 
 describe('토리 겉모습의 윤곽', () => {
   it('윤곽 계산 파일은 Phaser를 가져오지 않는다', () => {
-    const source = readFileSync(new URL('../src/tori/look.ts', import.meta.url), 'utf8');
-    expect(source).not.toMatch(/from 'phaser'/);
+    for (const file of ['look.ts', 'drawing.ts', 'paint.ts']) {
+      const source = readFileSync(new URL(`../src/tori/${file}`, import.meta.url), 'utf8');
+      expect(source).not.toMatch(/from 'phaser'/);
+    }
   });
 
   it('꼬리 띠의 폭은 밑동에서 끝으로 가며 늘지 않고, 자르지 않은 끝은 뾰족하고 자른 끝은 뭉툭하다', () => {
@@ -48,8 +41,9 @@ describe('토리 겉모습의 윤곽', () => {
         previous = width;
       }
     }
+    expect(tailWidth(config, 0, true)).toBeCloseTo(config.look.tailBase);
     expect(tailWidth(config, last, true)).toBeCloseTo(0);
-    expect(tailWidth(config, config.tail.baseLinks, false)).toBeGreaterThan(config.look.tailTip);
+    expect(tailWidth(config, config.tail.baseLinks, false)).toBeGreaterThan(config.look.tailBase * 0.5);
   });
 
   for (const scheme of ['A', 'B'] as Scheme[]) {
@@ -81,45 +75,122 @@ describe('토리 겉모습의 윤곽', () => {
     });
   }
 
-  it('몸통, 목, 머리가 이어지고 모든 점과 꼭짓점이 유한하다', () => {
-    const sim = new Simulation(cloneConfig(DEFAULTS), FLAT, 'B');
-    const input = createInputState();
-    for (let i = 0; i < 30; i += 1) sim.step(input);
-    for (const flip of [1, -1, 0.2]) {
-      const head = headLook(config, sim.poseOf(sim.tori.head), flip, config.look.outline);
-      const body = bodySamples(config, sim.poseOf(sim.tori.torso), flip, head);
-      // 목의 끝이 머리가 목에 닿는 점이다
-      expect(body[body.length - 1]).toMatchObject({ x: head.neck.x, y: head.neck.y });
-      const shapes = emptyShapes();
-      tube(body, config.look.outline, shapes);
-      for (const point of [...shapes.polys.flat(), ...shapes.circles, ...head.crown, ...head.snout, ...head.throat]) {
-        expect(Number.isFinite(point.x) && Number.isFinite(point.y)).toBe(true);
-      }
-    }
-  });
-
-  it('그림대로 그린 머리는 충돌 구보다 크고, 머리를 든 높이를 0으로 하면 키가 낮아진다', () => {
-    const pose = { x: 0, y: 0, angle: 0 };
-    const top = (lift: number): number => {
-      const look = cloneConfig(DEFAULTS);
-      look.look.headLift = lift;
-      return Math.min(...headLook(look, pose, 1).crown.map((p) => p.y));
+  /** 그림의 px 좌표를 그대로 세계 좌표로 쓰는 자세(왼쪽을 본다). 쉬는 자세면 도형이 그림과 같은 자리에 온다. */
+  const at = ([x, y]: readonly [number, number]): Point => ({ x: x / DRAWING_PX_PER_M, y: y / DRAWING_PX_PER_M });
+  const legs: LegPose[] = [true, false].flatMap((front) =>
+    [true, false].map((near) => {
+      const hip = at([front ? 430 : 880, 640]);
+      return { front, near, hip, knee: { x: hip.x + 0.05, y: hip.y + 0.15 }, foot: { x: hip.x, y: hip.y + 0.32 } };
+    }),
+  );
+  function restPose(headDeg = 0, tailDownDeg = 18): ToriPose {
+    const hip = at(HIP_AT);
+    const a = (tailDownDeg * Math.PI) / 180;
+    const { linkLength } = config.tail;
+    const tailJoints = Array.from({ length: totalLinks(config) + 1 }, (_, i) => ({ x: hip.x + Math.cos(a) * linkLength * i, y: hip.y + Math.sin(a) * linkLength * i }));
+    return {
+      torso: { ...at(TORSO_AT), angle: 0 },
+      head: { ...at(HEAD_AT), angle: (headDeg * Math.PI) / 180 },
+      flip: -1,
+      tailJoints,
+      tailFirst: 0,
+      pointed: true,
+      legs,
     };
-    expect(config.look.headHeight / (config.head.radius * 2)).toBeGreaterThan(1.2);
-    expect(top(0) - top(config.look.headLift)).toBeCloseTo(config.look.headLift);
+  }
+  /** 도형 목록에 들어 있는 모든 수(꼭짓점, 그라데이션의 양 끝, 타원의 자리와 반지름) */
+  const numbersOf = (paints: readonly Paint[]): number[] =>
+    paints.flatMap((p) => {
+      if (p.kind === 'clip') return [...p.points.flatMap(({ x, y }) => [x, y]), ...numbersOf(p.paints)];
+      if (p.kind === 'ellipse') return [p.x, p.y, p.rx, p.ry, p.angle ?? 0];
+      const fill = p.kind === 'poly' && typeof p.fill !== 'number' ? [p.fill.from.x, p.fill.from.y, p.fill.to.x, p.fill.to.y] : [];
+      return [...p.points.flatMap(({ x, y }) => [x, y]), ...fill];
+    });
+  const box = (points: readonly Point[]): { left: number; right: number; top: number; bottom: number } => ({
+    left: Math.min(...points.map((p) => p.x)) * DRAWING_PX_PER_M,
+    right: Math.max(...points.map((p) => p.x)) * DRAWING_PX_PER_M,
+    top: Math.min(...points.map((p) => p.y)) * DRAWING_PX_PER_M,
+    bottom: Math.max(...points.map((p) => p.y)) * DRAWING_PX_PER_M,
   });
 
-  it('회귀 비늘 셋은 자를 수 없는 밑동 위에 몸 쪽부터 놓인다', () => {
-    const joints = Array.from({ length: totalLinks(config) + 1 }, (_, i) => ({ x: -i * config.tail.linkLength, y: 0 }));
-    const samples = tailSamples(config, joints, 0, true);
-    const spots = spotPlaces(config, samples);
-    expect(spots).toHaveLength(config.tail.sections);
-    const base = config.tail.baseLinks * config.tail.linkLength;
-    spots.forEach((spot, k) => {
-      expect(-spot.x).toBeGreaterThan(0);
-      expect(-spot.x).toBeLessThan(base);
-      if (k > 0) expect(spot.x).toBeLessThan(spots[k - 1].x);
+  it('쉬는 자세에서 머리와 몸통이 디자인 담당 그림에서 잰 자리에 온다', () => {
+    // 머리는 그림에서 x 66~367, y 292~535의 둥근 공이다
+    const head = box(headOutline(restPose()));
+    expect(head.left).toBeGreaterThan(60);
+    expect(head.left).toBeLessThan(72);
+    expect(head.right).toBeGreaterThan(362);
+    expect(head.right).toBeLessThan(374);
+    expect(head.top).toBeGreaterThan(286);
+    expect(head.top).toBeLessThan(298);
+    expect(head.bottom).toBeGreaterThan(528);
+    expect(head.bottom).toBeLessThan(542);
+    // 몸통은 가운데(x 590)에서 등 562, 배 785로 두께가 0.3m다
+    const trunk = box(trunkOutline(restPose()));
+    expect(trunk.bottom).toBeGreaterThan(778);
+    expect(trunk.bottom).toBeLessThan(792);
+    expect(trunk.right).toBeGreaterThan(990);
+  });
+
+  it('머리를 돌리거나 꼬리를 들거나 돌아서는 중에도 칠할 도형의 모든 수가 유한하다', () => {
+    const poses = [restPose(), restPose(25), restPose(-25), restPose(0, -90), { ...restPose(10), flip: 0.2 }, { ...restPose(10), flip: 1 }, { ...restPose(), ground: 1.2 }];
+    for (const pose of poses) {
+      const numbers = numbersOf(toriPaint(config, pose));
+      expect(numbers.length).toBeGreaterThan(1000);
+      expect(numbers.every(Number.isFinite)).toBe(true);
+    }
+    // 잘려 나간 조각(3구간과 4구간)도 같다
+    const first = firstLinkIndex(config, config.tail.sections - 1);
+    const piece = restPose().tailJoints.slice(first);
+    for (const side of [1, -1]) expect(numbersOf(severedPaint(config, piece, first, true, side)).every(Number.isFinite)).toBe(true);
+  });
+
+  it('목과 엉덩이가 뼈대를 따라가 이음매가 벌어지지 않는다', () => {
+    const rest = trunkOutline(restPose());
+    const x = rest.map((p) => p.x * DRAWING_PX_PER_M);
+    // 머리를 25도 돌리면 목 앞쪽(그림의 x 350 앞)은 머리 구 둘레로 같이 돌고, 몸통 가운데는 그대로다
+    const turned = trunkOutline(restPose(25));
+    const moved = rest.map((p, i) => Math.hypot(turned[i].x - p.x, turned[i].y - p.y));
+    expect(Math.max(...moved.filter((_, i) => x[i] < 340))).toBeGreaterThan(0.02);
+    expect(Math.max(...moved.filter((_, i) => x[i] > 560 && x[i] < 780))).toBeLessThan(1e-9);
+    // 꼬리를 위로 들면 엉덩이 뒤쪽(x 990 뒤)이 밑동 관절 둘레로 따라 돈다
+    const raised = trunkOutline(restPose(0, -90));
+    const lifted = rest.map((p, i) => Math.hypot(raised[i].x - p.x, raised[i].y - p.y));
+    expect(Math.max(...lifted.filter((_, i) => x[i] > 985))).toBeGreaterThan(0.02);
+    expect(Math.max(...lifted.filter((_, i) => x[i] > 560 && x[i] < 780))).toBeLessThan(1e-9);
+  });
+
+  it('먼 쪽 눈은 머리보다 먼저 칠해 이마 뒤로 가려지고, 가까운 쪽 다리는 머리와 몸통보다 나중에 칠한다', () => {
+    const paints = toriPaint(config, restPose());
+    const headClip = paints.findIndex((p) => p.kind === 'clip' && p.paints.some((q) => q.kind === 'line'));
+    const trunkClip = paints.findIndex((p) => p.kind === 'clip');
+    expect(trunkClip).toBeGreaterThan(-1);
+    const headAt = paints.findIndex((p, i) => i > trunkClip && p.kind === 'clip');
+    expect(headAt).toBeGreaterThan(trunkClip);
+    expect(headClip).toBeGreaterThan(-1);
+    // 머리 바로 앞의 타원 넷이 먼 쪽 눈이다(검은 테, 흰자, 눈동자, 반짝임)
+    const before = paints.slice(headAt - 4, headAt);
+    expect(before.every((p) => p.kind === 'ellipse')).toBe(true);
+    // 머리 뒤에는 가까운 쪽 눈과 가까운 쪽 다리가 온다
+    expect(paints.length - headAt).toBeGreaterThan(20);
+  });
+
+  it('회귀 비늘은 자를 수 있는 구간마다 하나씩 그 구간 위에 놓이고, 잘린 조각이 제 비늘을 가져간다', () => {
+    const { baseLinks, linksPerSection, sections, linkLength } = config.tail;
+    const joints = (first: number, count: number): Point[] => Array.from({ length: count + 1 }, (_, i) => ({ x: -(first + i) * linkLength, y: 0 }));
+    const full = spotPlaces(config, tailSamples(config, joints(0, totalLinks(config)), 0, true));
+    expect(full).toHaveLength(sections);
+    full.forEach((spot, k) => {
+      const from = (baseLinks + k * linksPerSection) * linkLength;
+      expect(-spot.x).toBeGreaterThan(from);
+      expect(-spot.x).toBeLessThan(from + linksPerSection * linkLength);
     });
+    // 두 구간을 자르면 몸에는 둘이 남고, 잘린 조각(3구간과 4구간)이 둘을 가져간다
+    const kept = baseLinks + (sections - 2) * linksPerSection;
+    expect(spotPlaces(config, tailSamples(config, joints(0, kept), 0, false))).toHaveLength(sections - 2);
+    const first = firstLinkIndex(config, sections - 1);
+    expect(spotPlaces(config, tailSamples(config, joints(first, 2 * linksPerSection), first, true))).toHaveLength(2);
+    // 밑동만 남으면 비늘이 없다
+    expect(spotPlaces(config, tailSamples(config, joints(0, baseLinks), 0, false))).toHaveLength(0);
   });
 
   it('어떤 밝기의 배경 앞에서도 외곽선이나 밝은 테 가운데 하나는 배경과 3:1 이상 차이 난다(WCAG 1.4.11)', () => {

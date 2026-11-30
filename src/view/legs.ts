@@ -90,11 +90,13 @@ export class LegRig {
     this.wasGrounded = input.grounded;
     this.advanceClock(dt, config, input, landed);
 
-    const reach = (config.legs.upper + config.legs.lower) * MAX_STRETCH;
+    // 뒷다리는 정강이가 더 길다(디자인 담당의 그림)
+    const lowerOf = (leg: Leg): number => (leg.front ? config.legs.lower : config.legs.hindLower);
+    const reachOf = (leg: Leg): number => (config.legs.upper + lowerOf(leg)) * MAX_STRETCH;
     for (const leg of this.states) {
       leg.facing = input.turn >= 0 ? 1 : -1;
       leg.hip = this.hipPosition(leg, config, input);
-      this.moveFoot(leg, dt, config, input, reach, landed);
+      this.moveFoot(leg, dt, config, input, reachOf(leg), landed);
     }
     for (const leg of this.states) {
       const fade = Math.exp(-dt / BLEND_SECONDS);
@@ -103,8 +105,8 @@ export class LegRig {
       const spread = leg.near ? config.legs.sprawl : -config.legs.sprawl;
       leg.foot = { x: leg.base.x + leg.blend.x, y: leg.base.y + leg.blend.y + spread };
       leg.lifted = leg.mode !== 'stance';
-      limitReach(leg, reach);
-      leg.knee = solveKnee(leg, config.legs.upper, config.legs.lower);
+      limitReach(leg, reachOf(leg));
+      leg.knee = solveKnee(leg, config.legs.upper, lowerOf(leg));
     }
     this.started = true;
   }
@@ -272,7 +274,9 @@ export class LegRig {
     const ahead = walking
       ? this.direction * legs.stride
       : (firstPair(leg) ? 1 : -1) * this.restSign * legs.restSpread;
-    for (const x of [leg.hip.x + ahead, leg.hip.x]) {
+    // 그림의 자세: 앞발은 어깨보다 앞에, 뒷발은 엉덩이보다 뒤에 딛는다
+    const lean = (leg.front ? legs.frontLead : -legs.hindTrail) * leg.facing;
+    for (const x of [leg.hip.x + lean + ahead, leg.hip.x + lean, leg.hip.x]) {
       const y = groundBelow(x, leg.hip.y, reach);
       if (y !== null) return { x, y };
     }

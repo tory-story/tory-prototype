@@ -76,6 +76,9 @@ export interface GameConfig extends OpponentGroups {
     hipY: number;
     upper: number;
     lower: number;
+    hindLower: number;
+    frontLead: number;
+    hindTrail: number;
     thickness: number;
     stride: number;
     stepSeconds: number;
@@ -243,18 +246,13 @@ export interface GameConfig extends OpponentGroups {
     pixelSize: number;
   };
   look: {
-    headLength: number;
-    headHeight: number;
-    headForward: number;
-    headLift: number;
-    neckWidth: number;
-    bodyWidth: number;
     legWidth: number;
     tailBase: number;
-    tailTip: number;
+    tailTaper: number;
     spotSize: number;
     outline: number;
     rim: number;
+    detail: number;
     colorBody: number;
     colorUpper: number;
     colorBack: number;
@@ -262,6 +260,7 @@ export interface GameConfig extends OpponentGroups {
     colorHead: number;
     colorThroat: number;
     colorFarLeg: number;
+    colorTail: number;
     colorOutline: number;
     colorRim: number;
     colorSpot: number;
@@ -296,7 +295,7 @@ export const DEFAULTS: GameConfig = {
     maxSlopeDeg: 50, // 이보다 가파르면 경사로 보지 않는다
   },
   float: {
-    clearance: 0.25, // 몸통 아랫면과 바닥 사이. PLAN 7.2
+    clearance: 0.15, // 몸통 아랫면과 바닥 사이. 디자인 담당 그림의 배 높이(110px). PLAN 7.2의 0.25에서 내렸다
     reach: 0.2, // 띄우는 높이보다 이만큼 더 떨어져도 바닥을 잡는다
     frequency: 3.2, // Hz. 스프링의 빠르기
     dampingRatio: 0.6, // 1이면 출렁이지 않는다
@@ -306,7 +305,7 @@ export const DEFAULTS: GameConfig = {
   },
   torso: {
     length: 1, // PLAN 7.2
-    thickness: 0.4, // PLAN 7.2
+    thickness: 0.3, // 디자인 담당 그림의 몸통 두께(223px). PLAN 7.2의 0.4에서 줄였다
     mass: 3, // kg, PLAN 7.2
     friction: 0.1, // 벽과 턱에 들러붙지 않게 작게 둔다
   },
@@ -317,39 +316,42 @@ export const DEFAULTS: GameConfig = {
     neckY: 0.1, // 몸통 중심에서 목까지 위쪽 거리
     forward: 0.14, // 목에서 머리 중심까지 앞쪽 거리
     up: 0.1, // 목에서 머리 중심까지 위쪽 거리
-    stiffness: 220, // 1/s². 목이 제자리로 돌아오는 세기
-    damping: 8, // 1/s
+    stiffness: 3000, // 1/s². 목이 제자리로 돌아오는 세기. 머리는 중력에 약 106/세기(rad)만큼 숙여진다. 220이면 31도 숙여져 그림의 머리 자세가 나오지 않는다
+    damping: 60, // 1/s
     limitDeg: 35, // 목이 꺾이는 한계
   },
   legs: {
     frontX: 0.3, // 몸통 중심에서 앞다리까지
     hindX: 0.3, // 몸통 중심에서 뒷다리까지
-    hipY: 0.06, // 몸통 중심보다 이만큼 아래에 붙는다
-    upper: 0.24,
-    lower: 0.3, // 윗다리보다 길어 무릎이 높이 온다
+    hipY: -0.04, // 몸통 중심보다 이만큼 아래에 붙는다. 그림의 어깨와 엉덩이는 몸통 가운데보다 30px 위다
+    upper: 0.17, // 그림의 위팔(126px)과 넓적다리(109~140px)
+    lower: 0.235, // 앞다리의 아래팔. 그림에서 176px
+    hindLower: 0.26, // 뒷다리의 정강이. 그림에서 196px
+    frontLead: 0.055, // 앞발을 어깨보다 이만큼 앞에 딛는다. 그림의 앞발은 어깨에서 0.17m 앞과 0.04m 뒤에 있다
+    hindTrail: 0.105, // 뒷발을 엉덩이보다 이만큼 뒤에 딛는다. 그림의 뒷발은 엉덩이에서 0.04m 앞과 0.27m 뒤에 있다
     thickness: 0.11,
-    stride: 0.2, // 다리 붙는 자리에서 이만큼 앞에 딛고 이만큼 뒤에서 뗀다
+    stride: 0.135, // 디딜 자리(위의 앞뒤 치우침을 더한 곳)에서 이만큼 앞에 딛고 이만큼 뒤에서 뗀다. 다리 길이(0.4m)와 어깨 높이(0.34m)로 닿는 폭 안이다
     stepSeconds: 0.1, // 서 있을 때 발을 옮기는 시간
     lift: 0.1, // 발을 옮길 때 드는 높이
     dutySlow: 0.64, // 천천히 걸을 때 발이 땅에 있는 비율. 실제 도마뱀의 뒷발 값(Reilly와 DeLancey 1997의 요약)
     dutyFast: 0.52, // 가장 빠를 때의 비율. 출처는 위와 같다. 0.5보다 작으면 네 발이 함께 뜬다
-    restSpread: 0.07, // 서 있을 때와 공중에서 두 짝이 앞뒤로 갈리는 거리
-    sprawl: 0.04, // 다리를 벌린 모습. 가까운 쪽 발은 아래로, 먼 쪽 발은 위로 이만큼 옮긴다
+    restSpread: 0.12, // 서 있을 때와 공중에서 두 짝이 앞뒤로 갈리는 거리
+    sprawl: 0.015, // 다리를 벌린 모습. 가까운 쪽 발은 아래로, 먼 쪽 발은 위로 이만큼 옮긴다
     halfWidth: 0.12, // 골반의 반폭. 아래 각도와 함께 다리 붙는 자리가 흔들리는 폭(약 4cm)을 정한다
     pelvisDeg: 20, // 골반이 좌우로 도는 각도. 실제 도마뱀은 16~25도
     airPedal: 1.2, // 공중에서 발을 젓는 빠르기(1초에 몇 번)
   },
   tail: {
-    baseLinks: 3, // PLAN 7.3. 자를 수 없는 밑동
-    sections: 3, // PLAN 7.3. 자를 수 있는 구간 수
-    linksPerSection: 3, // PLAN 7.3
-    linkLength: 0.125, // 12마디면 꼬리 전체가 1.5m(PLAN 7.3)
+    baseLinks: 2, // 자를 수 없는 밑동. 다 잘라도 이만큼은 남는다
+    sections: 4, // 자를 수 있는 구간 수. 디자인 담당 그림의 푸른 점이 넷이고, 점 하나가 구간 하나다(PLAN 7.3의 3에서 바꿨다)
+    linksPerSection: 2,
+    linkLength: 0.083, // 10마디면 꼬리 전체가 0.83m. 디자인 담당 그림의 꼬리 길이(622px)다(PLAN 7.3의 1.5m에서 줄였다)
     linkMass: 0.07, // kg. 몸통 3kg과 43:1. 60:1을 넘기지 않는다(known-issues 1번). 0.1이면 휘두를 때 몸이 50도까지 기운다
     armature: 0.02, // kg·m². 마디마다 더하는 회전 관성. 0이면 가벼운 마디들의 모터가 풀리지 않아 꼬리가 구겨진다(known-issues 12번)
-    baseThickness: 0.2,
-    tipThickness: 0.08,
-    hipX: 0.36, // 몸통 중심에서 밑동까지 뒤쪽 거리. 0이면 밑동이 가운데라 돌아설 때 옮기지 않는다(PLAN 7.2의 나)
-    hipY: 0.04, // 몸통 중심보다 이만큼 위에 붙는다
+    baseThickness: 0.18,
+    tipThickness: 0.05,
+    hipX: 0.37, // 몸통 중심에서 밑동까지 뒤쪽 거리. 0이면 밑동이 가운데라 돌아설 때 옮기지 않는다(PLAN 7.2의 나)
+    hipY: 0.02, // 몸통 중심보다 이만큼 위에 붙는다
     jointLimitDeg: 35, // PLAN 7.3
     rootUpDeg: 160, // 밑동이 뒤쪽 수평에서 위로(등 너머로) 도는 한계
     rootDownDeg: 60, // 밑동이 뒤쪽 수평에서 아래로 도는 한계
@@ -373,8 +375,8 @@ export const DEFAULTS: GameConfig = {
     pullMotor: 0.07, // 끝만 당길 때 꼬리를 펴는 모터의 세기 배율. 너무 작으면 꼬리가 말려 엉킨다
   },
   auto: {
-    idleRaiseDeg: 18, // 평소 밑동을 뒤쪽 수평에서 드는 각
-    idleCurlDeg: 3, // 평소 관절마다 위로 말리는 각
+    idleRaiseDeg: -18, // 평소 밑동을 뒤쪽 수평에서 드는 각. 그림처럼 꼬리를 18도 아래로 내려 바닥 가까이 둔다
+    idleCurlDeg: 2, // 평소 관절마다 위로 말리는 각. 꼬리가 바닥에 닿기 전에 수평으로 펴지고 끝이 살짝 들린다
     waveDeg: 6, // 살랑이는 폭(관절마다)
     waveHz: 0.7,
     waveLag: 0.5, // 관절 하나마다 물결이 늦어지는 각(라디안)
@@ -500,27 +502,23 @@ export const DEFAULTS: GameConfig = {
     pixelSize: 0,
   },
   // 토리의 겉모습(PLAN 10절 2단계 묶음 바). 디자인 담당의 도마뱀 그림(2026-11-30)에서 잰 비율과 뽑은 색이다.
-  // 그리는 값만 바꾸고 충돌 범위와 물리 치수는 그대로다. 길이는 m이고 몸통 길이 1m를 그림의 몸통 길이로 놓고 쟀다.
+  // 윤곽은 src/tori/drawing.ts에 그림에서 옮겨 두었고(750px이 1m), 여기에는 굵기와 색만 둔다.
   look: {
-    headLength: 0.56, // 머리의 코끝에서 뒤통수까지. 충돌 구는 지름 0.34m다
-    headHeight: 0.45, // 정수리에서 턱 밑까지
-    headForward: 0.26, // 그린 머리의 가운데를 충돌 구의 가운데보다 이만큼 앞에 둔다
-    headLift: 0.3, // 머리를 든 높이. 그린 머리의 가운데를 충돌 구보다 이만큼 위에 둔다. 그림대로면 키가 약 1.1m이고, 디자인 담당이 적은 키(125px, 0.83m)에 맞추려면 0으로 낮춘다
-    neckWidth: 0.42, // 그림의 목은 짧고 굵어 어깨에서 머리로 바로 이어진다
-    bodyWidth: 0.4, // 몸통 굵기. 충돌 상자와 같다
-    legWidth: 0.12, // 윗다리 굵기. 아랫다리와 발가락은 이보다 가늘게 그린다
-    tailBase: 0.34, // 꼬리 밑동 굵기. 충돌 굵기(0.2m)의 1.7배다
-    tailTip: 0.05, // 마지막 마디가 시작하는 곳의 굵기. 자르지 않은 꼬리는 그 마디에서 뾰족해진다
-    spotSize: 0.05, // 회귀 비늘(그림의 푸른 점)의 반지름
-    outline: 0.016, // 어두운 외곽선 두께. 그림에는 외곽선이 없어 배경과 갈릴 만큼만 얇게 둔다
-    rim: 0.008, // 외곽선 바깥의 밝은 테 두께. 어두운 배경 앞에서 윤곽을 살린다
-    colorBody: 0x3c8e62, // 옆구리
-    colorUpper: 0x61a978, // 옆구리 위쪽의 밝은 면
-    colorBack: 0xcdebb8, // 등의 밝은 줄
-    colorBelly: 0x145639, // 배와 꼬리 아래쪽의 그늘
-    colorHead: 0x60b393,
-    colorThroat: 0x3b977b, // 턱 밑과 목
-    colorFarLeg: 0x0c4930, // 먼 쪽 다리
+    legWidth: 0.095, // 앞다리의 어깨 굵기. 그림의 위팔(71px). 팔꿈치, 아래팔, 발목의 굵기는 이 값에 대한 비율로 그림에서 쟀다
+    tailBase: 0.185, // 꼬리 밑동 굵기. 그림의 꼬리 밑동(139px)
+    tailTaper: 0.8, // 꼬리가 가늘어지는 모양. 굵기는 밑동 굵기 × (1 - 끝까지 간 비율)^이 값이다. 1이면 곧게 줄고, 작을수록 끝까지 통통하다
+    spotSize: 0.037, // 회귀 비늘(그림의 푸른 점)의 반지름. 그림에서 28px
+    outline: 0.004, // 어두운 외곽선 두께. 그림에는 외곽선이 없어 배경과 갈릴 만큼만 얇게 둔다. 굵으면 평평해 보인다
+    rim: 0.005, // 외곽선 바깥의 밝은 테 두께. 어두운 배경 앞에서 윤곽을 살린다
+    detail: 2, // 토리를 그리는 캔버스의 해상도(화면 px의 몇 배인지). 크면 또렷하고 무겁다
+    colorBody: 0x38855b, // 옆구리 가운데. 아래 색들과 섞어 명암 단계를 만든다(src/tori/drawing.ts의 shadeFor)
+    colorUpper: 0xc8e5aa, // 빛을 받는 등 쪽의 밝은 면
+    colorBack: 0xf5ffe7, // 등과 정수리의 가장자리를 따라가는 밝은 테
+    colorBelly: 0x0d5037, // 배 쪽의 그늘
+    colorHead: 0x74b466, // 머리 위쪽. 밝은 면과 옆구리 사이의 색으로도 쓴다
+    colorThroat: 0x3c9575, // 입 아래의 턱
+    colorFarLeg: 0x04301f, // 먼 쪽 다리. 그림에서는 배 밑 그늘에 들어 아주 어둡다
+    colorTail: 0x62a157, // 꼬리 옆면. 그림의 꼬리는 옆구리보다 노랗고 밝다
     colorOutline: 0x0b2419,
     colorRim: 0xe2f5c8,
     colorSpot: 0x26c2e0, // 켜진 비늘
@@ -580,14 +578,17 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'head.neckY': { label: '목 위쪽 거리 (m)', min: -0.5, max: 0.5, step: 0.01, rebuild: true },
   'head.forward': { label: '머리 앞쪽 거리 (m)', min: -0.5, max: 0.5, step: 0.01, rebuild: true },
   'head.up': { label: '머리 위쪽 거리 (m)', min: -0.5, max: 0.5, step: 0.01, rebuild: true },
-  'head.stiffness': { label: '목 세기', min: 0, max: 1000, step: 10 },
-  'head.damping': { label: '목 감쇠', min: 0, max: 60, step: 0.5 },
+  'head.stiffness': { label: '목 세기', min: 0, max: 5000, step: 50 },
+  'head.damping': { label: '목 감쇠', min: 0, max: 150, step: 1 },
   'head.limitDeg': { label: '목 꺾임 한계 (도)', min: 0, max: 120, step: 1 },
   'legs.frontX': { label: '앞다리 거리 (m)', min: 0, max: 1, step: 0.01, rebuild: true },
   'legs.hindX': { label: '뒷다리 거리 (m)', min: 0, max: 1, step: 0.01, rebuild: true },
   'legs.hipY': { label: '다리 붙는 높이 (m)', min: -0.3, max: 0.3, step: 0.01, rebuild: true },
   'legs.upper': { label: '윗다리 길이 (m)', min: 0.1, max: 0.6, step: 0.01, rebuild: true },
-  'legs.lower': { label: '아랫다리 길이 (m)', min: 0.1, max: 0.6, step: 0.01, rebuild: true },
+  'legs.lower': { label: '앞다리 아래 길이 (m)', min: 0.1, max: 0.6, step: 0.01, rebuild: true },
+  'legs.frontLead': { label: '앞발 앞으로 (m)', min: -0.2, max: 0.3, step: 0.005 },
+  'legs.hindTrail': { label: '뒷발 뒤로 (m)', min: -0.2, max: 0.3, step: 0.005 },
+  'legs.hindLower': { label: '뒷다리 아래 길이 (m)', min: 0.1, max: 0.6, step: 0.01, rebuild: true },
   'legs.thickness': { label: '다리 굵기 (m)', min: 0.04, max: 0.3, step: 0.01, rebuild: true },
   'legs.stride': { label: '보폭 (m)', min: 0.05, max: 0.5, step: 0.01 },
   'legs.stepSeconds': { label: '서서 딛는 시간 (초)', min: 0.03, max: 0.5, step: 0.01 },
@@ -602,7 +603,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'tail.baseLinks': { label: '밑동 마디 수', min: 1, max: 6, step: 1, rebuild: true },
   'tail.sections': { label: '자를 수 있는 구간 수', min: 0, max: 5, step: 1, rebuild: true },
   'tail.linksPerSection': { label: '구간마다 마디 수', min: 1, max: 4, step: 1, rebuild: true },
-  'tail.linkLength': { label: '마디 길이 (m)', min: 0.08, max: 0.25, step: 0.005, rebuild: true },
+  'tail.linkLength': { label: '마디 길이 (m)', min: 0.05, max: 0.25, step: 0.005, rebuild: true },
   'tail.linkMass': { label: '마디 질량 (kg)', min: 0.05, max: 0.4, step: 0.01, rebuild: true },
   'tail.armature': { label: '마디 회전 관성 (kg·m²)', min: 0.003, max: 0.1, step: 0.001, rebuild: true },
   'tail.baseThickness': { label: '밑동 굵기 (m)', min: 0.06, max: 0.3, step: 0.01, rebuild: true },
@@ -726,17 +727,12 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'view.backdrop': { label: '배경 그림' },
   'view.backdropShade': { label: '배경 밝기 (배)', min: 0.1, max: 1, step: 0.05 },
   'view.pixelSize': { label: '도트 칸 크기 (px, 0은 끔)', min: 0, max: 12, step: 1 },
-  'look.headLength': { label: '머리 길이 (m)', min: 0.2, max: 1, step: 0.01 },
-  'look.headHeight': { label: '머리 높이 (m)', min: 0.15, max: 0.8, step: 0.01 },
-  'look.headForward': { label: '머리 앞으로 (m)', min: -0.3, max: 0.6, step: 0.01 },
-  'look.headLift': { label: '머리 든 높이 (m)', min: -0.2, max: 0.6, step: 0.01 },
-  'look.neckWidth': { label: '목 굵기 (m)', min: 0.1, max: 0.5, step: 0.01 },
-  'look.bodyWidth': { label: '몸통 굵기 (m)', min: 0.2, max: 0.6, step: 0.01 },
   'look.legWidth': { label: '다리 굵기 (m)', min: 0.04, max: 0.25, step: 0.01 },
   'look.tailBase': { label: '꼬리 밑동 굵기 (m)', min: 0.08, max: 0.5, step: 0.01 },
-  'look.tailTip': { label: '꼬리 끝 굵기 (m)', min: 0.01, max: 0.3, step: 0.01 },
+  'look.tailTaper': { label: '꼬리 가늘어짐', min: 0.3, max: 2, step: 0.05 },
   'look.spotSize': { label: '비늘 반지름 (m)', min: 0.02, max: 0.1, step: 0.005 },
   'look.outline': { label: '외곽선 (m)', min: 0, max: 0.06, step: 0.005 },
+  'look.detail': { label: '그림 해상도 (배)', min: 1, max: 6, step: 0.5 },
   'look.rim': { label: '밝은 테 (m)', min: 0, max: 0.04, step: 0.005 },
   'look.colorBody': color('옆구리'),
   'look.colorUpper': color('옆구리 위'),
@@ -745,6 +741,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'look.colorHead': color('머리'),
   'look.colorThroat': color('턱 밑'),
   'look.colorFarLeg': color('먼 쪽 다리'),
+  'look.colorTail': color('꼬리 옆면'),
   'look.colorOutline': color('외곽선'),
   'look.colorRim': color('밝은 테'),
   'look.colorSpot': color('켜진 비늘'),

@@ -3,10 +3,10 @@ import type { Pose } from '../physics/world';
 import type { Point } from '../rooms/rooms';
 
 /**
- * 토리의 윤곽을 만드는 계산(PLAN 10절 2단계 묶음 바). Phaser를 쓰지 않아 Node에서 테스트한다.
+ * 토리의 윤곽을 만드는 계산. 그림에서 옮긴 몸통, 머리, 다리 모양은 src/tori/drawing.ts에 있다. Phaser를 쓰지 않아 Node에서 테스트한다.
  * 그리는 쪽(src/view/toriView.ts)은 여기서 나온 다각형과 원을 칠하기만 한다. 길이는 모두 m다.
  *
- * 꼬리, 몸통, 목은 등뼈 선 하나를 따라가는 띠다. 띠는 이웃한 두 점을 잇는 사다리꼴과 점마다 놓는 원으로 그린다.
+ * 꼬리는 마디 사슬을 따라가는 띠다. 띠는 이웃한 두 점을 잇는 사다리꼴과 점마다 놓는 원으로 그린다.
  * 한 다각형으로 그리면 꼬리가 세게 굽은 안쪽에서 선이 엇갈려 찢어져 보이기 때문이다.
  * 같은 색으로 겹쳐 칠하므로 이음매는 보이지 않는다. 외곽선은 같은 모양을 두께만큼 키워 먼저 칠한다.
  */
@@ -30,8 +30,6 @@ export const emptyShapes = (): Shapes => ({ polys: [], circles: [] });
 
 /** 링크 사이를 곡선으로 고를 때 마디 하나를 나누는 수 */
 export const TAIL_STEPS = 3;
-/** 타원을 다각형으로 바꿀 때의 꼭짓점 수 */
-const ELLIPSE_POINTS = 28;
 
 /** 자세(pose)의 몸에 붙은 점을 세계 좌표로. flip은 좌우 배율이다(오른쪽 1, 왼쪽 -1, 돌아서는 중에는 그 사이). */
 export function toWorld(pose: Pose, flip: number, local: Point): Point {
@@ -79,15 +77,16 @@ export function firstLinkIndex({ tail }: GameConfig, section: number): number {
 
 /**
  * 꼬리 띠의 폭(전체 폭). u는 꼬리 전체에서 몇 번째 마디 자리인지(밑동이 0, 소수 가능)다.
- * 밑동에서 마지막 마디가 시작하는 곳까지 tailBase에서 tailTip으로 줄고, 자르지 않은 꼬리는 마지막 마디에서 0이 된다.
- * 자른 꼬리는 잘린 자리의 폭 그대로 끝나 뭉툭하다.
+ * 디자인 담당 그림의 꼬리처럼 밑동에서 끝까지 tailBase × (1 - u/전체)^tailTaper로 가늘어진다.
+ * 자르지 않은 꼬리는 끝에서 0이 되어 뾰족하고, 자른 꼬리는 잘린 자리의 폭 그대로 끝나 뭉툭하다.
  */
 export function tailWidth(config: GameConfig, u: number, pointed: boolean): number {
-  const { tailBase, tailTip } = config.look;
-  const last = totalLinks(config) - 1;
-  if (last <= 0) return tailBase;
-  if (u <= last) return tailBase + (tailTip - tailBase) * Math.max(0, u / last);
-  return pointed ? tailTip * Math.max(0, 1 - (u - last)) : tailTip;
+  const { tailBase, tailTaper } = config.look;
+  const total = totalLinks(config);
+  const f = Math.min(1, Math.max(0, u / Math.max(total, 1e-6)));
+  const width = tailBase * (1 - f) ** tailTaper;
+  // 자른 꼬리의 끝(pointed가 아님)은 원래 끝에 닿지 않으므로 0이 되지 않는다. 안전하게 아주 가는 폭을 남긴다
+  return pointed ? width : Math.max(width, tailBase * 0.02);
 }
 
 /**
@@ -165,144 +164,36 @@ export function stripe(samples: readonly Sample[], dorsal: number, center: numbe
   tube(moved, 0, out);
 }
 
-/** 타원을 다각형으로. 가운데와 반지름은 frame의 몸 좌표이고, grow만큼 키운다. */
-export function ellipse(frame: Pose, flip: number, center: Point, rx: number, ry: number, grow = 0): Point[] {
-  const points: Point[] = [];
-  for (let k = 0; k < ELLIPSE_POINTS; k++) {
-    const t = (k / ELLIPSE_POINTS) * Math.PI * 2;
-    // 좌우 배율이 작아져도(돌아서는 중) 외곽선 두께는 그대로 둔다
-    const x = center.x + (Math.cos(t) * (rx * Math.abs(flip) + grow)) / Math.max(Math.abs(flip), 1e-3);
-    points.push(toWorld(frame, flip, { x, y: center.y + Math.sin(t) * (ry + grow) }));
+/** 회귀 비늘의 자리가 구간 안에서 몸 쪽 끝으로부터 얼마나 떨어져 있는지(구간 길이에 대한 비율) */
+const SPOT_IN_SECTION = 0.2;
+
+/**
+ * 회귀 비늘 자리. 디자인 담당의 그림처럼 자를 수 있는 구간마다 하나씩 놓여, 구간을 자르면 비늘도 함께 떨어져 나간다.
+ * 붙어 있는 비늘 수가 남은 회귀 수다. samples는 몸 쪽부터의 꼬리 등뼈이고(붙은 꼬리나 잘린 조각),
+ * 그 안에 자리가 들어 있는 비늘만 몸 쪽부터 돌려준다. r은 그 자리에서 꼬리 띠 폭의 절반이다.
+ */
+export function spotPlaces(config: GameConfig, samples: readonly (Sample & { u: number })[]): Sample[] {
+  const { sections, baseLinks, linksPerSection } = config.tail;
+  if (samples.length < 2) return [];
+  const [from, to] = [samples[0].u, samples[samples.length - 1].u];
+  const out: Sample[] = [];
+  for (let k = 0; k < sections; k++) {
+    const u = baseLinks + (k + SPOT_IN_SECTION) * linksPerSection;
+    if (u >= from && u <= to) out.push(pointAt(samples, u));
   }
-  return points;
+  return out;
 }
 
-/** 그린 머리. 오른쪽을 보는 머리의 몸 좌표에서 x는 앞, y는 아래이고, 단위는 머리 길이(L)와 높이(H)에 대한 비율이다. */
-export interface HeadLook {
-  /** 머리 가운데와 각도 */
-  frame: Pose;
-  /** 칠하는 순서대로: 턱 밑(어두운 색), 정수리, 주둥이 */
-  throat: Point[];
-  crown: Point[];
-  snout: Point[];
-  /** 먼 쪽 눈. 머리 뒤에 그려 이마 위로 조금 보인다. */
-  farEye: Circle;
-  eye: { ring: Circle; pupil: Circle; glints: Circle[] };
-  farGlint: Circle;
-  mouth: Point[];
-  nostril: Circle;
-  /** 목이 머리에 닿는 점 */
-  neck: Point;
-}
-
-/** 디자인 담당의 그림에서 잰 머리 모양(머리 길이 L, 높이 H에 대한 비율) */
-const HEAD = {
-  crown: { x: -0.1, y: -0.08, rx: 0.34, ry: 0.42 },
-  snout: { x: 0.19, y: 0.14, rx: 0.31, ry: 0.25 },
-  throat: { x: -0.17, y: 0.28, rx: 0.31, ry: 0.22 },
-  eye: { x: -0.04, y: -0.18, ring: 0.25, pupil: 0.2 },
-  farEye: { x: 0.2, y: -0.36, r: 0.12 },
-  mouth: [
-    { x: 0.48, y: 0.17 },
-    { x: 0.1, y: 0.19 },
-    { x: -0.24, y: 0.13 },
-    { x: -0.32, y: 0.05 },
-  ],
-  nostril: { x: 0.41, y: 0.055, r: 0.02 },
-  neck: { x: -0.22, y: 0.24 },
-};
-
-/** headPose는 머리 충돌 구의 자세다. 그린 머리는 그보다 headForward만큼 앞, headLift만큼 위에 놓는다. */
-export function headLook(config: GameConfig, headPose: Pose, flip: number, grow = 0): HeadLook {
-  const { headLength: L, headHeight: H, headForward, headLift } = config.look;
-  const frame = { ...toWorld(headPose, flip, { x: headForward, y: -headLift }), angle: headPose.angle };
-  const local = ({ x, y }: Point): Point => ({ x: x * L, y: y * H });
-  const at = (p: Point): Point => toWorld(frame, flip, local(p));
-  const oval = (o: { x: number; y: number; rx: number; ry: number }): Point[] =>
-    ellipse(frame, flip, local(o), o.rx * L, o.ry * H, grow);
-  const eye = at(HEAD.eye);
-  const glint = (dx: number, dy: number, r: number): Circle => ({ ...toWorld({ ...eye, angle: frame.angle }, flip, { x: dx * H, y: dy * H }), r: r * H });
-  const farEye = at(HEAD.farEye);
-  return {
-    frame,
-    throat: oval(HEAD.throat),
-    crown: oval(HEAD.crown),
-    snout: oval(HEAD.snout),
-    farEye: { ...farEye, r: HEAD.farEye.r * H + grow },
-    eye: {
-      ring: { ...eye, r: HEAD.eye.ring * H + grow },
-      pupil: { ...eye, r: HEAD.eye.pupil * H },
-      // 그림처럼 큰 반짝임은 눈의 뒤 위쪽, 작은 반짝임은 앞 아래쪽에 둔다
-      glints: [glint(-0.07, -0.07, 0.065), glint(0.08, 0.08, 0.03)],
-    },
-    farGlint: { ...toWorld({ ...farEye, angle: frame.angle }, flip, { x: -0.03 * H, y: -0.03 * H }), r: 0.03 * H },
-    mouth: HEAD.mouth.map(at),
-    nostril: { ...at(HEAD.nostril), r: HEAD.nostril.r * H },
-    neck: at(HEAD.neck),
-  };
-}
-
-/**
- * 몸통과 목의 등뼈(꼬리 밑동 관절 다음부터 머리까지). 몸통 좌표에서 x는 앞, y는 아래다.
- * 배가 조금 처지고(그림처럼) 어깨에서 목이 머리 쪽으로 솟는다.
- */
-export function bodySamples(config: GameConfig, torso: Pose, flip: number, head: HeadLook): Sample[] {
-  const { bodyWidth, neckWidth } = config.look;
-  const { neckX, neckY } = config.head;
-  const half = bodyWidth / 2;
-  const rows: [number, number, number][] = [
-    [-0.28, 0.01, half * 0.92],
-    [-0.05, 0.025, half],
-    [0.2, 0.01, half * 0.95],
-    [neckX, -neckY, neckWidth * 0.55],
-  ];
-  const samples: Sample[] = rows.map(([x, y, r]) => ({ ...toWorld(torso, flip, { x, y }), r }));
-  const base = samples[samples.length - 1];
-  const mid = { x: (base.x + head.neck.x) / 2, y: (base.y + head.neck.y) / 2 };
-  samples.push({ ...mid, r: neckWidth * 0.5 }, { ...head.neck, r: neckWidth / 2 });
-  return samples;
-}
-
-/** 다리 하나(엉덩이, 무릎, 발)와 발가락. toe는 발가락이 뻗는 쪽(1이면 화면 오른쪽)이다. */
-export function legSamples(config: GameConfig, hip: Point, knee: Point, foot: Point, toe: number): Sample[][] {
-  const w = config.look.legWidth;
-  const leg = [
-    { ...hip, r: w / 2 },
-    { ...knee, r: w * 0.42 },
-    { ...foot, r: w * 0.32 },
-  ];
-  const toes = [
-    { ...foot, r: w * 0.3 },
-    { x: foot.x + toe * w * 0.8, y: foot.y + w * 0.12, r: w * 0.16 },
-  ];
-  return [leg, toes];
-}
-
-/**
- * 회귀 비늘 자리. 자를 수 없는 밑동에 같은 간격으로 놓는다(PLAN 7.3). samples는 몸 쪽부터의 꼬리 등뼈다.
- * 몸에서 가까운 비늘부터 1구간, 2구간, 3구간과 짝이다.
- */
-export function spotPlaces(config: GameConfig, samples: readonly (Sample & { u: number })[]): Point[] {
-  const { sections, baseLinks } = config.tail;
-  if (sections === 0 || samples.length === 0) return [];
-  // 밑동의 몸 쪽 끝은 몸통에 가려지므로 밑동의 뒤쪽 3분의 2에 고르게 둔다
-  const [from, to] = [baseLinks * 0.35, baseLinks * 0.92];
-  return Array.from({ length: sections }, (_, k) => {
-    const u = sections === 1 ? (from + to) / 2 : from + ((to - from) * k) / (sections - 1);
-    return pointAt(samples, u);
-  });
-}
-
-function pointAt(samples: readonly (Sample & { u: number })[], u: number): Point {
+function pointAt(samples: readonly (Sample & { u: number })[], u: number): Sample {
   for (let i = 1; i < samples.length; i++) {
     const [a, b] = [samples[i - 1], samples[i]];
     if (u <= b.u) {
       const t = b.u === a.u ? 0 : Math.max(0, (u - a.u) / (b.u - a.u));
-      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, r: a.r + (b.r - a.r) * t };
     }
   }
   const last = samples[samples.length - 1];
-  return { x: last.x, y: last.y };
+  return { x: last.x, y: last.y, r: last.r };
 }
 
 // ---- 대비 ----
