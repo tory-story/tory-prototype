@@ -8,8 +8,8 @@ import type { Scheme } from '../config/presets';
 import { groundProbeGroups } from '../physics/groups';
 import { FixedStepper, PhysicsWorld } from '../physics/world';
 import type { Pose } from '../physics/world';
-import { roomByNumber } from '../rooms/rooms';
-import type { NpcData, Point, RoomData } from '../rooms/rooms';
+import { findRoom, roomByNumber } from '../rooms/rooms';
+import type { ExitData, NpcData, Point, RoomData } from '../rooms/rooms';
 import { restoreCheckpoint, takeCheckpoint } from '../state/checkpoints';
 import type { Checkpoint } from '../state/checkpoints';
 import { createGameState } from '../state/gameState';
@@ -30,8 +30,11 @@ import type { SimObject } from './roomBuilder';
 import type { ScriptedEvent } from './scripted';
 import { Strikes } from './strike';
 
-/** 그리기 쪽이 연출을 붙일 일. 체크포인트가 생긴 것은 화면에 알리지 않으므로 없다(PLAN 7.8). */
-export type SimEvent = 'cut' | 'rewind' | DuelEvent;
+/**
+ * 그리기 쪽이 연출을 붙일 일. 체크포인트가 생긴 것은 화면에 알리지 않으므로 없다(PLAN 7.8).
+ * 'no-room'은 아직 없는 방으로 가는 출구에 들어선 것이다(방 번호는 missingRoom).
+ */
+export type SimEvent = 'cut' | 'rewind' | 'no-room' | DuelEvent;
 
 /**
  * 월드, 방, 토리, 게임 상태를 묶어 한 스텝씩 진행한다. 화면 없이도 돈다.
@@ -58,6 +61,12 @@ export class Simulation {
   stepCount = 0;
   /** 히트스톱으로 남은 멈춤 스텝 수. 꼬리가 상대를 맞히면 모두가 auto.hitStopSeconds 동안 멈춘다. */
   private frozen = 0;
+  /** 마지막으로 들어선 출구가 가리킨, 아직 없는 방의 번호 */
+  missingRoom: number | null = null;
+  /** 토리가 지금 서 있는 출구. 들어선 순간에 한 번만 옮기거나 알린다. */
+  private atExit: ExitData | null = null;
+  /** 출구가 가리키는 방을 찾는다. 테스트는 테스트용 방을 넣는다. */
+  private readonly lookup: (room: number) => RoomData | undefined;
 
   private scheme: Scheme;
   private readonly config: GameConfig;
@@ -76,14 +85,16 @@ export class Simulation {
   private physics!: PhysicsWorld;
   private room!: Room;
 
-  /** initial로 새 판의 상태를 바꾼다(예: 남은 꼬리 구간). 방 번호는 roomData를 따른다. */
+  /** initial로 새 판의 상태를 바꾼다(예: 남은 꼬리 구간). 방 번호는 roomData를 따른다. lookup은 출구가 가리키는 방을 찾는다. */
   constructor(
     config: GameConfig,
     roomData: RoomData = roomByNumber(1),
     scheme: Scheme = DEFAULT_SCHEME,
     initial: Partial<GameState> = {},
+    lookup: (room: number) => RoomData | undefined = findRoom,
   ) {
     this.config = config;
+    this.lookup = lookup;
     this.roomData = roomData;
     this.scheme = scheme;
     this.knownRooms.set(roomData.number, roomData);
@@ -253,6 +264,7 @@ export class Simulation {
     // 방을 다시 만들면 지금 월드를 지우므로 스텝의 맨 끝에서 한다
     if (this.sequence.advance(FIXED_DT, config.cut.rewindSeconds)) this.finishRewind();
     else if (this.room.duels.some((duel) => duel.retryDue)) this.retry();
+    else this.passExit();
     // 한 프레임에 여러 스텝이 돌아도 누른 순간은 한 번만 쓴다. 스텝이 돌지 않은 프레임의 입력은 다음까지 남는다.
     clearMomentary(input);
   }
@@ -371,6 +383,33 @@ export class Simulation {
     this.events.push('rewind');
   }
 
+  // ---- 출구 ----
+
+  /**
+   * 토리의 몸통 중심이 출구에 들어서면 다음 방의 도착 자리로 옮긴다(PLAN 9절). 상태는 그대로 두고 방 번호만 바꾼다.
+   * 아직 없는 방이면 옮기지 않고 'no-room'을 한 번 알린다. 출구에 서 있는 동안에는 다시 알리지 않는다.
+   */
+  private passExit(): void {
+    const { x, y } = this.tori.position;
+    const inside = ({ x: ex, y: ey, width, height }: ExitData): boolean =>
+      Math.abs(x - ex) <= width / 2 && y <= ey && y >= ey - height;
+    const exit = (this.roomData.exits ?? []).find(inside) ?? null;
+    if (exit === this.atExit) return;
+    this.atExit = exit;
+    if (!exit) return;
+    const next = this.lookup(exit.to);
+    if (!next) {
+      this.missingRoom = exit.to;
+      this.events.push('no-room');
+      return;
+    }
+    this.knownRooms.set(next.number, next);
+    this.roomData = next;
+    this.state.room = next.number;
+    // 스텝 안이므로 stepper는 비우지 않는다(known-issues 17번)
+    this.rebuildWorld(exit.arrive ?? next.spawn);
+  }
+
   /** 연출 중에 방을 옮기면, 남은 연출을 건너뛰고 회귀의 상태 부분만 마친다 */
   private settleRewind(): void {
     if (!this.sequence.active) return;
@@ -412,6 +451,7 @@ export class Simulation {
     this.dialogue = null;
     this.keptGrab = { grab: false, pointerGrab: false };
     this.cutHold = 0;
+    this.atExit = null;
   }
 }
 

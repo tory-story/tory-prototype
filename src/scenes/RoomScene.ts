@@ -4,6 +4,7 @@ import { hasRoom, roomByNumber } from '../rooms/rooms';
 import { Simulation } from '../sim/simulation';
 import { Hud } from '../ui/hud';
 import { TuningPanel } from '../ui/tuningPanel';
+import { queueBackdrops, releaseBackdrops } from '../view/backdrops';
 import { FollowCamera } from '../view/camera';
 import { DebugDraw } from '../view/debugDraw';
 import { DuelView } from '../view/duelView';
@@ -146,6 +147,7 @@ export class RoomScene extends Phaser.Scene {
       else if (event === 'tori-hurt') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
       else if (event === 'down') camera.shake(DOWN_SHAKE.ms, DOWN_SHAKE.intensity);
       else if (event === 'pinned' || event === 'event-land') camera.shake(DROP_SHAKE.ms, DROP_SHAKE.intensity);
+      else if (event === 'no-room' && this.sim.missingRoom !== null) this.notifyMissing(this.sim.missingRoom);
     }
   }
 
@@ -211,6 +213,7 @@ export class RoomScene extends Phaser.Scene {
     this.toriView?.destroy();
     this.overlay?.destroy();
     const { backdrop } = this.session.config.view;
+    this.loadBackdrops(backdrop);
     this.roomView = new RoomView(this, this.sim, backdrop);
     this.duelView = new DuelView(this, this.sim, this.roomView.silhouette);
     this.eventView = new EventView(this, this.sim, this.session.config, this.roomView.silhouette);
@@ -221,6 +224,21 @@ export class RoomScene extends Phaser.Scene {
     this.follow.enterRoom(this.sim.roomData);
     this.drawnGeneration = this.sim.generation;
     this.drawnBackdrop = backdrop;
+  }
+
+  /**
+   * 지금 방의 배경 그림만 남기고, 아직 없는 그림을 불러온다(PLAN 9.1). 다 불러오면 그림을 다시 그린다.
+   * 이전 방의 화면 물체를 지운 뒤에 부른다. 지운 그림을 쓰는 물체가 남지 않게 하려는 것이다.
+   */
+  private loadBackdrops(backdrop: boolean): void {
+    const room = this.sim.roomData;
+    releaseBackdrops(this, room);
+    if (!backdrop || queueBackdrops(this, room) === 0) return;
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => {
+      // 불러오는 사이에 다른 방으로 옮겼으면 그 방이 자기 그림을 부른다
+      if (this.sim.roomData === room) this.drawnGeneration = -1;
+    });
+    this.load.start();
   }
 
   private showStatus(): void {

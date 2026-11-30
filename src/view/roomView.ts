@@ -2,7 +2,7 @@ import type Phaser from 'phaser';
 import { toPx } from '../physics/world';
 import type { BoxData, DecorData, DoorData, NpcData, RecorderData, RoomData, Surface } from '../rooms/rooms';
 import type { Simulation } from '../sim/simulation';
-import { drawBackdrops, shadeColor, SILHOUETTE } from './backdrops';
+import { drawBackdrops, hasBackdrops, shadeColor, SILHOUETTE } from './backdrops';
 
 /** 도형 색(자리값) */
 const SURFACE_COLORS: Record<Surface, number> = { normal: 0x3b4652, slippery: 0x6f9fb8 };
@@ -58,12 +58,13 @@ export class RoomView {
     this.sim = sim;
     const { roomData } = sim;
     this.backdrops = backdrop ? drawBackdrops(scene, roomData) : [];
-    this.silhouette = this.backdrops.length > 0;
+    // 그림을 방에 들어갈 때 불러오므로, 불러오는 동안에도 그림이 있는 방의 모습(검은 배경과 실루엣)으로 그린다
+    this.silhouette = backdrop && hasBackdrops(roomData);
     const look = this.silhouette;
     this.still = [
       // 배경 그림이 있으면 눈금 대신 그림이 움직임을 가늠하게 한다
       ...(look ? [] : [drawGrid(scene, roomData)]),
-      drawTerrain(scene, roomData, look ? SILHOUETTE_SURFACE : SURFACE_COLORS),
+      drawTerrain(scene, roomData, look ? SILHOUETTE_SURFACE : SURFACE_COLORS, look),
       drawBranches(scene, roomData),
       drawRecorders(scene, sim.recorders.map(({ data }) => data)),
       drawNpcs(scene, sim.npcs),
@@ -127,9 +128,16 @@ function drawBranches(scene: Phaser.Scene, { branches }: RoomData): Phaser.GameO
   return g;
 }
 
-function drawTerrain(scene: Phaser.Scene, { terrain }: RoomData, colors: Record<Surface, number>): Phaser.GameObjects.Graphics {
+/** pictureDrawn이면 배경 그림에 그려진 땅(look 'picture')은 칠하지 않고 그림이 보이게 둔다 */
+function drawTerrain(
+  scene: Phaser.Scene,
+  { terrain }: RoomData,
+  colors: Record<Surface, number>,
+  pictureDrawn: boolean,
+): Phaser.GameObjects.Graphics {
   const g = scene.add.graphics().setDepth(DEPTH.terrain);
-  for (const { points, surface } of terrain) {
+  for (const { points, surface, look } of terrain) {
+    if (pictureDrawn && look === 'picture') continue;
     g.fillStyle(colors[surface]);
     g.beginPath();
     points.forEach(({ x, y }, i) => (i === 0 ? g.moveTo(toPx(x), toPx(y)) : g.lineTo(toPx(x), toPx(y))));

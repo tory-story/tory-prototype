@@ -17,6 +17,23 @@ export type Surface = 'normal' | 'slippery';
 export interface TerrainData {
   points: readonly Point[];
   surface: Surface;
+  /** 'picture'면 배경 그림에 그려진 땅이라 그림을 깔 때 따로 칠하지 않는다. 없으면 늘 칠한다. */
+  look?: 'picture';
+}
+
+/**
+ * 구간 끝의 출구(PLAN 9절). 아랫변 가운데 (x, y)가 땅 위에 있는 네모이고, 토리의 몸통 중심이 이 안에 들어오면 to 방으로 옮겨
+ * arrive 자리에 선다. arrive가 없으면 그 방의 처음 자리(spawn)다. 아직 없는 방이면 옮기지 않는다.
+ */
+export interface ExitData {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** 다음 방 번호 */
+  to: number;
+  /** 다음 방에서 설 자리(몸통 중심) */
+  arrive?: Point;
 }
 
 /**
@@ -185,11 +202,14 @@ export interface RoomData {
   decor: readonly DecorData[];
   /** 뒤에 까는 그림(PLAN 9.1). 없거나 그림 파일이 없으면 도형만 그린다. */
   backdrops?: readonly BackdropData[];
+  /** 다음 방으로 가는 출구 */
+  exits?: readonly ExitData[];
 }
 
 /**
- * 방 뒤에 까는 디자인 담당의 그림 한 장(PLAN 9.1). 부딪히지 않는다.
- * file은 src/assets/backdrops/의 파일 이름(확장자 뺌)이다. (x, y)는 왼쪽 위이고, 크기는 피그마 크기를 200으로 나눈 값이다.
+ * 방 뒤에 까는 디자인 담당의 그림 한 장(PLAN 9.1). 부딪히지 않는다. 방에 들어갈 때 그 방의 그림만 불러온다.
+ * file은 src/assets/backdrops/의 파일 이름(확장자 뺌)이다. (x, y)는 왼쪽 위이고 크기와 함께 미터다.
+ * 피그마 px을 미터로 바꾸는 축척은 방 파일마다 적는다(방 4는 예전 축척 200px, 방 5부터는 150px이 1m).
  */
 export interface BackdropData {
   file: string;
@@ -462,6 +482,11 @@ export const ROOMS: readonly RoomData[] = [MOVE_ROOM, TAIL_ROOM, DUEL_ROOM, GI_R
 
 export function hasRoom(room: number): boolean {
   return ROOMS[room - 1] !== undefined;
+}
+
+/** 번호의 방. 아직 없는 번호면 undefined다. */
+export function findRoom(room: number): RoomData | undefined {
+  return ROOMS[room - 1];
 }
 
 /** 아직 없는 번호면 방 1을 준다 */

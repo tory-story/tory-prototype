@@ -5,6 +5,7 @@ import type { RoomData } from '../rooms/rooms';
 /**
  * 방 뒤에 까는 디자인 담당의 그림(PLAN 9.1, 10절 묶음 마). src/assets/backdrops/에 방 데이터의 file과 같은 이름의
  * JPEG이나 WebP가 있으면 그 그림을 깔고, 없으면 지금처럼 도형만 그린다.
+ * 그림은 방에 들어갈 때 그 방의 것만 불러오고, 다른 방의 그림은 지운다. 기 구간의 주 경로 9장만 해도 그림 메모리가 약 72MB라서다(PLAN 9.1).
  */
 
 // 빌드할 때 있는 파일만 목록에 들어온다. 없는 파일을 불러 404를 내지 않기 위해서다(parts.ts와 같은 방식).
@@ -13,6 +14,11 @@ const FILES = import.meta.glob<string>('../assets/backdrops/*.{jpg,webp}', {
   query: '?url&no-inline',
   import: 'default',
 });
+
+/** 파일 이름(확장자 뺌) → 주소 */
+const URLS = new Map(
+  Object.entries(FILES).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.')), url]),
+);
 
 const textureKey = (file: string): string => `backdrop-${file}`;
 
@@ -34,11 +40,31 @@ export const SILHOUETTE = {
   tree: 0x0d110e,
 };
 
-/** 있는 그림 파일을 모두 불러오기 목록에 넣는다. 씬의 preload에서 부른다. */
-export function preloadBackdrops(scene: Phaser.Scene): void {
-  for (const [path, url] of Object.entries(FILES)) {
-    const name = path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'));
-    scene.load.image(textureKey(name), url);
+/** 방 데이터가 가리키는 그림 가운데 파일이 있는 것이 하나라도 있는지 */
+export function hasBackdrops({ backdrops = [] }: RoomData): boolean {
+  return backdrops.some(({ file }) => URLS.has(file));
+}
+
+/**
+ * 방의 그림 가운데 아직 불러오지 않은 것을 불러오기 목록에 넣고, 넣은 수를 준다. preload 밖에서 부르면 scene.load.start()를 따로 불러야 한다.
+ */
+export function queueBackdrops(scene: Phaser.Scene, { backdrops = [] }: RoomData): number {
+  let queued = 0;
+  for (const { file } of backdrops) {
+    const url = URLS.get(file);
+    if (!url || scene.textures.exists(textureKey(file))) continue;
+    scene.load.image(textureKey(file), url);
+    queued += 1;
+  }
+  return queued;
+}
+
+/** keep 방이 쓰지 않는 배경 그림을 메모리에서 지운다. 그 그림을 쓰는 화면 물체를 지운 뒤에 부른다. */
+export function releaseBackdrops(scene: Phaser.Scene, { backdrops = [] }: RoomData): void {
+  const used = new Set(backdrops.map(({ file }) => textureKey(file)));
+  for (const name of URLS.keys()) {
+    const key = textureKey(name);
+    if (!used.has(key) && scene.textures.exists(key)) scene.textures.remove(key);
   }
 }
 
