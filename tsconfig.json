@@ -18,5 +18,5 @@
     // Phaser와 Rapier의 타입 파일이 TypeScript 7에서 오류를 낸다 (known-issues 5번)
     "skipLibCheck": true
   },
-  "include": ["src", "tests", "vite.config.ts"]
+  "include": ["src", "tests", "tools", "vite.config.ts"]
 }
