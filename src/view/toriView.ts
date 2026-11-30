@@ -4,7 +4,7 @@ import type { Point } from '../rooms/rooms';
 import type { Simulation } from '../sim/simulation';
 import { severedPaint, toriPaint } from '../tori/drawing';
 import { firstLinkIndex } from '../tori/look';
-import type { TailLink } from '../tori/tail';
+import type { SeveredLink, TailLink } from '../tori/tail';
 import { LegRig } from './legs';
 import { PaintSurface } from './paintSurface';
 
@@ -39,14 +39,16 @@ export class ToriView {
   update(dt: number): void {
     const { tori } = this.sim;
     const { config } = this;
-    const pose = this.sim.poseOf(tori.torso);
-    const side = tori.turn >= 0 ? 1 : -1;
-    const flip = side * Math.max(MIN_FLIP, Math.abs(tori.turn));
+    // 몸통, 머리, 꼬리의 자세는 시뮬레이션(src/tori/pose.ts)이 만들고, 여기서는 스텝 사이를 보간한 것을 받는다
+    const look = this.sim.toriLook();
+    const pose = look.torso;
+    const side = look.turn >= 0 ? 1 : -1;
+    const flip = side * Math.max(MIN_FLIP, Math.abs(look.turn));
 
     this.rig.update(dt, config, {
       pose,
-      velocityX: tori.torso.linvel().x,
-      turn: tori.turn,
+      velocityX: tori.velocity.x,
+      turn: look.turn,
       grounded: tori.grounded && !tori.downed,
       downed: tori.downed,
       pinned: tori.pinned,
@@ -56,9 +58,9 @@ export class ToriView {
     const { links } = tori.tail;
     const paints = toriPaint(config, {
       torso: pose,
-      head: this.sim.poseOf(tori.head),
+      head: look.head,
       flip,
-      tailJoints: this.joints(links),
+      tailJoints: look.tail,
       tailFirst: firstLinkIndex(config, links[0].section),
       pointed: isPointed(config, links),
       legs: this.rig.legs,
@@ -72,8 +74,8 @@ export class ToriView {
     for (const surface of [this.body, ...this.severed]) surface.destroy();
   }
 
-  /** 마디 사슬의 관절 자리. 몸 쪽 관절부터 마디마다 먼 끝까지. 마디의 -y가 꼬리 끝 쪽이다. */
-  private joints(links: readonly TailLink[]): Point[] {
+  /** 잘린 조각의 관절 자리. 몸 쪽 관절부터 마디마다 먼 끝까지. 마디의 -y가 꼬리 끝 쪽이다. */
+  private joints(links: readonly SeveredLink[]): Point[] {
     const half = this.config.tail.linkLength / 2;
     return [this.sim.pointOf(links[0].body, { x: 0, y: half }), ...links.map(({ body }) => this.sim.pointOf(body, { x: 0, y: -half }))];
   }

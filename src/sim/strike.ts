@@ -1,4 +1,4 @@
-import type RAPIER from '@dimforge/rapier2d-compat';
+import RAPIER from '@dimforge/rapier2d-compat';
 import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
 import { collisionGroups } from '../physics/groups';
@@ -34,10 +34,13 @@ export class Strikes {
   private objectVelocity: Point[] = [];
   private foeVelocity: Point[] = [];
 
-  /** 물리 스텝 직전. 부딪힌 뒤에는 속도가 서로 섞이므로 부딪히기 전 속도를 적어 둔다. */
+  /**
+   * 물리 스텝 직전(토리의 자세가 이번 스텝으로 옮겨진 뒤). 부딪힌 뒤에는 속도가 서로 섞이므로 부딪히기 전 속도를 적어 둔다.
+   * 꼬리 마디의 속도는 자세의 차분이다(꼬리는 물리 바디가 아니다, PLAN 2.9).
+   */
   before(tori: Tori, objects: readonly SimObject[], foes: readonly Opponent[] = []): void {
-    this.linkVelocity = tori.tail.links.map(({ body }) => body.linvel());
-    this.torsoVelocity = tori.torso.linvel();
+    this.linkVelocity = tori.tail.links.map((_, i) => tori.tail.velocityOf(i));
+    this.torsoVelocity = { ...tori.velocity };
     this.objectVelocity = objects.map(({ body }) => body.linvel());
     this.foeVelocity = foes.map(({ body }) => body.linvel());
   }
@@ -45,21 +48,24 @@ export class Strikes {
   /**
    * 물리 스텝 직후. foes는 지금 칠 수 있는 결투 상대이고 before에 준 것과 같아야 한다.
    * whipPower는 능력표의 값으로, 상대에게 주는 피해에 곱한다(PLAN 7.5).
+   * active는 조작 방식이 꼬리를 움직이고 있는지다. 꼬리가 쉬고 있으면(걸음의 물결, 살랑임, 몸에 끌린 뒤따름) 치지 않는다.
    */
   after(
-    world: RAPIER.World,
+    _world: RAPIER.World,
     tori: Tori,
     objects: readonly SimObject[],
     config: GameConfig,
     step: number,
     foes: readonly Opponent[] = [],
     whipPower = 1,
+    active = true,
   ): void {
-    this.hitObjects(world, tori, objects, config, step);
-    this.hitFoes(tori, foes, config, step, whipPower);
+    const links = active ? linkShapes(tori, config) : [];
+    this.hitObjects(tori, objects, config, step, links);
+    this.hitFoes(tori, foes, config, step, whipPower, links);
   }
 
-  private hitObjects(world: RAPIER.World, tori: Tori, objects: readonly SimObject[], { hit }: GameConfig, step: number): void {
+  private hitObjects(tori: Tori, objects: readonly SimObject[], { hit }: GameConfig, step: number, links: LinkShape[]): void {
     objects.forEach((object, o) => {
       const wait = Math.max(0, (this.cooldown.get(object) ?? 0) - FIXED_DT);
       this.cooldown.set(object, wait);
@@ -67,7 +73,7 @@ export class Strikes {
       if (this.flying.delete(object)) object.collider.setCollisionGroups(collisionGroups('Prop'));
 
       let fastest: { velocity: Point; speed: number; link: number } | null = null;
-      tori.tail.links.forEach(({ collider }, i) => {
+      links.forEach((shape, i) => {
         const link = this.linkVelocity[i];
         const velocity = { x: link.x - this.objectVelocity[o].x, y: link.y - this.objectVelocity[o].y };
         const speed = Math.hypot(velocity.x, velocity.y);
@@ -76,16 +82,16 @@ export class Strikes {
         // 몸통에 대한 속도를 보지 않으면, 폐품 옆에서 뛰기만 해도 폐품이 5m 넘게 튕겨 올랐다(known-issues 24번).
         const swing = Math.hypot(link.x - this.torsoVelocity.x, link.y - this.torsoVelocity.y);
         if (swing < hit.minSpeed) return;
-        if (touching(world, collider, object.collider)) fastest = { velocity, speed, link: i };
+        if (overlapping(shape, object.collider)) fastest = { velocity, speed, link: i };
       });
       if (!fastest) return;
       const { velocity, speed, link } = fastest as { velocity: Point; speed: number; link: number };
       launch(object, velocity, speed, tori, hit);
       this.cooldown.set(object, hit.cooldownSeconds);
-      // 튕겨 나가는 동안 꼬리에 다시 걸리면 그 자리에 떨어지므로 잠깐 토리를 지나가게 한다
+      // 튕겨 나가는 동안 토리의 몸에 다시 걸리지 않게 잠깐 지나가게 한다
       object.collider.setCollisionGroups(collisionGroups('Held'));
       this.flying.add(object);
-      this.remember({ ...tori.tail.links[link].body.translation(), speed, step, damage: 0 });
+      this.remember({ ...links[link].center, speed, step, damage: 0 });
     });
   }
 
@@ -99,6 +105,7 @@ export class Strikes {
     { hit, duel }: GameConfig,
     step: number,
     whipPower: number,
+    links: LinkShape[],
   ): void {
     foes.forEach((foe, f) => {
       const wait = Math.max(0, (this.cooldown.get(foe) ?? 0) - FIXED_DT);
@@ -106,18 +113,18 @@ export class Strikes {
       if (wait > 0 || foe.defeated) return;
       const before = this.foeVelocity[f] ?? foe.body.linvel();
       let fastest: { speed: number; link: number } | null = null;
-      tori.tail.links.forEach(({ collider }, i) => {
+      links.forEach((shape, i) => {
         const speed = Math.hypot(this.linkVelocity[i].x - before.x, this.linkVelocity[i].y - before.y);
         if (speed < hit.minSpeed || speed <= (fastest?.speed ?? 0)) return;
-        if (overlapping(collider, foe.collider)) fastest = { speed, link: i };
+        if (overlapping(shape, foe.collider)) fastest = { speed, link: i };
       });
       if (!fastest) return;
       const { speed, link } = fastest as { speed: number; link: number };
       const damage = Math.min(duel.maxDamage, duel.damagePerSpeed * speed) * whipPower;
       const push = Math.min(duel.maxPush, duel.strikePush * speed);
-      const dealt = foe.hurt(damage, push, tori.torso.translation().x);
+      const dealt = foe.hurt(damage, push, tori.position.x);
       this.cooldown.set(foe, duel.strikeCooldownSeconds);
-      this.remember({ ...tori.tail.links[link].body.translation(), speed, step, damage: dealt });
+      this.remember({ ...links[link].center, speed, step, damage: dealt });
     });
   }
 
@@ -127,22 +134,40 @@ export class Strikes {
   }
 }
 
-/** 꼬리는 상대의 몸과 부딪히지 않으므로(physics/groups.ts) 접촉 대신 두 도형이 겹치는지를 본다 */
-function overlapping(link: RAPIER.Collider, foe: RAPIER.Collider): boolean {
-  return foe.intersectsShape(link.shape, link.translation(), link.rotation());
+/** 꼬리 마디 하나의 판정 모양. 자세의 마디 선분을 둘러싼 캡슐이다. */
+interface LinkShape {
+  shape: RAPIER.Capsule;
+  center: Point;
+  angle: number;
 }
 
-function touching(world: RAPIER.World, a: RAPIER.Collider, b: RAPIER.Collider): boolean {
-  let found = false;
-  world.contactPair(a, b, (manifold) => {
-    found ||= manifold.numContacts() > 0;
+/** 꼬리 마디마다 판정 캡슐. 굵기는 그림의 꼬리 굵기다. */
+function linkShapes(tori: Tori, config: GameConfig): LinkShape[] {
+  const half = config.tail.linkLength / 2;
+  const { joints } = tori.tail;
+  return tori.tail.links.map(({ radius }, i) => {
+    const [from, to] = [joints[i], joints[i + 1]];
+    return {
+      shape: new RAPIER.Capsule(Math.max(half - radius, 0.001), Math.max(radius, 0.01)),
+      center: { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
+      angle: Math.atan2(to.x - from.x, from.y - to.y),
+    };
   });
-  return found;
+}
+
+/** 꼬리의 어느 마디든 collider와 겹치는지. 테스트와 그리기에서 쓴다. */
+export function tailOverlaps(tori: Tori, config: GameConfig, collider: RAPIER.Collider): boolean {
+  return linkShapes(tori, config).some((shape) => overlapping(shape, collider));
+}
+
+/** 꼬리는 물리 바디가 아니므로(PLAN 2.9) 접촉 대신 두 도형이 겹치는지를 본다 */
+function overlapping({ shape, center, angle }: LinkShape, other: RAPIER.Collider): boolean {
+  return other.intersectsShape(shape, center, angle);
 }
 
 function launch(object: SimObject, velocity: Point, speed: number, tori: Tori, hit: GameConfig['hit']): void {
   const { body } = object;
-  const outward = Math.sign(body.translation().x - tori.torso.translation().x) || 1;
+  const outward = Math.sign(body.translation().x - tori.position.x) || 1;
   // 바닥에 있는 물건을 아래로 내려치면 튕길 곳이 없으므로, 내려칠수록 토리 바깥쪽으로 돌린다
   const down = Math.max(0, velocity.y) / speed;
   const along = velocity.x / speed;

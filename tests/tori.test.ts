@@ -12,7 +12,7 @@ import { ground, room } from './testRooms';
 beforeAll(() => initPhysics());
 
 const FLAT = room([ground(0, 60)]);
-const STAND_Y = -(DEFAULTS.float.clearance + DEFAULTS.torso.thickness / 2);
+const STAND_Y = -(DEFAULTS.torso.clearance + DEFAULTS.torso.thickness / 2);
 const toDeg = (radians: number): number => Math.abs((radians * 180) / Math.PI);
 
 /** 시뮬레이션과 입력을 묶어, 몇 초 동안 돌리며 가장 크게 기운 각도와 가장 높은 자리를 잰다 */
@@ -32,7 +32,7 @@ class Run {
     this.input.moveX = moveX;
     for (let i = 0; i < Math.round(seconds / FIXED_DT); i += 1) {
       this.sim.step(this.input);
-      this.maxTilt = Math.max(this.maxTilt, toDeg(this.sim.tori.torso.rotation()));
+      this.maxTilt = Math.max(this.maxTilt, toDeg(this.sim.tori.tilt));
       this.minY = Math.min(this.minY, this.y);
     }
     return this;
@@ -57,7 +57,7 @@ class Run {
   }
 
   get vx(): number {
-    return this.sim.tori.torso.linvel().x;
+    return this.sim.tori.velocity.x;
   }
 }
 
@@ -116,7 +116,7 @@ describe('토리 몸', () => {
 
   it('돌아서면 머리가 반대쪽으로 넘어간다', () => {
     const run = new Run({ ...FLAT, spawn: { x: 30, y: -0.5 } });
-    const headSide = (): number => run.sim.tori.head.translation().x - run.x;
+    const headSide = (): number => run.sim.tori.headPose.x - run.x;
     expect(headSide()).toBeGreaterThan(0.4);
     run.seconds(1, -1).seconds(1);
     expect(headSide()).toBeLessThan(-0.4);
@@ -129,10 +129,10 @@ describe('점프', () => {
   const LEDGE = { ...room([ground(0, 6, 1), ground(6, 60)]), spawn: { x: 4, y: -1.5 } };
 
   it('뛰면 정해진 높이만큼 올라갔다가 45도 넘게 기울지 않고 선다', () => {
-    const { speed } = DEFAULTS.jump;
     const run = new Run(FLAT).seconds(1, 1);
     run.pressJump().seconds(2, 1).seconds(1);
-    expect(STAND_Y - run.minY).toBeCloseTo(speed ** 2 / (2 * DEFAULTS.physics.gravity), 0);
+    // 높이는 디자인 담당 지정(200px, 1.33m)이고 2cm 안으로 맞는다(PLAN 9.2)
+    expect(Math.abs(STAND_Y - run.minY - DEFAULTS.jump.height)).toBeLessThan(0.02);
     expect(run.maxTilt).toBeLessThan(45);
     expect(run.y).toBeCloseTo(STAND_Y, 1);
   });

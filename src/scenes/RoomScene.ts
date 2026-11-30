@@ -131,7 +131,7 @@ export class RoomScene extends Phaser.Scene {
     this.eventView?.update(this.paused ? 0 : dt);
     this.toriView?.update(this.paused ? 0 : dt);
     this.overlay?.update(this.usesRelativeCursor());
-    this.follow.update(dt, this.sim.poseOf(tori.torso), tori.facing, this.session.config);
+    this.follow.update(dt, this.sim.toriLook().torso, tori.facing, this.session.config);
     this.pixels.update(view.pixelSize);
     this.debugDraw.draw(this.sim);
     this.panel.setFps(this.game.loop.actualFps);

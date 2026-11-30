@@ -19,6 +19,7 @@ import { Tori } from '../tori/body';
 import type { TailController } from '../tori/controllers/aim';
 import { AutoTail } from '../tori/controllers/autoTail';
 import { MouseTail } from '../tori/controllers/mouseTail';
+import type { ToriLook } from '../tori/pose';
 import type { SeveredTail } from '../tori/tail';
 import type { Duel, DuelEvent } from './duel';
 import { clearMomentary, createInputState } from './inputState';
@@ -140,7 +141,7 @@ export class Simulation {
   /** 말을 걸 수 있는 기록관. 대화 중이거나 회귀 연출 중이면 없다. */
   get nearRecorder(): Recorder | null {
     if (this.dialogue || this.sequence.active) return null;
-    const center = this.tori.torso.translation();
+    const center = this.tori.position;
     return this.room.recorders.find((recorder) => recorder.hears(center, this.config)) ?? null;
   }
 
@@ -167,6 +168,7 @@ export class Simulation {
   }
 
   free(): void {
+    this.tori.free();
     this.physics.free();
   }
 
@@ -226,7 +228,7 @@ export class Simulation {
     this.holdCutKey(input);
     this.handleTalk(input);
     this.stepDuels(input);
-    this.room.releaseHanging(this.tori.torso.translation().x);
+    this.room.releaseHanging(this.tori.position.x);
     const live = this.liveInput(input);
     const { tori, config } = this;
     const command = this.controller.update(live, { tori, config, grabbables: this.room.grabbables });
@@ -236,13 +238,18 @@ export class Simulation {
     this.strikes.before(tori, this.objects, foes);
     this.physics.step();
     this.stepCount += 1;
-    this.strikes.after(this.world, tori, this.objects, config, this.stepCount, foes, this.abilities.whipPower);
+    this.strikes.after(this.world, tori, this.objects, config, this.stepCount, foes, this.abilities.whipPower, !command.idle);
     for (const duel of this.room.duels) duel.afterStep(tori, this.state);
     // 방을 다시 만들면 지금 월드를 지우므로 스텝의 맨 끝에서 한다
     if (this.sequence.advance(FIXED_DT, config.cut.rewindSeconds)) this.finishRewind();
     else if (this.room.duels.some((duel) => duel.retryDue)) this.retry();
     // 한 프레임에 여러 스텝이 돌아도 누른 순간은 한 번만 쓴다. 스텝이 돌지 않은 프레임의 입력은 다음까지 남는다.
     clearMomentary(input);
+  }
+
+  /** 지금 그릴 토리의 자세. 직전 스텝과 이번 스텝 사이를 보간한다. */
+  toriLook(): ToriLook {
+    return this.tori.look(this.config.view.interpolate ? this.stepper.alpha : 1);
   }
 
   /** 지금 그릴 자세 */
@@ -373,6 +380,7 @@ export class Simulation {
   // ---- 만들기 ----
 
   private rebuildWorld(spawn: Point): void {
+    this.tori.free();
     this.physics.free();
     this.stepCount = 0;
     this.generation += 1;

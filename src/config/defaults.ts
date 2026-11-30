@@ -27,48 +27,55 @@ export interface GameConfig extends OpponentGroups {
     accel: number;
     decel: number;
     airControl: number;
-    lever: number;
     turnSeconds: number;
   };
   jump: {
-    speed: number;
-    floatOffSeconds: number;
+    height: number;
+    riseSeconds: number;
+    fallGravity: number;
+    maxFallSpeed: number;
+    groundLockSeconds: number;
     coyoteSeconds: number;
     bufferSeconds: number;
   };
-  upright: {
-    strength: number;
-    damping: number;
-    airFactor: number;
+  pose: {
     slopeFollow: number;
     slopeSmoothSeconds: number;
     maxSlopeDeg: number;
-  };
-  float: {
-    clearance: number;
-    reach: number;
-    frequency: number;
-    dampingRatio: number;
-    pullDown: number;
-    probeSpread: number;
-    edgeLean: number;
+    tiltHz: number;
+    tiltDamping: number;
+    leanDegPerAccel: number;
+    airPitchDeg: number;
+    leanMaxDeg: number;
+    stepHz: number;
+    landDip: number;
+    dipHz: number;
+    dipDamping: number;
+    headHz: number;
+    headDamping: number;
+    headResponse: number;
+    nodDeg: number;
+    headAirDeg: number;
+    headMaxDeg: number;
+    headLandDeg: number;
   };
   torso: {
     length: number;
     thickness: number;
+    clearance: number;
+    footprint: number;
+    stepHeight: number;
+    probeSpread: number;
+    probeReach: number;
     mass: number;
-    friction: number;
   };
   head: {
     radius: number;
-    mass: number;
     neckX: number;
     neckY: number;
     forward: number;
     up: number;
-    stiffness: number;
-    damping: number;
-    limitDeg: number;
+    reach: number;
   };
   legs: {
     frontX: number;
@@ -96,8 +103,6 @@ export interface GameConfig extends OpponentGroups {
     sections: number;
     linksPerSection: number;
     linkLength: number;
-    linkMass: number;
-    armature: number;
     baseThickness: number;
     tipThickness: number;
     hipX: number;
@@ -105,31 +110,28 @@ export interface GameConfig extends OpponentGroups {
     jointLimitDeg: number;
     rootUpDeg: number;
     rootDownDeg: number;
-    stiffness: number;
-    dampingSeconds: number;
-    maxTorque: number;
-    tipRatio: number;
-    gravityComp: number;
-    support: number;
-    brace: number;
-    friction: number;
-    softCcd: number;
+    restDownDeg: number;
+    restCurlDeg: number;
+    swayDeg: number;
+    swayHz: number;
+    swayLag: number;
+    rootHz: number;
+    tipHz: number;
+    followDamping: number;
+    followResponse: number;
+    maxSpinDeg: number;
+    walkRaiseDeg: number;
+    walkWaveDeg: number;
+    walkWaveLag: number;
+    dragDeg: number;
+    bendMaxDeg: number;
+    loose: number;
   };
   mouse: {
     relative: boolean;
     sensitivity: number;
-    pullTip: boolean;
-    pullStiffness: number;
-    pullDamping: number;
-    pullMaxForce: number;
-    pullMotor: number;
   };
   auto: {
-    idleRaiseDeg: number;
-    idleCurlDeg: number;
-    waveDeg: number;
-    waveHz: number;
-    waveLag: number;
     windSeconds: number;
     strikeSeconds: number;
     recoverSeconds: number;
@@ -140,8 +142,6 @@ export interface GameConfig extends OpponentGroups {
     sweepCurlDeg: number;
     chopSeconds: number;
     strikePower: number;
-    strikeBrace: number;
-    strikeBraceFadeDeg: number;
     reachFactor: number;
     behindPenalty: number;
     switchMargin: number;
@@ -151,7 +151,6 @@ export interface GameConfig extends OpponentGroups {
   grab: {
     radius: number;
     snapSeconds: number;
-    hangMotor: number;
     swingAccel: number;
     wriggleDeg: number;
     wriggleHz: number;
@@ -173,6 +172,9 @@ export interface GameConfig extends OpponentGroups {
     wriggleStiffness: number;
     wriggleDampingSeconds: number;
     wriggleTorque: number;
+    linkMass: number;
+    armature: number;
+    friction: number;
   };
   recorder: {
     talkRange: number;
@@ -198,12 +200,10 @@ export interface GameConfig extends OpponentGroups {
     struggleDecay: number;
     struggleGraceSeconds: number;
     struggleMouseMin: number;
-    struggleTwitch: number;
+    struggleTwistDeg: number;
     struggleWiggleDeg: number;
     struggleWiggleSeconds: number;
-    downSpin: number;
-    downTorque: number;
-    downTailStrength: number;
+    downRollDeg: number;
   };
   scripted: {
     warnSeconds: number;
@@ -214,7 +214,7 @@ export interface GameConfig extends OpponentGroups {
     pinCount: boolean;
     repinCuts: boolean;
     retrySeconds: number;
-    pinHold: number;
+    pinSeconds: number;
     lingerSeconds: number;
   };
   ground: {
@@ -277,48 +277,57 @@ export const DEFAULTS: GameConfig = {
     accel: 9, // m/s². 4m/s까지 약 0.45초
     decel: 7, // m/s². 4m/s에서 약 1.1m 미끄러진다
     airControl: 0.6, // 공중에서 가속과 감속에 곱한다
-    lever: 0.25, // 몸통 중심보다 이만큼 아래에 이동 힘을 준다. 출발할 때 앞이 들리고 멈출 때 앞으로 쏠린다
-    turnSeconds: 0.2, // 머리와 그림이 반대쪽으로 넘어가는 시간. PLAN 7.2의 꼬리 밑동과 같은 값
+    turnSeconds: 0.25, // 보는 쪽이 바뀐 뒤 몸, 머리, 꼬리가 반대쪽으로 넘어가는 시간. 천천히 출발해 천천히 멈춘다. 예전 0.2초는 같은 빠르기로 넘어갔다
   },
+  // 점프의 높이는 디자인 담당 지정이고(PLAN 9.2, 200px), 나머지는 자리값이다. 오를 때의 중력과 처음 속도는 높이와 시간에서 계산한다.
   jump: {
-    speed: 5.2, // m/s. 중력 9.81에서 약 1.4m 뛴다
-    floatOffSeconds: 0.15, // PLAN 7.2
-    coyoteSeconds: 0.1, // PLAN 7.2
-    bufferSeconds: 0.1, // PLAN 7.2
+    height: 1.33, // m. 디자인 담당이 정한 점프 높이(200px, 150px이 1m)
+    riseSeconds: 0.45, // 꼭대기까지 걸리는 시간. 짧을수록 빠르고 무겁게 뛴다. 중력 9.81이면 0.52초다
+    fallGravity: 1.25, // 내려올 때 중력에 곱한다. 1보다 크면 둥둥 뜨지 않고 내려온다(Celeste 등 플랫포머의 관례)
+    maxFallSpeed: 12, // m/s
+    groundLockSeconds: 0.08, // 뛴 직후 이 시간 동안은 땅에 닿은 것으로 보지 않는다
+    coyoteSeconds: 0.1, // PLAN 7.2. 발판 끝에서 떨어진 뒤에도 점프를 받아 주는 시간
+    bufferSeconds: 0.1, // PLAN 7.2. 착지 직전에 누른 점프를 기억하는 시간
   },
-  upright: {
-    strength: 75, // N·m/rad. M1의 40에서 꼬리가 붙은 만큼 올렸다
-    damping: 6.5, // N·m·s/rad. 위와 같은 이유로 2.5에서 올렸다
-    airFactor: 0.4, // 공중에서 세기와 감쇠에 곱한다
+  // 보이는 몸통과 머리의 자세(src/tori/pose.ts). 값마다 목표를 2차 추종(Hz, 감쇠비, 처음 반응)으로 따라간다(PLAN 7.2).
+  pose: {
     slopeFollow: 0.7, // 0이면 늘 수평, 1이면 경사와 나란히 선다
-    slopeSmoothSeconds: 0.08, // 계단에서 경사 값이 튀는 것을 고른다
-    maxSlopeDeg: 50, // 이보다 가파르면 경사로 보지 않는다
-  },
-  float: {
-    clearance: 0.15, // 몸통 아랫면과 바닥 사이. 디자인 담당 그림의 배 높이(110px). PLAN 7.2의 0.25에서 내렸다
-    reach: 0.2, // 띄우는 높이보다 이만큼 더 떨어져도 바닥을 잡는다
-    frequency: 3.2, // Hz. 스프링의 빠르기
-    dampingRatio: 0.6, // 1이면 출렁이지 않는다
-    pullDown: 5, // m/s². 바닥에서 떠오를 때 도로 당기는 가속의 상한
-    probeSpread: 0.35, // 몸통 중심에서 앞뒤 레이캐스트까지
-    edgeLean: 0.4, // 일부만 바닥 위에 있을 때 빈 쪽으로 기우는 정도
+    slopeSmoothSeconds: 0.08, // 계단에서 앞뒤 레이캐스트가 모서리를 걸쳐 재는 경사 값이 튀는 것을 고른다
+    maxSlopeDeg: 50, // 이보다 가파르면 경사로 보지 않고 오르지도 못한다
+    tiltHz: 2.5, // 몸통이 기울기를 따라가는 빠르기
+    tiltDamping: 0.7, // 1이면 출렁이지 않는다
+    leanDegPerAccel: 0.9, // 가속 1m/s²마다 머리 쪽을 드는 각. 출발하면 들고 멈추면 숙인다
+    airPitchDeg: 1.2, // 공중에서 세로 속도 1m/s마다 몸통을 드는 각. 오를 때 들고 내려올 때 숙인다
+    leanMaxDeg: 12, // 위 두 값의 상한
+    stepHz: 5, // 턱과 계단에서 한 번에 옮겨진 높이를 보이는 몸통이 따라가는 빠르기
+    landDip: 0.7, // 착지 속도에 곱해 몸통을 누르는 빠르기. 떨어지던 속도가 한 스텝에 멈추지 않고 눌림으로 이어진다. 1.33m에서 떨어지면 약 8cm 눌린다
+    dipHz: 5, // 눌린 몸통이 돌아오는 빠르기
+    dipDamping: 0.5, // 작을수록 착지 뒤에 통통 튄다
+    headHz: 5, // 머리가 숙이고 드는 빠르기
+    headDamping: 0.55,
+    headResponse: 0, // 0이면 천천히 출발한다
+    nodDeg: 3, // 가장 빨리 걸을 때 머리를 끄덕이는 폭. 발을 디딜 때마다 한 번이다
+    headAirDeg: 2.5, // 공중에서 세로 속도 1m/s마다 머리를 드는 각. 가는 쪽(위나 아래)을 본다
+    headMaxDeg: 18, // 위 값의 상한
+    headLandDeg: 40, // 착지 속도 1m/s마다 머리를 숙이는 빠르기(도/초)
   },
   torso: {
-    length: 1, // PLAN 7.2
+    length: 1, // PLAN 7.2. 맞는 판정의 몸통 길이
     thickness: 0.3, // 디자인 담당 그림의 몸통 두께(223px). PLAN 7.2의 0.4에서 줄였다
-    mass: 3, // kg, PLAN 7.2
-    friction: 0.1, // 벽과 턱에 들러붙지 않게 작게 둔다
+    clearance: 0.15, // 몸통 아랫면과 바닥 사이. 디자인 담당 그림의 배 높이(110px)
+    footprint: 0.7, // 바닥에 디디는 판정 상자의 앞뒤 길이. 앞발과 뒷발 사이를 덮는다. 길면 발판 끝 너머로 나가서야 떨어진다
+    stepHeight: 0.25, // 이보다 낮은 턱과 계단은 걸어서 오르고 내린다
+    probeSpread: 0.35, // 경사를 잴 때 몸통 중심에서 앞뒤 레이캐스트까지
+    probeReach: 0.3, // 서 있는 높이보다 이만큼 더 아래까지 바닥을 찾는다
+    mass: 3, // kg. 물건과 상대를 몸으로 밀 때 이 무게에 move.accel을 곱한 힘으로 민다
   },
   head: {
-    radius: 0.17,
-    mass: 0.4, // kg
+    radius: 0.17, // 맞는 판정의 머리 반지름
     neckX: 0.42, // 몸통 중심에서 목까지 앞쪽 거리
     neckY: 0.1, // 몸통 중심에서 목까지 위쪽 거리
     forward: 0.14, // 목에서 머리 중심까지 앞쪽 거리
     up: 0.1, // 목에서 머리 중심까지 위쪽 거리
-    stiffness: 3000, // 1/s². 목이 제자리로 돌아오는 세기. 머리는 중력에 약 106/세기(rad)만큼 숙여진다. 220이면 31도 숙여져 그림의 머리 자세가 나오지 않는다
-    damping: 60, // 1/s
-    limitDeg: 35, // 목이 꺾이는 한계
+    reach: 0.78, // 몸통 중심에서 주둥이 끝까지. 벽과 상대에 머리가 들어가지 않게 이만큼 앞을 잰다
   },
   legs: {
     frontX: 0.3, // 몸통 중심에서 앞다리까지
@@ -346,40 +355,38 @@ export const DEFAULTS: GameConfig = {
     sections: 4, // 자를 수 있는 구간 수. 디자인 담당 그림의 푸른 점이 넷이고, 점 하나가 구간 하나다(PLAN 7.3의 3에서 바꿨다)
     linksPerSection: 2,
     linkLength: 0.083, // 10마디면 꼬리 전체가 0.83m. 디자인 담당 그림의 꼬리 길이(622px)다(PLAN 7.3의 1.5m에서 줄였다)
-    linkMass: 0.07, // kg. 몸통 3kg과 43:1. 60:1을 넘기지 않는다(known-issues 1번). 0.1이면 휘두를 때 몸이 50도까지 기운다
-    armature: 0.02, // kg·m². 마디마다 더하는 회전 관성. 0이면 가벼운 마디들의 모터가 풀리지 않아 꼬리가 구겨진다(known-issues 12번)
-    baseThickness: 0.18,
+    baseThickness: 0.18, // 잘린 조각의 충돌 굵기. 그림의 굵기는 look.tailBase다
     tipThickness: 0.05,
     hipX: 0.37, // 몸통 중심에서 밑동까지 뒤쪽 거리. 0이면 밑동이 가운데라 돌아설 때 옮기지 않는다(PLAN 7.2의 나)
     hipY: 0.02, // 몸통 중심보다 이만큼 위에 붙는다
-    jointLimitDeg: 35, // PLAN 7.3
+    jointLimitDeg: 35, // PLAN 7.3. 관절 하나가 꺾이는 한계. 넘으면 부드럽게 눌러 둔다
     rootUpDeg: 160, // 밑동이 뒤쪽 수평에서 위로(등 너머로) 도는 한계
     rootDownDeg: 60, // 밑동이 뒤쪽 수평에서 아래로 도는 한계
-    stiffness: 300, // N·m/rad. 밑동 관절의 모터 강성. 끝으로 갈수록 tipRatio까지 줄어든다. 70이면 목표를 1m 넘게 지나쳤다 돌아온다
-    dampingSeconds: 0.2, // 감쇠를 강성으로 나눈 값. 크면 천천히 따라온다
-    maxTorque: 50, // N·m. 밑동 관절의 힘 상한. 작으면 끝이 늦게 따라오고 무거운 것을 들면 처진다
-    tipRatio: 0.12, // 끝 관절의 강성과 힘 상한이 밑동의 몇 배인지
-    gravityComp: 0.8, // 꼬리 무게로 처지는 만큼을 목표 각에 미리 더하는 비율
-    support: 0.9, // 꼬리 때문에 옮겨 간 무게중심을 다리가 받쳐 주는 비율. 1이면 가만히 있을 때 기울지 않는다
-    brace: 0.65, // 발이 바닥에 있을 때 다리가 꼬리의 반동을 버티는 비율. 0이면 반동이 모두 몸에 실린다
-    friction: 0.5,
-    softCcd: 0.3, // 빠른 마디가 얇은 물건을 지나치지 않게 미리 살피는 거리
+    // 쉬는 자세는 디자인 담당 그림의 꼬리다(src/tori/drawing.ts의 TAIL_REST_DEG). 두 방식이 같이 쓴다.
+    restDownDeg: 18, // 밑동이 뒤쪽 수평에서 내려가는 각
+    restCurlDeg: 2, // 관절마다 위로 말리는 각. 꼬리가 바닥에 닿기 전에 수평으로 펴지고 끝이 살짝 들린다
+    swayDeg: 2.5, // 쉴 때 관절마다 살랑이는 폭. 걸으면 걸음의 물결로 바뀐다
+    swayHz: 0.6,
+    swayLag: 0.45, // 관절 하나마다 물결이 늦어지는 각(라디안)
+    // 관절마다 목표 각을 2차 추종으로 따라간다. 끝으로 갈수록 느려서 채찍처럼 뒤따른다(PLAN 7.3).
+    rootHz: 5, // 밑동 관절이 따라가는 빠르기
+    tipHz: 1.8, // 끝 관절이 따라가는 빠르기. 밑동과의 사이는 곱으로 잇는다
+    followDamping: 0.55, // 1보다 작으면 멈출 때 끝이 한 번 넘어갔다 돌아온다
+    followResponse: 0, // 0이면 천천히 출발한다
+    maxSpinDeg: 1500, // 관절 하나가 도는 빠르기의 상한(도/초). 꼬리 끝이 1m 밖에서 돌아도 26m/s를 넘지 않는다
+    walkRaiseDeg: 10, // 가장 빨리 걸을 때 밑동을 드는 각
+    walkWaveDeg: 3.5, // 가장 빨리 걸을 때 관절마다 흔드는 폭. 걸음 박자에 맞춰 밑동에서 끝으로 물결이 간다
+    walkWaveLag: 0.55, // 관절 하나마다 물결이 늦어지는 각(라디안)
+    dragDeg: 1.2, // 몸이 움직이는 속도 1m/s마다 관절을 뒤로 휘는 각. 오를 때 처지고 내려올 때 들린다
+    bendMaxDeg: 7, // 위 값으로 관절 하나가 휘는 상한
+    loose: 0.35, // 조작 방식이 꼬리로 무언가를 노릴 때 위의 물결과 뒤따름을 얹는 비율
   },
   mouse: {
     relative: false, // 켜면 상대 커서(포인터 잠금), 끄면 절대 커서
     sensitivity: 1, // 상대 커서에서 마우스 움직임에 곱한다
-    pullTip: false, // 개발자용. 켜면 IK 자세 대신 꼬리 끝만 목표점으로 당긴다
-    pullStiffness: 60, // N/m
-    pullDamping: 6, // N·s/m
-    pullMaxForce: 25, // N. 반작용은 엉덩이에 되돌린다
-    pullMotor: 0.07, // 끝만 당길 때 꼬리를 펴는 모터의 세기 배율. 너무 작으면 꼬리가 말려 엉킨다
   },
+  // B 방식의 휘두르기는 2단계에서 새 꼬리(0.83m)와 디자인 담당의 공격 범위에 맞춰 다시 짠다. 지금은 예전 곡선이다.
   auto: {
-    idleRaiseDeg: -18, // 평소 밑동을 뒤쪽 수평에서 드는 각. 그림처럼 꼬리를 18도 아래로 내려 바닥 가까이 둔다
-    idleCurlDeg: 2, // 평소 관절마다 위로 말리는 각. 꼬리가 바닥에 닿기 전에 수평으로 펴지고 끝이 살짝 들린다
-    waveDeg: 6, // 살랑이는 폭(관절마다)
-    waveHz: 0.7,
-    waveLag: 0.5, // 관절 하나마다 물결이 늦어지는 각(라디안)
     windSeconds: 0, // 휘두르기 전 뒤로 젖히는 시간. 결투에서 누르자마자 나가도록 0.08에서 0으로 줄였다(1단계)
     strikeSeconds: 0.45, // 앞으로 넘기는 시간
     recoverSeconds: 0.3, // 평소 자세로 돌아오는 시간
@@ -389,9 +396,7 @@ export const DEFAULTS: GameConfig = {
     strikeCurlDeg: 10, // 내려칠 때 관절마다 말리는 각(양수면 앞으로). 꼬리 끝이 몸 앞 아래로 감겨 바닥의 물건까지 닿는다
     sweepCurlDeg: 0, // 넘길 때 관절마다 말리는 각. 곧게 넘겨야 머리 위를 빨리 지난다
     chopSeconds: 0.08, // 넘기기 시작하고 이 시간이 지나면 strikeCurlDeg로 감아 내려친다. 처음부터 감으면 끝이 느려져 바닥의 물건을 못 친다
-    strikePower: 2.5, // 칠 때 모터 세기 배율. 1.2에서는 누른 뒤 0.4~0.45초에 몸 앞을 쳤고, 지금 값들로 0.25~0.27초에 친다(PLAN 7.3)
-    strikeBrace: 1.2, // 칠 때 다리가 꼬리의 반동을 버티는 비율. 평소 값(tail.brace 0.65)이면 2.5배 세기에서 몸이 46도 기운다
-    strikeBraceFadeDeg: 25, // 칠 때 버티는 토크가 몸이 기운 쪽으로 밀면, 기울기가 이 각에 닿을 때 버티지 않는다
+    strikePower: 2.5, // 칠 때 꼬리가 따라가는 빠르기 배율
     reachFactor: 2, // 꼬리 길이의 몇 배 안에 있는 것을 잡으러 가는지
     behindPenalty: 0.8, // 등진 쪽에 있는 것은 이만큼 더 먼 것으로 친다
     switchMargin: 0.3, // 노리던 것보다 이만큼 더 가까워야 바꾼다
@@ -401,7 +406,6 @@ export const DEFAULTS: GameConfig = {
   grab: {
     radius: 0.32, // 꼬리 끝에서 이 안에 있으면 잡힌다
     snapSeconds: 0.12, // 잡은 자리까지 끝이 붙는 시간
-    hangMotor: 0.15, // 가지에 걸린 동안 모터 세기 배율
     swingAccel: 5, // m/s². 매달려서 이동 키를 누를 때
     wriggleDeg: 12, // 잡기 능력이 꺼졌을 때 꼬리 끝이 꼼지락거리는 폭
     wriggleHz: 4,
@@ -423,6 +427,10 @@ export const DEFAULTS: GameConfig = {
     wriggleStiffness: 15, // N·m/rad
     wriggleDampingSeconds: 0.01, // 감쇠를 강성으로 나눈 값. 0.05면 감쇠가 흔들림을 붙잡아 폭이 절반으로 준다
     wriggleTorque: 4, // N·m. 관절 하나의 힘 상한. 이 값에서 2초 동안 바닥을 0.4m쯤 꿈틀거리며 움직인다
+    // 잘린 조각은 캐릭터가 아니라서 물리 바디로 떨어뜨린다(PLAN 2.9)
+    linkMass: 0.07, // kg. 잘린 마디 하나의 질량
+    armature: 0.02, // kg·m². 마디마다 더하는 회전 관성. 0이면 가벼운 마디들의 모터가 풀리지 않아 구겨진다(known-issues 12번)
+    friction: 0.5,
   },
   recorder: {
     talkRange: 1.4, // 기록관 발밑에서 토리 몸통 중심까지 가로로 이 안이면 말을 걸 수 있다
@@ -448,12 +456,10 @@ export const DEFAULTS: GameConfig = {
     struggleDecay: 0.2, // 가만히 있으면 1초에 주는 게이지
     struggleGraceSeconds: 0.4, // 버둥거린 뒤 게이지가 줄기 시작할 때까지
     struggleMouseMin: 0.15, // m. 마우스가 한쪽으로 이만큼 움직인 뒤 방향이 바뀌어야 한 번으로 센다. 손 떨림은 세지 않는다
-    struggleTwitch: 0.6, // N·m·s. 한 번 버둥거릴 때 몸에 주는 회전 충격. 첫 입력부터 눈에 보이게 반응한다(PLAN 7.6)
+    struggleTwistDeg: 10, // 한 번 버둥거릴 때 몸이 비틀리는 정도(도). 첫 입력부터 눈에 보이게 반응한다(PLAN 7.6)
     struggleWiggleDeg: 25, // 한 번 버둥거릴 때 꼬리 관절마다 흔드는 폭
     struggleWiggleSeconds: 0.2, // 한 번 버둥거릴 때 꼬리를 흔드는 시간
-    downSpin: 4, // rad/s. 쓰러질 때 밀려난 쪽으로 몸이 도는 속도
-    downTorque: 40, // N·m/rad. 쓰러진 몸을 배가 위로 가게 뒤집어 두는 세기. 0이면 엎드린 채 쓰러진다
-    downTailStrength: 0.15, // 쓰러져 있을 때 꼬리 모터 세기 배율. 작으면 꼬리가 늘어진다
+    downRollDeg: 180, // 쓰러질 때 밀려난 쪽으로 몸이 도는 각. 180이면 배가 위로 가고, 0이면 엎드린 채 쓰러진다
   },
   // 튜닝 패널에서 결투 묶음 바로 뒤에 나오도록 여기에 둔다
   ...OPPONENT_DEFAULTS,
@@ -467,7 +473,7 @@ export const DEFAULTS: GameConfig = {
     pinCount: true, // 깔려 있는 동안 심판이 센다. 끄면 자를 구간이 있는 한 세지 않는다
     repinCuts: true, // 회귀한 뒤 또 깔리면 처음처럼 버둥거려 자른다. 끄면 자르지 않고 기록관 앞으로 돌아가 다시 한다(11.1의 4번)
     retrySeconds: 1.5, // repinCuts를 끈 때, 다시 깔린 뒤 기록관 앞으로 돌아갈 때까지
-    pinHold: 400, // N/m. 깔린 몸통을 구조물 밑에 붙잡아 두는 세기
+    pinSeconds: 0.15, // 깔린 몸이 구조물 밑으로 끌려 들어가는 시간
     lingerSeconds: 1, // 빗나간 구조물이 바닥에 남아 있다가 사라질 때까지
   },
   ground: {
@@ -549,38 +555,47 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'move.accel': { label: '가속 (m/s²)', min: 0.5, max: 60, step: 0.5 },
   'move.decel': { label: '감속 (m/s²)', min: 0.5, max: 60, step: 0.5 },
   'move.airControl': { label: '공중 조작 배율', min: 0, max: 1.5, step: 0.05 },
-  'move.lever': { label: '출발과 정지 쏠림 (m)', min: 0, max: 0.8, step: 0.01 },
-  'move.turnSeconds': { label: '방향 전환 (초)', min: 0.05, max: 1, step: 0.01 },
-  'jump.speed': { label: '점프 속도 (m/s)', min: 1, max: 12, step: 0.1 },
-  'jump.floatOffSeconds': { label: '뛴 뒤 띄우기 끄기 (초)', min: 0, max: 0.5, step: 0.01 },
+  'move.turnSeconds': { label: '돌아서는 시간 (초)', min: 0.05, max: 1, step: 0.01 },
+  'jump.height': { label: '점프 높이 (m)', min: 0.2, max: 3, step: 0.01 },
+  'jump.riseSeconds': { label: '꼭대기까지 (초)', min: 0.2, max: 1, step: 0.01 },
+  'jump.fallGravity': { label: '내려올 때 중력 배율', min: 0.5, max: 3, step: 0.05 },
+  'jump.maxFallSpeed': { label: '낙하 속도 상한 (m/s)', min: 2, max: 30, step: 0.5 },
+  'jump.groundLockSeconds': { label: '뛴 뒤 땅 무시 (초)', min: 0, max: 0.3, step: 0.01 },
   'jump.coyoteSeconds': { label: '떨어진 뒤 점프 허용 (초)', min: 0, max: 0.5, step: 0.01 },
   'jump.bufferSeconds': { label: '착지 전 점프 기억 (초)', min: 0, max: 0.5, step: 0.01 },
-  'upright.strength': { label: '직립 세기 (N·m/rad)', min: 0, max: 150, step: 1 },
-  'upright.damping': { label: '직립 감쇠', min: 0, max: 10, step: 0.1 },
-  'upright.airFactor': { label: '공중 직립 배율', min: 0, max: 1, step: 0.05 },
-  'upright.slopeFollow': { label: '경사 따라 눕기', min: 0, max: 1, step: 0.05 },
-  'upright.slopeSmoothSeconds': { label: '경사 고르기 (초)', min: 0, max: 0.5, step: 0.01 },
-  'upright.maxSlopeDeg': { label: '경사로 보는 한계 (도)', min: 10, max: 70, step: 1 },
-  'float.clearance': { label: '띄우는 높이 (m)', min: 0.05, max: 0.8, step: 0.01 },
-  'float.reach': { label: '바닥 잡는 거리 (m)', min: 0.02, max: 0.6, step: 0.01 },
-  'float.frequency': { label: '스프링 빠르기 (Hz)', min: 0.5, max: 6, step: 0.1 },
-  'float.dampingRatio': { label: '스프링 감쇠비', min: 0, max: 1.5, step: 0.05 },
-  'float.pullDown': { label: '바닥으로 당기기 (m/s²)', min: 0, max: 40, step: 0.5 },
-  'float.probeSpread': { label: '앞뒤 감지 간격 (m)', min: 0, max: 0.8, step: 0.01 },
-  'float.edgeLean': { label: '발판 끝 기울기', min: 0, max: 1, step: 0.05 },
+  'pose.slopeFollow': { label: '경사 따라 눕기', min: 0, max: 1, step: 0.05 },
+  'pose.slopeSmoothSeconds': { label: '경사 고르기 (초)', min: 0, max: 0.5, step: 0.01 },
+  'pose.maxSlopeDeg': { label: '오르는 경사 한계 (도)', min: 10, max: 70, step: 1 },
+  'pose.tiltHz': { label: '기울기 따라가기 (Hz)', min: 0.3, max: 10, step: 0.1 },
+  'pose.tiltDamping': { label: '기울기 감쇠비', min: 0.1, max: 2, step: 0.05 },
+  'pose.leanDegPerAccel': { label: '출발 멈춤 쏠림 (도/m/s²)', min: 0, max: 3, step: 0.05 },
+  'pose.airPitchDeg': { label: '공중 몸 들기 (도/m/s)', min: 0, max: 5, step: 0.1 },
+  'pose.leanMaxDeg': { label: '쏠림 상한 (도)', min: 0, max: 40, step: 1 },
+  'pose.stepHz': { label: '턱 오르기 따라가기 (Hz)', min: 0.5, max: 20, step: 0.5 },
+  'pose.landDip': { label: '착지 눌림', min: 0, max: 1.5, step: 0.05 },
+  'pose.dipHz': { label: '눌림 돌아오기 (Hz)', min: 0.5, max: 12, step: 0.1 },
+  'pose.dipDamping': { label: '눌림 감쇠비', min: 0.1, max: 2, step: 0.05 },
+  'pose.headHz': { label: '머리 따라가기 (Hz)', min: 0.5, max: 15, step: 0.1 },
+  'pose.headDamping': { label: '머리 감쇠비', min: 0.1, max: 2, step: 0.05 },
+  'pose.headResponse': { label: '머리 처음 반응', min: -1, max: 3, step: 0.1 },
+  'pose.nodDeg': { label: '걸을 때 끄덕임 (도)', min: 0, max: 15, step: 0.5 },
+  'pose.headAirDeg': { label: '공중 머리 들기 (도/m/s)', min: 0, max: 8, step: 0.1 },
+  'pose.headMaxDeg': { label: '머리 들기 상한 (도)', min: 0, max: 45, step: 1 },
+  'pose.headLandDeg': { label: '착지 머리 숙임 (도/초)', min: 0, max: 150, step: 1 },
   'torso.length': { label: '길이 (m)', min: 0.5, max: 2, step: 0.05, rebuild: true },
   'torso.thickness': { label: '굵기 (m)', min: 0.2, max: 0.5, step: 0.01, rebuild: true },
-  'torso.mass': { label: '질량 (kg)', min: 0.5, max: 20, step: 0.1, rebuild: true },
-  'torso.friction': { label: '마찰', min: 0, max: 2, step: 0.01 },
+  'torso.clearance': { label: '배 높이 (m)', min: 0.05, max: 0.5, step: 0.01, rebuild: true },
+  'torso.footprint': { label: '디디는 길이 (m)', min: 0.2, max: 1.4, step: 0.05, rebuild: true },
+  'torso.stepHeight': { label: '걸어 오르는 턱 (m)', min: 0, max: 0.5, step: 0.01 },
+  'torso.probeSpread': { label: '경사 재는 간격 (m)', min: 0.05, max: 0.8, step: 0.01 },
+  'torso.probeReach': { label: '바닥 찾는 거리 (m)', min: 0.05, max: 1, step: 0.01 },
+  'torso.mass': { label: '미는 무게 (kg)', min: 0.5, max: 20, step: 0.1 },
   'head.radius': { label: '반지름 (m)', min: 0.05, max: 0.4, step: 0.01, rebuild: true },
-  'head.mass': { label: '질량 (kg)', min: 0.05, max: 3, step: 0.05, rebuild: true },
   'head.neckX': { label: '목 앞쪽 거리 (m)', min: 0, max: 1, step: 0.01, rebuild: true },
   'head.neckY': { label: '목 위쪽 거리 (m)', min: -0.5, max: 0.5, step: 0.01, rebuild: true },
   'head.forward': { label: '머리 앞쪽 거리 (m)', min: -0.5, max: 0.5, step: 0.01, rebuild: true },
   'head.up': { label: '머리 위쪽 거리 (m)', min: -0.5, max: 0.5, step: 0.01, rebuild: true },
-  'head.stiffness': { label: '목 세기', min: 0, max: 5000, step: 50 },
-  'head.damping': { label: '목 감쇠', min: 0, max: 150, step: 1 },
-  'head.limitDeg': { label: '목 꺾임 한계 (도)', min: 0, max: 120, step: 1 },
+  'head.reach': { label: '주둥이까지 (m)', min: 0.2, max: 1.5, step: 0.01 },
   'legs.frontX': { label: '앞다리 거리 (m)', min: 0, max: 1, step: 0.01, rebuild: true },
   'legs.hindX': { label: '뒷다리 거리 (m)', min: 0, max: 1, step: 0.01, rebuild: true },
   'legs.hipY': { label: '다리 붙는 높이 (m)', min: -0.3, max: 0.3, step: 0.01, rebuild: true },
@@ -604,36 +619,31 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'tail.sections': { label: '자를 수 있는 구간 수', min: 0, max: 5, step: 1, rebuild: true },
   'tail.linksPerSection': { label: '구간마다 마디 수', min: 1, max: 4, step: 1, rebuild: true },
   'tail.linkLength': { label: '마디 길이 (m)', min: 0.05, max: 0.25, step: 0.005, rebuild: true },
-  'tail.linkMass': { label: '마디 질량 (kg)', min: 0.05, max: 0.4, step: 0.01, rebuild: true },
-  'tail.armature': { label: '마디 회전 관성 (kg·m²)', min: 0.003, max: 0.1, step: 0.001, rebuild: true },
-  'tail.baseThickness': { label: '밑동 굵기 (m)', min: 0.06, max: 0.3, step: 0.01, rebuild: true },
-  'tail.tipThickness': { label: '끝 굵기 (m)', min: 0.04, max: 0.3, step: 0.01, rebuild: true },
+  'tail.baseThickness': { label: '잘린 조각 밑동 굵기 (m)', min: 0.06, max: 0.3, step: 0.01, rebuild: true },
+  'tail.tipThickness': { label: '잘린 조각 끝 굵기 (m)', min: 0.04, max: 0.3, step: 0.01, rebuild: true },
   'tail.hipX': { label: '밑동 뒤쪽 거리 (m)', min: 0, max: 0.8, step: 0.01, rebuild: true },
   'tail.hipY': { label: '밑동 높이 (m)', min: -0.2, max: 0.2, step: 0.01, rebuild: true },
   'tail.jointLimitDeg': { label: '마디 꺾임 한계 (도)', min: 5, max: 80, step: 1 },
   'tail.rootUpDeg': { label: '밑동 위로 한계 (도)', min: 30, max: 165, step: 1 },
   'tail.rootDownDeg': { label: '밑동 아래로 한계 (도)', min: 0, max: 80, step: 1 },
-  'tail.stiffness': { label: '모터 강성 (N·m/rad)', min: 10, max: 900, step: 1 },
-  'tail.dampingSeconds': { label: '모터 감쇠 (초)', min: 0.02, max: 0.5, step: 0.01 },
-  'tail.maxTorque': { label: '힘 상한 (N·m)', min: 1, max: 120, step: 0.5 },
-  'tail.tipRatio': { label: '끝 관절 세기 비율', min: 0.02, max: 1, step: 0.01 },
-  'tail.gravityComp': { label: '처짐 보정', min: 0, max: 1, step: 0.05 },
-  'tail.support': { label: '꼬리 무게 받치기', min: 0, max: 1, step: 0.05 },
-  'tail.brace': { label: '반동 버티기', min: 0, max: 1, step: 0.05 },
-  'tail.friction': { label: '마찰', min: 0, max: 2, step: 0.01 },
-  'tail.softCcd': { label: '빠른 충돌 살피기 (m)', min: 0, max: 1, step: 0.05 },
+  'tail.restDownDeg': { label: '쉴 때 밑동 내리기 (도)', min: -40, max: 80, step: 1 },
+  'tail.restCurlDeg': { label: '쉴 때 말림 (도)', min: -20, max: 30, step: 0.5 },
+  'tail.swayDeg': { label: '살랑이는 폭 (도)', min: 0, max: 20, step: 0.5 },
+  'tail.swayHz': { label: '살랑이는 빠르기 (Hz)', min: 0, max: 4, step: 0.1 },
+  'tail.swayLag': { label: '살랑임 늦어짐 (rad)', min: 0, max: 2, step: 0.05 },
+  'tail.rootHz': { label: '밑동 따라가기 (Hz)', min: 0.3, max: 20, step: 0.1 },
+  'tail.tipHz': { label: '끝 따라가기 (Hz)', min: 0.3, max: 20, step: 0.1 },
+  'tail.followDamping': { label: '따라가기 감쇠비', min: 0.1, max: 2, step: 0.05 },
+  'tail.followResponse': { label: '따라가기 처음 반응', min: -1, max: 3, step: 0.1 },
+  'tail.maxSpinDeg': { label: '도는 빠르기 상한 (도/초)', min: 90, max: 5000, step: 10 },
+  'tail.walkRaiseDeg': { label: '걸을 때 밑동 들기 (도)', min: -30, max: 60, step: 1 },
+  'tail.walkWaveDeg': { label: '걸을 때 물결 폭 (도)', min: 0, max: 20, step: 0.5 },
+  'tail.walkWaveLag': { label: '걸음 물결 늦어짐 (rad)', min: 0, max: 2, step: 0.05 },
+  'tail.dragDeg': { label: '몸에 끌림 (도/m/s)', min: 0, max: 5, step: 0.05 },
+  'tail.bendMaxDeg': { label: '끌림 상한 (도)', min: 0, max: 30, step: 0.5 },
+  'tail.loose': { label: '노릴 때 물결 비율', min: 0, max: 1, step: 0.05 },
   'mouse.relative': { label: '상대 커서 (포인터 잠금)' },
   'mouse.sensitivity': { label: '상대 커서 감도', min: 0.2, max: 4, step: 0.05 },
-  'mouse.pullTip': { label: '끝만 당기기 (개발자용)' },
-  'mouse.pullStiffness': { label: '당기기 강성 (N/m)', min: 10, max: 400, step: 5 },
-  'mouse.pullDamping': { label: '당기기 감쇠', min: 0, max: 30, step: 0.5 },
-  'mouse.pullMaxForce': { label: '당기는 힘 상한 (N)', min: 1, max: 120, step: 1 },
-  'mouse.pullMotor': { label: '당길 때 모터 배율', min: 0, max: 1, step: 0.01 },
-  'auto.idleRaiseDeg': { label: '평소 드는 각 (도)', min: -40, max: 120, step: 1 },
-  'auto.idleCurlDeg': { label: '평소 말림 (도)', min: -20, max: 30, step: 0.5 },
-  'auto.waveDeg': { label: '살랑이는 폭 (도)', min: 0, max: 20, step: 0.5 },
-  'auto.waveHz': { label: '살랑이는 빠르기 (Hz)', min: 0, max: 4, step: 0.1 },
-  'auto.waveLag': { label: '물결 늦어짐 (rad)', min: 0, max: 2, step: 0.05 },
   'auto.windSeconds': { label: '젖히는 시간 (초)', min: 0, max: 0.6, step: 0.01 },
   'auto.strikeSeconds': { label: '치는 시간 (초)', min: 0.05, max: 1, step: 0.01 },
   'auto.recoverSeconds': { label: '돌아오는 시간 (초)', min: 0.05, max: 1, step: 0.01 },
@@ -643,9 +653,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'auto.strikeCurlDeg': { label: '칠 때 말림 (도)', min: -30, max: 30, step: 0.5 },
   'auto.sweepCurlDeg': { label: '넘길 때 말림 (도)', min: -30, max: 30, step: 0.5 },
   'auto.chopSeconds': { label: '내려치기까지 (초)', min: 0, max: 1, step: 0.01 },
-  'auto.strikePower': { label: '칠 때 세기 배율', min: 0.5, max: 5, step: 0.1 },
-  'auto.strikeBrace': { label: '칠 때 반동 버티기', min: 0, max: 1.5, step: 0.05 },
-  'auto.strikeBraceFadeDeg': { label: '칠 때 버티기 줄이는 기울기 (도)', min: 1, max: 90, step: 1 },
+  'auto.strikePower': { label: '칠 때 빠르기 배율', min: 0.5, max: 5, step: 0.1 },
   'auto.reachFactor': { label: '잡으러 가는 거리 배율', min: 0.5, max: 3, step: 0.05 },
   'auto.behindPenalty': { label: '등진 쪽 거리 더하기 (m)', min: 0, max: 3, step: 0.05 },
   'auto.switchMargin': { label: '대상 바꾸기 여유 (m)', min: 0, max: 2, step: 0.05 },
@@ -653,7 +661,6 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'auto.carryUp': { label: '들 때 높이 (m)', min: 0, max: 1.5, step: 0.05 },
   'grab.radius': { label: '잡히는 거리 (m)', min: 0.05, max: 0.6, step: 0.01 },
   'grab.snapSeconds': { label: '끝이 붙는 시간 (초)', min: 0.02, max: 0.5, step: 0.01 },
-  'grab.hangMotor': { label: '매달릴 때 모터 배율', min: 0, max: 1, step: 0.01 },
   'grab.swingAccel': { label: '매달려 흔드는 가속 (m/s²)', min: 0, max: 20, step: 0.5 },
   'grab.wriggleDeg': { label: '꼼지락 폭 (도)', min: 0, max: 30, step: 1 },
   'grab.wriggleHz': { label: '꼼지락 빠르기 (Hz)', min: 0.5, max: 10, step: 0.5 },
@@ -671,6 +678,9 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'cut.wriggleStiffness': { label: '꿈틀 모터 강성 (N·m/rad)', min: 1, max: 60, step: 1 },
   'cut.wriggleDampingSeconds': { label: '꿈틀 모터 감쇠 (초)', min: 0, max: 0.3, step: 0.01 },
   'cut.wriggleTorque': { label: '꿈틀 힘 상한 (N·m)', min: 0.2, max: 20, step: 0.1 },
+  'cut.linkMass': { label: '잘린 마디 질량 (kg)', min: 0.02, max: 0.4, step: 0.01 },
+  'cut.armature': { label: '잘린 마디 회전 관성', min: 0.003, max: 0.1, step: 0.001 },
+  'cut.friction': { label: '잘린 꼬리 마찰', min: 0, max: 2, step: 0.01 },
   'recorder.talkRange': { label: '말 거는 가로 거리 (m)', min: 0.3, max: 4, step: 0.05 },
   'recorder.talkHeight': { label: '말 거는 세로 거리 (m)', min: 0.3, max: 4, step: 0.05 },
   'duel.toriHealth': { label: '토리 체력', min: 1, max: 500, step: 1, rebuild: true },
@@ -692,12 +702,10 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'duel.struggleDecay': { label: '게이지 줄기 (1초에)', min: 0, max: 2, step: 0.05 },
   'duel.struggleGraceSeconds': { label: '줄기 전 기다림 (초)', min: 0, max: 2, step: 0.05 },
   'duel.struggleMouseMin': { label: '마우스 흔들기 폭 (m)', min: 0.02, max: 1, step: 0.01 },
-  'duel.struggleTwitch': { label: '버둥거림 꿈틀 세기', min: 0, max: 3, step: 0.05 },
+  'duel.struggleTwistDeg': { label: '버둥거림 비틀기 (도)', min: 0, max: 40, step: 1 },
   'duel.struggleWiggleDeg': { label: '버둥거림 꼬리 폭 (도)', min: 0, max: 35, step: 1 },
   'duel.struggleWiggleSeconds': { label: '버둥거림 꼬리 시간 (초)', min: 0.05, max: 1, step: 0.01 },
-  'duel.downSpin': { label: '쓰러질 때 도는 속도 (rad/s)', min: 0, max: 15, step: 0.1 },
-  'duel.downTorque': { label: '쓰러지면 뒤집기 (N·m/rad)', min: 0, max: 150, step: 1 },
-  'duel.downTailStrength': { label: '쓰러진 꼬리 모터 배율', min: 0, max: 1, step: 0.01 },
+  'duel.downRollDeg': { label: '쓰러질 때 도는 각 (도)', min: 0, max: 180, step: 5 },
   ...OPPONENT_META,
   'scripted.warnSeconds': { label: '예고 시간 (초)', min: 0.2, max: 5, step: 0.1 },
   'scripted.aimSpeed': { label: '예고 중 따라오기 (m/s)', min: 0, max: 10, step: 0.1 },
@@ -707,7 +715,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'scripted.pinCount': { label: '깔리면 심판 카운트' },
   'scripted.repinCuts': { label: '다시 깔리면 자르기' },
   'scripted.retrySeconds': { label: '다시 하기까지 (초)', min: 0.2, max: 5, step: 0.1 },
-  'scripted.pinHold': { label: '깔린 몸 붙잡기 (N/m)', min: 0, max: 2000, step: 10 },
+  'scripted.pinSeconds': { label: '깔려 끌려가는 시간 (초)', min: 0.02, max: 1, step: 0.01 },
   'scripted.lingerSeconds': { label: '빗나간 구조물 남기 (초)', min: 0, max: 5, step: 0.1 },
   'ground.friction': { label: '바닥 마찰 (물건, 꼬리)', min: 0, max: 2, step: 0.01 },
   'ground.slipperyAccel': { label: '미끄러운 바닥 가속 배율', min: 0.02, max: 1, step: 0.02 },
@@ -754,8 +762,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
 export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   move: '이동',
   jump: '점프',
-  upright: '직립',
-  float: '띄우기',
+  pose: '자세',
   torso: '몸통',
   head: '머리',
   legs: '다리 그림',
@@ -778,7 +785,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
 };
 
 /** 패널을 열었을 때 펼쳐 둘 묶음. 나머지는 접어 둔다. */
-export const OPEN_GROUPS: readonly (keyof GameConfig)[] = ['move', 'tail', 'mouse', 'auto'];
+export const OPEN_GROUPS: readonly (keyof GameConfig)[] = ['move', 'jump', 'pose', 'tail'];
 
 // ---- 경로로 값을 읽고 쓰는 도우미 ----
 

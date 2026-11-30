@@ -51,10 +51,10 @@ export class DebugDraw {
     }
   }
 
-  private drawTargetPose({ tail, torso, turn }: Simulation['tori']): void {
+  private drawTargetPose({ tail, tilt }: Simulation['tori']): void {
     const length = tail.length / tail.links.length;
-    let { x, y } = tail.hip(turn);
-    let angle = torso.rotation();
+    let { x, y } = tail.hip;
+    let angle = tilt;
     this.graphics.lineStyle(LINE_WIDTH, TARGET_POSE_COLOR, 1);
     for (const joint of tail.targetPose) {
       angle += joint;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS } from '../src/config/defaults';
 import { LegRig } from '../src/view/legs';
 
-const STAND_Y = -(DEFAULTS.float.clearance + DEFAULTS.torso.thickness / 2);
+const STAND_Y = -(DEFAULTS.torso.clearance + DEFAULTS.torso.thickness / 2);
 const SIDE_GAP = 0.08;
 
 /** 평지(바닥 y = 0)를 정해진 속도로 움직이는 몸에 다리를 붙여 돌린다 */
@@ -29,7 +29,7 @@ class Walk {
     if (!this.grounded) {
       this.vy += this.config.physics.gravity / this.fps;
       this.y += this.vy / this.fps;
-      if (this.vy > 0 && this.y >= STAND_Y - this.config.float.reach) {
+      if (this.vy > 0 && this.y >= STAND_Y - this.config.torso.probeReach) {
         this.grounded = true;
         this.y = STAND_Y;
       }
@@ -53,7 +53,8 @@ class Walk {
 
   jump(): void {
     this.grounded = false;
-    this.vy = -this.config.jump.speed;
+    const { height, riseSeconds } = this.config.jump;
+    this.vy = -(2 * height) / riseSeconds;
   }
 
   lifted(): boolean[] {

@@ -5,6 +5,7 @@ import type { Scheme } from '../src/config/presets';
 import { initPhysics } from '../src/physics/world';
 import type { FoePhase } from '../src/sim/opponent';
 import { Simulation } from '../src/sim/simulation';
+import { tailOverlaps } from '../src/sim/strike';
 import type { GameState } from '../src/state/gameState';
 import { alternateKeys, Duelist, duelRoom, faceToFace, PASSIVE, RECORDER } from './duelist';
 import { ground, room } from './testRooms';
@@ -45,7 +46,7 @@ describe('꼬리 타격 피해', () => {
       const t = Math.min(1, time / 3);
       run.point(0.2 + t, -1.4 + 1.5 * t);
       const { collider } = run.foe;
-      touched ||= run.sim.tori.tail.links.some((link) => collider.intersectsShape(link.collider.shape, link.collider.translation(), link.collider.rotation()));
+      touched ||= tailOverlaps(run.sim.tori, DEFAULTS, collider);
     });
     expect(touched).toBe(true);
     expect(run.foe.health).toBe(before);
@@ -202,13 +203,13 @@ describe('결투 1 상대', () => {
     expect(run.events).toContain('tori-hurt');
     expect(run.duel.toriHealth).toBeLessThan(run.duel.toriMaxHealth);
     const away = Math.sign(run.center.x - run.foe.x);
-    expect(run.sim.tori.torso.linvel().x * away).toBeGreaterThan(2);
+    expect(run.sim.tori.velocity.x * away).toBeGreaterThan(2);
     expect(run.duel.stagger).toBeGreaterThan(0);
     expect(run.duel.invulnerable).toBeGreaterThan(run.duel.stagger);
     // 경직 동안 반대로 가는 키를 눌러도 계속 밀려난다
     run.input.moveX = -away;
     run.seconds(DEFAULTS.duel.hurtStaggerSeconds - FIXED_DT);
-    expect(run.sim.tori.torso.linvel().x * away).toBeGreaterThan(0);
+    expect(run.sim.tori.velocity.x * away).toBeGreaterThan(0);
   });
 });
 
@@ -227,10 +228,12 @@ describe('B 방식 휘두르기', () => {
     let tilt = 0;
     run.seconds(0.9, (time) => {
       const center = run.center;
-      tilt = Math.max(tilt, Math.abs(run.sim.tori.torso.rotation()) / DEG);
-      for (const { body } of run.sim.tori.tail.links) {
-        const { x, y } = body.translation();
-        const { x: vx, y: vy } = body.linvel();
+      tilt = Math.max(tilt, Math.abs(run.sim.tori.tilt) / DEG);
+      const { tail } = run.sim.tori;
+      for (let i = 0; i < tail.links.length; i += 1) {
+        const [from, to] = [tail.joints[i], tail.joints[i + 1]];
+        const { x, y } = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+        const { x: vx, y: vy } = tail.velocityOf(i);
         const ahead = (x - center.x) * facing;
         const fast = Math.hypot(vx, vy) >= DEFAULTS.hit.minSpeed;
         if (front === null && fast && ahead >= TORSO_HALF && y <= 0 && y >= -DEFAULTS.foe1.height) front = time;

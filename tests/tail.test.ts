@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, DEG, FIXED_DT, PARAM_META, setParam } from '../src/config/defaults';
 import type { ParamValue } from '../src/config/defaults';
 import type { Scheme } from '../src/config/presets';
-import { initPhysics, toWorld } from '../src/physics/world';
+import { initPhysics } from '../src/physics/world';
 import { roomByNumber } from '../src/rooms/rooms';
 import type { BranchData, Point, RoomData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
@@ -55,10 +55,12 @@ class Run {
     for (let i = 0; i < Math.round(seconds / FIXED_DT); i += 1) {
       each?.(i * FIXED_DT);
       this.sim.step(this.input);
-      const { torso, tail, turn } = this.sim.tori;
-      this.maxTilt = Math.max(this.maxTilt, Math.abs(torso.rotation()) / DEG);
-      this.maxGap = Math.max(this.maxGap, tail.jointGap(turn) / tail.length);
-      for (const { body } of tail.links) this.maxLinkSpeed = Math.max(this.maxLinkSpeed, length(body.linvel()));
+      const { tilt, tail } = this.sim.tori;
+      this.maxTilt = Math.max(this.maxTilt, Math.abs(tilt) / DEG);
+      this.maxGap = Math.max(this.maxGap, jointGap(this) / tail.length);
+      tail.links.forEach((_, i) => {
+        this.maxLinkSpeed = Math.max(this.maxLinkSpeed, length(tail.velocityOf(i)));
+      });
     }
     return this;
   }
@@ -78,7 +80,7 @@ class Run {
   }
 
   get center(): Point {
-    return this.sim.tori.torso.translation();
+    return this.sim.tori.position;
   }
 
   get tip(): Point {
@@ -94,14 +96,24 @@ function length({ x, y }: Point): number {
   return Math.hypot(x, y);
 }
 
+/**
+ * 관절마다 벌어진 거리(m). 꼬리는 2026-11-30부터 물리 마디 사슬이 아니라 관절 각의 사슬이라(PLAN 2.9),
+ * 이어진 관절 자리 사이의 거리가 마디 길이에서 벗어난 만큼을 잰다. 예전의 관절 벌어짐과 같은 뜻이다.
+ */
+function jointGaps({ sim }: Run): number[] {
+  const { joints } = sim.tori.tail;
+  const { linkLength } = DEFAULTS.tail;
+  return joints.slice(1).map((joint, i) => Math.abs(length(subtract(joint, joints[i])) - linkLength));
+}
+
+/** 관절 벌어짐의 합(m) */
+function jointGap(run: Run): number {
+  return jointGaps(run).reduce((sum, gap) => sum + gap, 0);
+}
+
 /** 가장 크게 벌어진 관절 하나의 거리(m) */
-function widestJointGap({ sim }: Run): number {
-  const { tail, turn } = sim.tori;
-  const half = DEFAULTS.tail.linkLength / 2;
-  return tail.links.reduce((widest, { body }, i) => {
-    const from = i === 0 ? tail.hip(turn) : toWorld(tail.links[i - 1].body, { x: 0, y: -half });
-    return Math.max(widest, length(subtract(toWorld(body, { x: 0, y: half }), from)));
-  }, 0);
+function widestJointGap(run: Run): number {
+  return Math.max(0, ...jointGaps(run));
 }
 
 function subtract(a: Point, b: Point): Point {
@@ -123,13 +135,8 @@ describe('꼬리로 매달리기', () => {
     run.input.held.grab = true;
     run.input.held.pointerGrab = true;
     const { tail } = run.sim.tori;
-    if (start === '가만히') {
-      const hip = tail.hip(1);
-      tail.links.forEach(({ body }, i) => {
-        body.setTranslation({ x: hip.x, y: hip.y - (i + 0.5) * DEFAULTS.tail.linkLength }, true);
-        body.setRotation(0, true);
-      });
-    }
+    // 꼬리를 밑동에서 곧게 위로 세워 끝이 가지에 닿게 한다(각도 0이 위쪽이다)
+    if (start === '가만히') tail.setPose(tail.links.map(() => 0));
     return run;
   }
 
@@ -161,7 +168,7 @@ describe('꼬리로 매달리기', () => {
     run.input.held.pointerGrab = false;
     run.seconds(3);
     expect(run.sim.tori.grounded).toBe(true);
-    expect(Math.abs(run.sim.tori.torso.rotation()) / DEG).toBeLessThan(10);
+    expect(Math.abs(run.sim.tori.tilt) / DEG).toBeLessThan(10);
   });
 });
 
@@ -169,7 +176,7 @@ describe('관절 모터', () => {
   it('관절 제한을 넘는 목표 각을 넣어도 폭주하지 않는다', () => {
     for (const degrees of [120, -120, 200, -200]) {
       const run = new Run('A');
-      const command: TailCommand = { pose: [], strength: 3, pull: null, grab: false };
+      const command: TailCommand = { pose: [], strength: 3, grab: false, idle: false };
       run.sim.controller = {
         target: null,
         update: () => ({ ...command, pose: run.sim.tori.tail.links.map(() => degrees * DEG) }),
@@ -256,8 +263,8 @@ describe('A 방식 (마우스)', () => {
     expect(after.y - before.y).toBeCloseTo(-0.3, 1);
     run.input.pointerDelta = { x: 0, y: -50 };
     run.seconds(FIXED_DT);
-    const { tail, turn } = run.sim.tori;
-    expect(distance(run.sim.controller.target as Point, tail.hip(turn))).toBeLessThan(tail.length + 0.1);
+    const { tail } = run.sim.tori;
+    expect(distance(run.sim.controller.target as Point, tail.hip)).toBeLessThan(tail.length + 0.1);
   });
 
   it('빨리 휘두르면 상자가 날아가고 몸이 반동으로 기운다', () => {
@@ -356,7 +363,7 @@ describe('B 방식 (자동)', () => {
       expect(run.maxTilt).toBeGreaterThan(5);
       expect(run.maxTilt).toBeLessThan(45);
       run.seconds(1.5);
-      expect(Math.abs(run.sim.tori.torso.rotation()) / DEG).toBeLessThan(8);
+      expect(Math.abs(run.sim.tori.tilt) / DEG).toBeLessThan(8);
     });
   }
 
@@ -482,7 +489,7 @@ describe('짧아진 꼬리', () => {
       run.input.pressed.attack = true;
       let forward = -Infinity;
       run.seconds(0.9, () => {
-        forward = Math.max(forward, run.tip.x - run.sim.tori.tail.hip(1).x);
+        forward = Math.max(forward, run.tip.x - run.sim.tori.tail.hip.x);
       });
       expect(forward).toBeGreaterThan(0.15);
       expect(run.maxTilt).toBeLessThan(45);

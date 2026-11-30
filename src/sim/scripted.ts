@@ -166,7 +166,8 @@ export class ScriptedEvent {
   /** 깔린 동안 구조물은 토리 등 위에 얹혀 있다. 토리가 바닥에 눕는 만큼 같이 내려가고, 다시 올라가지 않는다. */
   private restOn(tori: Tori): void {
     const { thickness } = this.config.torso;
-    const back = tori.torso.translation().y - thickness / 2;
+    // 그려지는 몸통의 등 위에 얹는다. 깔리면 몸통이 바닥으로 내려가므로 구조물도 함께 내려온다.
+    const back = tori.rig.torso.y - thickness / 2;
     this.bottom = Math.min(this.floorY - thickness, Math.max(this.bottom, back));
   }
 

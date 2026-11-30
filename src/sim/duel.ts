@@ -201,7 +201,7 @@ export class Duel {
     const { duel, scripted } = this.config;
     const full = this.gauge.step(input, this.config, canCut && !this.retrying);
     if (this.gauge.pulses > 0) {
-      tori.struggle(this.gauge.count % 2 === 0 ? 1 : -1, duel.struggleTwitch);
+      tori.struggle(this.gauge.count % 2 === 0 ? 1 : -1);
       this.emit('struggle');
     }
     if (this.retrying && this.elapsed + 1e-9 >= scripted.retrySeconds) this.retryDue = true;

@@ -2,15 +2,18 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import type { Abilities } from '../config/abilities';
 import { DEG, FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
-import { collisionGroups, groundProbeGroups } from '../physics/groups';
-import { angleDiff, lerpAngle } from '../physics/world';
+import { collisionGroups, Group, groundProbeGroups } from '../physics/groups';
 import type { PhysicsWorld } from '../physics/world';
 import type { Point, Surface } from '../rooms/rooms';
 import type { InputState } from '../sim/inputState';
+import { clamp } from './follow';
 import { TailGrab } from './grab';
 import type { Grabbable } from './grab';
-import { SeveredTail, Tail } from './tail';
-import type { TailCommand } from './tail';
+import { Locomotion } from './motion';
+import { lerpLook, PoseRig, toPoseLocal } from './pose';
+import type { ToriLook } from './pose';
+import { SeveredTail } from './tail';
+import type { Tail, TailCommand } from './tail';
 
 /** 디버그 그리기용 레이캐스트 한 줄 */
 export interface ProbeLine {
@@ -20,9 +23,8 @@ export interface ProbeLine {
 }
 
 interface GroundHit extends Point {
-  /** 몸통 중심에서 레이캐스트를 쏜 자리까지, 몸통 방향 */
+  /** 몸통 중심에서 레이캐스트를 쏜 자리까지(가로) */
   offset: number;
-  distance: number;
   collider: RAPIER.Collider;
 }
 
@@ -33,54 +35,65 @@ export interface Surroundings {
 }
 
 const DOWN = { x: 0, y: 1 };
-/** 감쇠가 한 스텝에 속도를 뒤집지 않게 하는 상한 */
-const MAX_DAMPING_PER_STEP = 0.8;
+/** 캐릭터 컨트롤러가 지형과 띄워 두는 틈(m). 이만큼 콜라이더 아래를 줄여 몸통 높이가 그대로 되게 한다. */
+const SKIN = 0.01;
+/** 판정 상자의 모서리 둥글기(m). 턱 모서리에 걸리지 않고 미끄러진다. */
+const ROUND = 0.05;
+/** 턱 윗면의 높이를 잴 때 판정 상자를 앞으로 옮겨 보는 거리(m). 둥근 모서리가 아니라 평평한 바닥이 턱 위에 오게 한다. */
+const STEP_PROBE = ROUND + 0.03;
+/** 머리 앞이 벽이나 상대에 닿아 몸을 물리는 빠르기의 상한(m/s). 한 스텝에 튀지 않게 한다. */
+const HEAD_BACKOFF_SPEED = 2;
 
 /**
- * 토리의 몸통, 머리, 꼬리. 몸통은 바닥에 끌지 않고 레이캐스트 스프링으로 띄우고, 회전은 잠그지 않는다.
+ * 토리의 몸(PLAN 7.2). 캐릭터의 움직임은 물리로 만들지 않는다(PLAN 2.9, CLAUDE.md 4번).
+ * 몸은 키네마틱 바디 하나이고, 이동 규칙(motion.ts)이 정한 만큼 옮기되 지형, 닫히는 벽, 물건, 상대와 부딪히는 판정은
+ * Rapier의 KinematicCharacterController가 한다(턱 오르기, 경사, 바닥에 붙기). 회전은 없다.
+ * 그려지는 몸통, 머리, 꼬리는 자세(pose.ts)가 몸의 상태를 부드럽게 따라가며 만든다. 몸에 붙은 감지 영역 둘(몸통과 머리)은
+ * 그려지는 자리를 따라가고, 결투에서 상대의 공격이 닿았는지를 본다.
  * 물리도 화면처럼 y가 아래로 커진다. 그래서 양의 각도는 화면에서 시계 방향이고, 위쪽 속도는 음수다.
  */
 export class Tori {
+  /** 몸의 키네마틱 바디. 자리는 몸통 가운데이고 돌지 않는다. */
   readonly torso: RAPIER.RigidBody;
-  readonly head: RAPIER.RigidBody;
-  readonly tail: Tail;
-  readonly grab: TailGrab;
-  /** 능력표의 balance. 직립 세기에 곱한다. */
+  readonly grab = new TailGrab();
+  readonly motion: Locomotion;
+  readonly rig: PoseRig;
+  /** 능력표의 balance. 1보다 작으면 기울기를 늦게 따라가 휘청인다. */
   balance = 1;
-  /** 능력표의 canGrab. 꺼져 있으면 꼬리 끝만 꼼지락거린다. */
+  /** 능력표의 canGrab */
   canGrab = true;
-  /** 바라보는 쪽. 오른쪽 1, 왼쪽 -1 */
-  facing: 1 | -1 = 1;
-  /** 방향 전환의 진행. -1(왼쪽)과 1(오른쪽) 사이를 turnSeconds에 걸쳐 움직인다. */
-  turn = 1;
-  grounded = false;
   /** 발밑 경사(라디안). 오른쪽이 낮으면 양수다. */
   slope = 0;
   surface: Surface = 'normal';
   probeLines: ProbeLine[] = [];
-  /** 결투에서 쓰러져 있는지. 직립 유지와 이동을 끄고 꼬리는 늘어뜨린다(PLAN 7.6). 방을 다시 만들면 풀린다. */
+  /** 결투에서 쓰러져 있는지. 스스로 움직이지 않고 배를 위로 한 채 눕는다(PLAN 7.6). 방을 다시 만들면 풀린다. */
   downed = false;
   /** 대본 사건의 구조물에 깔려 있는지(PLAN 7.8). downed와 함께 켜지고, 배를 아래로 한 채 구조물 밑에 붙잡힌다. */
   pinned = false;
 
   private readonly config: GameConfig;
+  private readonly physics: PhysicsWorld;
   private readonly world: RAPIER.World;
   private readonly surroundings: Surroundings;
-  private readonly neck: RAPIER.RevoluteImpulseJoint;
-  private readonly torsoCollider: RAPIER.Collider;
-  private readonly headCollider: RAPIER.Collider;
-  /** 뛴 직후 띄우는 힘을 끄는 남은 시간 */
-  private floatOff = 0;
-  /** 발판을 벗어난 뒤 점프를 받아 주는 남은 시간 */
-  private coyote = 0;
-  /** 미리 누른 점프를 기억하는 남은 시간 */
-  private buffer = 0;
-  private time = 0;
+  private readonly controller: RAPIER.KinematicCharacterController;
+  private readonly moveCollider: RAPIER.Collider;
+  private readonly bodySensor: RAPIER.Collider;
+  private readonly headSensor: RAPIER.Collider;
+  /** 몸의 자리. 바디는 물리 스텝에서야 옮겨지므로 따로 들고 있는다. */
+  private at: Point;
+  /** 몸통 가운데 아래 바닥의 y */
+  private groundY: number | null = null;
   /** 버둥거릴 때 꼬리를 흔드는 남은 시간과 방향 */
   private flail = 0;
   private flailSide = 1;
-  /** 깔린 몸통을 붙잡아 두는 x */
+  /** 쓰러질 때 몸이 도는 쪽 */
+  private downSide = 1;
+  /** 깔린 몸을 붙잡아 두는 x */
   private pinX = 0;
+  private time = 0;
+  /** 물리 스텝이 한 번 돌아 지형이 질의에 잡히는지 */
+  private primed = false;
+  private looks: { previous: ToriLook; current: ToriLook };
 
   /** sections는 꼬리에 붙일 구간 수(남은 구간)다 */
   constructor(
@@ -91,41 +104,113 @@ export class Tori {
     sections = config.tail.sections,
   ) {
     this.config = config;
+    this.physics = physics;
     this.world = physics.raw;
     this.surroundings = surroundings;
+    this.motion = new Locomotion(config);
+
+    // 처음 자리 바로 아래에 바닥이 있으면 그 위에 세운다. 방을 다시 만들 때 떨어지며 시작하지 않게 한다.
+    const floor = this.floorBeforeFirstStep(spawn.x, spawn.y - 0.1, 1.5);
+    this.at = floor === null ? { ...spawn } : { x: spawn.x, y: floor - this.standDistance };
+    this.motion.grounded = floor !== null;
+    this.groundY = floor;
+
+    this.torso = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(this.at.x, this.at.y));
     const { torso, head } = config;
-
-    // 스프링으로 떠 있는 몸은 늘 힘을 받으므로 재우지 않는다
-    const dynamic = (x: number, y: number): RAPIER.RigidBody =>
-      this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y).setCanSleep(false));
-
-    this.torso = dynamic(spawn.x, spawn.y);
-    const radius = torso.thickness / 2;
-    const halfStraight = Math.max(0.01, torso.length / 2 - radius);
-    this.torsoCollider = this.world.createCollider(
-      RAPIER.ColliderDesc.capsule(halfStraight, radius)
-        .setRotation(Math.PI / 2)
-        .setMass(torso.mass)
+    const bottom = this.standDistance - SKIN;
+    const top = torso.thickness / 2;
+    const halfHeight = (bottom + top) / 2;
+    const halfWidth = Math.max(torso.footprint / 2, ROUND * 2);
+    this.moveCollider = this.world.createCollider(
+      RAPIER.ColliderDesc.roundCuboid(halfWidth - ROUND, Math.max(halfHeight - ROUND, 0.01), ROUND)
+        .setTranslation(0, (bottom - top) / 2)
+        .setFriction(0)
         .setCollisionGroups(collisionGroups('Body')),
       this.torso,
     );
-
-    this.head = dynamic(spawn.x + head.neckX + head.forward, spawn.y - head.neckY - head.up);
-    this.headCollider = this.world.createCollider(
-      RAPIER.ColliderDesc.ball(head.radius).setMass(head.mass).setCollisionGroups(collisionGroups('Body')),
-      this.head,
+    const radius = torso.thickness / 2;
+    this.bodySensor = this.world.createCollider(
+      RAPIER.ColliderDesc.capsule(Math.max(0.01, torso.length / 2 - radius), radius)
+        .setRotation(Math.PI / 2)
+        .setSensor(true)
+        .setCollisionGroups(collisionGroups('Body')),
+      this.torso,
+    );
+    this.headSensor = this.world.createCollider(
+      RAPIER.ColliderDesc.ball(head.radius).setSensor(true).setCollisionGroups(collisionGroups('Body')),
+      this.torso,
     );
 
-    const { torsoAnchor, headAnchor } = this.neckAnchors();
-    const joint = RAPIER.JointData.revolute(torsoAnchor, headAnchor);
-    this.neck = this.world.createImpulseJoint(joint, this.torso, this.head, true) as RAPIER.RevoluteImpulseJoint;
-    this.neck.setContactsEnabled(false);
+    this.controller = this.world.createCharacterController(SKIN);
+    this.controller.setUp({ x: 0, y: -1 });
+    this.controller.setSlideEnabled(true);
+    // 컨트롤러가 주는 충격량은 막힌 이동에 비례해, 막혀서 속도를 줄이면 무거운 물건을 밀지 못한다. 미는 힘은 blocked가 준다.
+    this.controller.setApplyImpulsesToDynamicBodies(false);
+    this.applyConfig();
 
     physics.track(this.torso);
-    physics.track(this.head);
-    this.tail = new Tail(physics, config, this.torso, this.turn, sections);
-    this.grab = new TailGrab(physics, config, surroundings.grabbables);
-    this.applyConfig();
+    this.rig = new PoseRig(config, this.at, this.motion.facing, sections, floor);
+    this.placeSensors();
+    const look = this.rig.look();
+    this.looks = { previous: look, current: look };
+  }
+
+  get tail(): Tail {
+    return this.rig.tail;
+  }
+
+  /** 바라보는 쪽. 오른쪽 1, 왼쪽 -1 */
+  get facing(): 1 | -1 {
+    return this.motion.facing;
+  }
+
+  /** 방향 전환의 진행. -1(왼쪽)과 1(오른쪽) 사이를 move.turnSeconds에 걸쳐 움직인다. */
+  get turn(): number {
+    return this.rig.turn;
+  }
+
+  get grounded(): boolean {
+    return this.motion.grounded;
+  }
+
+  /** 몸의 속도(m/s) */
+  get velocity(): Point {
+    return this.motion.velocity;
+  }
+
+  /** 몸의 자리(몸통 가운데) */
+  get position(): Point {
+    return { ...this.at };
+  }
+
+  /** 그려지는 몸통의 기울기(라디안) */
+  get tilt(): number {
+    return this.rig.torso.angle;
+  }
+
+  /** 그려지는 머리의 자세 */
+  get headPose(): { x: number; y: number; angle: number } {
+    return { ...this.rig.head };
+  }
+
+  /** 가지에 매달려 발이 떨어져 있는지 */
+  get hanging(): boolean {
+    return this.grab.hooked && !this.grounded;
+  }
+
+  /** 서 있을 때 몸통 가운데에서 바닥까지 */
+  get standDistance(): number {
+    return this.config.torso.thickness / 2 + this.config.torso.clearance;
+  }
+
+  /** 몸통과 머리의 감지 영역. 결투에서 상대의 공격이 여기에 닿으면 맞은 것이다. 꼬리는 넣지 않는다(PLAN 7.6). */
+  get colliders(): readonly RAPIER.Collider[] {
+    return [this.bodySensor, this.headSensor];
+  }
+
+  /** 그릴 자세. alpha는 직전 스텝(0)과 이번 스텝(1) 사이의 자리다. */
+  look(alpha = 1): ToriLook {
+    return lerpLook(this.looks.previous, this.looks.current, alpha);
   }
 
   /** 능력표 한 줄에서 이미 자리가 있는 값을 반영한다(PLAN 7.5) */
@@ -134,350 +219,287 @@ export class Tori {
     this.canGrab = canGrab;
   }
 
+  /** 실행 중에 바뀐 값 가운데 매 스텝 읽지 않는 것을 반영한다 */
+  applyConfig(): void {
+    const { torso, pose } = this.config;
+    const slope = clamp(pose.maxSlopeDeg, 5, 85) * DEG;
+    this.controller.setMaxSlopeClimbAngle(slope);
+    this.controller.setMinSlopeSlideAngle(slope);
+    // 턱 오르기는 stepUp이 직접 하고, 내려갈 때 바닥에 붙는 것은 컨트롤러에 맡긴다
+    this.controller.disableAutostep();
+    if (torso.stepHeight > 0) this.controller.enableSnapToGround(torso.stepHeight);
+    else this.controller.disableSnapToGround();
+    this.controller.setCharacterMass(torso.mass);
+  }
+
+  /** 방을 지우기 전에 부른다 */
+  free(): void {
+    this.world.removeCharacterController(this.controller);
+  }
+
   /**
-   * 꼬리 끝 구간을 떼어 낸다. 잡기를 먼저 정리해, 걸린 가지는 놓고 들고 있던 물건은 잘린 꼬리에 남긴다.
+   * 꼬리 끝 구간을 떼어 낸다. 잡기를 먼저 정리하고, 잘린 조각은 잘린 순간의 자세 그대로 물리 바디로 떨어뜨린다.
    * 자를 구간이 없으면 null이다.
    */
   cutTail(): SeveredTail | null {
     if (this.tail.sectionCount === 0) return null;
     const carried = this.grab.detachForCut();
-    const links = this.tail.sever();
-    if (!links) return null;
-    return new SeveredTail(this.config, links, this.turn >= 0 ? 1 : -1, carried);
+    const piece = this.tail.sever();
+    if (!piece) return null;
+    this.looks.current = this.rig.look();
+    return new SeveredTail(this.physics, this.config, piece, this.turn >= 0 ? 1 : -1, carried);
   }
 
-  /** 실행 중에 바뀐 값 가운데 매 스텝 읽지 않는 것을 반영한다 */
-  applyConfig(): void {
-    const { torso, head } = this.config;
-    for (const collider of [this.torsoCollider, this.headCollider]) {
-      collider.setFriction(torso.friction);
-      collider.setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min);
-    }
-    const limit = head.limitDeg * DEG;
-    this.neck.setLimits(-limit, limit);
-    this.neck.configureMotorPosition(0, head.stiffness, head.damping);
-    this.tail.applyConfig();
-  }
-
-  /** 몸통과 머리의 콜라이더. 결투에서 상대의 공격이 여기에 닿으면 맞은 것이다. 꼬리는 넣지 않는다(PLAN 7.6). */
-  get colliders(): readonly RAPIER.Collider[] {
-    return [this.torsoCollider, this.headCollider];
-  }
-
-  /**
-   * 맞아서 밀려난다. 몸 전체를 적어도 speed로 direction 쪽으로, lift로 위로 움직이게 한다.
-   * 부딪혀서 이미 그보다 빠르면 더 보태지 않는다. 떠오르는 동안 띄우는 힘을 잠깐 끈다.
-   */
+  /** 맞아서 밀려난다. 몸 전체를 적어도 speed로 direction 쪽으로, lift로 위로 움직이게 한다. */
   knockback(direction: number, speed: number, lift: number): void {
-    const { x: vx, y: vy } = this.torso.linvel();
-    const change = { x: direction * Math.max(direction * vx, speed) - vx, y: Math.min(vy, -lift) - vy };
-    for (const body of [this.torso, this.head, ...this.tail.links.map((link) => link.body)]) {
-      body.applyImpulse({ x: body.mass() * change.x, y: body.mass() * change.y }, true);
-    }
-    if (lift > 0) {
-      this.floatOff = Math.max(this.floatOff, this.config.jump.floatOffSeconds);
-      this.grounded = false;
-    }
+    this.motion.push(direction, speed, lift);
   }
 
-  /** 결투에서 쓰러진다. direction은 밀려난 쪽이고, 그쪽으로 몸이 돈다. 잡고 있던 것은 놓는다. */
+  /** 결투에서 쓰러진다. direction은 밀려난 쪽이고, 그쪽으로 몸이 돌아 배가 위로 간다. */
   knockDown(direction: number): void {
     this.downed = true;
-    this.grab.update(false, this.tail, this.colliders);
-    this.torso.setAngvel(this.torso.angvel() + direction * this.config.duel.downSpin, true);
+    this.downSide = direction >= 0 ? 1 : -1;
   }
 
-  /**
-   * 대본 사건의 구조물에 깔린다(PLAN 7.8). 쓰러졌을 때처럼 직립 유지, 이동, 점프를 끄지만, 뒤집히지 않고 배를 아래로 한 채
-   * x 자리에 붙잡힌다. 잡고 있던 것은 놓는다.
-   */
+  /** 대본 사건의 구조물에 깔린다(PLAN 7.8). 뒤집히지 않고 배를 아래로 한 채 x 자리에 붙잡힌다. */
   pinDown(x: number): void {
     this.downed = true;
     this.pinned = true;
     this.pinX = x;
-    this.grab.update(false, this.tail, this.colliders);
   }
 
-  /** 쓰러져 버둥거린다. 몸을 side 쪽으로 조금 돌리고 꼬리를 흔든다. 입력마다 눈에 보이게 반응한다(PLAN 7.6). */
-  struggle(side: number, twitch: number): void {
-    this.torso.applyTorqueImpulse(side * twitch, true);
-    this.flail = this.config.duel.struggleWiggleSeconds;
+  /** 쓰러져 버둥거린다. 몸을 side 쪽으로 조금 비틀고 꼬리를 흔든다. 입력마다 눈에 보이게 반응한다(PLAN 7.6). */
+  struggle(side: number): void {
+    const { duel } = this.config;
+    this.rig.twist(side, duel.struggleTwistDeg);
+    this.flail = duel.struggleWiggleSeconds;
     this.flailSide = side;
-  }
-
-  /** 몸통과 머리의 질량 */
-  get bodyMass(): number {
-    return this.torso.mass() + this.head.mass();
-  }
-
-  /** 꼬리까지 더한 질량 */
-  get mass(): number {
-    return this.bodyMass + this.tail.mass;
-  }
-
-  /** 가지에 매달려 발이 떨어져 있는지 */
-  get hanging(): boolean {
-    return this.grab.hooked && !this.grounded;
   }
 
   /** 물리 스텝 직전에 한 번 부른다 */
   step(input: InputState, command: TailCommand): void {
-    this.time += FIXED_DT;
-    // addForce로 준 힘은 지울 때까지 남는다
-    this.torso.resetForces(true);
-    this.torso.resetTorques(true);
+    const dt = FIXED_DT;
+    this.time += dt;
+    this.readGround(this.probeGround());
+
+    let desired: Point;
     if (this.downed) {
-      this.lie(command);
-      return;
+      desired = this.motion.planIdle(dt);
+      if (this.pinned) {
+        const { pinSeconds } = this.config.scripted;
+        desired.x = (this.pinX - this.at.x) * Math.min(1, dt / Math.max(pinSeconds, dt));
+        this.motion.velocity.x = 0;
+      }
+    } else {
+      desired = this.motion.plan({ moveX: input.moveX, jump: input.pressed.jump }, this.surface, dt);
+      this.keepHeadClear(desired, dt);
     }
 
-    this.updateFacing(input.moveX);
-    const hits = this.probeGround();
-    this.updateGround(hits);
-    this.jump(input.pressed.jump);
-    if (this.grounded) this.floatUp(hits);
-    this.move(input.moveX);
-    this.keepUpright();
-
-    this.grab.update(command.grab && this.canGrab, this.tail, [this.torsoCollider, this.headCollider]);
-    if (command.grab && !this.canGrab) this.wriggle(command);
-    const swing = this.tail.drive(command, this.turn, this.grab.hooked);
-    // 밑동 모터의 반작용 가운데 꼬리 무게를 버티는 몫을 뺀 나머지가 반동이다. 그 일부를 다리가 버틴다.
-    if (this.grounded) {
-      const brace = command.brace === undefined ? swing * this.config.tail.brace : this.strikeBrace(swing * command.brace);
-      this.torso.addTorque(brace, true);
+    const primed = this.primed;
+    const moved = this.moveBody(desired);
+    let { blockedX, blockedUp } = this.blocked(desired);
+    let touching = primed ? this.controller.computedGrounded() : this.motion.grounded;
+    if (blockedX && this.motion.grounded && !this.downed) {
+      const step = this.stepUp(moved, Math.sign(desired.x));
+      if (step) {
+        moved.x += step.x;
+        moved.y += step.y;
+        blockedX = false;
+        blockedUp = false;
+        touching = true;
+      }
     }
+    this.motion.settle(moved, touching, blockedX, blockedUp, dt);
+    this.at = { x: this.at.x + moved.x, y: this.at.y + moved.y };
+    this.torso.setNextKinematicTranslation(this.at);
+    if (this.motion.grounded && primed) this.groundY = this.castDown(this.at.x, this.at.y, this.standDistance + this.config.torso.probeReach, true);
+
+    this.rig.step(dt, this.bodyState(), this.downed ? this.limp() : command, (x, y, max) => this.castDown(x, y, max, false));
+    this.placeSensors();
+    this.looks = { previous: this.looks.current, current: this.rig.look() };
+  }
+
+  // ---- 이동 ----
+
+  private moveBody(desired: Point): Point {
+    // 방을 만든 뒤 첫 스텝에는 아직 지형이 질의에 잡히지 않는다(물리 스텝이 한 번 돌아야 한다). 그 스텝은 움직이지 않는다.
+    if (!this.primed) {
+      this.primed = true;
+      return { x: 0, y: 0 };
+    }
+    const groups = ((Group.Body << 16) | Group.Terrain | Group.Prop | Group.Enemy) >>> 0;
+    this.controller.computeColliderMovement(this.moveCollider, desired, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups);
+    const { x, y } = this.controller.computedMovement();
+    return { x, y };
   }
 
   /**
-   * 쓰러져 있을 때. 띄우는 힘, 직립 유지, 이동, 점프를 모두 끄고, 직립 유지 대신 배를 위로 한 자세를 쫓는 약한 토크를 준다.
-   * 쓰러질 때 밀려난 쪽으로 돌던 방향 그대로 뒤집힌다. 꼬리는 무게를 버티지 않고 늘어지고, 버둥거리면 잠깐 흔든다.
-   * 구조물에 깔렸을 때는 뒤집히지 않고 배를 아래로 한 채 엎드리고, 몸통을 깔린 자리에 붙잡는다.
+   * 낮은 턱(torso.stepHeight 이하)에 막혔으면 그 위로 올라선다. 올라서는 만큼의 이동을 주고, 오를 수 없으면 null이다.
+   * 캐릭터 컨트롤러의 autostep은 벽면에 offset만큼 붙은 채로 위를 재서, 위로 쓸고 올라가는 것도 부딪힘으로 잡아 오르지 못했다.
+   * 그래서 같은 판정 상자로 직접 잰다. 위가 비었는지, 올라선 높이에서 앞이 비었는지, 턱 윗면이 어디인지 순서다.
+   * 몸이 한 번에 올라가는 것은 보이는 몸통이 받아 두었다가 부드럽게 따라간다(pose.ts의 lift).
    */
-  private lie(command: TailCommand): void {
-    this.updateGround(this.probeGround());
+  private stepUp(moved: Point, direction: number): Point | null {
+    const height = this.config.torso.stepHeight;
+    if (height <= 0 || direction === 0) return null;
+    const shape = this.moveCollider.shape;
+    const rotation = this.moveCollider.rotation();
+    const now = this.moveCollider.translation();
+    const at = { x: now.x + moved.x, y: now.y + moved.y };
+    const raise = height + SKIN;
+    const flags = RAPIER.QueryFilterFlags.EXCLUDE_SENSORS | RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC;
+    const groups = ((Group.Body << 16) | Group.Terrain | Group.Prop | Group.Enemy) >>> 0;
+    const free = (point: Point): boolean => this.world.intersectionWithShape(point, rotation, shape, flags, groups, this.moveCollider) === null;
+    const up = { x: at.x, y: at.y - raise };
+    const ahead = { x: up.x + direction * STEP_PROBE, y: up.y };
+    if (!free(up) || !free(ahead)) return null;
+    const hit = this.world.castShape(ahead, rotation, DOWN, shape, 0, raise, true, flags, groups, this.moveCollider);
+    if (!hit) return null;
+    const rise = raise - hit.time_of_impact - SKIN;
+    if (rise <= 0.001) return null;
+    // 가로로는 옮기지 않는다. 다음 스텝에 컨트롤러가 턱 모서리 위로 지나간다.
+    return { x: 0, y: -rise };
+  }
+
+  /**
+   * 이번 이동에서 벽(가는 쪽을 막는 면)이나 천장에 부딪혔는지. 바닥에 닿은 것은 치지 않는다.
+   * 가는 쪽을 막은 것이 움직이는 물체(물건, 상대)면 다리 힘(torso.mass × move.accel)으로 민다. 예전 물리 몸이 밀던 힘과 같다.
+   * 무거운 물건은 마찰을 겨우 넘겨 천천히 밀리고, 토리는 밀리는 빠르기로 따라간다.
+   */
+  private blocked(desired: Point): { blockedX: boolean; blockedUp: boolean } {
+    let blockedX = false;
+    let blockedUp = false;
+    const pushed = new Set<number>();
+    const count = this.primed ? this.controller.numComputedCollisions() : 0;
+    for (let i = 0; i < count; i += 1) {
+      const hit = this.controller.computedCollision(i);
+      if (!hit) continue;
+      // normal1은 부딪힌 면이 토리 쪽으로 향하는 방향이다(y는 아래가 양수)
+      const { x, y } = hit.normal1;
+      if (y > 0.7) blockedUp = true;
+      if (Math.abs(x) <= 0.7 || x * desired.x >= 0) continue;
+      blockedX = true;
+      const body = hit.collider?.parent();
+      if (!body || !body.isDynamic() || pushed.has(body.handle)) continue;
+      pushed.add(body.handle);
+      const { torso, move } = this.config;
+      body.applyImpulse({ x: Math.sign(desired.x) * torso.mass * move.accel * FIXED_DT, y: 0 }, true);
+    }
+    return { blockedX, blockedUp };
+  }
+
+  /**
+   * 머리 앞이 벽이나 상대에 들어가지 않게 한다. 판정 상자는 발 디딘 폭만 덮으므로, 머리 높이에서 앞을 재서
+   * 주둥이(head.reach)가 닿을 만큼만 나아간다. 돌아서는 동안에는 머리가 넘어온 만큼만 잰다.
+   * 물건은 재지 않는다(몸으로 밀고, 디디고 올라선다).
+   */
+  private keepHeadClear(desired: Point, dt: number): void {
+    const { head } = this.config;
+    const facing = this.facing;
+    const reach = head.reach * clamp(this.turn * facing, 0, 1);
+    if (reach <= 0) return;
+    const from = { x: this.at.x, y: this.at.y - head.neckY - head.up };
+    const ahead = Math.max(0, desired.x * facing);
+    const groups = ((Group.Body << 16) | Group.Terrain | Group.Enemy) >>> 0;
+    const hit = this.world.castRay(new RAPIER.Ray(from, { x: facing, y: 0 }), reach + ahead, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups);
+    if (!hit) return;
+    const allowed = Math.max(hit.timeOfImpact - reach, -HEAD_BACKOFF_SPEED * dt);
+    if (allowed >= desired.x * facing) return;
+    desired.x = allowed * facing;
+    this.motion.velocity.x = desired.x / dt;
+  }
+
+  private bodyState() {
+    const { motion } = this;
+    return {
+      position: this.at,
+      velocity: motion.velocity,
+      accelX: motion.accelX,
+      facing: motion.facing,
+      grounded: motion.grounded,
+      groundY: this.groundY,
+      slope: this.slope,
+      landingSpeed: motion.landingSpeed,
+      downed: this.downed,
+      pinned: this.pinned,
+      downSide: this.downSide,
+      balance: this.balance,
+    };
+  }
+
+  /**
+   * 쓰러져 있을 때의 꼬리. 무게를 버티지 않고 늘어지며(쉬는 자세의 밑동만 남기고 펴진다),
+   * 버둥거리면 잠깐 흔든다.
+   */
+  private limp(): TailCommand {
     this.flail = Math.max(0, this.flail - FIXED_DT);
-    const { duel, upright } = this.config;
-    const maxDamping = (this.torso.principalInertia() * MAX_DAMPING_PER_STEP) / FIXED_DT;
-    const flip = angleDiff(this.torso.rotation(), this.pinned ? 0 : Math.PI);
-    this.torso.addTorque(-duel.downTorque * flip - Math.min(upright.damping, maxDamping) * this.torso.angvel(), true);
-    if (this.pinned) this.holdPinned();
+    const { duel } = this.config;
     const span = Math.max(duel.struggleWiggleSeconds, FIXED_DT);
     const wave = this.flail > 0 ? Math.sin((Math.PI * this.flail) / span) : 0;
     const bend = this.flailSide * duel.struggleWiggleDeg * DEG * wave;
-    command.pose = this.tail.links.map((_, i) => (i === 0 ? this.tail.jointAngle(0) + bend : bend));
-    command.strength = this.flail > 0 ? 1 : duel.downTailStrength;
-    command.pull = null;
-    command.grab = false;
-    command.limp = true;
-    this.tail.drive(command, this.turn, false);
+    const rest = this.tail.restPose(this.turn);
+    return { pose: rest.map((angle, i) => (i === 0 ? angle : 0) + bend), strength: 1, grab: false, idle: false };
   }
 
-  /** 깔린 몸통을 구조물 밑(pinX)에 붙잡는다. 가로로만 당기는 스프링이고, 감쇠는 출렁이지 않는 값이다. */
-  private holdPinned(): void {
-    const stiffness = this.config.scripted.pinHold;
-    const offset = this.torso.translation().x - this.pinX;
-    const damping = 2 * Math.sqrt(stiffness * this.bodyMass);
-    this.torso.addForce({ x: -stiffness * offset - damping * this.torso.linvel().x, y: 0 }, true);
-  }
-
-  /**
-   * B 방식으로 칠 때 다리가 버티는 토크. 몸이 이미 기운 쪽으로 더 밀면 기운 만큼 줄여 auto.strikeBraceFadeDeg에서 0이 되게 한다.
-   * 칠 때는 반작용보다 세게 버티는데, 머리가 상대나 벽에 닿아 있으면 그 토크가 몸을 앞으로 고꾸라뜨렸다(133도).
-   */
-  private strikeBrace(torque: number): number {
-    const tilt = lerpAngle(0, this.torso.rotation() - this.slope * this.config.upright.slopeFollow, 1);
-    if (torque * tilt <= 0) return torque;
-    const fade = Math.max(this.config.auto.strikeBraceFadeDeg * DEG, 1e-3);
-    return torque * Math.max(0, 1 - Math.abs(tilt) / fade);
-  }
-
-  /** 잡기 능력이 없을 때 끝의 마디 셋을 꼼지락거린다 */
-  private wriggle({ pose }: TailCommand): void {
-    const { wriggleDeg, wriggleHz } = this.config.grab;
-    const angle = wriggleDeg * DEG * Math.sin(this.time * wriggleHz * 2 * Math.PI);
-    for (let i = Math.max(1, pose.length - 3); i < pose.length; i += 1) pose[i] += angle;
-  }
-
-  // ---- 방향 ----
-
-  private updateFacing(moveX: number): void {
-    // 가지에 걸린 동안에는 돌아서지 않는다. 밑동을 옮기면 걸린 끝에 매달린 몸이 통째로 끌려간다.
-    if (this.grab.hooked) return;
-    if (moveX !== 0) this.facing = moveX > 0 ? 1 : -1;
-    if (this.turn === this.facing) return;
-    const before = this.headOffset();
-    const turnBefore = this.turn;
-    this.turn = approach(this.turn, this.facing, (2 * FIXED_DT) / this.config.move.turnSeconds);
-    const after = this.headOffset();
-    const { torsoAnchor, headAnchor } = this.neckAnchors();
-    this.neck.setAnchor1(torsoAnchor);
-    this.neck.setAnchor2(headAnchor);
-    // 관절 앵커만 옮기면 솔버가 머리를 낚아채면서 그 반동으로 몸통이 크게 돈다(실측 49도). 머리도 같이 옮긴다.
-    const { x, y } = this.head.translation();
-    this.head.setTranslation({ x: x + after.x - before.x, y: y + after.y - before.y }, true);
-    this.grab.shift(this.tail.moveHip(turnBefore, this.turn));
-  }
-
-  /** 목이 꺾이지 않았을 때 몸통 중심에서 머리 중심까지 */
-  private headOffset(): Point {
-    const { torsoAnchor, headAnchor } = this.neckAnchors();
-    const local = { x: torsoAnchor.x - headAnchor.x, y: torsoAnchor.y - headAnchor.y };
-    const angle = this.torso.rotation();
-    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
-    return { x: local.x * cos - local.y * sin, y: local.x * sin + local.y * cos };
-  }
-
-  private neckAnchors(): { torsoAnchor: Point; headAnchor: Point } {
-    const { neckX, neckY, forward, up } = this.config.head;
-    return {
-      torsoAnchor: { x: neckX * this.turn, y: -neckY },
-      headAnchor: { x: -forward * this.turn, y: up },
-    };
+  /** 감지 영역을 그려지는 몸통과 머리 자리에 둔다 */
+  private placeSensors(): void {
+    const body = { x: this.at.x, y: this.at.y, angle: 0 };
+    const torso = toPoseLocal(body, this.rig.torso);
+    this.bodySensor.setTranslationWrtParent(torso);
+    this.bodySensor.setRotationWrtParent(Math.PI / 2 + this.rig.torso.angle);
+    this.headSensor.setTranslationWrtParent(toPoseLocal(body, this.rig.head));
   }
 
   // ---- 바닥 ----
 
-  /** 몸통 축의 뒤, 가운데, 앞에서 아래로 쏜다. 화면 왼쪽 것이 먼저 오게 돌려준다. */
+  /** 몸통 가운데와 그 앞뒤에서 아래로 쏜다. 화면 왼쪽 것이 먼저 오게 돌려준다. */
   private probeGround(): GroundHit[] {
-    const { x, y } = this.torso.translation();
-    const angle = this.torso.rotation();
-    const { probeSpread } = this.config.float;
-    const length = this.standDistance + this.config.float.reach;
+    const { probeSpread, probeReach } = this.config.torso;
+    const length = this.standDistance + probeReach;
     const groups = groundProbeGroups();
-
     const hits: GroundHit[] = [];
     this.probeLines = [];
     for (const offset of [-probeSpread, 0, probeSpread]) {
-      const from = { x: x + Math.cos(angle) * offset, y: y + Math.sin(angle) * offset };
+      const from = { x: this.at.x + offset, y: this.at.y };
       const hit = this.world.castRay(new RAPIER.Ray(from, DOWN), length, true, undefined, groups);
       const distance = hit?.timeOfImpact ?? length;
       this.probeLines.push({ from, to: { x: from.x, y: from.y + distance }, hit: hit !== null });
-      if (hit) hits.push({ x: from.x, y: from.y + distance, offset, distance, collider: hit.collider });
+      if (hit) hits.push({ x: from.x, y: from.y + distance, offset, collider: hit.collider });
     }
     return hits.sort((a, b) => a.x - b.x);
   }
 
-  /** 떠 있을 때 몸통 축에서 바닥까지의 거리 */
-  get standDistance(): number {
-    return this.config.torso.thickness / 2 + this.config.float.clearance;
-  }
-
-  private updateGround(hits: GroundHit[]): void {
-    const { jump, upright } = this.config;
-    this.floatOff = Math.max(0, this.floatOff - FIXED_DT);
-    this.grounded = hits.length > 0 && this.floatOff === 0;
-    this.coyote = this.grounded ? jump.coyoteSeconds : Math.max(0, this.coyote - FIXED_DT);
-
-    const blend = 1 - Math.exp(-FIXED_DT / Math.max(upright.slopeSmoothSeconds, 1e-3));
-    this.slope += ((this.grounded ? this.measureSlope(hits) : 0) - this.slope) * blend;
-
-    if (this.grounded) {
-      const under = hits.find((hit) => hit.offset === 0) ?? nearest(hits);
-      this.surface = this.surroundings.surfaceOf(under.collider);
+  private readGround(hits: GroundHit[]): void {
+    const { maxSlopeDeg, slopeSmoothSeconds } = this.config.pose;
+    let slope = 0;
+    if (hits.length >= 2 && this.motion.grounded) {
+      const [left, right] = [hits[0], hits[hits.length - 1]];
+      const measured = Math.atan2(right.y - left.y, right.x - left.x);
+      if (Math.abs(measured) <= maxSlopeDeg * DEG) slope = measured;
     }
+    // 계단에서 앞뒤 레이캐스트가 모서리를 걸쳐 재면 값이 튀므로 고른다
+    this.slope += (slope - this.slope) * (1 - Math.exp(-FIXED_DT / Math.max(slopeSmoothSeconds, 1e-3)));
+    const under = hits.find((hit) => hit.offset === 0) ?? hits[0];
+    if (under) this.surface = this.surroundings.surfaceOf(under.collider);
   }
 
-  private measureSlope(hits: GroundHit[]): number {
-    const left = hits[0];
-    const right = hits[hits.length - 1];
-    if (right.x - left.x < 0.05) return 0;
-    const slope = Math.atan2(right.y - left.y, right.x - left.x);
-    return Math.abs(slope) <= this.config.upright.maxSlopeDeg * DEG ? slope : 0;
+  /**
+   * 방을 만든 직후의 바닥 찾기. 월드의 질의는 물리 스텝이 한 번 돌아야 새 콜라이더를 잡으므로, 지형과 물건의 콜라이더마다 직접 쏜다.
+   */
+  private floorBeforeFirstStep(x: number, y: number, maxDistance: number): number | null {
+    const ray = new RAPIER.Ray({ x, y }, DOWN);
+    let best = Infinity;
+    this.world.forEachCollider((collider) => {
+      if (((collider.collisionGroups() >>> 16) & (Group.Terrain | Group.Prop)) === 0) return;
+      const toi = collider.castRay(ray, maxDistance, true);
+      if (toi >= 0) best = Math.min(best, toi);
+    });
+    return Number.isFinite(best) ? y + best : null;
   }
 
-  /** 가장 가까운 바닥을 기준으로 정해진 높이에 띄운다 */
-  private floatUp(hits: GroundHit[]): void {
-    const { float, physics } = this.config;
-    const error = this.standDistance - nearest(hits).distance;
-    const { x: vx, y: vy } = this.torso.linvel();
-    // 경사를 걸을 때 바닥을 따라 오르내리는 속도는 출렁임이 아니므로 뺀다
-    const bounce = vy - vx * Math.tan(this.slope);
-
-    const omega = 2 * Math.PI * float.frequency;
-    const damping = Math.min(2 * float.dampingRatio * omega, MAX_DAMPING_PER_STEP / FIXED_DT);
-    const spring = Math.max(omega * omega * error + damping * bounce, -float.pullDown);
-
-    // 무게를 받치는 힘은 무게중심에 준다. 스프링 힘은 몸통에 주어 착지할 때 머리 무게로 기우뚱한다.
-    // 꼬리의 무게는 다 받치지만, 꼬리가 옮긴 무게중심은 일부만(tail.support) 따라가서 남은 만큼 기운다.
-    // 일부만 바닥 위에 있으면 받치는 자리가 그쪽으로 옮겨 빈 쪽으로 기운다.
-    const { x, y } = this.torso.translation();
-    const support = hits.reduce((sum, hit) => sum + hit.x - x, 0) / hits.length;
-    const lean = support * float.edgeLean;
-    const weight = { x: this.centerOfMassX() + lean, y };
-    this.torso.addForceAtPoint({ x: 0, y: -this.mass * physics.gravity }, weight, true);
-    this.torso.addForceAtPoint({ x: 0, y: -this.bodyMass * spring }, { x: x + lean, y }, true);
+  /** (x, y)에서 아래로 maxDistance까지 디딜 바닥을 찾아 그 y를 준다. solid가 false면 지형 안에서 쏜 빛은 바깥 면까지 지나간다. */
+  private castDown(x: number, y: number, maxDistance: number, solid: boolean): number | null {
+    const hit = this.world.castRay(new RAPIER.Ray({ x, y }, DOWN), maxDistance, solid, undefined, groundProbeGroups());
+    return hit ? y + hit.timeOfImpact : null;
   }
-
-  private centerOfMassX(): number {
-    const moment = [this.torso, this.head].reduce((sum, body) => sum + body.translation().x * body.mass(), 0);
-    const body = moment / this.bodyMass;
-    const whole = (moment + this.tail.momentX) / this.mass;
-    return body + (whole - body) * this.config.tail.support;
-  }
-
-  // ---- 점프 ----
-
-  private jump(pressed: boolean): void {
-    const { jump } = this.config;
-    this.buffer = pressed ? Math.max(jump.bufferSeconds, FIXED_DT) : Math.max(0, this.buffer - FIXED_DT);
-    if (this.buffer === 0 || (!this.grounded && this.coyote === 0)) return;
-
-    // 떨어지는 중이거나 튀어 오르는 중이어도 같은 높이를 뛰게 한다. 몸통과 머리에 나눠 주어 몸이 돌지 않는다.
-    const change = -(jump.speed + this.torso.linvel().y);
-    for (const body of [this.torso, this.head]) {
-      body.applyImpulse({ x: 0, y: -body.mass() * (jump.speed + body.linvel().y) }, true);
-    }
-    if (!this.grab.hooked) this.tail.addVelocityY(change);
-    this.grounded = false;
-    this.buffer = 0;
-    this.coyote = 0;
-    this.floatOff = jump.floatOffSeconds;
-  }
-
-  // ---- 이동과 직립 ----
-
-  private move(moveX: number): void {
-    const { move, ground, grab } = this.config;
-    const vx = this.torso.linvel().x;
-    if (this.hanging) {
-      // 매달린 동안에는 흔드는 힘만 준다. 멈추는 힘까지 주면 흔들림이 바로 죽는다.
-      this.torso.addForce({ x: moveX * grab.swingAccel * this.bodyMass, y: 0 }, true);
-      return;
-    }
-    const target = moveX * move.maxSpeed;
-    // 가는 쪽으로 더 빨라질 때만 가속 값을 쓰고, 느려지거나 되돌아설 때는 감속 값을 쓴다
-    const speedingUp = moveX !== 0 && vx * moveX >= 0 && Math.abs(target) > Math.abs(vx);
-    let rate = speedingUp ? move.accel : move.decel;
-    if (!this.grounded) rate *= move.airControl;
-    else if (this.surface === 'slippery') rate *= speedingUp ? ground.slipperyAccel : ground.slipperyDecel;
-
-    const force = this.mass * clamp((target - vx) / FIXED_DT, -rate, rate);
-    const { x, y } = this.torso.translation();
-    const lever = this.grounded ? move.lever : 0;
-    this.torso.addForceAtPoint({ x: force, y: 0 }, { x, y: y + lever }, true);
-  }
-
-  /** 기울기에 PD 토크를 준다. 경사에서는 경사를 따라 눕는 만큼을 목표로 삼는다. */
-  private keepUpright(): void {
-    const { upright } = this.config;
-    const factor = this.grounded ? 1 : upright.airFactor;
-    const tilt = lerpAngle(0, this.torso.rotation() - this.slope * upright.slopeFollow, 1);
-    const maxDamping = (this.torso.principalInertia() * MAX_DAMPING_PER_STEP) / FIXED_DT;
-    const damping = Math.min(upright.damping * factor, maxDamping);
-    const strength = upright.strength * this.balance * factor;
-    this.torso.addTorque(-strength * tilt - damping * this.torso.angvel(), true);
-  }
-}
-
-function nearest(hits: GroundHit[]): GroundHit {
-  return hits.reduce((best, hit) => (hit.distance < best.distance ? hit : best));
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
-
-function approach(value: number, target: number, change: number): number {
-  return value < target ? Math.min(target, value + change) : Math.max(target, value - change);
 }

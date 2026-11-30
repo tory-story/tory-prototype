@@ -1,0 +1,254 @@
+import { DEG } from '../config/defaults';
+import type { GameConfig } from '../config/defaults';
+import type { Pose } from '../physics/world';
+import type { Point } from '../rooms/rooms';
+import { clamp, Follow, Glide, softLimit } from './follow';
+import { Tail } from './tail';
+import type { TailCommand } from './tail';
+
+/** 땅에서 몸통 높이가 경사로 설명되는 것보다 이만큼(m) 넘게 한 스텝에 바뀌면 끊긴 것(턱, 계단)으로 보고 받아 둔다 */
+const STEP_TOLERANCE = 0.03;
+/** 뛰는 순간 보이는 몸통이 첫 스텝에 따라 오르는 비율. 나머지는 lift가 받아 두었다가 푼다. */
+const TAKEOFF_SHARE = 0.5;
+
+/** 자세가 스텝마다 몸에서 받는 것 */
+export interface BodyState {
+  /** 몸(키네마틱 바디)의 자리. 몸통 가운데다. */
+  position: Point;
+  velocity: Point;
+  /** 가로 가속(m/s²) */
+  accelX: number;
+  facing: 1 | -1;
+  grounded: boolean;
+  /** 몸통 가운데 아래 바닥의 y. 없으면 null */
+  groundY: number | null;
+  /** 발밑 경사(라디안). 오른쪽이 낮으면 양수 */
+  slope: number;
+  /** 이번 스텝에 땅에 닿았으면 그 직전의 아래쪽 속도 */
+  landingSpeed: number;
+  downed: boolean;
+  pinned: boolean;
+  /** 쓰러질 때 몸이 도는 쪽(1이면 시계 방향) */
+  downSide: number;
+  /** 능력표의 balance. 1보다 작으면 몸이 기울기를 늦게 따라가 휘청인다. */
+  balance: number;
+}
+
+/** 그릴 자세 한 벌. 보간은 lerpLook으로 한다. */
+export interface ToriLook {
+  /** 그려지는 몸통과 머리의 자세 */
+  torso: Pose;
+  head: Pose;
+  /** 방향 전환의 진행(-1~1) */
+  turn: number;
+  /** 꼬리 관절 자리(밑동 관절부터 끝까지) */
+  tail: Point[];
+}
+
+/**
+ * 토리의 보이는 자세를 몸의 상태에서 만든다(PLAN 7.2). Phaser도 Rapier도 쓰지 않는다.
+ * 몸(키네마틱 바디)은 판정만 하고, 그려지는 몸통, 머리, 꼬리는 여기서 정해 둔 목표를 2차 추종(follow.ts)으로 따라간다.
+ * 그래서 목표가 한 스텝에 바뀌어도(출발, 멈춤, 착지, 돌아서기) 그림은 끊기지 않는다.
+ *
+ * - 돌아서기: 보는 쪽이 바뀌면 turn이 -1과 1 사이를 move.turnSeconds 동안 천천히 출발해 천천히 멈추며 넘어간다(최소 저크 곡선).
+ * - 몸통 기울기: 경사를 pose.slopeFollow만큼 따르고, 땅에서는 가속에 따라 머리를 들거나 숙이고(출발과 멈춤), 공중에서는 오를 때 들고 내려올 때 숙인다.
+ * - 몸통 높이: 땅에서는 몸통 가운데 아래 바닥에서 정해진 높이에 둔다. 턱과 계단에서 몸이 한 번에 옮겨진 높이는 받아 두었다가
+ *   pose.stepHz로 풀어서, 오르내림이 이어진다. 착지하면 착지 속도만큼 눌렸다가 튀어 돌아온다.
+ * - 머리: 목에서 돌고, 걸을 때 끄덕이고, 공중에서는 가는 쪽(위나 아래)을 보고, 착지하면 숙였다가 돌아온다.
+ * - 꼬리: tail.ts. 밑동은 엉덩이에 붙어 몸통과 함께 돌고 움직인다.
+ */
+export class PoseRig {
+  readonly tail: Tail;
+  /** 방향 전환의 진행. 오른쪽 1, 왼쪽 -1 */
+  turn: number;
+  torso: Pose;
+  head: Pose;
+  /** 걸음의 박자(0~1). 다리 그림(view/legs.ts)과 같은 빠르기로 돈다. */
+  gait = 0;
+
+  private readonly config: GameConfig;
+  private readonly turnGlide: Glide;
+  private readonly tilt = new Follow();
+  /** 착지할 때 눌리는 높이(아래가 양수) */
+  private readonly squash = new Follow();
+  /** 쓰러지거나 깔렸을 때 바닥으로 내려가는 높이 */
+  private readonly lower = new Follow();
+  /** 턱과 계단에서 한 번에 옮겨진 높이를 받아 두었다가 푸는 값 */
+  private readonly lift = new Follow();
+  /** 머리를 드는 각(라디안, 코가 위로 가면 양수) */
+  private readonly nod = new Follow();
+  private base: number;
+  private last: Point;
+  private wasGrounded: boolean;
+  private previousHip: Point;
+
+  constructor(config: GameConfig, position: Point, facing: 1 | -1, sections: number, groundY: number | null) {
+    this.config = config;
+    this.turn = facing;
+    this.turnGlide = new Glide(facing);
+    this.wasGrounded = groundY !== null;
+    this.base = this.baseY(position, groundY !== null, groundY);
+    this.last = { ...position };
+    this.torso = { x: position.x, y: this.base, angle: 0 };
+    this.head = this.headPose(this.torso, 0);
+    this.previousHip = this.hipPoint(this.torso);
+    this.tail = new Tail(config, sections, this.previousHip, 0, this.turn);
+  }
+
+  /** 지금 그릴 자세 */
+  look(): ToriLook {
+    return { torso: { ...this.torso }, head: { ...this.head }, turn: this.turn, tail: this.tail.joints.map((p) => ({ ...p })) };
+  }
+
+  /** 버둥거릴 때 몸을 side 쪽으로 툭 비튼다 */
+  twist(side: number, degrees: number): void {
+    this.tilt.kick(side * degrees * DEG * 2 * Math.PI * Math.max(this.config.pose.tiltHz, 0.1));
+  }
+
+  /** 고정 스텝 하나. command는 꼬리의 목표 자세이고, groundBelow는 꼬리를 바닥에 눕힐 때 쓴다. */
+  step(
+    dt: number,
+    state: BodyState,
+    command: TailCommand,
+    groundBelow: (x: number, y: number, maxDistance: number) => number | null,
+  ): void {
+    const { pose, move, torso: body } = this.config;
+    this.turn = clamp(this.turnGlide.update(dt, state.facing, move.turnSeconds), -1, 1);
+    const walk = this.advanceGait(dt, state);
+
+    // 몸통 높이: 땅 높이의 끊긴 변화는 받아 두었다가 풀고, 착지와 쓰러짐은 따로 더한다
+    const base = this.baseY(state.position, state.grounded, state.groundY);
+    this.absorbJump(base, state);
+    const lift = this.lift.update(dt, 0, { hz: pose.stepHz, damping: 1, response: 0 });
+    const squash = this.squash.update(dt, 0, { hz: pose.dipHz, damping: pose.dipDamping, response: 0 });
+    // 착지한 스텝에는 몸이 이미 떨어진 만큼 움직였으므로, 눌림은 다음 스텝부터 그 속도를 이어받는다
+    if (state.landingSpeed > 0) this.squash.kick(state.landingSpeed * pose.landDip);
+    const lower = this.lower.update(dt, state.downed ? body.clearance : 0, { hz: pose.dipHz * 0.5, damping: 0.8, response: 0 });
+    const y = base + lift + lower + softLimit(squash, body.clearance * 0.6, body.clearance);
+
+    const tiltSpec = { hz: pose.tiltHz * clamp(state.balance, 0.2, 2), damping: pose.tiltDamping, response: 0 };
+    const angle = this.tilt.update(dt, this.tiltTarget(state), tiltSpec);
+    this.torso = { x: state.position.x, y, angle };
+
+    const pitch = this.nod.update(dt, this.noseTarget(state, walk) * DEG, {
+      hz: pose.headHz,
+      damping: pose.headDamping,
+      response: pose.headResponse,
+    });
+    if (state.landingSpeed > 0) this.nod.kick(-state.landingSpeed * pose.headLandDeg * DEG);
+    this.head = this.headPose(this.torso, pitch);
+
+    const hip = this.hipPoint(this.torso);
+    const hipVelocity = { x: (hip.x - this.previousHip.x) / dt, y: (hip.y - this.previousHip.y) / dt };
+    this.previousHip = hip;
+    this.tail.update(dt, { hip, hipVelocity, torsoAngle: angle, turn: this.turn, command, walk, gait: this.gait, groundBelow });
+  }
+
+  // ---- 몸통 ----
+
+  /** 몸통 가운데가 있을 높이. 땅에서는 바닥에서 정해진 높이이고, 공중에서는 몸의 자리다. */
+  private baseY(position: Point, grounded: boolean, groundY: number | null): number {
+    const { clearance, thickness } = this.config.torso;
+    return grounded && groundY !== null ? groundY - clearance - thickness / 2 : position.y;
+  }
+
+  /**
+   * 땅 높이가 한 스텝에 끊겨 바뀐 만큼(턱을 오르거나, 계단을 내려가거나, 착지하며 경사 위로 옮겨진 만큼)을 lift가 받아 둔다.
+   * 경사를 따라 오르내리는 만큼은 그대로 지나가게 둔다.
+   */
+  private absorbJump(base: number, state: BodyState): void {
+    const change = base - this.base;
+    const moved = { x: state.position.x - this.last.x, y: state.position.y - this.last.y };
+    let expected: number;
+    if (state.grounded && this.wasGrounded) {
+      // 지금 잰 경사를 따라 오르내린 만큼은 그대로 지나가게 두고, 그보다 크게 끊긴 것(턱, 계단 모서리)만 받아 둔다
+      const along = moved.x * Math.tan(state.slope);
+      expected = Math.abs(change - along) > STEP_TOLERANCE + Math.abs(moved.x) * 0.1 ? along : change;
+    } else if (!state.grounded && !this.wasGrounded) {
+      expected = change;
+    } else if (this.wasGrounded) {
+      // 뛰는 순간: 보이는 몸통은 첫 스텝에 몸이 오른 만큼의 일부만 따라 올라 속도가 두세 스텝에 걸쳐 붙는다
+      expected = moved.y * TAKEOFF_SHARE;
+    } else {
+      expected = moved.y;
+    }
+    this.lift.value -= change - expected;
+    this.base = base;
+    this.last = { ...state.position };
+    this.wasGrounded = state.grounded;
+  }
+
+  private tiltTarget(state: BodyState): number {
+    const { pose, duel } = this.config;
+    if (state.downed) return state.pinned ? 0 : state.downSide * duel.downRollDeg * DEG;
+    const max = pose.leanMaxDeg;
+    // 코가 위로 가는 각(도). 가는 쪽으로 빨라지면 들고, 느려지면 숙인다. 공중에서는 오를 때 들고 내려올 때 숙인다.
+    const lean = state.grounded ? clamp(state.accelX * state.facing * pose.leanDegPerAccel, -max, max) : 0;
+    const air = state.grounded ? 0 : clamp(-state.velocity.y * pose.airPitchDeg, -max, max);
+    return state.slope * pose.slopeFollow - this.turn * (lean + air) * DEG;
+  }
+
+  // ---- 머리 ----
+
+  /** 머리를 드는 목표 각(도) */
+  private noseTarget(state: BodyState, walk: number): number {
+    const { pose } = this.config;
+    if (state.downed) return 0;
+    const nod = walk * pose.nodDeg * Math.sin(4 * Math.PI * this.gait);
+    const max = pose.headMaxDeg;
+    const air = state.grounded ? 0 : clamp(-state.velocity.y * pose.headAirDeg, -max, max);
+    return nod + air;
+  }
+
+  /** 목은 몸통에 붙어 있고, 머리는 목에서 pitch만큼 돈다 */
+  private headPose(torso: Pose, pitch: number): Pose {
+    const { neckX, neckY, forward, up } = this.config.head;
+    const t = this.turn;
+    const neck = onPose(torso, { x: neckX * t, y: -neckY });
+    const angle = torso.angle - t * pitch;
+    const center = onPose({ ...neck, angle }, { x: forward * t, y: -up });
+    return { x: center.x, y: center.y, angle };
+  }
+
+  // ---- 꼬리 ----
+
+  private hipPoint(torso: Pose): Point {
+    const { hipX, hipY } = this.config.tail;
+    return onPose(torso, { x: -hipX * this.turn, y: -hipY });
+  }
+
+  /** 걸음의 박자를 돌리고, 걷는 빠르기(0~1)를 준다. 다리 그림과 같은 빠르기다. */
+  private advanceGait(dt: number, state: BodyState): number {
+    const { legs, move } = this.config;
+    if (!state.grounded || state.downed) return 0;
+    const speed = Math.abs(state.velocity.x);
+    const fast = clamp(speed / Math.max(move.maxSpeed, 1e-3), 0, 1);
+    const duty = legs.dutySlow + (legs.dutyFast - legs.dutySlow) * fast;
+    if (speed > 0.15) this.gait = (this.gait + ((duty * speed) / (2 * Math.max(legs.stride, 1e-3))) * dt) % 1;
+    return fast;
+  }
+}
+
+/** 자세 안의 점을 방 좌표로 */
+export function onPose(pose: Pose, local: Point): Point {
+  const [cos, sin] = [Math.cos(pose.angle), Math.sin(pose.angle)];
+  return { x: pose.x + local.x * cos - local.y * sin, y: pose.y + local.x * sin + local.y * cos };
+}
+
+/** 방 좌표의 점을 자세 안의 점으로 */
+export function toPoseLocal(pose: Pose, point: Point): Point {
+  const [cos, sin] = [Math.cos(pose.angle), Math.sin(pose.angle)];
+  const [dx, dy] = [point.x - pose.x, point.y - pose.y];
+  return { x: dx * cos + dy * sin, y: -dx * sin + dy * cos };
+}
+
+/** 두 스텝의 자세 사이를 잇는다. 각도는 추종 값이라 끊기지 않으므로 그대로 잇는다. */
+export function lerpLook(from: ToriLook, to: ToriLook, t: number): ToriLook {
+  const mix = (a: number, b: number): number => a + (b - a) * t;
+  const pose = (a: Pose, b: Pose): Pose => ({ x: mix(a.x, b.x), y: mix(a.y, b.y), angle: mix(a.angle, b.angle) });
+  const tail = to.tail.map((p, i) => {
+    const q = from.tail[i] ?? p;
+    return { x: mix(q.x, p.x), y: mix(q.y, p.y) };
+  });
+  return { torso: pose(from.torso, to.torso), head: pose(from.head, to.head), turn: mix(from.turn, to.turn), tail };
+}

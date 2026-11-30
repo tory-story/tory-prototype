@@ -1,10 +1,10 @@
 import { DEG } from '../../config/defaults';
 import type { GameConfig } from '../../config/defaults';
-import { angleDiff, toLocal } from '../../physics/world';
 import type { Point } from '../../rooms/rooms';
 import type { InputState } from '../../sim/inputState';
 import type { Tori } from '../body';
 import type { Grabbable } from '../grab';
+import { toPoseLocal } from '../pose';
 import type { TailCommand } from '../tail';
 import { arcToPose, solveArc } from '../tailIk';
 
@@ -21,11 +21,12 @@ export interface TailController {
   update(input: InputState, context: TailContext): TailCommand;
 }
 
-/** 꼬리 끝이 target에 닿는 자세 */
+/** 꼬리 끝이 target에 닿는 자세. 그려지는 몸통을 기준으로 잰다. */
 export function aimPose({ tori, config }: TailContext, target: Point): number[] {
-  const { tail, torso, turn } = tori;
-  const hip = toLocal(torso, tail.hip(turn));
-  const local = toLocal(torso, target);
+  const { tail, turn } = tori;
+  const torso = tori.rig.torso;
+  const hip = toPoseLocal(torso, tail.hip);
+  const local = toPoseLocal(torso, target);
   const links = tail.links.length;
   const { min, max } = tail.rootRange(turn);
   const bends = tail.links.slice(1).map((_, i) => tail.jointAngle(i + 1));
@@ -45,17 +46,6 @@ export function aimPose({ tori, config }: TailContext, target: Point): number[] 
   return arcToPose(pose, links);
 }
 
-/** 밑동이 target을 향해 곧게 뻗은 자세. 끝만 당길 때 꼬리가 한 바퀴 말려 풀리지 않는 것을 막는다. */
-export function straightPose({ tori }: TailContext, target: Point): number[] {
-  const { tail, torso, turn } = tori;
-  const hip = toLocal(torso, tail.hip(turn));
-  const local = toLocal(torso, target);
-  const { min, max } = tail.rootRange(turn);
-  const center = (min + max) / 2;
-  const root = center + angleDiff(Math.atan2(local.x - hip.x, hip.y - local.y), center);
-  return tail.links.map((_, i) => (i === 0 ? root : 0));
-}
-
 /**
  * 밑동을 뒤쪽 수평에서 raiseDeg만큼 들고 관절마다 curlDeg만큼 만 자세.
  * 왼쪽을 보면 부호가 뒤집히고, 돌아서는 동안에는 위를 지나 반대쪽으로 넘어간다.
@@ -65,9 +55,14 @@ export function raisedPose({ tori }: TailContext, raiseDeg: number, curlDeg: num
   return tail.links.map((_, i) => turn * (i === 0 ? raiseDeg - 90 : curlDeg) * DEG);
 }
 
+/** 쉬는 자세(그림의 자세). 살랑임과 걸음의 물결은 꼬리가 더한다. */
+export function restCommand({ tori }: TailContext, grab: boolean): TailCommand {
+  return { pose: tori.tail.restPose(tori.turn), strength: 1, grab, idle: true };
+}
+
 /** 밑동에서 꼬리 길이 안으로 자른 자리 */
 export function withinReach({ tori }: TailContext, target: Point): Point {
-  const hip = tori.tail.hip(tori.turn);
+  const { hip } = tori.tail;
   const [dx, dy] = [target.x - hip.x, target.y - hip.y];
   const scale = Math.min(1, tori.tail.length / Math.max(Math.hypot(dx, dy), 1e-6));
   return { x: hip.x + dx * scale, y: hip.y + dy * scale };

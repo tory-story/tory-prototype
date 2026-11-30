@@ -1,56 +1,45 @@
-import { DEG, FIXED_DT } from '../../config/defaults';
+import { FIXED_DT } from '../../config/defaults';
 import type { Point } from '../../rooms/rooms';
 import type { InputState } from '../../sim/inputState';
+import { smoothstep } from '../follow';
 import { TailGrab } from '../grab';
 import type { Grabbable } from '../grab';
 import type { TailCommand } from '../tail';
-import { aimPose, raisedPose } from './aim';
+import { aimPose, raisedPose, restCommand } from './aim';
 import type { TailContext, TailController } from './aim';
 
-/** B 방식. 평소에는 저절로 살랑이고, 키를 누르면 휘두르거나 잡으러 간다. */
+/**
+ * B 방식. 평소에는 쉬는 자세로 저절로 살랑이고, 키를 누르면 휘두르거나 잡으러 간다.
+ * 휘두르기의 곡선과 닿는 범위는 2단계에서 새 꼬리(0.83m)에 맞춰 다시 짠다. 지금은 예전 곡선을 자세 추종으로 따라간다.
+ */
 export class AutoTail implements TailController {
   target: Point | null = null;
-  private time = 0;
   /** 휘두르기를 시작한 뒤 지난 시간. 휘두르지 않으면 null이다. */
   private swing: number | null = null;
   /** 잡으러 가는 대상 */
   private chosen: Grabbable | null = null;
 
+  /** 휘두르는 중인지. 타격 판정은 이때만 한다. */
+  get swinging(): boolean {
+    return this.swing !== null;
+  }
+
   update(input: InputState, context: TailContext): TailCommand {
     const { tori } = context;
-    this.time += FIXED_DT;
     this.target = null;
-    const command: TailCommand = { pose: [], strength: 1, pull: null, grab: input.held.grab };
-
     this.advanceSwing(input.pressed.attack && !tori.grab.hooked, context);
     this.chosen = input.held.grab ? this.choose(context) : null;
 
-    if (tori.grab.hooked) command.pose = this.relaxed(context);
-    else if (this.swing !== null) this.swingPose(this.swing, command, context);
-    else if (tori.grab.holding) command.pose = this.aim(this.carryPoint(context), context);
+    if (this.swing !== null) return this.swingCommand(this.swing, input.held.grab, context);
+    if (tori.grab.holding) return this.aim(this.carryPoint(context), input.held.grab, context);
     // 끝이 아니라 밑동에서 가까운 점을 노린다. 끝에서 가까운 점은 끝이 지나칠 때 함께 밀려간다.
-    else if (this.chosen) command.pose = this.aim(TailGrab.closestPoint(this.chosen, tori.tail.hip(tori.turn)), context);
-    else command.pose = this.idle(context);
-    return command;
+    if (this.chosen) return this.aim(TailGrab.closestPoint(this.chosen, tori.tail.hip), input.held.grab, context);
+    return restCommand(context, input.held.grab);
   }
 
-  private aim(target: Point, context: TailContext): number[] {
+  private aim(target: Point, grab: boolean, context: TailContext): TailCommand {
     this.target = target;
-    return aimPose(context, target);
-  }
-
-  // ---- 평소 ----
-
-  private idle(context: TailContext): number[] {
-    const { idleRaiseDeg, idleCurlDeg, waveDeg, waveHz, waveLag } = context.config.auto;
-    const pose = raisedPose(context, idleRaiseDeg, idleCurlDeg);
-    const phase = this.time * waveHz * 2 * Math.PI;
-    return pose.map((angle, i) => angle + waveDeg * DEG * Math.sin(phase - i * waveLag));
-  }
-
-  /** 매달린 동안에는 밑동 각을 고집하지 않고 곧게 늘어진다 */
-  private relaxed({ tori }: TailContext): number[] {
-    return tori.tail.links.map((_, i) => (i === 0 ? tori.tail.jointAngle(0) : 0));
+    return { pose: aimPose(context, target), strength: 1, grab, idle: false };
   }
 
   // ---- 휘두르기 ----
@@ -64,25 +53,21 @@ export class AutoTail implements TailController {
     if (pressed && this.swing === null) this.swing = 0;
   }
 
-  /** 뒤로 젖혔다가 앞으로 넘기고 평소 자세로 돌아온다 */
-  private swingPose(time: number, command: TailCommand, context: TailContext): void {
+  /** 뒤로 젖혔다가 앞으로 넘기고 쉬는 자세로 돌아온다 */
+  private swingCommand(time: number, grab: boolean, context: TailContext): TailCommand {
     const { auto } = context.config;
-    const idle = this.idle(context);
+    const rest = context.tori.tail.restPose(context.tori.turn);
     const wind = raisedPose(context, auto.windRaiseDeg, auto.windCurlDeg);
     const strike = raisedPose(context, auto.strikeRaiseDeg, auto.strikeCurlDeg);
     const strikeEnd = auto.windSeconds + auto.strikeSeconds;
     const chop = auto.windSeconds + auto.chopSeconds;
-    if (time < auto.windSeconds) {
-      command.pose = blend(idle, wind, smooth(time / auto.windSeconds));
-    } else if (time < strikeEnd) {
-      // 목표를 한 번에 앞으로 옮기고, 얼마나 빨리 따라갈지는 모터의 힘 상한이 정한다.
-      // 힘 상한에 닿은 모터의 토크는 어림값이 실제와 같아서, 이때는 다리가 더 세게 버텨도 떨리지 않는다(known-issues 13번).
-      command.pose = time < chop ? raisedPose(context, auto.strikeRaiseDeg, auto.sweepCurlDeg) : strike;
-      command.strength = auto.strikePower;
-      command.brace = auto.strikeBrace;
-    } else {
-      command.pose = blend(strike, idle, smooth((time - strikeEnd) / auto.recoverSeconds));
+    if (time < auto.windSeconds) return { pose: blend(rest, wind, smoothstep(time / auto.windSeconds)), strength: 1, grab, idle: false };
+    if (time < strikeEnd) {
+      // 목표를 한 번에 앞으로 옮기고, 얼마나 빨리 따라갈지는 꼬리의 추종 빠르기에 auto.strikePower를 곱해 정한다
+      const pose = time < chop ? raisedPose(context, auto.strikeRaiseDeg, auto.sweepCurlDeg) : strike;
+      return { pose, strength: auto.strikePower, grab, idle: false };
     }
+    return { pose: blend(strike, rest, smoothstep((time - strikeEnd) / auto.recoverSeconds)), strength: 1, grab, idle: false };
   }
 
   // ---- 잡기 ----
@@ -94,8 +79,8 @@ export class AutoTail implements TailController {
   private choose({ tori, config, grabbables }: TailContext): Grabbable | null {
     if (tori.grab.holding) return tori.grab.holding;
     const { reachFactor, behindPenalty, switchMargin } = config.auto;
-    const hip = tori.tail.hip(tori.turn);
-    const center = tori.torso.translation();
+    const { hip } = tori.tail;
+    const center = tori.position;
     // 자르지 않은 꼬리의 길이로 잰다. 짧아진 꼬리의 길이로 재면 달려가며 뛸 때 미리 뻗을 시간이 모자라 가지를 놓친다.
     const { baseLinks, sections, linksPerSection, linkLength } = config.tail;
     const reach = (baseLinks + sections * linksPerSection) * linkLength * reachFactor;
@@ -117,17 +102,11 @@ export class AutoTail implements TailController {
 
   /** 들고 있을 때 꼬리 끝을 둘 자리(몸통 위) */
   private carryPoint({ tori, config }: TailContext): Point {
-    const { x, y } = tori.torso.translation();
+    const { x, y } = tori.position;
     return { x: x - config.auto.carryBack * tori.turn, y: y - config.auto.carryUp };
   }
 }
 
 function blend(from: number[], to: number[], t: number): number[] {
   return from.map((angle, i) => angle + (to[i] - angle) * t);
-}
-
-/** 천천히 시작해 천천히 끝나는 진행 */
-function smooth(t: number): number {
-  const x = Math.min(1, Math.max(0, t));
-  return x * x * (3 - 2 * x);
 }

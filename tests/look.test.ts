@@ -10,7 +10,6 @@ import { DRAWING_PX_PER_M, HEAD_AT, headOutline, HIP_AT, severedPaint, TORSO_AT,
 import type { LegPose, ToriPose } from '../src/tori/drawing';
 import { firstLinkIndex, outlineContrast, pathLength, spotPlaces, tailSamples, tailWidth, totalLinks } from '../src/tori/look';
 import type { Paint } from '../src/tori/paint';
-import type { TailLink } from '../src/tori/tail';
 import { ground, room } from './testRooms';
 
 beforeAll(() => initPhysics());
@@ -18,9 +17,9 @@ beforeAll(() => initPhysics());
 const FLAT: RoomData = { ...room([ground(0, 60)]), spawn: { x: 30, y: -0.5 } };
 const config = cloneConfig(DEFAULTS);
 
-function joints(sim: Simulation, links: readonly TailLink[]): Point[] {
-  const half = config.tail.linkLength / 2;
-  return [sim.pointOf(links[0].body, { x: 0, y: half }), ...links.map(({ body }) => sim.pointOf(body, { x: 0, y: -half }))];
+/** 그리는 쪽이 받는 꼬리 관절 자리(스텝 사이를 보간한 것). 꼬리는 2026-11-30부터 자세로 움직인다(PLAN 2.9). */
+function joints(sim: Simulation): Point[] {
+  return sim.toriLook().tail;
 }
 
 describe('토리 겉모습의 윤곽', () => {
@@ -57,12 +56,12 @@ describe('토리 겉모습의 윤곽', () => {
           input.moveX = i < 50 ? 1 : i < 100 ? -1 : 0;
           input.pressed.attack = i === 60;
           input.pointerActive = true;
-          input.pointer = { x: sim.tori.torso.translation().x + Math.cos(i / 10), y: sim.tori.torso.translation().y - 1.2 };
+          input.pointer = { x: sim.tori.position.x + Math.cos(i / 10), y: sim.tori.position.y - 1.2 };
           sim.step(input);
           if (i % 10 !== 0) continue;
           const { links } = sim.tori.tail;
           const pointed = links[links.length - 1].section === config.tail.sections;
-          const samples = tailSamples(config, joints(sim, links), firstLinkIndex(config, links[0].section), pointed);
+          const samples = tailSamples(config, joints(sim), firstLinkIndex(config, links[0].section), pointed);
           const chain = links.length * config.tail.linkLength;
           const band = pathLength(samples);
           expect(Math.abs(band - chain) / chain, `남은 구간 ${sectionsLeft}, ${i}번째 스텝`).toBeLessThan(0.05);

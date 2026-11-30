@@ -28,7 +28,8 @@ export class TailOverlay {
   update(showTarget: boolean): void {
     const g = this.graphics.clear();
     const { tori, strikes, stepCount, controller } = this.sim;
-    const tip = this.sim.pointOf(tori.tail.tipLink.body, tori.tail.tipAnchor);
+    const look = this.sim.toriLook().tail;
+    const tip = look[look.length - 1];
 
     const { near, holding } = tori.grab;
     if (near) this.ring(this.sim.poseOf(near.body), 0.16, NEAR_COLOR, 0.9);
