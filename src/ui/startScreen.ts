@@ -94,16 +94,19 @@ export class StartScreen {
       const { title, summary, keys } = SCHEME_GUIDES[scheme];
       const card = element('section', 'start-card');
       const start = button(single ? '시작하기' : `${scheme}로 시작하기`, 'start-button', () => this.onChoose(scheme));
-      if (single) card.append(keyList(keys), start);
+      // 방식이 하나면 이동과 점프, 꼬리, 말 걸기 순서로 키를 한 칸에 모으고 그 아래에 시작 단추를 둔다
+      if (single) card.append(keyList([...COMMON_KEYS.slice(0, 2), ...keys, ...COMMON_KEYS.slice(2)]), start);
       else card.append(element('h2', '', `${scheme}. ${title}`), element('p', '', summary), keyList(keys), start);
       cards.append(card);
       if (single || scheme === this.current) focused = start;
     }
+    panel.append(cards);
 
-    const common = element('section', 'start-common');
-    common.append(keyList(COMMON_KEYS));
-    panel.append(cards, common);
-    if (!single) panel.append(element('p', 'start-note', '조작 방식은 아직 정하지 않았습니다. 둘 다 해 보고 비교해 주세요.'));
+    if (!single) {
+      const common = element('section', 'start-common');
+      common.append(keyList(COMMON_KEYS));
+      panel.append(common, element('p', 'start-note', '조작 방식은 아직 정하지 않았습니다. 둘 다 해 보고 비교해 주세요.'));
+    }
     panel.append(element('p', 'start-version', this.version));
     this.root.replaceChildren(panel);
     focused?.focus();
