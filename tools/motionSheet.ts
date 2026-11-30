@@ -116,7 +116,7 @@ export const STRIPS: Strip[] = [
   { name: 'steps', title: '턱을 오르고 계단을 내려오기 (B), 5프레임마다', scheme: 'B', frames: range(22, 5, 12), script: walkRight, up: 1.6, room: STEPS },
   {
     name: 'swingB',
-    title: 'B 휘두르기, 10프레임에 J, 2프레임마다',
+    title: 'B 휘두르기, 10프레임에 J. 22프레임까지 2프레임마다, 그 뒤는 돌아올 때까지',
     scheme: 'B',
     frames: [...range(8, 2, 8), 26, 34, 46, 60],
     script: (i, input) => {
