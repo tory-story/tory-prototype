@@ -217,6 +217,7 @@ function play(scheme: Scheme, roomData: RoomData, last: number, script: Script, 
     rig.update(DT, config, {
       pose: torso,
       arch: look.arch,
+      gait: look.gait,
       velocityX: tori.velocity.x,
       turn: look.turn,
       grounded: tori.grounded && !tori.downed,

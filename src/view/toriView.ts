@@ -48,6 +48,7 @@ export class ToriView {
     this.rig.update(dt, config, {
       pose,
       arch: look.arch,
+      gait: look.gait,
       velocityX: tori.velocity.x,
       turn: look.turn,
       grounded: tori.grounded && !tori.downed,

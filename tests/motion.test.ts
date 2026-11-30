@@ -26,6 +26,9 @@ const LIMIT = {
   tipChange: 0.15,
   tiltDeg: 3,
   tiltChangeDeg: 1.5,
+  // 등뼈의 휨(2026-11-30 밤에 더함). 기울기와 같은 상한을 둔다.
+  archDeg: 3,
+  archChangeDeg: 1.5,
 };
 
 const FLAT: RoomData = { ...room([ground(0, 60)]), spawn: { x: 30, y: -0.5 } };
@@ -52,19 +55,24 @@ const SCRIPTS: [string, number, Script, RoomData][] = [
     input.pressed.jump = i === 30;
   }, FLAT],
   ['턱을 오르고 계단을 내려오기', 200, (_, input) => (input.moveX = 1), STEPS],
+  // 무겁게 기는 걸음(2026-11-30 밤): 몸통이 오르내리고 흔들리며 등이 물결치는 빠르기마다
+  ['천천히 걷기', 240, (_, input) => (input.moveX = 0.5), FLAT],
+  ['오래 달리다 멈추기', 300, (i, input) => (input.moveX = i < 240 ? 1 : 0), FLAT],
+  ['걷다가 빠르기 바꾸기', 240, (i, input) => (input.moveX = i < 80 ? 0.3 : i < 160 ? 1 : 0.5), FLAT],
 ];
 
 interface Trace {
   head: Point[];
   tip: Point[];
   tilt: number[];
+  arch: number[];
 }
 
 function trace(scheme: Scheme, frames: number, script: Script, roomData: RoomData): Trace {
   const sim = new Simulation(cloneConfig(DEFAULTS), roomData, scheme);
   const input = createInputState();
   for (let i = 0; i < 30; i += 1) sim.step(input);
-  const out: Trace = { head: [], tip: [], tilt: [] };
+  const out: Trace = { head: [], tip: [], tilt: [], arch: [] };
   for (let i = 0; i < frames; i += 1) {
     script(i, input);
     sim.step(input);
@@ -72,6 +80,7 @@ function trace(scheme: Scheme, frames: number, script: Script, roomData: RoomDat
     out.head.push({ x: look.head.x, y: look.head.y });
     out.tip.push({ ...look.tail[look.tail.length - 1] });
     out.tilt.push(look.torso.angle);
+    out.arch.push(look.arch);
   }
   return out;
 }
@@ -84,16 +93,19 @@ describe('움직임이 끊기지 않는다', () => {
   for (const scheme of ['A', 'B'] as const) {
     for (const [name, frames, script, roomData] of SCRIPTS) {
       it(`${scheme} 방식, ${name}: 프레임 사이의 머리, 꼬리 끝, 몸 기울기 변화와 그 변화율이 상한 안이다`, () => {
-        const { head, tip, tilt } = trace(scheme, frames, script, roomData);
+        const { head, tip, tilt, arch } = trace(scheme, frames, script, roomData);
         const headSteps = steps(head);
         const tipSteps = steps(tip);
         const tiltSteps = tilt.slice(1).map((a, i) => a - tilt[i]);
+        const archSteps = arch.slice(1).map((a, i) => a - arch[i]);
         expect(most(headSteps.map(size)), '머리').toBeLessThan(LIMIT.head);
         expect(most(steps(headSteps).map(size)), '머리 변화율').toBeLessThan(LIMIT.headChange);
         expect(most(tipSteps.map(size)), '꼬리 끝').toBeLessThan(LIMIT.tip);
         expect(most(steps(tipSteps).map(size)), '꼬리 끝 변화율').toBeLessThan(LIMIT.tipChange);
         expect(most(tiltSteps) / DEG, '기울기').toBeLessThan(LIMIT.tiltDeg);
         expect(most(tiltSteps.slice(1).map((a, i) => a - tiltSteps[i])) / DEG, '기울기 변화율').toBeLessThan(LIMIT.tiltChangeDeg);
+        expect(most(archSteps) / DEG, '등뼈 휨').toBeLessThan(LIMIT.archDeg);
+        expect(most(archSteps.slice(1).map((a, i) => a - archSteps[i])) / DEG, '등뼈 휨 변화율').toBeLessThan(LIMIT.archChangeDeg);
       });
     }
   }
@@ -115,6 +127,59 @@ describe('움직임이 끊기지 않는다', () => {
     expect(climbed).toBe(true);
     // 한 스텝에 턱 높이의 절반 넘게 옮겨지지 않는다
     expect(biggest).toBeLessThan(0.1);
+  });
+});
+
+/**
+ * "발만 우다다다 돌아다닌다"(2026-11-30 밤 사용자 피드백)를 기계로 잰다. 1단계에서는 걸을 때 몸통 높이와 기울기의 폭이 0이었다(known-issues 34번).
+ * 무겁게 기는 걸음(PLAN 7.2): 몸통이 디딜 때마다 내려가고, 앞뒤로 흔들리고, 등이 물결치고, 머리는 눈높이를 지키고, 꼬리 끝이 물결친다.
+ */
+describe('걸을 때 몸이 함께 움직인다', () => {
+  const span = (values: number[]): number => Math.max(...values) - Math.min(...values);
+
+  function walk(moveX: number, frames: number) {
+    const sim = new Simulation(cloneConfig(DEFAULTS), FLAT, 'B');
+    const input = createInputState();
+    input.moveX = moveX;
+    for (let i = 0; i < 90; i += 1) sim.step(input);
+    const looks = [];
+    for (let i = 0; i < frames; i += 1) {
+      sim.step(input);
+      looks.push(sim.toriLook());
+    }
+    return looks;
+  }
+
+  it('최고 속도의 절반(2m/s)으로 걸으면 몸통이 2cm 넘게 오르내리고 4도 넘게 흔들리며 등이 6도 넘게 물결친다', () => {
+    const looks = walk(0.5, 120);
+    expect(span(looks.map((look) => look.torso.y))).toBeGreaterThan(0.02);
+    expect(span(looks.map((look) => look.torso.angle)) / DEG).toBeGreaterThan(4);
+    expect(span(looks.map((look) => look.arch)) / DEG).toBeGreaterThan(6);
+  });
+
+  it('걸을 때 머리는 몸통보다 덜 흔들려 눈높이를 지킨다', () => {
+    const looks = walk(0.5, 120);
+    const torso = span(looks.map((look) => look.torso.angle));
+    expect(span(looks.map((look) => look.head.angle))).toBeLessThan(torso * 0.5);
+    const torsoY = span(looks.map((look) => look.torso.y));
+    expect(span(looks.map((look) => look.head.y))).toBeLessThan(torsoY * 0.8);
+  });
+
+  it('걸을 때 꼬리 끝이 위아래로 4cm 넘게 물결친다', () => {
+    const looks = walk(0.5, 120);
+    expect(span(looks.map((look) => look.tail[look.tail.length - 1].y))).toBeGreaterThan(0.04);
+  });
+
+  it('최고 속도(4m/s)에서 발 박자는 1초에 5.5번을 넘지 않는다(1단계는 7.7번)', () => {
+    const looks = walk(1, 60);
+    let cycles = 0;
+    for (let i = 1; i < looks.length; i += 1) {
+      let step = looks[i].gait - looks[i - 1].gait;
+      if (step < -0.5) step += 1;
+      cycles += step;
+    }
+    expect(cycles).toBeGreaterThan(3);
+    expect(cycles).toBeLessThan(5.5);
   });
 });
 

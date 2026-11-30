@@ -3,7 +3,7 @@ import type { GameConfig } from '../config/defaults';
 import type { Pose } from '../physics/world';
 import type { Point } from '../rooms/rooms';
 import { clamp, Follow, Glide, softLimit } from './follow';
-import { onSpine, spineAngle } from './look';
+import { onSpine, SPINE_SPAN, spineAngle } from './look';
 import { Tail } from './tail';
 import type { TailCommand } from './tail';
 
@@ -44,8 +44,17 @@ export interface ToriLook {
   arch: number;
   /** 방향 전환의 진행(-1~1) */
   turn: number;
+  /** 걸음의 박자(0~1). 다리 그림(view/legs.ts)이 이 박자로 발을 옮겨, 몸통의 오르내림과 발 디딤이 맞는다. */
+  gait: number;
   /** 꼬리 관절 자리(밑동 관절부터 끝까지) */
   tail: Point[];
+}
+
+/** 걸음 박자에 맞춘 몸의 움직임. bob은 몸통이 내려간 거리(m), rock은 코가 들린 각(라디안), arch는 등뼈가 솟은 각(라디안)이다. */
+interface Stride {
+  bob: number;
+  rock: number;
+  arch: number;
 }
 
 /**
@@ -82,6 +91,8 @@ export class PoseRig {
   private readonly lift = new Follow();
   /** 머리를 드는 각(라디안, 코가 위로 가면 양수) */
   private readonly nod = new Follow();
+  /** 걸음의 움직임을 얼마나 낼지(0~1). 뛰어오르거나 멈추면 부드럽게 0으로 간다. */
+  private readonly strideLevel = new Follow();
   private base: number;
   private last: Point;
   private wasGrounded: boolean;
@@ -107,6 +118,7 @@ export class PoseRig {
       head: { ...this.head },
       arch: this.arch,
       turn: this.turn,
+      gait: this.gait,
       tail: this.tail.joints.map((p) => ({ ...p })),
     };
   }
@@ -135,11 +147,13 @@ export class PoseRig {
     // 착지한 스텝에는 몸이 이미 떨어진 만큼 움직였으므로, 눌림은 다음 스텝부터 그 속도를 이어받는다
     if (state.landingSpeed > 0) this.squash.kick(state.landingSpeed * pose.landDip);
     const lower = this.lower.update(dt, state.downed ? body.clearance : 0, { hz: pose.dipHz * 0.5, damping: 0.8, response: 0 });
-    const y = base + lift + lower + softLimit(squash, body.clearance * 0.6, body.clearance);
+    const stride = this.strideMotion(dt, state);
+    const y = base + lift + lower + softLimit(squash, body.clearance * 0.6, body.clearance) + stride.bob;
 
     const tiltSpec = { hz: pose.tiltHz * clamp(state.balance, 0.2, 2), damping: pose.tiltDamping, response: 0 };
-    const angle = this.tilt.update(dt, this.tiltTarget(state), tiltSpec);
+    const angle = this.tilt.update(dt, this.tiltTarget(state), tiltSpec) - this.turn * stride.rock;
     this.torso = { x: state.position.x, y, angle };
+    this.arch = stride.arch;
 
     const pitch = this.nod.update(dt, this.noseTarget(state, walk) * DEG, {
       hz: pose.headHz,
@@ -147,7 +161,7 @@ export class PoseRig {
       response: pose.headResponse,
     });
     if (state.landingSpeed > 0) this.nod.kick(-state.landingSpeed * pose.headLandDeg * DEG);
-    this.head = this.headPose(this.torso, pitch);
+    this.head = this.headPose(this.torso, pitch, stride);
 
     const hip = this.hipPoint(this.torso);
     const hipVelocity = { x: (hip.x - this.previousHip.x) / dt, y: (hip.y - this.previousHip.y) / dt };
@@ -213,14 +227,50 @@ export class PoseRig {
     return nod + air;
   }
 
-  /** 목은 휜 등뼈의 가슴 쪽에 붙어 있고, 머리는 목에서 pitch만큼 돈다 */
-  private headPose(torso: Pose, pitch: number): Pose {
-    const { neckX, neckY, forward, up } = this.config.head;
+  /**
+   * 목은 휜 등뼈의 가슴 쪽에 붙어 있고, 머리는 목에서 pitch만큼 돈다.
+   * 걸을 때는 몸통의 흔들림과 등의 휨이 목을 돌린 만큼 되돌리고 오르내림을 덜어 내서 머리가 눈높이를 지킨다(pose.headKeep).
+   */
+  private headPose(torso: Pose, pitch: number, stride: Stride = { bob: 0, rock: 0, arch: 0 }): Pose {
+    const { head, pose } = this.config;
+    const { neckX, neckY, forward, up } = head;
     const t = this.turn;
     const neck = onSpine(torso, this.arch, t, { x: neckX, y: -neckY });
-    const angle = spineAngle(torso, this.arch, t, neckX) - t * pitch;
+    const swayed = -t * stride.rock + t * (stride.arch / SPINE_SPAN) * neckX;
+    const angle = spineAngle(torso, this.arch, t, neckX) - t * pitch - pose.headKeep * swayed;
     const center = onPose({ ...neck, angle }, { x: forward * t, y: -up });
-    return { x: center.x, y: center.y, angle };
+    // 걸음이 목을 올리고 내린 높이(오르내림, 흔들림, 등의 휨을 모두 뺀 목과 견준 것)를 덜어 낸다
+    const still = { x: torso.x, y: torso.y - stride.bob, angle: torso.angle + t * stride.rock };
+    const calmNeck = onSpine(still, this.arch - stride.arch, t, { x: neckX, y: -neckY });
+    return { x: center.x, y: center.y - pose.headKeepY * (neck.y - calmNeck.y), angle };
+  }
+
+  /**
+   * 걸음 박자에 맞춘 몸의 움직임(PLAN 7.2의 무겁게 기는 걸음). 앞뒤 짝이 디딘 가운데마다 몸통이 내려가고(한 걸음에 두 번),
+   * 몸통은 앞뒤로 한 번 흔들리며, 등뼈가 한 번 솟았다 꺼진다. 실제 도마뱀은 어깨와 골반을 마디로 등뼈가 물결치는데,
+   * 그 물결은 옆으로 휘는 것이라 옆모습에서는 보이지 않는다. 그래서 위아래의 휨으로 옮겨 그린다.
+   * 폭은 최고 속도의 pose.walkFull배까지 속도에 비례해 늘고, 공중이나 쓰러졌을 때는 부드럽게 0으로 간다.
+   */
+  private strideMotion(dt: number, state: BodyState): Stride {
+    const { pose, move, legs } = this.config;
+    const speed = Math.abs(state.velocity.x);
+    const target = state.grounded && !state.downed ? clamp(speed / Math.max(move.maxSpeed * pose.walkFull, 1e-3), 0, 1) : 0;
+    const level = Math.max(0, this.strideLevel.update(dt, target, { hz: 3, damping: 1, response: 0 }));
+    const fast = clamp(speed / Math.max(move.maxSpeed, 1e-3), 0, 1);
+    const duty = legs.dutySlow + (legs.dutyFast - legs.dutySlow) * fast;
+    // 그보다 빠르면 걸음이 잦아지는 만큼 폭을 줄여 흔들리는 빠르기를 지킨다. 줄이지 않으면 최고 속도(1초에 5.2걸음)에서 몸이 떨려 보이고,
+    // 계단을 내려올 때 기울기가 한 프레임에 3도 넘게 바뀌었다(tests/motion.test.ts).
+    const full = move.maxSpeed * pose.walkFull;
+    const fullDuty = legs.dutySlow + (legs.dutyFast - legs.dutySlow) * clamp(pose.walkFull, 0, 1);
+    const calm = Math.min(1, (fullDuty * full) / Math.max(duty * speed, 1e-6));
+    const amount = level * calm;
+    // 첫째 짝이 디딘 가운데. 다리 그림은 박자가 duty보다 작을 때 디디고 있다(view/legs.ts).
+    const mid = 2 * Math.PI * (this.gait - duty / 2);
+    return {
+      bob: amount * (pose.walkBob / 2) * Math.cos(2 * mid),
+      rock: amount * pose.walkRockDeg * DEG * Math.sin(mid),
+      arch: amount * pose.walkArchDeg * DEG * Math.cos(2 * Math.PI * this.gait),
+    };
   }
 
   // ---- 꼬리 ----
@@ -263,5 +313,10 @@ export function lerpLook(from: ToriLook, to: ToriLook, t: number): ToriLook {
     const q = from.tail[i] ?? p;
     return { x: mix(q.x, p.x), y: mix(q.y, p.y) };
   });
-  return { torso: pose(from.torso, to.torso), head: pose(from.head, to.head), arch: mix(from.arch, to.arch), turn: mix(from.turn, to.turn), tail };
+  // 박자는 1에서 0으로 넘어가므로 짧은 쪽으로 잇는다
+  let step = to.gait - from.gait;
+  if (step > 0.5) step -= 1;
+  if (step < -0.5) step += 1;
+  const gait = (((from.gait + step * t) % 1) + 1) % 1;
+  return { torso: pose(from.torso, to.torso), head: pose(from.head, to.head), arch: mix(from.arch, to.arch), turn: mix(from.turn, to.turn), gait, tail };
 }

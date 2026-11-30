@@ -58,6 +58,12 @@ export interface GameConfig extends OpponentGroups {
     headAirDeg: number;
     headMaxDeg: number;
     headLandDeg: number;
+    walkBob: number;
+    walkRockDeg: number;
+    walkArchDeg: number;
+    walkFull: number;
+    headKeep: number;
+    headKeepY: number;
   };
   torso: {
     length: number;
@@ -123,6 +129,7 @@ export interface GameConfig extends OpponentGroups {
     walkRaiseDeg: number;
     walkWaveDeg: number;
     walkWaveLag: number;
+    walkWaveRate: number;
     dragDeg: number;
     bendMaxDeg: number;
     loose: number;
@@ -306,10 +313,17 @@ export const DEFAULTS: GameConfig = {
     headHz: 5, // 머리가 숙이고 드는 빠르기
     headDamping: 0.55,
     headResponse: 0, // 0이면 천천히 출발한다
-    nodDeg: 3, // 가장 빨리 걸을 때 머리를 끄덕이는 폭. 발을 디딜 때마다 한 번이다
+    nodDeg: 0, // 걸을 때 머리를 끄덕이는 폭. 발을 디딜 때마다 한 번이다. 2026-11-30 밤부터 머리는 눈높이를 지켜(headKeep) 0으로 둔다(예전 3)
     headAirDeg: 2.5, // 공중에서 세로 속도 1m/s마다 머리를 드는 각. 가는 쪽(위나 아래)을 본다
     headMaxDeg: 18, // 위 값의 상한
     headLandDeg: 40, // 착지 속도 1m/s마다 머리를 숙이는 빠르기(도/초)
+    // 무겁게 기는 걸음(2026-11-30 밤 사용자가 고름, PLAN 7.2). 걸음 박자(legs)에 맞춰 몸통과 등이 움직인다. 폭은 자리값이다.
+    walkBob: 0.03, // 몸통이 오르내리는 폭(m, 위아래 합). 앞뒤 짝이 디딜 때마다(한 걸음에 두 번) 내려간다
+    walkRockDeg: 3, // 몸통이 앞뒤로 흔들리는 폭(도, 한쪽). 한 걸음에 한 번
+    walkArchDeg: 5, // 등뼈가 솟았다 꺼지는 폭(도, 한쪽). 한 걸음에 한 번. 실제 도마뱀의 등뼈 물결을 옆모습으로 옮긴 것이다
+    walkFull: 0.5, // 최고 속도의 이 비율부터 위 세 값을 다 낸다. 그보다 느리면 속도에 비례해 줄인다
+    headKeep: 1, // 머리가 몸통의 흔들림과 등의 휨을 되돌리는 비율. 1이면 머리가 늘 같은 각을 본다
+    headKeepY: 0.8, // 머리가 걸음에 오르내린 목의 높이를 덜어 내는 비율. 1이면 머리 높이가 걸음에 흔들리지 않는다
   },
   torso: {
     length: 1, // PLAN 7.2. 맞는 판정의 몸통 길이
@@ -336,10 +350,11 @@ export const DEFAULTS: GameConfig = {
     upper: 0.17, // 그림의 위팔(126px)과 넓적다리(109~140px)
     lower: 0.235, // 앞다리의 아래팔. 그림에서 176px
     hindLower: 0.26, // 뒷다리의 정강이. 그림에서 196px
-    frontLead: 0.055, // 앞발을 어깨보다 이만큼 앞에 딛는다. 그림의 앞발은 어깨에서 0.17m 앞과 0.04m 뒤에 있다
-    hindTrail: 0.105, // 뒷발을 엉덩이보다 이만큼 뒤에 딛는다. 그림의 뒷발은 엉덩이에서 0.04m 앞과 0.27m 뒤에 있다
+    frontLead: 0.01, // 앞발을 어깨보다 이만큼 앞에 딛는다. 그림의 앞발은 어깨에서 0.17m 앞과 0.04m 뒤에 있다. 보폭을 늘리며 0.055에서 줄였다(아래 stride)
+    hindTrail: 0.05, // 뒷발을 엉덩이보다 이만큼 뒤에 딛는다. 그림의 뒷발은 엉덩이에서 0.04m 앞과 0.27m 뒤에 있다. 보폭을 늘리며 0.105에서 줄였다(아래 stride)
     thickness: 0.11,
-    stride: 0.135, // 디딜 자리(위의 앞뒤 치우침을 더한 곳)에서 이만큼 앞에 딛고 이만큼 뒤에서 뗀다. 다리 길이(0.4m)와 어깨 높이(0.34m)로 닿는 폭 안이다
+    stride: 0.2, // 디딜 자리(위의 앞뒤 치우침을 더한 곳)에서 이만큼 앞에 딛고 이만큼 뒤에서 뗀다. 2026-11-30 밤에 0.135에서 늘려 최고 속도의 걸음 박자가 1초에 7.7번에서 5.2번이 됐다(무겁게 기는 걸음, PLAN 7.2).
+    // 서 있는 높이에서 앞다리는 어깨 앞뒤 0.216m, 뒷다리는 엉덩이 앞뒤 0.26m까지 닿는다. 그 너머에 디디면 발이 끌려 미끄러지므로 위의 두 치우침을 함께 줄였다
     stepSeconds: 0.1, // 서 있을 때 발을 옮기는 시간
     lift: 0.1, // 발을 옮길 때 드는 높이
     dutySlow: 0.64, // 천천히 걸을 때 발이 땅에 있는 비율. 실제 도마뱀의 뒷발 값(Reilly와 DeLancey 1997의 요약)
@@ -375,8 +390,9 @@ export const DEFAULTS: GameConfig = {
     followResponse: 0, // 0이면 천천히 출발한다
     maxSpinDeg: 1500, // 관절 하나가 도는 빠르기의 상한(도/초). 꼬리 끝이 1m 밖에서 돌아도 26m/s를 넘지 않는다
     walkRaiseDeg: 10, // 가장 빨리 걸을 때 밑동을 드는 각
-    walkWaveDeg: 3.5, // 가장 빨리 걸을 때 관절마다 흔드는 폭. 걸음 박자에 맞춰 밑동에서 끝으로 물결이 간다
-    walkWaveLag: 0.55, // 관절 하나마다 물결이 늦어지는 각(라디안)
+    walkWaveDeg: 6, // 걸을 때 관절마다 흔드는 폭. 걸음 박자에 맞춰 밑동에서 끝으로 S자 물결이 간다. 추종을 거치지 않고 얹어서 그대로 보인다(예전 3.5)
+    walkWaveLag: 0.6, // 관절 하나마다 물결이 늦어지는 각(라디안)
+    walkWaveRate: 1, // 걸음 하나에 물결이 지나가는 수
     dragDeg: 1.2, // 몸이 움직이는 속도 1m/s마다 관절을 뒤로 휘는 각. 오를 때 처지고 내려올 때 들린다
     bendMaxDeg: 7, // 위 값으로 관절 하나가 휘는 상한
     loose: 0.35, // 조작 방식이 꼬리로 무언가를 노릴 때 위의 물결과 뒤따름을 얹는 비율
@@ -582,6 +598,12 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'pose.headAirDeg': { label: '공중 머리 들기 (도/m/s)', min: 0, max: 8, step: 0.1 },
   'pose.headMaxDeg': { label: '머리 들기 상한 (도)', min: 0, max: 45, step: 1 },
   'pose.headLandDeg': { label: '착지 머리 숙임 (도/초)', min: 0, max: 150, step: 1 },
+  'pose.walkBob': { label: '걸음 몸통 오르내림 (m)', min: 0, max: 0.1, step: 0.005 },
+  'pose.walkRockDeg': { label: '걸음 몸통 흔들림 (도)', min: 0, max: 10, step: 0.5 },
+  'pose.walkArchDeg': { label: '걸음 등 물결 (도)', min: 0, max: 15, step: 0.5 },
+  'pose.walkFull': { label: '걸음 움직임이 다 나는 빠르기', min: 0.1, max: 1, step: 0.05 },
+  'pose.headKeep': { label: '머리 각 지키기', min: 0, max: 1, step: 0.05 },
+  'pose.headKeepY': { label: '머리 높이 지키기', min: 0, max: 1, step: 0.05 },
   'torso.length': { label: '길이 (m)', min: 0.5, max: 2, step: 0.05, rebuild: true },
   'torso.thickness': { label: '굵기 (m)', min: 0.2, max: 0.5, step: 0.01, rebuild: true },
   'torso.clearance': { label: '배 높이 (m)', min: 0.05, max: 0.5, step: 0.01, rebuild: true },
@@ -639,6 +661,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'tail.walkRaiseDeg': { label: '걸을 때 밑동 들기 (도)', min: -30, max: 60, step: 1 },
   'tail.walkWaveDeg': { label: '걸을 때 물결 폭 (도)', min: 0, max: 20, step: 0.5 },
   'tail.walkWaveLag': { label: '걸음 물결 늦어짐 (rad)', min: 0, max: 2, step: 0.05 },
+  'tail.walkWaveRate': { label: '걸음 하나의 물결 수', min: 0.25, max: 2, step: 0.25 },
   'tail.dragDeg': { label: '몸에 끌림 (도/m/s)', min: 0, max: 5, step: 0.05 },
   'tail.bendMaxDeg': { label: '끌림 상한 (도)', min: 0, max: 30, step: 0.5 },
   'tail.loose': { label: '노릴 때 물결 비율', min: 0, max: 1, step: 0.05 },

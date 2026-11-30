@@ -85,6 +85,13 @@ export class Tail {
   /** 마디마다 바닥에 눕힐 때 마지막으로 고른 쪽(1이면 오른쪽, -1이면 왼쪽). 곧게 아래를 볼 때 쪽이 뒤집히지 않게 한다. */
   private readonly liftSide: number[] = [];
   private time = 0;
+  /** 걸음 물결을 얼마나 얹을지(0~1). 뛰거나 멈추거나 무언가를 노리면 부드럽게 줄어든다. */
+  private readonly waveLevel = new Follow();
+  /** 걸음 물결의 위상(라디안). 걸음 박자가 움직인 만큼 쌓는다. */
+  private wavePhase = 0;
+  private lastGait: number | null = null;
+  /** 지난 스텝에 얹은 물결(관절마다 세계 각) */
+  private lastWave: number[] = [];
 
   /** sections는 밑동 뒤에 붙일 구간 수(남은 구간)다. 처음에는 쉬는 자세로 놓인다. */
   constructor(config: GameConfig, sections: number, hip: Point, torsoAngle: number, turn: number) {
@@ -195,14 +202,40 @@ export class Tail {
       follow.velocity = clamp(follow.velocity, -spin, spin);
       return value;
     });
+    // 걸음 물결은 추종을 거치지 않고 얹는다. 걸음 박자(1초에 5번쯤)는 끝으로 갈수록 느린 추종이 걸러 내 꼬리가 막대처럼 보였다.
+    const wave = this.wave(dt, drive);
+    const shown = followed.map((angle, i) => angle + wave[i]);
     const before = this.angles;
-    this.angles = this.limit(followed, drive.torsoAngle);
+    const waveBefore = this.lastWave;
+    this.lastWave = wave;
+    this.angles = this.limit(shown, drive.torsoAngle);
     this.points = this.place(drive.hip, this.angles, drive);
-    // 관절 제한과 바닥이 고친 각을 추종에도 돌려 쓴다. 고친 자세에서 다음 스텝이 이어져야 되튀지 않는다.
+    // 관절 제한과 바닥이 고친 각을 추종에도 돌려 쓴다(얹은 물결은 빼고). 고친 자세에서 다음 스텝이 이어져야 되튀지 않는다.
     this.angles.forEach((angle, i) => {
-      if (Math.abs(nearAngle(angle, followed[i]) - followed[i]) < 1e-9) return;
+      if (Math.abs(nearAngle(angle, shown[i]) - shown[i]) < 1e-9) return;
       const last = before[i] ?? angle;
-      this.follows[i].correct(nearAngle(angle, followed[i]), (nearAngle(angle, last) - last) / dt);
+      const waveStep = wave[i] - (waveBefore[i] ?? wave[i]);
+      this.follows[i].correct(nearAngle(angle, shown[i]) - wave[i], (nearAngle(angle, last) - last - waveStep) / dt);
+    });
+  }
+
+  /**
+   * 걸을 때 꼬리에 얹는 S자 물결(관절마다의 세계 각). 관절 하나마다 tail.walkWaveLag만큼 늦게 흔들려 물결이 밑동에서 끝으로 간다.
+   * 폭은 걷는 빠르기에 따르고, 무언가를 노리면 tail.loose만큼만 얹는다. 폭과 위상이 모두 이어지게 바뀐다.
+   */
+  private wave(dt: number, { command, turn, walk, gait }: TailDrive): number[] {
+    const { tail } = this.config;
+    const loose = command.idle ? 1 : clamp(tail.loose, 0, 1);
+    const level = this.waveLevel.update(dt, walk * loose, { hz: 3, damping: 1, response: 0 });
+    let step = this.lastGait === null ? 0 : gait - this.lastGait;
+    if (step > 0.5) step -= 1;
+    if (step < -0.5) step += 1;
+    this.lastGait = gait;
+    this.wavePhase += step * 2 * Math.PI * tail.walkWaveRate;
+    let sum = 0;
+    return this.chain.map((_, i) => {
+      if (i > 0) sum += turn * tail.walkWaveDeg * DEG * level * Math.sin(this.wavePhase - i * tail.walkWaveLag);
+      return sum;
     });
   }
 
@@ -235,7 +268,7 @@ export class Tail {
   // ---- 목표 ----
 
   /** 관절마다의 세계 목표 각 */
-  private targets({ command, turn, walk, gait, hipVelocity, torsoAngle }: TailDrive): number[] {
+  private targets({ command, turn, walk, hipVelocity, torsoAngle }: TailDrive): number[] {
     const { tail } = this.config;
     const limit = tail.jointLimitDeg * DEG;
     const root = this.rootRange(turn);
@@ -246,16 +279,15 @@ export class Tail {
     const loose = command.idle ? 1 : clamp(tail.loose, 0, 1);
     const count = this.chain.length;
     const swayPhase = this.time * tail.swayHz * 2 * Math.PI;
-    const wavePhase = gait * 2 * Math.PI;
     const targets: number[] = [];
     let angle = torsoAngle;
     for (let i = 0; i < count; i += 1) {
       let relative = this.targetPose[i];
       if (i === 0) relative += turn * tail.walkRaiseDeg * DEG * walk * loose;
       else {
-        const wave = tail.walkWaveDeg * walk * Math.sin(wavePhase - i * tail.walkWaveLag);
+        // 걸음 물결은 추종 뒤에 얹는다(wave)
         const sway = tail.swayDeg * (1 - walk) * Math.sin(swayPhase - i * tail.swayLag);
-        relative += turn * (wave + sway) * DEG * loose;
+        relative += turn * sway * DEG * loose;
       }
       // 움직이는 몸에 끌려 뒤따른다. 마디의 방향에 수직인 속도만큼 반대쪽으로 휜다. 끝으로 갈수록 많이 휜다.
       const current = this.angles[i] ?? angle;

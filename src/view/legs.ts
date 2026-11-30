@@ -20,6 +20,11 @@ export interface LegInput {
   pose: Pose;
   /** 등뼈의 휨(라디안, src/tori/look.ts의 bendLocal). 어깨와 엉덩이가 휜 등뼈를 따라간다. 없으면 0이다. */
   arch?: number;
+  /**
+   * 시뮬레이션이 낸 걸음 박자(0~1, src/tori/pose.ts). 땅에서 걷는 동안 이 박자로 발을 옮겨, 몸통의 오르내림과 발 디딤이 맞는다.
+   * 없으면 다리가 스스로 박자를 센다.
+   */
+  gait?: number;
   velocityX: number;
   /** 방향 전환의 진행(-1~1). 다리 붙는 자리가 이 값을 따라 반대쪽으로 넘어간다. */
   turn: number;
@@ -118,7 +123,7 @@ export class LegRig {
 
   // ---- 박자 ----
 
-  private advanceClock(dt: number, { legs, move }: GameConfig, { velocityX, grounded }: LegInput, landed: boolean): void {
+  private advanceClock(dt: number, { legs, move }: GameConfig, { velocityX, grounded, gait }: LegInput, landed: boolean): void {
     const speed = Math.abs(velocityX);
     const direction = !grounded || speed < IDLE_SPEED ? 0 : Math.sign(velocityX);
     const wasIdle = this.direction === 0;
@@ -135,6 +140,8 @@ export class LegRig {
     const duty = dutyOf(legs, speed, move.maxSpeed);
     const rate = grounded ? (duty * speed) / (2 * legs.stride) : legs.airPedal;
     if (direction !== 0 || !grounded) this.phase = wrap(this.phase + rate * dt);
+    // 걷는 동안은 몸과 같은 박자를 쓴다. 출발할 때 박자가 건너뛰면 발을 옮기던 다리는 보정으로 이어진다.
+    if (gait !== undefined && grounded && direction !== 0) this.phase = wrap(gait);
 
     // 골반과 어깨의 흔들림은 걷는 동안만 있고, 멈추면 사라진다
     const target = direction === 0 ? 0 : 1;
