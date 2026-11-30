@@ -39,6 +39,40 @@ export function toWorld(pose: Pose, flip: number, local: Point): Point {
   return { x: pose.x + cos * lx - sin * local.y, y: pose.y + sin * lx + cos * local.y };
 }
 
+/** 등뼈가 휘는 각(arch)을 재는 길이(m). 어깨와 엉덩이 사이다(legs.frontX + legs.hindX). */
+export const SPINE_SPAN = 0.6;
+
+/**
+ * 몸 좌표(m, x는 앞, y는 아래)의 점을 휜 등뼈에 얹는다. 등뼈는 몸통 가운데를 지나는 고른 원호이고,
+ * arch는 어깨와 엉덩이 사이에서 등뼈의 방향이 바뀌는 각(라디안)이다. 양수면 등이 솟아 양 끝이 내려가고(웅크린 고양이),
+ * 음수면 등이 꺼져 양 끝이 들린다. 0이면 점을 그대로 둔다. 몸통 가운데와 그 자리의 방향은 arch와 상관없이 그대로다.
+ */
+export function bendLocal(arch: number, local: Point): Point {
+  const k = arch / SPINE_SPAN;
+  if (Math.abs(k) < 1e-9) return { ...local };
+  const phi = k * local.x;
+  const [sin, cos] = [Math.sin(phi), Math.cos(phi)];
+  return { x: sin / k - local.y * sin, y: (1 - cos) / k + local.y * cos };
+}
+
+/** 휜 등뼈에서 몸 앞쪽으로 u(m) 간 자리의 방향이 몸통 방향과 다른 각. 양수면 화면에서 앞쪽이 아래로 숙는다. */
+export function spineTurn(arch: number, u: number): number {
+  return (arch / SPINE_SPAN) * u;
+}
+
+/** 몸통 자세와 등뼈 휨으로 몸 좌표의 점을 세계 좌표로. arch가 0이면 toWorld와 같다. */
+export function onSpine(pose: Pose, arch: number, flip: number, local: Point): Point {
+  return toWorld(pose, flip, bendLocal(arch, local));
+}
+
+/**
+ * 등뼈 위 u(m) 자리의 자세 각. 머리와 꼬리 밑동이 이 각에 붙어 돈다. 왼쪽을 보면 휨의 부호가 뒤집히고,
+ * 돌아서는 동안에는 좌우 배율만큼 줄어 끊기지 않고 넘어간다.
+ */
+export function spineAngle(pose: Pose, arch: number, flip: number, u: number): number {
+  return pose.angle + flip * spineTurn(arch, u);
+}
+
 /** 점들을 지나는 Catmull-Rom 곡선. 구간마다 steps개로 나누고 양 끝 점을 그대로 둔다. */
 export function smooth(points: readonly Point[], steps: number): Point[] {
   if (points.length < 3 || steps <= 1) return points.map(({ x, y }) => ({ x, y }));

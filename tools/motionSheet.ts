@@ -130,7 +130,7 @@ export const STRIPS: Strip[] = [
 let gradientId = 0;
 
 /** 칠할 도형 목록을 SVG 글로 옮긴다. src/view/paintSurface.ts가 캔버스에 하는 일과 같다. */
-function toSvg(paints: readonly Paint[]): string {
+export function toSvg(paints: readonly Paint[]): string {
   let defs = '';
   const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
   const points = (list: readonly Point[]): string => list.map((p) => `${(p.x * S).toFixed(1)},${(p.y * S).toFixed(1)}`).join(' ');
@@ -216,6 +216,7 @@ function play(scheme: Scheme, roomData: RoomData, last: number, script: Script, 
     const torso = look.torso;
     rig.update(DT, config, {
       pose: torso,
+      arch: look.arch,
       velocityX: tori.velocity.x,
       turn: look.turn,
       grounded: tori.grounded && !tori.downed,
@@ -247,6 +248,7 @@ function play(scheme: Scheme, roomData: RoomData, last: number, script: Script, 
       paints = toriPaint(config, {
         torso,
         head: look.head,
+        arch: look.arch,
         flip: side * Math.max(0.2, Math.abs(look.turn)),
         tailJoints: look.tail,
         tailFirst: firstLinkIndex(config, links[0].section),

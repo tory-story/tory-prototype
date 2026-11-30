@@ -1,7 +1,7 @@
 import type { GameConfig } from '../config/defaults';
 import type { Pose } from '../physics/world';
 import type { Point } from '../rooms/rooms';
-import { smooth, spotPlaces, tailSamples, toWorld } from './look';
+import { onSpine, smooth, spineAngle, spotPlaces, tailSamples, toWorld } from './look';
 import type { Sample } from './look';
 import { darken, mix } from './paint';
 import type { Paint, Stop } from './paint';
@@ -364,13 +364,16 @@ type At = (p: Px) => Point;
 /** 그림의 점을 뼈대에 묶어 세계 좌표로 옮기는 함수를 만든다 */
 function skinner(pose: ToriPose): { skin: At; onHead: At } {
   const { torso, head, flip, tailJoints } = pose;
-  const onTorso: At = (p) => toWorld(torso, flip, local(TORSO_AT, p));
+  const arch = pose.arch ?? 0;
+  // 몸통은 휜 등뼈(look.ts의 onSpine)에 얹는다. 휨이 0이면 단단한 몸통과 같다.
+  const onTorso: At = (p) => onSpine(torso, arch, flip, local(TORSO_AT, p));
   const onHead: At = (p) => toWorld(head, flip, local(HEAD_AT, p));
-  // 꼬리의 첫 마디가 그림 속 방향에서 돈 만큼, 엉덩이를 밑동 관절 둘레로 돌린다
+  // 꼬리의 첫 마디가 그림 속 방향에서 돈 만큼, 엉덩이를 밑동 관절 둘레로 돌린다. 그림 속 방향은 휜 등뼈의 엉덩이 자리에서 잰다.
   let turn = 0;
   const hip = tailJoints[0];
   if (tailJoints.length > 1) {
-    const rest = toWorld({ x: 0, y: 0, angle: torso.angle }, flip, { x: -Math.cos(TAIL_REST_DEG * DEG), y: Math.sin(TAIL_REST_DEG * DEG) });
+    const pelvis = spineAngle(torso, arch, flip, local(TORSO_AT, HIP_AT).x);
+    const rest = toWorld({ x: 0, y: 0, angle: pelvis }, flip, { x: -Math.cos(TAIL_REST_DEG * DEG), y: Math.sin(TAIL_REST_DEG * DEG) });
     const now = { x: tailJoints[1].x - hip.x, y: tailJoints[1].y - hip.y };
     turn = Math.atan2(now.y, now.x) - Math.atan2(rest.y, rest.x);
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));
@@ -724,6 +727,8 @@ export interface ToriPose {
   /** 몸통 충돌 상자와 머리 충돌 구의 자세 */
   torso: Pose;
   head: Pose;
+  /** 등뼈가 어깨와 엉덩이 사이에서 휜 각(라디안, look.ts의 bendLocal). 양수면 등이 솟는다. 없으면 0이다. */
+  arch?: number;
   /** 좌우 배율. 오른쪽을 보면 1, 왼쪽이면 -1, 돌아서는 중에는 그 사이다. */
   flip: number;
   /** 꼬리 관절 자리. 밑동 관절부터 마디마다 먼 끝까지(마디 수 + 1개) */

@@ -8,7 +8,7 @@ import { createInputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
 import { DRAWING_PX_PER_M, HEAD_AT, headOutline, HIP_AT, severedPaint, TORSO_AT, toriPaint, trunkOutline } from '../src/tori/drawing';
 import type { LegPose, ToriPose } from '../src/tori/drawing';
-import { firstLinkIndex, outlineContrast, pathLength, spotPlaces, tailSamples, tailWidth, totalLinks } from '../src/tori/look';
+import { bendLocal, firstLinkIndex, outlineContrast, pathLength, SPINE_SPAN, spineTurn, spotPlaces, tailSamples, tailWidth, totalLinks } from '../src/tori/look';
 import type { Paint } from '../src/tori/paint';
 import { ground, room } from './testRooms';
 
@@ -156,6 +156,36 @@ describe('토리 겉모습의 윤곽', () => {
     const lifted = rest.map((p, i) => Math.hypot(raised[i].x - p.x, raised[i].y - p.y));
     expect(Math.max(...lifted.filter((_, i) => x[i] > 985))).toBeGreaterThan(0.02);
     expect(Math.max(...lifted.filter((_, i) => x[i] > 560 && x[i] < 780))).toBeLessThan(1e-9);
+  });
+
+  it('등뼈가 솟으면 몸통 윤곽의 가운데가 들리고 양 끝이 내려가며, 휨이 0이면 단단한 몸통과 같다', () => {
+    const rest = trunkOutline(restPose());
+    expect(trunkOutline({ ...restPose(), arch: 0 })).toEqual(rest);
+    const x = rest.map((p) => p.x * DRAWING_PX_PER_M);
+    const arched = trunkOutline({ ...restPose(), arch: (14 * Math.PI) / 180 });
+    const rise = (from: number, to: number): number[] => rest.map((p, i) => p.y - arched[i].y).filter((_, i) => x[i] > from && x[i] < to);
+    // 몸통 가운데(그림 x 600~700)는 거의 그대로이고, 어깨(x 450~520)와 엉덩이 뒤(x 900 뒤)는 내려간다. y는 아래가 +다.
+    // 목 앞(x 450 앞)은 머리에 묶여 머리 자세를 따른다.
+    expect(Math.max(...rise(600, 700).map(Math.abs))).toBeLessThan(0.004);
+    expect(Math.max(...rise(450, 520))).toBeLessThan(-0.005);
+    expect(Math.max(...rise(900, 1000))).toBeLessThan(-0.005);
+  });
+
+  it('등뼈를 휘는 계산은 몸통 가운데를 그대로 두고, 등뼈를 따라 잰 길이를 지킨다', () => {
+    const arch = 0.4;
+    expect(bendLocal(0, { x: 0.3, y: 0.1 })).toEqual({ x: 0.3, y: 0.1 });
+    expect(bendLocal(arch, { x: 0, y: 0.1 })).toEqual({ x: 0, y: 0.1 });
+    // 등뼈 위의 점을 촘촘히 이은 길이가 곧은 몸의 길이와 같다
+    let length = 0;
+    let last = bendLocal(arch, { x: -0.4, y: 0 });
+    for (let i = 1; i <= 80; i += 1) {
+      const next = bendLocal(arch, { x: -0.4 + i * 0.01, y: 0 });
+      length += Math.hypot(next.x - last.x, next.y - last.y);
+      last = next;
+    }
+    expect(length).toBeCloseTo(0.8, 4);
+    // 등뼈 방향은 앞으로 갈수록 휜 만큼 돈다(어깨와 엉덩이 사이에서 arch만큼)
+    expect(spineTurn(arch, SPINE_SPAN / 2) - spineTurn(arch, -SPINE_SPAN / 2)).toBeCloseTo(arch, 9);
   });
 
   it('먼 쪽 눈은 머리보다 먼저 칠해 이마 뒤로 가려지고, 가까운 쪽 다리는 머리와 몸통보다 나중에 칠한다', () => {

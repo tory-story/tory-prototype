@@ -47,6 +47,7 @@ export class ToriView {
 
     this.rig.update(dt, config, {
       pose,
+      arch: look.arch,
       velocityX: tori.velocity.x,
       turn: look.turn,
       grounded: tori.grounded && !tori.downed,
@@ -59,6 +60,7 @@ export class ToriView {
     const paints = toriPaint(config, {
       torso: pose,
       head: look.head,
+      arch: look.arch,
       flip,
       tailJoints: look.tail,
       tailFirst: firstLinkIndex(config, links[0].section),

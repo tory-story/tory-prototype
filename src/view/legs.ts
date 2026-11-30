@@ -1,6 +1,7 @@
 import type { GameConfig } from '../config/defaults';
 import type { Pose } from '../physics/world';
 import type { Point } from '../rooms/rooms';
+import { bendLocal } from '../tori/look';
 
 /** 다리 하나의 그릴 자세 */
 export interface Leg {
@@ -17,6 +18,8 @@ export interface Leg {
 
 export interface LegInput {
   pose: Pose;
+  /** 등뼈의 휨(라디안, src/tori/look.ts의 bendLocal). 어깨와 엉덩이가 휜 등뼈를 따라간다. 없으면 0이다. */
+  arch?: number;
   velocityX: number;
   /** 방향 전환의 진행(-1~1). 다리 붙는 자리가 이 값을 따라 반대쪽으로 넘어간다. */
   turn: number;
@@ -287,15 +290,16 @@ export class LegRig {
 
   // ---- 엉덩이와 어깨 ----
 
-  private hipPosition(leg: Leg, { legs }: GameConfig, { pose, turn }: LegInput): Point {
-    const girdle = (leg.front ? legs.frontX : -legs.hindX) * turn;
+  private hipPosition(leg: Leg, { legs }: GameConfig, { pose, turn, arch = 0 }: LegInput): Point {
+    // 어깨와 엉덩이는 휜 등뼈 위에 있다(arch가 0이면 곧은 몸통과 같다)
+    const girdle = bendLocal(arch, { x: leg.front ? legs.frontX : -legs.hindX, y: legs.hipY });
     const side = (leg.near ? -SIDE_SHIFT : SIDE_SHIFT) * turn;
     // 골반과 어깨가 좌우로 도는 만큼, 발을 디딘 쪽이 앞으로 나간다(발을 떼기 직전에 가장 뒤로 간다)
     const swing = Math.cos(2 * Math.PI * this.phaseOf(leg)) * this.sway * this.direction;
     const pelvis = swing * legs.halfWidth * Math.sin((legs.pelvisDeg * Math.PI) / 180);
-    const x = girdle + side + pelvis;
+    const x = girdle.x * turn + side + pelvis;
     const [cos, sin] = [Math.cos(pose.angle), Math.sin(pose.angle)];
-    return { x: pose.x + x * cos - legs.hipY * sin, y: pose.y + x * sin + legs.hipY * cos };
+    return { x: pose.x + x * cos - girdle.y * sin, y: pose.y + x * sin + girdle.y * cos };
   }
 }
 

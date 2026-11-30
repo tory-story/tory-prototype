@@ -3,6 +3,7 @@ import type { GameConfig } from '../config/defaults';
 import type { Pose } from '../physics/world';
 import type { Point } from '../rooms/rooms';
 import { clamp, Follow, Glide, softLimit } from './follow';
+import { onSpine, spineAngle } from './look';
 import { Tail } from './tail';
 import type { TailCommand } from './tail';
 
@@ -39,6 +40,8 @@ export interface ToriLook {
   /** 그려지는 몸통과 머리의 자세 */
   torso: Pose;
   head: Pose;
+  /** 등뼈가 어깨와 엉덩이 사이에서 휜 각(라디안, look.ts의 bendLocal). 양수면 등이 솟는다. */
+  arch: number;
   /** 방향 전환의 진행(-1~1) */
   turn: number;
   /** 꼬리 관절 자리(밑동 관절부터 끝까지) */
@@ -63,6 +66,8 @@ export class PoseRig {
   turn: number;
   torso: Pose;
   head: Pose;
+  /** 등뼈의 휨(라디안). 몸통, 목, 꼬리 밑동, 다리 붙는 자리가 모두 이 휨을 따른다. */
+  arch = 0;
   /** 걸음의 박자(0~1). 다리 그림(view/legs.ts)과 같은 빠르기로 돈다. */
   gait = 0;
 
@@ -97,7 +102,13 @@ export class PoseRig {
 
   /** 지금 그릴 자세 */
   look(): ToriLook {
-    return { torso: { ...this.torso }, head: { ...this.head }, turn: this.turn, tail: this.tail.joints.map((p) => ({ ...p })) };
+    return {
+      torso: { ...this.torso },
+      head: { ...this.head },
+      arch: this.arch,
+      turn: this.turn,
+      tail: this.tail.joints.map((p) => ({ ...p })),
+    };
   }
 
   /** 버둥거릴 때 몸을 side 쪽으로 툭 비튼다 */
@@ -141,7 +152,9 @@ export class PoseRig {
     const hip = this.hipPoint(this.torso);
     const hipVelocity = { x: (hip.x - this.previousHip.x) / dt, y: (hip.y - this.previousHip.y) / dt };
     this.previousHip = hip;
-    this.tail.update(dt, { hip, hipVelocity, torsoAngle: angle, turn: this.turn, command, walk, gait: this.gait, groundBelow });
+    // 꼬리 밑동은 휜 등뼈의 엉덩이 방향에 붙는다
+    const pelvis = spineAngle(this.torso, this.arch, this.turn, -this.config.tail.hipX);
+    this.tail.update(dt, { hip, hipVelocity, torsoAngle: pelvis, turn: this.turn, command, walk, gait: this.gait, groundBelow });
   }
 
   // ---- 몸통 ----
@@ -200,12 +213,12 @@ export class PoseRig {
     return nod + air;
   }
 
-  /** 목은 몸통에 붙어 있고, 머리는 목에서 pitch만큼 돈다 */
+  /** 목은 휜 등뼈의 가슴 쪽에 붙어 있고, 머리는 목에서 pitch만큼 돈다 */
   private headPose(torso: Pose, pitch: number): Pose {
     const { neckX, neckY, forward, up } = this.config.head;
     const t = this.turn;
-    const neck = onPose(torso, { x: neckX * t, y: -neckY });
-    const angle = torso.angle - t * pitch;
+    const neck = onSpine(torso, this.arch, t, { x: neckX, y: -neckY });
+    const angle = spineAngle(torso, this.arch, t, neckX) - t * pitch;
     const center = onPose({ ...neck, angle }, { x: forward * t, y: -up });
     return { x: center.x, y: center.y, angle };
   }
@@ -214,7 +227,7 @@ export class PoseRig {
 
   private hipPoint(torso: Pose): Point {
     const { hipX, hipY } = this.config.tail;
-    return onPose(torso, { x: -hipX * this.turn, y: -hipY });
+    return onSpine(torso, this.arch, this.turn, { x: -hipX, y: -hipY });
   }
 
   /** 걸음의 박자를 돌리고, 걷는 빠르기(0~1)를 준다. 다리 그림과 같은 빠르기다. */
@@ -250,5 +263,5 @@ export function lerpLook(from: ToriLook, to: ToriLook, t: number): ToriLook {
     const q = from.tail[i] ?? p;
     return { x: mix(q.x, p.x), y: mix(q.y, p.y) };
   });
-  return { torso: pose(from.torso, to.torso), head: pose(from.head, to.head), turn: mix(from.turn, to.turn), tail };
+  return { torso: pose(from.torso, to.torso), head: pose(from.head, to.head), arch: mix(from.arch, to.arch), turn: mix(from.turn, to.turn), tail };
 }
