@@ -62,7 +62,11 @@ export function keyList(rows: readonly KeyRow[]): HTMLElement {
   const list = element('div', 'key-list');
   for (const [key, label] of rows) {
     const line = element('p', 'key-row');
-    line.append(element('kbd', '', key), label);
+    // 쉼표로 나뉜 구절은 좁은 화면에서도 한 줄로 둔다("가지에 / 걸기"처럼 구절 중간에서 꺾이지 않게)
+    const parts = label.split(', ').map((part) => element('span', 'nw', part));
+    const text = element('span', '');
+    parts.forEach((part, i) => text.append(...(i === 0 ? [part] : [', ', part])));
+    line.append(element('kbd', '', key), text);
     list.append(line);
   }
   return list;
