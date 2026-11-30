@@ -37,13 +37,19 @@ const DEBUG_CODES = new Set(['KeyQ', 'KeyR', ...Object.keys(ROOM_KEYS)]);
 /** 브라우저가 Esc로 포인터 잠금을 풀면서 Esc 키도 보낼 수 있어, 이 시간 안의 Esc는 버린다(ms) */
 const UNLOCK_ESCAPE_MS = 300;
 
-/** 키 위치(KeyboardEvent.code) → 동작. 글자로 받으면 한글 입력 상태에서 달라질 수 있다. */
+/**
+ * 키 위치(KeyboardEvent.code) → 동작. 글자로 받으면 한글 입력 상태에서 달라질 수 있다.
+ * X, C, Z는 Skul의 기본 배치다(공격, 점프, 그 게임의 대시 자리에 잡기). 2026-11-30 밤에 사용자가 지금 키와 함께 받기로 했다(PLAN 8절).
+ */
 const ACTION_KEYS: Record<string, Action> = {
   Space: 'jump',
+  KeyC: 'jump',
   KeyE: 'interact',
   KeyQ: 'cutTail',
   KeyJ: 'attack',
+  KeyX: 'attack',
   KeyK: 'grab',
+  KeyZ: 'grab',
   Mouse0: 'pointerGrab',
 };
 

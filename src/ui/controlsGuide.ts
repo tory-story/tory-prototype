@@ -24,8 +24,9 @@ export const SCHEME_GUIDES: Record<Scheme, SchemeGuide> = {
     title: '키로 움직이기',
     summary: '꼬리가 저절로 움직입니다.',
     keys: [
-      ['J', '휘둘러 치기'],
-      ['K 누르기', '잡기, 가지에 걸기'],
+      ['J 또는 X', '꼬리로 치기'],
+      ['J 두 번', '이어서 내려찍기'],
+      ['K 또는 Z 누르기', '잡기, 가지에 걸기'],
     ],
   },
 };
@@ -33,7 +34,7 @@ export const SCHEME_GUIDES: Record<Scheme, SchemeGuide> = {
 /** 두 방식에 같은 키. 첫 화면에도 나온다. */
 export const COMMON_KEYS: readonly KeyRow[] = [
   ['A / D 또는 ← / →', '이동'],
-  ['Space', '점프'],
+  ['Space 또는 C', '점프'],
   ['E', '말 걸기, 대사 넘기기'],
 ];
 

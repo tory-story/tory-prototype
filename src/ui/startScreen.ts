@@ -1,4 +1,4 @@
-import { SCHEMES } from '../config/presets';
+import { PLAYABLE_SCHEMES } from '../config/presets';
 import type { Scheme } from '../config/presets';
 import { COMMON_KEYS, keyList, SCHEME_GUIDES } from './controlsGuide';
 import { button, element } from './dom';
@@ -74,34 +74,37 @@ export class StartScreen {
 
   private showChoice(): void {
     const panel = element('div', 'start');
-    const intro = element('p', 'start-intro');
-    // 좁은 화면에서도 문장 단위로 줄이 나뉜다
-    intro.append(
-      element('span', 'nw', '꼬리 조작 방식을 선택해 주세요.'),
-      ' ',
-      element('span', 'nw', '게임 중에도 튜닝 패널에서 바꿀 수 있습니다.'),
-    );
-    panel.append(element('h1', '', '토리 프로토타입'), intro);
+    panel.append(element('h1', '', '토리 프로토타입'));
+    // 고를 방식이 하나뿐이면(2026-11-30 밤부터 B만) 고르라는 말 없이 키 안내와 시작 단추만 둔다
+    const single = PLAYABLE_SCHEMES.length === 1;
+    if (!single) {
+      const intro = element('p', 'start-intro');
+      // 좁은 화면에서도 문장 단위로 줄이 나뉜다
+      intro.append(
+        element('span', 'nw', '꼬리 조작 방식을 선택해 주세요.'),
+        ' ',
+        element('span', 'nw', '게임 중에도 튜닝 패널에서 바꿀 수 있습니다.'),
+      );
+      panel.append(intro);
+    }
 
     const cards = element('div', 'start-cards');
     let focused: HTMLButtonElement | null = null;
-    for (const scheme of SCHEMES) {
+    for (const scheme of PLAYABLE_SCHEMES) {
       const { title, summary, keys } = SCHEME_GUIDES[scheme];
       const card = element('section', 'start-card');
-      const start = button(`${scheme}로 시작하기`, 'start-button', () => this.onChoose(scheme));
-      card.append(element('h2', '', `${scheme}. ${title}`), element('p', '', summary), keyList(keys), start);
+      const start = button(single ? '시작하기' : `${scheme}로 시작하기`, 'start-button', () => this.onChoose(scheme));
+      if (single) card.append(keyList(keys), start);
+      else card.append(element('h2', '', `${scheme}. ${title}`), element('p', '', summary), keyList(keys), start);
       cards.append(card);
-      if (scheme === this.current) focused = start;
+      if (single || scheme === this.current) focused = start;
     }
 
     const common = element('section', 'start-common');
     common.append(keyList(COMMON_KEYS));
-    panel.append(
-      cards,
-      common,
-      element('p', 'start-note', '조작 방식은 아직 정하지 않았습니다. 둘 다 해 보고 비교해 주세요.'),
-      element('p', 'start-version', this.version),
-    );
+    panel.append(cards, common);
+    if (!single) panel.append(element('p', 'start-note', '조작 방식은 아직 정하지 않았습니다. 둘 다 해 보고 비교해 주세요.'));
+    panel.append(element('p', 'start-version', this.version));
     this.root.replaceChildren(panel);
     focused?.focus();
   }
