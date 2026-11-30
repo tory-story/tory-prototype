@@ -280,14 +280,14 @@ describe('방 3과 기록관', () => {
 
 describe('능력표', () => {
   it('남은 구간 수의 줄을 읽고, 없는 줄은 가장 가까운 줄을 쓴다', () => {
-    expect(Object.keys(ABILITIES).sort()).toEqual(['0', '1', '2', '3']);
+    expect(Object.keys(ABILITIES).sort()).toEqual(Array.from({ length: DEFAULTS.tail.sections + 1 }, (_, i) => String(i)));
     expect(abilitiesFor(2)).toEqual(ABILITIES['2']);
-    expect(abilitiesFor(5)).toEqual(ABILITIES['3']);
+    expect(abilitiesFor(9)).toEqual(ABILITIES[String(DEFAULTS.tail.sections)]);
     expect(abilitiesFor(-1)).toEqual(ABILITIES['0']);
   });
 
   it('남은 구간이 바뀌면 그 줄의 잡기와 직립 세기를 반영한다', () => {
-    const row = ABILITIES['2'];
+    const row = ABILITIES[String(DEFAULTS.tail.sections - 1)];
     const saved = { ...row };
     try {
       Object.assign(row, { canGrab: false, balance: 0.5 });

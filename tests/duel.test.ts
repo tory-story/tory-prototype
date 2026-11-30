@@ -88,11 +88,11 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
       run.seconds(1, alternateKeys(run));
       expect(run.sim.rewinding).toBe(true);
       expect(run.events).toContain('cut');
-      expect(run.sim.tori.tail.links.length).toBe(baseLinks + 2 * DEFAULTS.tail.linksPerSection);
+      expect(run.sim.tori.tail.links.length).toBe(baseLinks + (DEFAULTS.tail.sections - 1) * DEFAULTS.tail.linksPerSection);
       run.input.moveX = 0;
       run.seconds(DEFAULTS.cut.rewindSeconds + 0.1);
       expect(run.events).toContain('rewind');
-      expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: 2 });
+      expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });
       expect(Math.abs(run.center.x - RECORDER.stand.x)).toBeLessThan(0.5);
       expect(run.sim.dialogue?.text).toBe(RECORDER.line);
       expect(run.sim.tori.downed).toBe(false);
@@ -125,7 +125,7 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
     expect(run.duel.phase).toBe('lost');
     expect(run.sim.eliminated).toBe(true);
     expect(run.events).toContain('lost');
-    expect(run.sim.state).toMatchObject({ rewinds: 0, sectionsLeft: 3 });
+    expect(run.sim.state).toMatchObject({ rewinds: 0, sectionsLeft: DEFAULTS.tail.sections });
     expect([...phases].filter((phase) => phase === 'windup' || phase === 'attack')).toEqual([]);
     expect(run.foe.gapTo(run.center.x, TORSO_HALF)).toBeGreaterThan(2);
   });

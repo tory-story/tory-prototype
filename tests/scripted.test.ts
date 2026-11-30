@@ -114,12 +114,12 @@ describe('대본 사건', () => {
       expect(run.duel.pinned).toBe(true);
       run.seconds(2.5, scheme === 'A' ? shakeMouse(run) : alternateKeys(run));
       expect(run.events).toContain('cut');
-      expect(run.sim.tori.tail.links.length).toBe(baseLinks + 2 * linksPerSection);
+      expect(run.sim.tori.tail.links.length).toBe(baseLinks + (DEFAULTS.tail.sections - 1) * linksPerSection);
       run.input.moveX = 0;
       run.input.mouseMotion = { x: 0, y: 0 };
       run.seconds(DEFAULTS.cut.rewindSeconds + 0.1);
       expect(run.events).toContain('rewind');
-      expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: 2 });
+      expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });
       expect(Math.abs(run.center.x - RECORDER.stand.x)).toBeLessThan(0.5);
       expect(run.sim.dialogue?.text).toBe(RECORDER.line);
       expect(run.sim.tori.pinned).toBe(false);
@@ -152,7 +152,7 @@ describe('대본 사건', () => {
       return event.phase;
     };
     expect(escape({})).toBe('pinned');
-    expect(escape({ rewinds: 1, sectionsLeft: 2 })).toBe('landed');
+    expect(escape({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 })).toBe('landed');
   });
 
   it('회귀한 뒤에는 벽과 상대 사이에 몰려 있어도, 예고를 보고 상대 쪽으로 비키면 상대가 물러나 피한다', () => {
@@ -171,7 +171,7 @@ describe('대본 사건', () => {
       run.until(() => resolved(event.phase), 4);
       return { phase: event.phase, gap, wall };
     };
-    const retry = cornered({ rewinds: 1, sectionsLeft: 2 });
+    const retry = cornered({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });
     expect(retry.gap).toBeLessThan(1.1);
     expect(retry.wall).toBeLessThan(2.5);
     expect(retry.phase).toBe('landed');
@@ -204,7 +204,7 @@ describe('대본 사건', () => {
 
   it('회귀한 뒤 또 깔렸을 때 자르지 않기로 하면, 버둥거려도 자르지 않고 잠깐 뒤 기록관 앞으로 돌아가 다시 한다', () => {
     const config = { ...PASSIVE, 'scripted.repinCuts': false };
-    const run = fight('B', { config, initial: { rewinds: 1, sectionsLeft: 2 } });
+    const run = fight('B', { config, initial: { rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 } });
     const links = run.sim.tori.tail.links.length;
     watch(run, resolved, 12);
     expect(run.duel.pinned).toBe(true);
@@ -212,7 +212,7 @@ describe('대본 사건', () => {
     run.seconds(DEFAULTS.scripted.retrySeconds + 0.1, alternateKeys(run));
     expect(run.events).not.toContain('cut');
     expect(run.events).toContain('rewind');
-    expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: 2 });
+    expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });
     expect(run.sim.tori.tail.links.length).toBe(links);
     expect(Math.abs(run.center.x - RECORDER.stand.x)).toBeLessThan(0.5);
     expect(run.sim.dialogue?.text).toBe(RECORDER.line);

@@ -171,7 +171,7 @@ describe('체험판의 첫 방(등록장 길)', () => {
       });
       run.input.moveX = 0;
       run.seconds(DEFAULTS.cut.rewindSeconds + 0.2);
-      expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: 2, recorder: recorder.id });
+      expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1, recorder: recorder.id });
       expect(Math.abs(run.center.x - recorder.stand.x)).toBeLessThan(0.5);
       expect(run.sim.dialogue?.recorder).toBe(recorder.id);
       // 문은 열린 채로 남아 있어 대사를 닫고 바로 다시 들어갈 수 있다
