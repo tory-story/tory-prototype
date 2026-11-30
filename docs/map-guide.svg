@@ -36,7 +36,7 @@
 
   <!-- 오르지 못하는 턱: 360px -->
   <rect x="336" y="250" width="50" height="72" fill="none" stroke="#c0392b" stroke-width="1.5" stroke-dasharray="5 4"/>
-  <text x="336" y="242" font-size="12" fill="#c0392b">360px는 못 오릅니다</text>
+  <text x="336" y="242" font-size="12" fill="#c0392b">360px는 못 오름</text>
 
   <!-- 뛰어서 건너는 틈: 500px -->
   <rect x="400" y="282" width="40" height="40" fill="#2b2b2b"/>
@@ -46,8 +46,8 @@
   <line x1="540" y1="292" x2="540" y2="300" stroke="#222" stroke-width="1"/>
   <text x="490" y="314" font-size="12" text-anchor="middle" fill="#222">틈은 500px 이하</text>
 
-  <text x="30" y="378" font-size="12" fill="#222">파란 점선이 한 번에 보이는 화면입니다. 화면은 토리를 따라 움직입니다.</text>
-  <text x="30" y="398" font-size="12" fill="#222">뛰거나 싸우는 곳의 천장은 바닥에서 600px(3m) 이상 띄워 주세요.</text>
-  <text x="30" y="418" font-size="12" fill="#222">결투장은 너비 2800px(14m), 벽 높이 800px(4m)이고, 위쪽 발판은 바닥에서 780px(3.9m) 높이에 놓입니다.</text>
-  <text x="30" y="438" font-size="12" fill="#222">그림끼리 이어지는 자리는 바닥 선의 높이를 20px(0.1m) 안으로 맞춰 주세요.</text>
+  <text x="30" y="378" font-size="12" fill="#222">파란 점선이 한 번에 보이는 화면임. 화면은 토리를 따라 움직임.</text>
+  <text x="30" y="398" font-size="12" fill="#222">뛰거나 싸우는 곳의 천장은 바닥에서 600px(3m) 이상 띄워야 함.</text>
+  <text x="30" y="418" font-size="12" fill="#222">결투장은 너비 2800px(14m), 벽 높이 800px(4m)이고, 위쪽 발판은 바닥에서 780px(3.9m) 높이에 놓임.</text>
+  <text x="30" y="438" font-size="12" fill="#222">그림끼리 이어지는 자리는 바닥 선의 높이를 20px(0.1m) 안으로 맞춰야 함.</text>
 </svg>
