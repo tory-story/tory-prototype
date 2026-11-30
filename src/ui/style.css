@@ -477,3 +477,11 @@ kbd {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+
+/* 디자인 담당의 타이틀 그림. 화면을 덮고, 화면 비율이 달라도 가운데의 로고와 글자가 남게 자른다. */
+.title-screen {
+  position: fixed;
+  inset: 0;
+  background: #0a0d0b center / cover no-repeat;
+  cursor: pointer;
+}
