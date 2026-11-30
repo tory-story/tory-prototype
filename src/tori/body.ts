@@ -291,7 +291,14 @@ export class Tori {
         this.motion.velocity.x = 0;
       }
     } else {
-      desired = this.motion.plan({ moveX: input.moveX, jump: input.pressed.jump }, this.surface, dt);
+      // 공격 동작 중에는 이동을 조금만 받고, 칠 쪽의 반대로는 움직이지도 돌아서지도 않는다. 동작이 정한 순간에 칠 쪽으로 내민다.
+      const attack = command.body;
+      let moveX = input.moveX;
+      if (attack) {
+        moveX = moveX * attack.side < 0 ? 0 : moveX * attack.steer;
+        if (attack.push > 0) this.motion.push(attack.side, attack.push, 0);
+      }
+      desired = this.motion.plan({ moveX, jump: input.pressed.jump }, this.surface, dt);
       this.keepHeadClear(desired, dt);
     }
 

@@ -64,6 +64,8 @@ export interface GameConfig extends OpponentGroups {
     walkFull: number;
     headKeep: number;
     headKeepY: number;
+    attackHz: number;
+    attackDamping: number;
   };
   torso: {
     length: number;
@@ -139,16 +141,11 @@ export interface GameConfig extends OpponentGroups {
     sensitivity: number;
   };
   auto: {
-    windSeconds: number;
-    strikeSeconds: number;
-    recoverSeconds: number;
-    windRaiseDeg: number;
-    windCurlDeg: number;
-    strikeRaiseDeg: number;
-    strikeCurlDeg: number;
-    sweepCurlDeg: number;
-    chopSeconds: number;
+    attackSpeed: number;
     strikePower: number;
+    lungeScale: number;
+    attackSteer: number;
+    hitStopSeconds: number;
     reachFactor: number;
     behindPenalty: number;
     switchMargin: number;
@@ -324,6 +321,8 @@ export const DEFAULTS: GameConfig = {
     walkFull: 0.5, // 최고 속도의 이 비율부터 위 세 값을 다 낸다. 그보다 느리면 속도에 비례해 줄인다
     headKeep: 1, // 머리가 몸통의 흔들림과 등의 휨을 되돌리는 비율. 1이면 머리가 늘 같은 각을 본다
     headKeepY: 0.8, // 머리가 걸음에 오르내린 목의 높이를 덜어 내는 비율. 1이면 머리 높이가 걸음에 흔들리지 않는다
+    attackHz: 7, // 공격 동작이 시킨 몸통 높이, 기울기, 등 휨, 머리 각을 따라가는 빠르기(src/config/moves.ts)
+    attackDamping: 0.8,
   },
   torso: {
     length: 1, // PLAN 7.2. 맞는 판정의 몸통 길이
@@ -401,18 +400,14 @@ export const DEFAULTS: GameConfig = {
     relative: false, // 켜면 상대 커서(포인터 잠금), 끄면 절대 커서
     sensitivity: 1, // 상대 커서에서 마우스 움직임에 곱한다
   },
-  // B 방식의 휘두르기는 2단계에서 새 꼬리(0.83m)와 디자인 담당의 공격 범위에 맞춰 다시 짠다. 지금은 예전 곡선이다.
+  // B 방식. 공격 키를 누르면 src/config/moves.ts의 동작을 재생하고, 잡기 키를 누르는 동안은 잡을 것으로 꼬리를 뻗는다.
   auto: {
-    windSeconds: 0, // 휘두르기 전 뒤로 젖히는 시간. 결투에서 누르자마자 나가도록 0.08에서 0으로 줄였다(1단계)
-    strikeSeconds: 0.45, // 앞으로 넘기는 시간
-    recoverSeconds: 0.3, // 평소 자세로 돌아오는 시간
-    windRaiseDeg: 25, // 젖힐 때 밑동 각
-    windCurlDeg: -10, // 젖힐 때 관절마다 말리는 각(음수면 뒤로)
-    strikeRaiseDeg: 160, // 칠 때 밑동 각. 머리 위를 넘어 앞쪽까지(PLAN 7.3)
-    strikeCurlDeg: 10, // 내려칠 때 관절마다 말리는 각(양수면 앞으로). 꼬리 끝이 몸 앞 아래로 감겨 바닥의 물건까지 닿는다
-    sweepCurlDeg: 0, // 넘길 때 관절마다 말리는 각. 곧게 넘겨야 머리 위를 빨리 지난다
-    chopSeconds: 0.08, // 넘기기 시작하고 이 시간이 지나면 strikeCurlDeg로 감아 내려친다. 처음부터 감으면 끝이 느려져 바닥의 물건을 못 친다
-    strikePower: 2.5, // 칠 때 꼬리가 따라가는 빠르기 배율
+    // 공격 동작의 자세는 src/config/moves.ts에 있다(2026-11-30 밤, 몸 돌려 후려치기와 엉덩이 들어 내려찍기). 아래는 동작 전체에 곱하는 값이다.
+    attackSpeed: 1, // 공격 동작을 재생하는 빠르기 배율. 1보다 크면 빨리 친다. 능력표의 swingSpeed가 여기에 곱해질 자리다
+    strikePower: 3.5, // 공격하는 동안 꼬리가 따라가는 빠르기 배율. 클수록 꼬리가 몸을 바짝 따라온다. 끝은 밑동보다 늦어 채찍처럼 휜다
+    lungeScale: 1, // 공격하며 칠 쪽으로 내미는 빠르기에 곱한다. 0이면 제자리에서 친다
+    attackSteer: 0.3, // 공격하는 동안 이동 입력을 받는 비율. 칠 쪽의 반대로는 움직이지도 돌아서지도 않는다
+    hitStopSeconds: 0.05, // 꼬리가 상대를 맞힌 순간 모두 멈추는 시간(히트스톱). 사쿠라이 마사히로가 설명한 손맛의 무게다
     reachFactor: 2, // 꼬리 길이의 몇 배 안에 있는 것을 잡으러 가는지
     behindPenalty: 0.8, // 등진 쪽에 있는 것은 이만큼 더 먼 것으로 친다
     switchMargin: 0.3, // 노리던 것보다 이만큼 더 가까워야 바꾼다
@@ -604,6 +599,8 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'pose.walkFull': { label: '걸음 움직임이 다 나는 빠르기', min: 0.1, max: 1, step: 0.05 },
   'pose.headKeep': { label: '머리 각 지키기', min: 0, max: 1, step: 0.05 },
   'pose.headKeepY': { label: '머리 높이 지키기', min: 0, max: 1, step: 0.05 },
+  'pose.attackHz': { label: '공격 자세 따라가기 (Hz)', min: 1, max: 20, step: 0.5 },
+  'pose.attackDamping': { label: '공격 자세 감쇠비', min: 0.2, max: 1.5, step: 0.05 },
   'torso.length': { label: '길이 (m)', min: 0.5, max: 2, step: 0.05, rebuild: true },
   'torso.thickness': { label: '굵기 (m)', min: 0.2, max: 0.5, step: 0.01, rebuild: true },
   'torso.clearance': { label: '배 높이 (m)', min: 0.05, max: 0.5, step: 0.01, rebuild: true },
@@ -667,16 +664,11 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'tail.loose': { label: '노릴 때 물결 비율', min: 0, max: 1, step: 0.05 },
   'mouse.relative': { label: '상대 커서 (포인터 잠금)' },
   'mouse.sensitivity': { label: '상대 커서 감도', min: 0.2, max: 4, step: 0.05 },
-  'auto.windSeconds': { label: '젖히는 시간 (초)', min: 0, max: 0.6, step: 0.01 },
-  'auto.strikeSeconds': { label: '치는 시간 (초)', min: 0.05, max: 1, step: 0.01 },
-  'auto.recoverSeconds': { label: '돌아오는 시간 (초)', min: 0.05, max: 1, step: 0.01 },
-  'auto.windRaiseDeg': { label: '젖힐 때 밑동 (도)', min: -60, max: 120, step: 1 },
-  'auto.windCurlDeg': { label: '젖힐 때 말림 (도)', min: -30, max: 30, step: 0.5 },
-  'auto.strikeRaiseDeg': { label: '칠 때 밑동 (도)', min: 30, max: 165, step: 1 },
-  'auto.strikeCurlDeg': { label: '칠 때 말림 (도)', min: -30, max: 30, step: 0.5 },
-  'auto.sweepCurlDeg': { label: '넘길 때 말림 (도)', min: -30, max: 30, step: 0.5 },
-  'auto.chopSeconds': { label: '내려치기까지 (초)', min: 0, max: 1, step: 0.01 },
-  'auto.strikePower': { label: '칠 때 빠르기 배율', min: 0.5, max: 5, step: 0.1 },
+  'auto.attackSpeed': { label: '공격 빠르기 배율', min: 0.3, max: 3, step: 0.05 },
+  'auto.strikePower': { label: '공격 중 꼬리 빠르기 배율', min: 0.5, max: 5, step: 0.1 },
+  'auto.lungeScale': { label: '공격하며 내밀기 배율', min: 0, max: 3, step: 0.1 },
+  'auto.attackSteer': { label: '공격 중 이동 비율', min: 0, max: 1, step: 0.05 },
+  'auto.hitStopSeconds': { label: '히트스톱 (초)', min: 0, max: 0.2, step: 0.01 },
   'auto.reachFactor': { label: '잡으러 가는 거리 배율', min: 0.5, max: 3, step: 0.05 },
   'auto.behindPenalty': { label: '등진 쪽 거리 더하기 (m)', min: 0, max: 3, step: 0.05 },
   'auto.switchMargin': { label: '대상 바꾸기 여유 (m)', min: 0, max: 2, step: 0.05 },

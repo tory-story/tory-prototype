@@ -6,6 +6,7 @@ import type { PhysicsWorld } from '../physics/world';
 import type { Point } from '../rooms/rooms';
 import { clamp, Follow, nearAngle, softLimit } from './follow';
 import type { Grabbable } from './grab';
+import type { BodyMove } from './moves';
 import { firstLinkIndex, tailWidth } from './look';
 
 /**
@@ -29,6 +30,10 @@ export interface TailCommand {
   grab: boolean;
   /** 조작 방식이 꼬리를 쉬게 두는지. 쉬면 걸음의 물결과 살랑임을 다 얹고, 무언가를 노리면 tail.loose만큼만 얹는다. */
   idle: boolean;
+  /** 꼬리로 칠 수 있는지. 없으면 쉬지 않을 때 친다. B 방식의 공격 동작은 정해 둔 구간에서만 친다(src/config/moves.ts). */
+  strike?: boolean;
+  /** 공격 동작이 몸에 시키는 것(몸을 돌리고, 낮추고, 휘고, 내민다). 없으면 몸은 평소대로 움직인다. */
+  body?: BodyMove;
 }
 
 /** 꼬리가 스텝마다 몸에서 받는 것 */
@@ -59,6 +64,8 @@ export interface TailPiece {
 const GROUND_LOOK_UP = 0.6;
 /** 그만큼 아래까지 찾는다(m) */
 const GROUND_LOOK_DOWN = 1.6;
+/** 따라가는 빠르기 배율이 바뀔 때 새 값으로 옮겨 가는 시간(초). 한 스텝에 1배에서 3.5배로 바뀌면 꼬리 끝이 튀었다. */
+const STRENGTH_SECONDS = 0.08;
 /** 밑동이 몸통에 대해 도는 단단한 한계. 좌우 어느 쪽을 보든 같다(돌아설 때 꼬리를 때려 넘기지 않게) */
 const ROOT_HARD_LIMIT = 150 * DEG;
 
@@ -92,6 +99,8 @@ export class Tail {
   private lastGait: number | null = null;
   /** 지난 스텝에 얹은 물결(관절마다 세계 각) */
   private lastWave: number[] = [];
+  /** 따라가는 빠르기 배율. 조작 방식이 준 값으로 STRENGTH_SECONDS에 걸쳐 옮겨 가서, 공격을 시작할 때 꼬리 끝이 튀지 않는다. */
+  private strength = 1;
 
   /** sections는 밑동 뒤에 붙일 구간 수(남은 구간)다. 처음에는 쉬는 자세로 놓인다. */
   constructor(config: GameConfig, sections: number, hip: Point, torsoAngle: number, turn: number) {
@@ -196,8 +205,9 @@ export class Tail {
     const targets = this.targets(drive);
     // 목표 각은 몸통 각에 관절 각을 차례로 더한 것이라 시간에 따라 이어진다. 한 바퀴 넘게 말린 목표도 접지 않고 그대로 쫓는다.
     const spin = Math.max(this.config.tail.maxSpinDeg, 1) * DEG;
+    this.strength += (drive.command.strength - this.strength) * (1 - Math.exp(-dt / STRENGTH_SECONDS));
     const followed = this.follows.map((follow, i) => {
-      const value = follow.update(dt, targets[i], this.followSpec(i, drive.command.strength));
+      const value = follow.update(dt, targets[i], this.followSpec(i, this.strength));
       // 꼬리가 도는 빠르기에는 몸이 낼 수 있는 상한이 있다
       follow.velocity = clamp(follow.velocity, -spin, spin);
       return value;

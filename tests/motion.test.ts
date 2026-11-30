@@ -7,6 +7,7 @@ import { createInputState } from '../src/sim/inputState';
 import type { InputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
 import { Follow, Glide } from '../src/tori/follow';
+import { SPINE_SPAN } from '../src/tori/look';
 import { ground, room } from './testRooms';
 
 beforeAll(() => initPhysics());
@@ -26,9 +27,10 @@ const LIMIT = {
   tipChange: 0.15,
   tiltDeg: 3,
   tiltChangeDeg: 1.5,
-  // 등뼈의 휨(2026-11-30 밤에 더함). 기울기와 같은 상한을 둔다.
-  archDeg: 3,
-  archChangeDeg: 1.5,
+  // 등뼈의 휨(2026-11-30 밤에 더함). 등뼈가 휘면 목의 방향이 휨의 neckX / SPINE_SPAN(0.7)배만큼 돈다.
+  // 목에서 보이는 각이 몸 기울기의 상한(3도, 1.5도) 안에 들도록 그 비로 나눈 값을 둔다.
+  archDeg: 3 / (DEFAULTS.head.neckX / SPINE_SPAN),
+  archChangeDeg: 1.5 / (DEFAULTS.head.neckX / SPINE_SPAN),
 };
 
 const FLAT: RoomData = { ...room([ground(0, 60)]), spawn: { x: 30, y: -0.5 } };
@@ -59,6 +61,26 @@ const SCRIPTS: [string, number, Script, RoomData][] = [
   ['천천히 걷기', 240, (_, input) => (input.moveX = 0.5), FLAT],
   ['오래 달리다 멈추기', 300, (i, input) => (input.moveX = i < 240 ? 1 : 0), FLAT],
   ['걷다가 빠르기 바꾸기', 240, (i, input) => (input.moveX = i < 80 ? 0.3 : i < 160 ? 1 : 0.5), FLAT],
+  // B 방식의 공격(2026-11-30 밤): 몸 돌려 후려치기와 엉덩이 들어 내려찍기. A 방식에서는 공격 키가 아무 일도 하지 않는다.
+  ['공격 1타', 90, (i, input) => (input.pressed.attack = i === 10), FLAT],
+  ['공격 2타 콤보', 120, (i, input) => (input.pressed.attack = i === 10 || i === 28), FLAT],
+  ['공격을 연타하기', 150, (i, input) => (input.pressed.attack = i % 6 === 0), FLAT],
+  ['걸으며 공격', 120, (i, input) => {
+    input.moveX = 1;
+    input.pressed.attack = i === 40;
+  }, FLAT],
+  ['공격하다 반대로 누르기', 120, (i, input) => {
+    input.pressed.attack = i === 10;
+    input.moveX = i > 15 && i < 60 ? -1 : 0;
+  }, FLAT],
+  ['뛰어올라 공격', 120, (i, input) => {
+    input.pressed.jump = i === 5;
+    input.pressed.attack = i === 15;
+  }, FLAT],
+  ['돌아서다 공격', 90, (i, input) => {
+    input.moveX = i < 3 ? -1 : 0;
+    input.pressed.attack = i === 6;
+  }, FLAT],
 ];
 
 interface Trace {
@@ -180,6 +202,61 @@ describe('걸을 때 몸이 함께 움직인다', () => {
     }
     expect(cycles).toBeGreaterThan(3);
     expect(cycles).toBeLessThan(5.5);
+  });
+});
+
+/**
+ * "꼬리만 휙휙 도는 게 아니라 몸 전체를 휘면서 공격하는 모션"(2026-11-30 밤 사용자 피드백)을 잰다(PLAN 7.3, src/config/moves.ts).
+ * 1타는 몸을 말며 반 바퀴 돌아 엉덩이를 칠 쪽으로 돌리고 꼬리로 후려친다. 2타는 등을 돌린 채 엉덩이를 들어 내려찍는다.
+ */
+describe('B 방식 공격은 몸 전체로 한다', () => {
+  const span = (values: number[]): number => Math.max(...values) - Math.min(...values);
+
+  function attack(presses: number[], frames: number) {
+    const sim = new Simulation(cloneConfig(DEFAULTS), FLAT, 'B');
+    const input = createInputState();
+    for (let i = 0; i < 30; i += 1) sim.step(input);
+    const startX = sim.toriLook().torso.x;
+    const looks = [];
+    const moves: (string | null)[] = [];
+    for (let i = 0; i < frames; i += 1) {
+      input.pressed.attack = presses.includes(i);
+      sim.step(input);
+      looks.push(sim.toriLook());
+      moves.push((sim.controller as { move?: string | null }).move ?? null);
+    }
+    return { looks, moves, startX };
+  }
+
+  it('1타는 누른 뒤 0.3초 안에 꼬리가 처음 몸통 가운데의 1.0m 앞까지 닿는다', () => {
+    const { looks, startX } = attack([0], 18);
+    const reach = Math.max(...looks.flatMap((look) => look.tail.map((p) => p.x - startX)));
+    expect(reach).toBeGreaterThan(1.0);
+  });
+
+  it('1타 동안 몸이 반 바퀴 돌았다가 돌아오고, 몸통이 낮아지며 등이 휜다', () => {
+    const { looks } = attack([0], 50);
+    const turns = looks.map((look) => look.turn);
+    expect(Math.min(...turns)).toBeLessThan(-0.9);
+    expect(turns[turns.length - 1]).toBeGreaterThan(0.99);
+    expect(span(looks.map((look) => look.torso.y))).toBeGreaterThan(0.03);
+    expect(span(looks.map((look) => look.arch)) / DEG).toBeGreaterThan(10);
+  });
+
+  it('1타 중에 다시 누르면 2타로 이어져 엉덩이를 들고(몸이 8도 넘게 기움) 꼬리를 치켜들었다가 내려찍는다', () => {
+    const { looks, moves } = attack([0, 18], 90);
+    const chop = moves.map((move, i) => (move === 'rearChop' ? i : -1)).filter((i) => i >= 0);
+    expect(chop.length).toBeGreaterThan(20);
+    const during = chop.map((i) => looks[i]);
+    expect(span(during.map((look) => look.torso.angle)) / DEG).toBeGreaterThan(8);
+    const tipY = during.map((look) => look.tail[look.tail.length - 1].y);
+    const highest = tipY.indexOf(Math.min(...tipY));
+    expect(Math.max(...tipY.slice(highest)) - tipY[highest]).toBeGreaterThan(0.3);
+  });
+
+  it('2타 구간 밖에서 누르면 2타로 잇지 않는다', () => {
+    const { moves } = attack([0, 2], 60);
+    expect(moves.includes('rearChop')).toBe(false);
   });
 });
 

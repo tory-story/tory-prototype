@@ -93,6 +93,8 @@ export class PoseRig {
   private readonly nod = new Follow();
   /** 걸음의 움직임을 얼마나 낼지(0~1). 뛰어오르거나 멈추면 부드럽게 0으로 간다. */
   private readonly strideLevel = new Follow();
+  /** 공격 동작이 시킨 몸통 낮춤(m), 코 들기, 등 휨, 머리 들기(도). 동작이 끝나면 0으로 돌아온다. */
+  private readonly attack = { dy: new Follow(), pitch: new Follow(), arch: new Follow(), head: new Follow() };
   private base: number;
   private last: Point;
   private wasGrounded: boolean;
@@ -136,7 +138,17 @@ export class PoseRig {
     groundBelow: (x: number, y: number, maxDistance: number) => number | null,
   ): void {
     const { pose, move, torso: body } = this.config;
-    this.turn = clamp(this.turnGlide.update(dt, state.facing, move.turnSeconds), -1, 1);
+    // 공격 동작은 몸을 직접 돌린다. 끝나면 그 자리에서 평소의 돌아서기가 이어받는다.
+    const moving = command.body;
+    if (moving) {
+      this.turn = clamp(moving.turn, -1, 1);
+      this.turnGlide.reset(this.turn);
+    } else this.turn = clamp(this.turnGlide.update(dt, state.facing, move.turnSeconds), -1, 1);
+    const attackSpec = { hz: pose.attackHz, damping: pose.attackDamping, response: 0 };
+    const attackDy = this.attack.dy.update(dt, moving?.dy ?? 0, attackSpec);
+    const attackPitch = this.attack.pitch.update(dt, moving?.pitch ?? 0, attackSpec) * DEG;
+    const attackArch = this.attack.arch.update(dt, moving?.arch ?? 0, attackSpec) * DEG;
+    const attackHead = this.attack.head.update(dt, moving?.head ?? 0, attackSpec) * DEG;
     const walk = this.advanceGait(dt, state);
 
     // 몸통 높이: 땅 높이의 끊긴 변화는 받아 두었다가 풀고, 착지와 쓰러짐은 따로 더한다
@@ -148,18 +160,19 @@ export class PoseRig {
     if (state.landingSpeed > 0) this.squash.kick(state.landingSpeed * pose.landDip);
     const lower = this.lower.update(dt, state.downed ? body.clearance : 0, { hz: pose.dipHz * 0.5, damping: 0.8, response: 0 });
     const stride = this.strideMotion(dt, state);
-    const y = base + lift + lower + softLimit(squash, body.clearance * 0.6, body.clearance) + stride.bob;
+    const y = base + lift + lower + softLimit(squash, body.clearance * 0.6, body.clearance) + stride.bob + attackDy;
 
     const tiltSpec = { hz: pose.tiltHz * clamp(state.balance, 0.2, 2), damping: pose.tiltDamping, response: 0 };
-    const angle = this.tilt.update(dt, this.tiltTarget(state), tiltSpec) - this.turn * stride.rock;
+    const angle = this.tilt.update(dt, this.tiltTarget(state), tiltSpec) - this.turn * (stride.rock + attackPitch);
     this.torso = { x: state.position.x, y, angle };
-    this.arch = stride.arch;
+    this.arch = stride.arch + attackArch;
 
-    const pitch = this.nod.update(dt, this.noseTarget(state, walk) * DEG, {
-      hz: pose.headHz,
-      damping: pose.headDamping,
-      response: pose.headResponse,
-    });
+    const pitch =
+      this.nod.update(dt, this.noseTarget(state, walk) * DEG, {
+        hz: pose.headHz,
+        damping: pose.headDamping,
+        response: pose.headResponse,
+      }) + attackHead;
     if (state.landingSpeed > 0) this.nod.kick(-state.landingSpeed * pose.headLandDeg * DEG);
     this.head = this.headPose(this.torso, pitch, stride);
 

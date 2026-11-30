@@ -238,7 +238,7 @@ export class Simulation {
     this.strikes.before(tori, this.objects, foes);
     this.physics.step();
     this.stepCount += 1;
-    this.strikes.after(this.world, tori, this.objects, config, this.stepCount, foes, this.abilities.whipPower, !command.idle);
+    this.strikes.after(this.world, tori, this.objects, config, this.stepCount, foes, this.abilities.whipPower, command.strike ?? !command.idle);
     for (const duel of this.room.duels) duel.afterStep(tori, this.state);
     // 방을 다시 만들면 지금 월드를 지우므로 스텝의 맨 끝에서 한다
     if (this.sequence.advance(FIXED_DT, config.cut.rewindSeconds)) this.finishRewind();

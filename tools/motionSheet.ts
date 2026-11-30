@@ -115,12 +115,22 @@ export const STRIPS: Strip[] = [
   },
   { name: 'steps', title: '턱을 오르고 계단을 내려오기 (B), 5프레임마다', scheme: 'B', frames: range(22, 5, 12), script: walkRight, up: 1.6, room: STEPS },
   {
-    name: 'swingB',
-    title: 'B 휘두르기, 10프레임에 J. 22프레임까지 2프레임마다, 그 뒤는 돌아올 때까지',
+    name: 'attackB',
+    title: 'B 공격 1타(몸 돌려 후려치기), 10프레임에 J',
     scheme: 'B',
-    frames: [...range(8, 2, 8), 26, 34, 46, 60],
+    frames: [8, 12, 14, 16, 18, 20, 22, 24, 28, 34, 42, 56],
     script: (i, input) => {
       input.pressed.attack = i === 10;
+    },
+    up: 1.6,
+  },
+  {
+    name: 'comboB',
+    title: 'B 공격 2타 콤보, 10과 28프레임에 J. 2타(엉덩이 들어 내려찍기)는 35프레임부터',
+    scheme: 'B',
+    frames: [24, 32, 36, 40, 44, 48, 50, 52, 54, 58, 66, 80],
+    script: (i, input) => {
+      input.pressed.attack = i === 10 || i === 28;
     },
     up: 1.6,
   },
