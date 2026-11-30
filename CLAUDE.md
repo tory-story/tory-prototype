@@ -31,7 +31,7 @@ TypeScript, Vite, Phaser 4(4.1 이상), Rapier 2D(`@dimforge/rapier2d-compat`), 
 1. 스토리, 대사, 세계관 설정, 새 인물 이름을 지어내지 않는다. 화면에 나오는 글은 자리표시(`기록관 대사 1`, `아이템 A`)만 쓰고, 결투 상대는 번호로만 부른다. 기획은 다른 팀원이 정한다.
 2. 기획이 정하지 않은 규칙은 코드에 박지 않는다. 설정값이나 데이터 파일(`src/config/`, `src/state/schema.ts`)로 빼고, 기본값이 자리값이라는 걸 주석으로 남긴다. `docs/PLAN.md`에 [제안]으로 표시된 항목은 팀이 확정할 때까지 설정값으로 켜고 끌 수 있게 만든다.
 3. 꼬리 조작 방식 A(마우스 직접)와 B(자동 + 키)는 팀이 하나를 고를 때까지 같은 완성도로 유지한다. 한쪽만 다듬지 않는다. 결투, 버둥거림, 손 무기도 두 방식 모두로 만든다. 팀은 12월 2일 수업 테스트 뒤에 고른다.
-4. 물리는 Rapier만 쓴다. Phaser의 Arcade, Matter 물리는 켜지 않는다. 물리 단위는 미터이고, 화면 변환은 `PPM` 상수 하나로 한다.
+4. 캐릭터(토리, 상대, 인물)의 움직임은 물리로 만들지 않는다(2026-11-30 사용자 결정, `docs/PLAN.md` 2.9). 정해 둔 곡선과 부드럽게 따라가는 계산으로 만들어 모든 움직임이 끊기지 않고 이어지게 한다. Rapier는 지형과 부딪히는 판정, 상자 같은 물건에만 쓰고, Phaser의 Arcade, Matter 물리는 켜지 않는다. 길이 단위는 미터이고, 화면 변환은 `PPM` 상수 하나로 한다.
 5. 시뮬레이션과 그리기를 나눈다. `src/physics/`, `src/tori/`, `src/state/`, `src/sim/`, `src/rooms/`, `src/config/`는 Phaser를 import하지 않는다. 입력은 `InputState` 객체로 받는다. 그래야 Node에서 헤드리스로 테스트할 수 있다.
 6. 수치(속도, 힘, 마디 수, 관절 강성 등)는 전부 `src/config/`에 두고 튜닝 패널에 노출한다.
 7. Phaser 3 예제를 그대로 옮기지 않는다. v4에서 바뀐 API가 있다(예: v4에서 `setTintFill()`은 아무 일도 하지 않고 콘솔 오류만 낸다. `setTint(color).setTintMode(Phaser.TintModes.FILL)`을 쓴다). Phaser API를 처음 쓰는 자리에서는 패키지에 들어 있는 `node_modules/phaser/skills/`의 해당 폴더와 `v3-to-v4-migration/SKILL.md`를 먼저 확인한다.
