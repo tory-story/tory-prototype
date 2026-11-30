@@ -42,7 +42,7 @@ export const COMMON_KEYS: readonly KeyRow[] = [
 /** 플레이를 망칠 수 있는 디버그 키(PLAN 7.10). 디버그 키를 끄면 도움말에서도 뺀다. */
 const DEBUG_KEYS: readonly KeyRow[] = [
   ['Q 1초 누르기', '꼬리 자르기'],
-  ['1 ~ 4', '방 이동'],
+  ['1 ~ 5', '방 이동'],
   ['R', '처음부터'],
 ];
 

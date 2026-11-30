@@ -6,7 +6,7 @@ import type { Scheme } from './presets';
 /** 링크 하나로 전할 수 있는 실행 설정 */
 export interface Session {
   scheme: Scheme;
-  /** 방 번호 1~4. 아직 없는 방 번호도 링크에는 남는다. */
+  /** 방 번호 1~5. 아직 없는 방 번호도 링크에는 남는다. */
   room: number;
   config: GameConfig;
   /**
@@ -16,7 +16,7 @@ export interface Session {
   debug: boolean;
 }
 
-export const ROOM_COUNT = 4;
+export const ROOM_COUNT = 5;
 /** 주소에 방이 없으면 여는 방. 12월 2일 체험판의 첫 방(방 4, 등록장 길)이다. */
 export const DEFAULT_ROOM = 4;
 

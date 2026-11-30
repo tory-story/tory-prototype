@@ -1,0 +1,190 @@
+import RAPIER from '@dimforge/rapier2d-compat';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
+import { initPhysics } from '../src/physics/world';
+import { GI_ARENA, GI_SECTION } from '../src/rooms/giSection';
+import type { Point, RoomData } from '../src/rooms/rooms';
+import { createInputState } from '../src/sim/inputState';
+import { Simulation } from '../src/sim/simulation';
+
+beforeAll(() => initPhysics());
+
+// 기 구간(방 5, PLAN 10절 묶음 가-1). 좌표는 피그마 px을 150으로 나눈 미터다.
+const m = (px: number): number => px / 150;
+
+class Walker {
+  readonly sim: Simulation;
+  readonly input = createInputState();
+
+  constructor(roomData: RoomData, lookup?: (room: number) => RoomData | undefined) {
+    this.sim = new Simulation(cloneConfig(DEFAULTS), roomData, 'B', {}, lookup);
+  }
+
+  get center(): Point {
+    return this.sim.tori.torso.translation();
+  }
+
+  /** until이 참이 되면 멈추고 참을 준다. seconds 안에 되지 않으면 거짓이다. */
+  walk(dir: number, seconds: number, until: () => boolean): boolean {
+    this.input.moveX = dir;
+    for (let i = 0; i < Math.round(seconds / FIXED_DT); i += 1) {
+      this.sim.step(this.input);
+      if (until()) return true;
+    }
+    return false;
+  }
+}
+
+/** 방의 땅만 담은 월드. 첫 스텝 전에도 잡히게 콜라이더마다 쏜다(known-issues 32번). */
+function terrainColliders(roomData: RoomData): RAPIER.Collider[] {
+  const world = new RAPIER.World({ x: 0, y: 9.81 });
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+  return roomData.terrain.map(({ points }) => {
+    const desc = RAPIER.ColliderDesc.convexHull(new Float32Array(points.flatMap(({ x, y }) => [x, y])));
+    if (!desc) throw new Error('지형 다각형이 납작하다');
+    return world.createCollider(desc, body);
+  });
+}
+
+/** (x, y)에서 (dx, dy) 쪽으로 쏴서 가장 가까운 땅까지의 거리. 없으면 Infinity다. */
+function rayToTerrain(colliders: RAPIER.Collider[], from: Point, dir: Point, max: number): number {
+  const ray = new RAPIER.Ray(from, dir);
+  let best = Infinity;
+  for (const collider of colliders) {
+    const t = collider.castRay(ray, max, true);
+    if (t >= 0 && t < best) best = t;
+  }
+  return best;
+}
+
+describe('기 구간(방 5)', () => {
+  const colliders = (() => {
+    let cached: RAPIER.Collider[] | null = null;
+    return () => (cached ??= terrainColliders(GI_SECTION));
+  })();
+  const down = { x: 0, y: 1 };
+
+  it('시작 자리와 출구가 땅 위 0.1m 안에 있다', () => {
+    // 시작 자리는 몸통 중심이라 다른 방처럼 땅에서 0.5m 위에 둔다
+    const { spawn } = GI_SECTION;
+    expect(Math.abs(rayToTerrain(colliders(), spawn, down, 2) - 0.5)).toBeLessThanOrEqual(0.1);
+    const exits = GI_SECTION.exits ?? [];
+    expect(exits.length).toBeGreaterThan(0);
+    for (const exit of exits) {
+      expect(rayToTerrain(colliders(), { x: exit.x, y: exit.y - 0.5 }, down, 2) - 0.5).toBeLessThanOrEqual(0.1);
+      expect(rayToTerrain(colliders(), { x: exit.x, y: exit.y - 0.5 }, down, 2) - 0.5).toBeGreaterThanOrEqual(-0.1);
+    }
+  });
+
+  it('방의 테두리에 빠져나갈 구멍이 없다', () => {
+    const { bounds } = GI_SECTION;
+    // 위에서 아래로 쏘면 어느 자리든 방의 아래 경계 전에 땅에 닿는다
+    const holes: number[] = [];
+    for (let x = bounds.left + 0.05; x < bounds.right; x += 0.1) {
+      const t = rayToTerrain(colliders(), { x, y: bounds.top }, down, bounds.bottom - bounds.top);
+      if (!Number.isFinite(t)) holes.push(Math.round(x * 10) / 10);
+    }
+    expect(holes).toEqual([]);
+    // 왼쪽과 오른쪽 끝에는 바닥에서 뛰어 닿는 높이(3m)보다 높은 벽이 있다
+    for (const [x, dir] of [
+      [bounds.left + 0.3, -1],
+      [bounds.right - 0.3, 1],
+    ] as const) {
+      const floorY = bounds.top + rayToTerrain(colliders(), { x, y: bounds.top }, down, 40);
+      for (let h = 0.1; h <= 3; h += 0.1) {
+        expect(rayToTerrain(colliders(), { x, y: floorY - h }, { x: dir, y: 0 }, 1)).toBeLessThan(1);
+      }
+    }
+  });
+
+  it('결투장이 너비 14m, 높이 4.5m 이상 비어 있다', () => {
+    const { left, right, floorY } = GI_ARENA;
+    expect(right - left).toBeGreaterThanOrEqual(14);
+    for (let x = left; x <= right; x += 0.25) {
+      // 바닥 위 4.5m에서 아래로 쏘면 결투장 바닥까지 아무것도 없다
+      expect(Math.abs(rayToTerrain(colliders(), { x, y: floorY - 4.5 }, down, 5) - 4.5)).toBeLessThanOrEqual(0.02);
+    }
+    for (let h = 0.05; h <= 4.5; h += 0.25) {
+      expect(rayToTerrain(colliders(), { x: left, y: floorY - h }, { x: 1, y: 0 }, right - left)).toBe(Infinity);
+    }
+  });
+
+  it('정해 둔 입력으로 마을을 지나 다리 복도의 들머리에 닿는다', () => {
+    const run = new Walker(GI_SECTION);
+    expect(run.walk(1, 30, () => run.center.x >= m(-1600))).toBe(true);
+    // 오르막 끝(피그마 681)과 다리 복도 바닥(669) 높이에 서 있다
+    expect(run.center.y).toBeLessThan(m(681));
+  });
+
+  it('정해 둔 입력으로 가운데 복도 셋을 지나 등이 달린 방의 계단 앞에 닿는다', () => {
+    const run = new Walker({ ...GI_SECTION, spawn: { x: m(-1554), y: m(669) - 0.5 } });
+    // 계단의 첫 턱(8126)에는 머리가 먼저 닿아 몸통 중심이 턱 앞 0.78m에서 멈춘다
+    expect(run.walk(1, 30, () => run.center.x >= m(7950))).toBe(true);
+    expect(run.center.y).toBeLessThan(m(738));
+    expect(run.center.y).toBeGreaterThan(m(738) - 1);
+  });
+
+  it('정해 둔 입력으로 세로 통로를 올라 위층 복도에 닿는다', () => {
+    const run = new Walker({ ...GI_SECTION, spawn: { x: m(7900), y: m(738) - 0.5 } });
+    const box = (left: number, right: number, top: number) => ({ left: m(left), right: m(right), top: m(top) });
+    // 오른쪽 끝 턱에 올라 계단 셋과 긴 발판을 지나, 두 줄 사다리를 번갈아 오르고, 디자인 담당의 발판 둘을 거쳐 복도 입구에 선다
+    const route = [
+      box(8126, 8459, 606),
+      box(7616, 7916, 474),
+      box(7136, 7406, 342),
+      box(5686, 6926, 206),
+      ...[79, -48, -176, -303, -430, -557, -684, -812, -939, -1066, -1193, -1320].map((top, i) =>
+        i % 2 === 0 ? box(7136, 7496, top) : box(6566, 6926, top),
+      ),
+      box(6002, 6539, -1460),
+      box(6749, 7049, -1609),
+      box(6002, 6539, -1749),
+      box(6749, 7636, -1889),
+    ];
+    let from = { left: m(5076), right: m(8459), top: m(738) };
+    for (const [i, to] of route.entries()) {
+      const dir = to.left + to.right > from.left + from.right ? 1 : -1;
+      // 다음 발판 쪽 끝에서 0.2m 앞(몸통 중심)에서 뛴다. 처음 턱은 바닥에서 턱 앞 0.9m에서 뛴다.
+      const jumpAt = i === 0 ? to.left - 0.9 : dir > 0 ? from.right - 0.2 : from.left + 0.2;
+      expect({ step: i, landed: hop(run, to, jumpAt, dir) }).toEqual({ step: i, landed: true });
+      from = to;
+    }
+  });
+
+  it('정해 둔 입력으로 위층 복도를 지나 결투장에 내려가고, 구간 끝의 출구에 닿는다', () => {
+    const run = new Walker({ ...GI_SECTION, spawn: { x: m(7400), y: m(-1889) - 0.5 } });
+    expect(run.walk(1, 40, () => run.center.x >= GI_ARENA.left && run.center.y > GI_ARENA.floorY - 1)).toBe(true);
+    // 다음 구간(승, 방 6)은 아직 없어서 옮기지 않고 알리기만 한다
+    expect(run.walk(1, 20, () => run.sim.missingRoom !== null)).toBe(true);
+    expect(run.sim.missingRoom).toBe(6);
+    expect(run.sim.drainEvents()).toContain('no-room');
+    expect(run.sim.state.room).toBe(5);
+  });
+});
+
+/**
+ * 다음 발판 to로 한 번 뛰어 옮긴다. dir 쪽으로 걷다가 몸통 중심이 jumpAt을 지나거나 벽에 막히면 뛰고, 내려앉으면 손을 뗀다.
+ * 발판 위에 멈춰 서면 참이다.
+ */
+function hop(run: Walker, to: { left: number; right: number; top: number }, jumpAt: number, dir: number): boolean {
+  let jumped = false;
+  let still = 0;
+  let stuck = 0;
+  let last = run.center;
+  for (let i = 0; i < Math.round(4 / FIXED_DT); i += 1) {
+    const p = run.center;
+    const over = p.x > to.left && p.x < to.right && p.y < to.top;
+    run.input.moveX = jumped && over ? 0 : dir;
+    stuck = !jumped && Math.abs(p.x - last.x) < 1e-4 ? stuck + 1 : 0;
+    if (!jumped && ((dir > 0 ? p.x >= jumpAt : p.x <= jumpAt) || stuck > 20)) {
+      run.input.pressed.jump = true;
+      jumped = true;
+    }
+    last = p;
+    run.sim.step(run.input);
+    const q = run.center;
+    still = jumped && over && Math.abs(q.y - p.y) < 1e-4 ? still + 1 : 0;
+    if (still > 5) return true;
+  }
+  return false;
+}

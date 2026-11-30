@@ -63,7 +63,7 @@ describe('공유 링크', () => {
 
   it('디버그 키를 끄면 도움말에 Q, 숫자 키, R이 나오지 않는다', () => {
     const keys = (debug: boolean): string[] => systemKeys(debug).map(([key]) => key);
-    expect(keys(true)).toEqual(expect.arrayContaining(['Q 1초 누르기', '1 ~ 4', 'R']));
+    expect(keys(true)).toEqual(expect.arrayContaining(['Q 1초 누르기', '1 ~ 5', 'R']));
     expect(keys(false).filter((key) => /Q|R|\d ~/.test(key))).toEqual([]);
     expect(keys(false)).toContain('Esc');
   });

@@ -1,4 +1,5 @@
 import type { OpponentKind } from '../config/opponents';
+import { GI_SECTION } from './giSection';
 
 /**
  * 테스트 방 데이터. 길이는 미터이고 y는 아래로 커진다. 배치와 치수는 전부 자리값이다.
@@ -477,8 +478,8 @@ const GI_ROOM: RoomData = {
   ],
 };
 
-/** 방 번호 - 1이 자리다. 방 4가 체험판의 첫 방이다(config/share.ts의 DEFAULT_ROOM). */
-export const ROOMS: readonly RoomData[] = [MOVE_ROOM, TAIL_ROOM, DUEL_ROOM, GI_ROOM];
+/** 방 번호 - 1이 자리다. 방 4가 체험판의 첫 방이다(config/share.ts의 DEFAULT_ROOM). 방 5는 기 구간(rooms/giSection.ts)이다. */
+export const ROOMS: readonly RoomData[] = [MOVE_ROOM, TAIL_ROOM, DUEL_ROOM, GI_ROOM, GI_SECTION];
 
 export function hasRoom(room: number): boolean {
   return ROOMS[room - 1] !== undefined;
