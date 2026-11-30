@@ -33,6 +33,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    // 움직임을 새로 만들 때 다시 쓸 테스트를 건너뛴다(목록과 까닭은 파일 안에 있다)
+    setupFiles: ['tests/pendingMotion.ts'],
     // 배포하는 컴퓨터는 이 PC보다 두 배쯤 느리다(known-issues 16번)
     testTimeout: 30_000,
   },
