@@ -42,6 +42,8 @@ export class RoomScene extends Phaser.Scene {
   private eventView?: EventView;
   private overlay?: TailOverlay;
   private drawnGeneration = -1;
+  /** 그린 때의 배경 그림 설정. 튜닝 패널에서 바꾸면 그림을 다시 그린다. */
+  private drawnBackdrop = false;
   private paused = false;
   /** 체험판의 마지막 결투를 이긴 뒤 지난 시간(ms). 이기기 전에는 null이다. */
   private demoWonFor: number | null = null;
@@ -116,11 +118,12 @@ export class RoomScene extends Phaser.Scene {
       this.session.room = this.sim.state.room;
       this.showStatus();
     }
-    if (this.drawnGeneration !== this.sim.generation) this.rebuildViews();
+    const { view } = this.session.config;
+    if (this.drawnGeneration !== this.sim.generation || this.drawnBackdrop !== view.backdrop) this.rebuildViews();
     this.hud.showDialogue(this.sim.dialogue);
     this.showDuel();
     const { tori } = this.sim;
-    this.roomView?.update();
+    this.roomView?.update(view.backdropShade);
     this.duelView?.update(this.paused ? 0 : dt);
     this.eventView?.update(this.paused ? 0 : dt);
     this.toriView?.update(this.paused ? 0 : dt);
@@ -203,13 +206,17 @@ export class RoomScene extends Phaser.Scene {
     this.eventView?.destroy();
     this.toriView?.destroy();
     this.overlay?.destroy();
-    this.roomView = new RoomView(this, this.sim);
-    this.duelView = new DuelView(this, this.sim);
-    this.eventView = new EventView(this, this.sim, this.session.config);
+    const { backdrop } = this.session.config.view;
+    this.roomView = new RoomView(this, this.sim, backdrop);
+    this.duelView = new DuelView(this, this.sim, this.roomView.silhouette);
+    this.eventView = new EventView(this, this.sim, this.session.config, this.roomView.silhouette);
+    // 배경 그림이 없는 자리는 검게 둔다(PLAN 9.1). 그림이 없는 방은 게임의 기본 배경색 그대로다.
+    this.cameras.main.setBackgroundColor(this.roomView.silhouette ? '#000000' : 'rgba(0,0,0,0)');
     this.toriView = new ToriView(this, this.sim, this.session.config);
     this.overlay = new TailOverlay(this, this.sim);
     this.follow.enterRoom(this.sim.roomData);
     this.drawnGeneration = this.sim.generation;
+    this.drawnBackdrop = backdrop;
   }
 
   private showStatus(): void {

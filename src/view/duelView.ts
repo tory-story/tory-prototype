@@ -4,6 +4,7 @@ import type { Point } from '../rooms/rooms';
 import type { Duel } from '../sim/duel';
 import type { Box, Opponent } from '../sim/opponent';
 import type { Simulation } from '../sim/simulation';
+import { SILHOUETTE } from './backdrops';
 
 /**
  * 상대의 자리표시 그림 색. 예고는 자세 변화(웅크리고 뒤로 젖힘)와 색 깜빡임으로 보여 준다(PLAN 7.7).
@@ -19,6 +20,8 @@ const FOE_COLORS = {
   eye: 0x20262d,
 };
 const WALL_COLORS = { panel: 0x6b5240, frame: 0x45352a };
+/** 배경 그림이 깔렸을 때의 벽 색(PLAN 10절 묶음 마) */
+const SILHOUETTE_WALL = { panel: SILHOUETTE.panel, frame: SILHOUETTE.frame };
 /** 버둥거림 게이지. 잘릴 자리 위로 lift(m)만큼 띄운 고리다. */
 const GAUGE = { radius: 0.2, width: 0.07, lift: 0.5, back: 0x20262d, fill: 0xf2c14e, empty: 0x6a7480 };
 /** 예고 중 색이 바뀌는 빠르기(1초에 몇 번) */
@@ -43,8 +46,12 @@ export class DuelView {
   private pulse = 0;
   private pulses = 0;
 
-  constructor(scene: Phaser.Scene, sim: Simulation) {
+  private readonly wallColors: { panel: number; frame: number };
+
+  /** silhouette이면 벽을 배경 그림에 맞춘 어두운 색으로 그린다(RoomView.silhouette) */
+  constructor(scene: Phaser.Scene, sim: Simulation, silhouette: boolean) {
     this.sim = sim;
+    this.wallColors = silhouette ? SILHOUETTE_WALL : WALL_COLORS;
     this.walls = scene.add.graphics().setDepth(DEPTH.wall);
     this.foes = scene.add.graphics().setDepth(DEPTH.foe);
     this.gauge = scene.add.graphics().setDepth(DEPTH.gauge);
@@ -56,7 +63,7 @@ export class DuelView {
     this.foes.clear();
     this.gauge.clear();
     for (const duel of this.sim.duels) {
-      for (const box of duel.wallBoxes) drawWall(this.walls, box);
+      for (const box of duel.wallBoxes) drawWall(this.walls, box, this.wallColors);
       this.drawFoe(duel, dt);
       this.drawGauge(duel, dt);
     }
@@ -187,10 +194,14 @@ function fillPolygon(g: Phaser.GameObjects.Graphics, points: readonly Point[]): 
   g.fillPath();
 }
 
-function drawWall(g: Phaser.GameObjects.Graphics, { left, right, top, bottom }: Box): void {
+function drawWall(
+  g: Phaser.GameObjects.Graphics,
+  { left, right, top, bottom }: Box,
+  colors: { panel: number; frame: number },
+): void {
   const [x, y, w, h] = [toPx(left), toPx(top), toPx(right - left), toPx(bottom - top)];
-  g.fillStyle(WALL_COLORS.frame).fillRect(x - 4, y - 4, w + 8, h + 4);
-  g.fillStyle(WALL_COLORS.panel).fillRect(x, y, w, h);
+  g.fillStyle(colors.frame).fillRect(x - 4, y - 4, w + 8, h + 4);
+  g.fillStyle(colors.panel).fillRect(x, y, w, h);
 }
 
 function smooth(t: number): number {

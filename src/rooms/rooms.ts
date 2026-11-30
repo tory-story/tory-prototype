@@ -183,6 +183,20 @@ export interface RoomData {
   events: readonly ScriptedEventData[];
   npcs: readonly NpcData[];
   decor: readonly DecorData[];
+  /** 뒤에 까는 그림(PLAN 9.1). 없거나 그림 파일이 없으면 도형만 그린다. */
+  backdrops?: readonly BackdropData[];
+}
+
+/**
+ * 방 뒤에 까는 디자인 담당의 그림 한 장(PLAN 9.1). 부딪히지 않는다.
+ * file은 src/assets/backdrops/의 파일 이름(확장자 뺌)이다. (x, y)는 왼쪽 위이고, 크기는 피그마 크기를 200으로 나눈 값이다.
+ */
+export interface BackdropData {
+  file: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 /** 바닥 윗면의 y. 아래 도우미는 이 높이에서 위로 잰 값(h)을 받는다. */
@@ -370,6 +384,28 @@ function tree(x: number, height: number, radius: number): DecorData {
   return { kind: 'tree', ...at(x, 0), height, radius };
 }
 
+/** 피그마 1px의 길이(m). 피그마 200px이 1m다(PLAN 9.1). */
+const FIGMA_PX = 1 / 200;
+
+/**
+ * 그림 한 장을 놓는다. 피그마에서의 크기(px)와, 그림 위 끝에서 바닥 선까지의 거리(피그마 px)를 받아
+ * 그림의 바닥 선이 방의 바닥(FLOOR_Y)에 오게 한다. left는 그림 왼쪽 끝의 x(m)다.
+ */
+function backdrop(file: string, left: number, figmaWidth: number, figmaHeight: number, figmaFloor: number): BackdropData {
+  return {
+    file,
+    x: left,
+    y: FLOOR_Y - figmaFloor * FIGMA_PX,
+    width: figmaWidth * FIGMA_PX,
+    height: figmaHeight * FIGMA_PX,
+  };
+}
+
+/** 마을 그림의 크기(피그마 px). 두 장은 피그마에서 같은 높이에 나란히 붙어 있다. */
+const VILLAGE_1 = { width: 3376, height: 1440 };
+const VILLAGE_2 = { width: 3360, height: 1440 };
+const ARENA_1 = { width: 3372, height: 1445 };
+
 /** 등록장 길의 턱 높이. 뛰어서는 오르지 못하고(몸통 아랫면이 약 1.63m까지 뜬다), 폐품을 디디면 오른다. */
 const LEDGE_H = 1.8;
 /** 폐품 한 변. 디디고 뛰면 몸통 아랫면이 약 2.3m까지 뜬다. */
@@ -410,6 +446,15 @@ const GI_ROOM: RoomData = {
   ],
   npcs: [npc('gi-friend-1', 4.4), npc('gi-friend-2', 21.9)],
   decor: [tree(9.1, 3.2, 1.3)],
+  // 체험판의 그림 맛보기(PLAN 10절 묶음 마). 길 뒤에 마을 두 장을 피그마처럼 이어 붙이고, 결투장 그림은 오른쪽 벽에 붙여 결투장 뒤에 둔다.
+  // 결투장 그림이 마을 둘째 장의 오른쪽(오르막)을 덮는다. 맵을 그림대로 다시 짜는 일은 3단계 묶음 가에서 한다.
+  // 바닥 선은 그림에서 잰 값이다. 마을 첫째 장은 맨 아래 검은 띠의 윗변(1376px), 둘째 장은 같은 높이에 놓는다(그 그림의 바닥은
+  // 1390px쯤으로 0.07m 차이). 결투장은 바닥 판의 앞 끝(1389px)이다.
+  backdrops: [
+    backdrop('village-1', -0.5, VILLAGE_1.width, VILLAGE_1.height, 1376),
+    backdrop('village-2', -0.5 + VILLAGE_1.width * FIGMA_PX, VILLAGE_2.width, VILLAGE_2.height, 1376),
+    backdrop('arena-1', 43 - ARENA_1.width * FIGMA_PX, ARENA_1.width, ARENA_1.height, 1389),
+  ],
 };
 
 /** 방 번호 - 1이 자리다. 방 4가 체험판의 첫 방이다(config/share.ts의 DEFAULT_ROOM). */

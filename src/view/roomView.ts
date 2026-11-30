@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import { toPx } from '../physics/world';
 import type { BoxData, DecorData, DoorData, NpcData, RecorderData, RoomData, Surface } from '../rooms/rooms';
 import type { Simulation } from '../sim/simulation';
+import { drawBackdrops, shadeColor, SILHOUETTE } from './backdrops';
 
 /** 도형 색(자리값) */
 const SURFACE_COLORS: Record<Surface, number> = { normal: 0x3b4652, slippery: 0x6f9fb8 };
@@ -16,6 +17,9 @@ const TREE_COLORS = { trunk: 0x6b5240, leaves: 0x3f6b4a };
 const BRANCH_COLOR = 0x9a6b42;
 const RECORDER_COLORS = { body: 0x8f86c9, head: 0xa9a1dc, eye: 0x20262d };
 const DOOR_COLORS = { panel: 0x6b5240, frame: 0x45352a };
+/** 배경 그림이 깔렸을 때의 색. 땅, 문, 나무를 어두운 실루엣으로 바꾼다(PLAN 10절 묶음 마). */
+const SILHOUETTE_SURFACE: Record<Surface, number> = { normal: SILHOUETTE.ground, slippery: SILHOUETTE.slippery };
+const SILHOUETTE_DOOR = { panel: SILHOUETTE.panel, frame: SILHOUETTE.frame };
 const BUBBLE_COLOR = 0xe8ecf0;
 
 /** 기록관 자리표시 그림의 치수(m, 자리값) */
@@ -38,17 +42,26 @@ export class RoomView {
   /** 기록관마다의 문. 문이 없는 기록관은 null이다. */
   private readonly doors: (Phaser.GameObjects.Graphics | null)[];
   private readonly bubble: Phaser.GameObjects.Graphics;
+  private readonly backdrops: Phaser.GameObjects.Image[];
+  private shade = -1;
+  /** 배경 그림을 깔아 땅과 벽을 실루엣 색으로 그렸는지. 결투장 벽과 대본 사건의 발판도 이것을 따른다. */
+  readonly silhouette: boolean;
 
-  constructor(scene: Phaser.Scene, sim: Simulation) {
+  /** backdrop이 거짓이면(튜닝 패널에서 끄면) 배경 그림 없이 도형만 그린다 */
+  constructor(scene: Phaser.Scene, sim: Simulation, backdrop: boolean) {
     this.sim = sim;
     const { roomData } = sim;
+    this.backdrops = backdrop ? drawBackdrops(scene, roomData) : [];
+    this.silhouette = this.backdrops.length > 0;
+    const look = this.silhouette;
     this.still = [
-      drawGrid(scene, roomData),
-      drawTerrain(scene, roomData),
+      // 배경 그림이 있으면 눈금 대신 그림이 움직임을 가늠하게 한다
+      ...(look ? [] : [drawGrid(scene, roomData)]),
+      drawTerrain(scene, roomData, look ? SILHOUETTE_SURFACE : SURFACE_COLORS),
       drawBranches(scene, roomData),
       drawRecorders(scene, sim.recorders.map(({ data }) => data)),
       drawNpcs(scene, sim.npcs),
-      drawDecor(scene, roomData.decor),
+      drawDecor(scene, roomData.decor, look),
     ];
     this.boxes = sim.objects.map(({ width, height, data }, i) => {
       const color = data.look ? LOOK_COLORS[data.look] : data.grabbable ? GRABBABLE_COLOR : BOX_COLORS[i % BOX_COLORS.length];
@@ -59,11 +72,16 @@ export class RoomView {
       if (data.look === 'junk') shape.setStrokeStyle(3, 0x4f5a66);
       return shape.setDepth(DEPTH.box);
     });
-    this.doors = sim.recorders.map(({ data }) => (data.door ? drawDoor(scene, data.door) : null));
+    this.doors = sim.recorders.map(({ data }) => (data.door ? drawDoor(scene, data.door, look ? SILHOUETTE_DOOR : DOOR_COLORS) : null));
     this.bubble = scene.add.graphics().setDepth(DEPTH.bubble);
   }
 
-  update(): void {
+  /** shade는 배경 그림의 밝기(설정의 view.backdropShade)다 */
+  update(shade: number): void {
+    if (shade !== this.shade) {
+      this.shade = shade;
+      for (const image of this.backdrops) image.setTint(shadeColor(shade));
+    }
     this.sim.objects.forEach(({ body }, i) => {
       const { x, y, angle } = this.sim.poseOf(body);
       this.boxes[i].setPosition(toPx(x), toPx(y)).setRotation(angle);
@@ -76,7 +94,7 @@ export class RoomView {
   }
 
   destroy(): void {
-    for (const object of [...this.still, ...this.boxes, this.bubble]) object.destroy();
+    for (const object of [...this.still, ...this.boxes, ...this.backdrops, this.bubble]) object.destroy();
     for (const door of this.doors) door?.destroy();
   }
 }
@@ -103,10 +121,10 @@ function drawBranches(scene: Phaser.Scene, { branches }: RoomData): Phaser.GameO
   return g;
 }
 
-function drawTerrain(scene: Phaser.Scene, { terrain }: RoomData): Phaser.GameObjects.Graphics {
+function drawTerrain(scene: Phaser.Scene, { terrain }: RoomData, colors: Record<Surface, number>): Phaser.GameObjects.Graphics {
   const g = scene.add.graphics().setDepth(DEPTH.terrain);
   for (const { points, surface } of terrain) {
-    g.fillStyle(SURFACE_COLORS[surface]);
+    g.fillStyle(colors[surface]);
     g.beginPath();
     points.forEach(({ x, y }, i) => (i === 0 ? g.moveTo(toPx(x), toPx(y)) : g.lineTo(toPx(x), toPx(y))));
     g.closePath();
@@ -143,22 +161,27 @@ function drawNpcs(scene: Phaser.Scene, npcs: readonly NpcData[]): Phaser.GameObj
   return g;
 }
 
-/** 부딪히지 않는 나무. 줄기와 둥근 잎이다. */
-function drawDecor(scene: Phaser.Scene, decor: readonly DecorData[]): Phaser.GameObjects.Graphics {
+/** 부딪히지 않는 나무. 줄기와 둥근 잎이다. silhouette이면 배경 그림에 맞춰 어두운 한 색으로 그린다. */
+function drawDecor(scene: Phaser.Scene, decor: readonly DecorData[], silhouette: boolean): Phaser.GameObjects.Graphics {
   const g = scene.add.graphics().setDepth(DEPTH.decor);
+  const colors = silhouette ? { trunk: SILHOUETTE.tree, leaves: SILHOUETTE.tree } : TREE_COLORS;
   for (const { x, y, height, radius } of decor) {
     const trunk = radius * 0.25;
-    g.fillStyle(TREE_COLORS.trunk).fillRect(toPx(x - trunk / 2), toPx(y - height), toPx(trunk), toPx(height));
-    g.fillStyle(TREE_COLORS.leaves).fillCircle(toPx(x), toPx(y - height), toPx(radius));
+    g.fillStyle(colors.trunk).fillRect(toPx(x - trunk / 2), toPx(y - height), toPx(trunk), toPx(height));
+    g.fillStyle(colors.leaves).fillCircle(toPx(x), toPx(y - height), toPx(radius));
   }
   return g;
 }
 
-function drawDoor(scene: Phaser.Scene, { x, y, width, height }: DoorData): Phaser.GameObjects.Graphics {
+function drawDoor(
+  scene: Phaser.Scene,
+  { x, y, width, height }: DoorData,
+  colors: { panel: number; frame: number },
+): Phaser.GameObjects.Graphics {
   const g = scene.add.graphics().setDepth(DEPTH.door);
   const [left, top, w, h] = [toPx(x - width / 2), toPx(y - height), toPx(width), toPx(height)];
-  g.fillStyle(DOOR_COLORS.frame).fillRect(left - 4, top - 4, w + 8, h + 4);
-  g.fillStyle(DOOR_COLORS.panel).fillRect(left, top, w, h);
+  g.fillStyle(colors.frame).fillRect(left - 4, top - 4, w + 8, h + 4);
+  g.fillStyle(colors.panel).fillRect(left, top, w, h);
   return g;
 }
 

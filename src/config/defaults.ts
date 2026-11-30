@@ -238,6 +238,8 @@ export interface GameConfig extends OpponentGroups {
   };
   view: {
     interpolate: boolean;
+    backdrop: boolean;
+    backdropShade: number;
   };
 }
 
@@ -462,6 +464,10 @@ export const DEFAULTS: GameConfig = {
   },
   view: {
     interpolate: true,
+    // 디자인 담당의 배경 그림(PLAN 10절 묶음 마). 배경 앞에서 토리나 예고가 묻히면 끄고 수업에 낸다.
+    backdrop: true,
+    // 배경 그림의 밝기(1이면 그대로). 토리와 상대가 앞으로 나와 보이게 배경을 어둡게 누른다. 자리값이다.
+    backdropShade: 0.6,
   },
 };
 
@@ -653,6 +659,8 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'physics.solverIterations': { label: '솔버 반복', min: 1, max: 64, step: 1 },
   'physics.maxStepsPerFrame': { label: '프레임당 최대 스텝', min: 1, max: 10, step: 1 },
   'view.interpolate': { label: '보간 그리기' },
+  'view.backdrop': { label: '배경 그림' },
+  'view.backdropShade': { label: '배경 밝기 (배)', min: 0.1, max: 1, step: 0.05 },
 };
 
 /** 튜닝 패널의 묶음 이름. 키는 DEFAULTS의 첫 단계 이름이다. */

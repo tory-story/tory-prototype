@@ -3,6 +3,7 @@ import type { GameConfig } from '../config/defaults';
 import { toPx } from '../physics/world';
 import type { ScriptedEvent } from '../sim/scripted';
 import type { Simulation } from '../sim/simulation';
+import { SILHOUETTE } from './backdrops';
 
 /**
  * 대본 사건의 자리표시 그림 색(PLAN 7.8). 예고는 위쪽 인물의 색 깜빡임과 몸짓, 매달린 구조물의 흔들림으로 보여 준다.
@@ -38,13 +39,15 @@ export class EventView {
   private readonly crates: Phaser.GameObjects.Graphics;
   private time = 0;
 
-  constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig) {
+  /** silhouette이면 발판을 배경 그림에 맞춘 어두운 색으로 그린다(RoomView.silhouette). 인물과 구조물의 색은 그대로다. */
+  constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig, silhouette: boolean) {
     this.sim = sim;
     this.config = config;
     this.still = scene.add.graphics().setDepth(DEPTH.ledge);
     this.moving = scene.add.graphics().setDepth(DEPTH.figure);
     this.crates = scene.add.graphics().setDepth(DEPTH.crate);
-    for (const event of sim.scripted) drawLedge(this.still, event);
+    const ledge = silhouette ? { top: SILHOUETTE.ledge, edge: SILHOUETTE.ledgeEdge } : { top: COLORS.ledge, edge: COLORS.ledgeEdge };
+    for (const event of sim.scripted) drawLedge(this.still, event, ledge);
   }
 
   update(dt: number): void {
@@ -111,8 +114,12 @@ export class EventView {
 }
 
 /** 인물이 서는 높은 발판. 부딪히지 않는 그림이다. */
-function drawLedge(g: Phaser.GameObjects.Graphics, { data: { ledge } }: ScriptedEvent): void {
+function drawLedge(
+  g: Phaser.GameObjects.Graphics,
+  { data: { ledge } }: ScriptedEvent,
+  colors: { top: number; edge: number },
+): void {
   const [x, y, w, h] = [toPx(ledge.left), toPx(ledge.y), toPx(ledge.right - ledge.left), toPx(LEDGE_THICKNESS)];
-  g.fillStyle(COLORS.ledgeEdge).fillRect(x, y, w, h);
-  g.fillStyle(COLORS.ledge).fillRect(x, y, w, h * 0.45);
+  g.fillStyle(colors.edge).fillRect(x, y, w, h);
+  g.fillStyle(colors.top).fillRect(x, y, w, h * 0.45);
 }
