@@ -10,7 +10,7 @@ async function start(): Promise<void> {
   await initPhysics();
   // 팀용 주소(main)의 빌드는 디버그 키를 끈 채로 연다. 주소에 ?debug=1을 붙이면 켜진다(PLAN 7.10).
   const session = parseShare(location.search, !__BUILD_VERSION__.startsWith('main'));
-  new Phaser.Game({
+  const game = new Phaser.Game({
     type: Phaser.WEBGL,
     backgroundColor: '#20262d',
     scale: {
@@ -29,6 +29,8 @@ async function start(): Promise<void> {
     banner: false,
     scene: [new BootScene(), new StartScene(session), new RoomScene(session)],
   });
+  // 개발 서버에서만 브라우저 도구로 화면을 확대해 보려고 건다. 배포 빌드에는 들어가지 않는다.
+  if (import.meta.env.DEV) (window as unknown as { game: Phaser.Game }).game = game;
 }
 
 start().catch((error: unknown) => {

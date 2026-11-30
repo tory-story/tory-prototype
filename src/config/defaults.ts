@@ -240,6 +240,34 @@ export interface GameConfig extends OpponentGroups {
     interpolate: boolean;
     backdrop: boolean;
     backdropShade: number;
+    pixelSize: number;
+  };
+  look: {
+    headLength: number;
+    headHeight: number;
+    headForward: number;
+    headLift: number;
+    neckWidth: number;
+    bodyWidth: number;
+    legWidth: number;
+    tailBase: number;
+    tailTip: number;
+    spotSize: number;
+    outline: number;
+    rim: number;
+    colorBody: number;
+    colorUpper: number;
+    colorBack: number;
+    colorBelly: number;
+    colorHead: number;
+    colorThroat: number;
+    colorFarLeg: number;
+    colorOutline: number;
+    colorRim: number;
+    colorSpot: number;
+    colorSpotCore: number;
+    colorSpotRim: number;
+    colorSpotOff: number;
   };
 }
 
@@ -455,7 +483,7 @@ export const DEFAULTS: GameConfig = {
     followSecondsY: 0.35,
     lookAhead: 0.8, // 가는 쪽을 이만큼 더 보여 준다
     lookSeconds: 0.5, // 돌아섰을 때 보여 주는 쪽이 넘어가는 시간
-    offsetY: 1.6, // 토리보다 이만큼 위를 화면 가운데에 둔다
+    offsetY: 2.15, // 토리보다 이만큼 위를 화면 가운데에 둔다. 바닥 선이 화면 아래에서 1.0m(3.15에서 이 값을 뺀 높이)에 온다(PLAN 9.1, 디자인 담당 지정)
   },
   physics: {
     gravity: 9.81, // m/s², 아래쪽
@@ -468,6 +496,37 @@ export const DEFAULTS: GameConfig = {
     backdrop: true,
     // 배경 그림의 밝기(1이면 그대로). 토리와 상대가 앞으로 나와 보이게 배경을 어둡게 누른다. 자리값이다.
     backdropShade: 0.6,
+    // 화면을 이 크기(px)의 칸으로 묶어 도트처럼 보이게 한다. 0이면 끈다. 팀이 도트와 일반 그래픽을 견주어 보게 하려는 것이다(PLAN 2.6, 11.4의 13번).
+    pixelSize: 0,
+  },
+  // 토리의 겉모습(PLAN 10절 2단계 묶음 바). 디자인 담당의 도마뱀 그림(2026-11-30)에서 잰 비율과 뽑은 색이다.
+  // 그리는 값만 바꾸고 충돌 범위와 물리 치수는 그대로다. 길이는 m이고 몸통 길이 1m를 그림의 몸통 길이로 놓고 쟀다.
+  look: {
+    headLength: 0.56, // 머리의 코끝에서 뒤통수까지. 충돌 구는 지름 0.34m다
+    headHeight: 0.45, // 정수리에서 턱 밑까지
+    headForward: 0.26, // 그린 머리의 가운데를 충돌 구의 가운데보다 이만큼 앞에 둔다
+    headLift: 0.3, // 머리를 든 높이. 그린 머리의 가운데를 충돌 구보다 이만큼 위에 둔다. 그림대로면 키가 약 1.1m이고, 디자인 담당이 적은 키(125px, 0.83m)에 맞추려면 0으로 낮춘다
+    neckWidth: 0.42, // 그림의 목은 짧고 굵어 어깨에서 머리로 바로 이어진다
+    bodyWidth: 0.4, // 몸통 굵기. 충돌 상자와 같다
+    legWidth: 0.12, // 윗다리 굵기. 아랫다리와 발가락은 이보다 가늘게 그린다
+    tailBase: 0.34, // 꼬리 밑동 굵기. 충돌 굵기(0.2m)의 1.7배다
+    tailTip: 0.05, // 마지막 마디가 시작하는 곳의 굵기. 자르지 않은 꼬리는 그 마디에서 뾰족해진다
+    spotSize: 0.05, // 회귀 비늘(그림의 푸른 점)의 반지름
+    outline: 0.016, // 어두운 외곽선 두께. 그림에는 외곽선이 없어 배경과 갈릴 만큼만 얇게 둔다
+    rim: 0.008, // 외곽선 바깥의 밝은 테 두께. 어두운 배경 앞에서 윤곽을 살린다
+    colorBody: 0x3c8e62, // 옆구리
+    colorUpper: 0x61a978, // 옆구리 위쪽의 밝은 면
+    colorBack: 0xcdebb8, // 등의 밝은 줄
+    colorBelly: 0x145639, // 배와 꼬리 아래쪽의 그늘
+    colorHead: 0x60b393,
+    colorThroat: 0x3b977b, // 턱 밑과 목
+    colorFarLeg: 0x0c4930, // 먼 쪽 다리
+    colorOutline: 0x0b2419,
+    colorRim: 0xe2f5c8,
+    colorSpot: 0x26c2e0, // 켜진 비늘
+    colorSpotCore: 0xd8fdfd, // 켜진 비늘의 빛나는 가운데
+    colorSpotRim: 0x007293, // 켜진 비늘의 테두리
+    colorSpotOff: 0x24443d, // 꺼진 비늘
   },
 };
 
@@ -479,7 +538,12 @@ export interface ParamMeta {
   step?: number;
   /** 바꾸면 방을 처음부터 다시 만드는 항목 */
   rebuild?: boolean;
+  /** 색(0xRRGGBB). 튜닝 패널에 색 고르개로 나온다. */
+  color?: boolean;
 }
+
+/** 색 항목의 메타. 링크로 들어온 값도 0x000000~0xffffff 정수로 자른다. */
+const color = (label: string): ParamMeta => ({ label, min: 0, max: 0xffffff, step: 1, color: true });
 
 /** 키는 DEFAULTS의 경로다. 빠진 항목이 있으면 테스트가 실패한다. */
 export const PARAM_META: Record<string, ParamMeta> = {
@@ -661,6 +725,32 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'view.interpolate': { label: '보간 그리기' },
   'view.backdrop': { label: '배경 그림' },
   'view.backdropShade': { label: '배경 밝기 (배)', min: 0.1, max: 1, step: 0.05 },
+  'view.pixelSize': { label: '도트 칸 크기 (px, 0은 끔)', min: 0, max: 12, step: 1 },
+  'look.headLength': { label: '머리 길이 (m)', min: 0.2, max: 1, step: 0.01 },
+  'look.headHeight': { label: '머리 높이 (m)', min: 0.15, max: 0.8, step: 0.01 },
+  'look.headForward': { label: '머리 앞으로 (m)', min: -0.3, max: 0.6, step: 0.01 },
+  'look.headLift': { label: '머리 든 높이 (m)', min: -0.2, max: 0.6, step: 0.01 },
+  'look.neckWidth': { label: '목 굵기 (m)', min: 0.1, max: 0.5, step: 0.01 },
+  'look.bodyWidth': { label: '몸통 굵기 (m)', min: 0.2, max: 0.6, step: 0.01 },
+  'look.legWidth': { label: '다리 굵기 (m)', min: 0.04, max: 0.25, step: 0.01 },
+  'look.tailBase': { label: '꼬리 밑동 굵기 (m)', min: 0.08, max: 0.5, step: 0.01 },
+  'look.tailTip': { label: '꼬리 끝 굵기 (m)', min: 0.01, max: 0.3, step: 0.01 },
+  'look.spotSize': { label: '비늘 반지름 (m)', min: 0.02, max: 0.1, step: 0.005 },
+  'look.outline': { label: '외곽선 (m)', min: 0, max: 0.06, step: 0.005 },
+  'look.rim': { label: '밝은 테 (m)', min: 0, max: 0.04, step: 0.005 },
+  'look.colorBody': color('옆구리'),
+  'look.colorUpper': color('옆구리 위'),
+  'look.colorBack': color('등 줄'),
+  'look.colorBelly': color('배 그늘'),
+  'look.colorHead': color('머리'),
+  'look.colorThroat': color('턱 밑'),
+  'look.colorFarLeg': color('먼 쪽 다리'),
+  'look.colorOutline': color('외곽선'),
+  'look.colorRim': color('밝은 테'),
+  'look.colorSpot': color('켜진 비늘'),
+  'look.colorSpotCore': color('비늘 가운데'),
+  'look.colorSpotRim': color('비늘 테두리'),
+  'look.colorSpotOff': color('꺼진 비늘'),
 };
 
 /** 튜닝 패널의 묶음 이름. 키는 DEFAULTS의 첫 단계 이름이다. */
@@ -687,6 +777,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   camera: '카메라',
   physics: '물리',
   view: '화면',
+  look: '겉모습',
 };
 
 /** 패널을 열었을 때 펼쳐 둘 묶음. 나머지는 접어 둔다. */

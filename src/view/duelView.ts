@@ -11,14 +11,18 @@ import { SILHOUETTE } from './backdrops';
  * 빈틈(공격 뒤)에는 흐린 색으로 바뀌어, 그때가 칠 때라는 것을 글 없이 알린다.
  */
 const FOE_COLORS = {
-  body: 0x7d6a8c,
-  armor: 0x56475f,
+  // 배경 그림의 초록 안개와 어두운 실루엣 어디에서나 구분되게 밝은 보라에 어두운 테를 두른다(PLAN 10절 묶음 바)
+  body: 0xa48fc0,
+  armor: 0x6e5a85,
   warn: 0xff8a3d,
-  open: 0xb3a9bd,
+  open: 0xd9cfe8,
   hurt: 0xffffff,
-  fallen: 0x4f4857,
+  fallen: 0x5d5070,
   eye: 0x20262d,
+  edge: 0x14110f,
 };
+/** 상대 둘레의 어두운 테 두께(m) */
+const FOE_EDGE = 0.03;
 const WALL_COLORS = { panel: 0x6b5240, frame: 0x45352a };
 /** 배경 그림이 깔렸을 때의 벽 색(PLAN 10절 묶음 마) */
 const SILHOUETTE_WALL = { panel: SILHOUETTE.panel, frame: SILHOUETTE.frame };
@@ -86,6 +90,9 @@ export class DuelView {
     const place = posePlacer(this.sim.poseOf(foe.body), foe, lean, crouch);
     const g = this.foes;
     const { width: w, height: h, facing } = foe;
+    const [ew, eh] = [w / 2 + FOE_EDGE, h / 2 + FOE_EDGE];
+    g.fillStyle(FOE_COLORS.edge);
+    fillPolygon(g, [place(-ew, eh), place(ew, eh), place(ew, -eh), place(-ew, -eh)]);
     g.fillStyle(flash.left > 0 ? FOE_COLORS.hurt : color);
     fillPolygon(g, [place(-w / 2, h / 2), place(w / 2, h / 2), place(w / 2, -h / 2), place(-w / 2, -h / 2)]);
     // 방어구를 두른 가슴

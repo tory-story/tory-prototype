@@ -201,8 +201,8 @@ export interface BackdropData {
 
 /** 바닥 윗면의 y. 아래 도우미는 이 높이에서 위로 잰 값(h)을 받는다. */
 const FLOOR_Y = 6;
-/** 바닥 아랫면의 y. 화면 아래 끝이다. */
-const FLOOR_BOTTOM_Y = 7.2;
+/** 바닥 아랫면의 y. 화면 아래 끝이다. 바닥 선이 화면 아래에서 1.0m에 오게 바닥의 1.0m 아래에 둔다(PLAN 9.1, camera.offsetY와 함께 맞춘다). */
+const FLOOR_BOTTOM_Y = 7;
 
 const at = (x: number, h: number): Point => ({ x, y: FLOOR_Y - h });
 

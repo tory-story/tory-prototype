@@ -81,8 +81,8 @@ export class TuningPanel {
 
       const meta = PARAM_META[path];
       const { section, key } = resolveParam(config, path);
-      folder
-        .add(section, key, meta.min, meta.max, meta.step)
+      const control = meta.color ? folder.addColor(section, key) : folder.add(section, key, meta.min, meta.max, meta.step);
+      control
         .name(meta.label)
         .onChange(() => hooks.onParamChange(meta));
     }

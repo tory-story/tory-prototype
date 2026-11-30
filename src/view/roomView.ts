@@ -12,10 +12,16 @@ const GRABBABLE_COLOR = 0xf2c14e;
 /** 그림이 정해진 물건(BoxData.look) */
 const LOOK_COLORS: Record<NonNullable<BoxData['look']>, number> = { fruit: 0xd8604a, junk: 0x7f8c99 };
 /** 친구 NPC 자리와 나무 */
-const NPC_COLORS = { body: 0x6fa587, head: 0x8cc0a2, eye: 0x20262d };
+/**
+ * 인물의 자리표시 색. 배경 그림의 초록 안개와 어두운 실루엣 어디에서나 구분되게 초록을 피한 밝은 색에 어두운 테를 두른다(PLAN 10절 묶음 바).
+ * 토리(초록), 상대(보라), 기록관(모래색), 친구 NPC(산호색)가 서로도 갈린다.
+ */
+const NPC_COLORS = { body: 0xe0957a, head: 0xeeb096, eye: 0x20262d };
+/** 인물 둘레의 어두운 테(색과 두께 m) */
+const FIGURE_EDGE = { color: 0x14110f, width: 0.03 };
 const TREE_COLORS = { trunk: 0x6b5240, leaves: 0x3f6b4a };
 const BRANCH_COLOR = 0x9a6b42;
-const RECORDER_COLORS = { body: 0x8f86c9, head: 0xa9a1dc, eye: 0x20262d };
+const RECORDER_COLORS = { body: 0xd8b07a, head: 0xe6c592, eye: 0x20262d };
 const DOOR_COLORS = { panel: 0x6b5240, frame: 0x45352a };
 /** 배경 그림이 깔렸을 때의 색. 땅, 문, 나무를 어두운 실루엣으로 바꾼다(PLAN 10절 묶음 마). */
 const SILHOUETTE_SURFACE: Record<Surface, number> = { normal: SILHOUETTE.ground, slippery: SILHOUETTE.slippery };
@@ -139,12 +145,21 @@ function drawRecorders(scene: Phaser.Scene, recorders: readonly RecorderData[]):
   const { width, height, head } = RECORDER_SIZE;
   for (const { x, y } of recorders) {
     const [left, top] = [toPx(x - width / 2), toPx(y - height)];
-    g.fillStyle(RECORDER_COLORS.body).fillRoundedRect(left, top, toPx(width), toPx(height), toPx(width) / 3);
     const headY = y - height - head * 0.8;
+    drawFigureEdge(g, x, y, width, height, headY, head);
+    g.fillStyle(RECORDER_COLORS.body).fillRoundedRect(left, top, toPx(width), toPx(height), toPx(width) / 3);
     g.fillStyle(RECORDER_COLORS.head).fillCircle(toPx(x), toPx(headY), toPx(head));
     g.fillStyle(RECORDER_COLORS.eye).fillCircle(toPx(x - head * 0.45), toPx(headY - head * 0.1), toPx(head * 0.14));
   }
   return g;
+}
+
+/** 인물의 몸통과 머리를 테 두께만큼 키워 어둡게 칠한다. 그 위에 몸통과 머리를 칠하면 바깥에 테가 남는다. */
+function drawFigureEdge(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, headY: number, head: number): void {
+  const e = FIGURE_EDGE.width;
+  g.fillStyle(FIGURE_EDGE.color);
+  g.fillRoundedRect(toPx(x - w / 2 - e), toPx(y - h - e), toPx(w + 2 * e), toPx(h + e), toPx(w + 2 * e) / 3);
+  g.fillCircle(toPx(x), toPx(headY), toPx(head + e));
 }
 
 /** 친구 NPC 자리. 기록관과 같은 모양에 색만 다른 자리표시다. 토리가 오는 쪽(왼쪽)을 본다. */
@@ -153,8 +168,9 @@ function drawNpcs(scene: Phaser.Scene, npcs: readonly NpcData[]): Phaser.GameObj
   const { width, height, head } = RECORDER_SIZE;
   for (const { x, y } of npcs) {
     const [w, h] = [width * 0.85, height * 0.8];
-    g.fillStyle(NPC_COLORS.body).fillRoundedRect(toPx(x - w / 2), toPx(y - h), toPx(w), toPx(h), toPx(w) / 3);
     const headY = y - h - head * 0.8;
+    drawFigureEdge(g, x, y, w, h, headY, head);
+    g.fillStyle(NPC_COLORS.body).fillRoundedRect(toPx(x - w / 2), toPx(y - h), toPx(w), toPx(h), toPx(w) / 3);
     g.fillStyle(NPC_COLORS.head).fillCircle(toPx(x), toPx(headY), toPx(head));
     g.fillStyle(NPC_COLORS.eye).fillCircle(toPx(x - head * 0.45), toPx(headY - head * 0.1), toPx(head * 0.14));
   }

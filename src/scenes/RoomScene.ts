@@ -9,6 +9,7 @@ import { DebugDraw } from '../view/debugDraw';
 import { DuelView } from '../view/duelView';
 import { EventView } from '../view/eventView';
 import { InputReader } from '../view/inputReader';
+import { PixelFilter } from '../view/pixelFilter';
 import type { SystemCommands } from '../view/inputReader';
 import { RoomView } from '../view/roomView';
 import { TailOverlay } from '../view/tailOverlay';
@@ -36,6 +37,7 @@ export class RoomScene extends Phaser.Scene {
   private hud!: Hud;
   private debugDraw!: DebugDraw;
   private follow!: FollowCamera;
+  private pixels!: PixelFilter;
   private roomView?: RoomView;
   private toriView?: ToriView;
   private duelView?: DuelView;
@@ -62,6 +64,7 @@ export class RoomScene extends Phaser.Scene {
     this.demoWonFor = null;
     this.sim = new Simulation(session.config, roomByNumber(session.room), session.scheme);
     this.follow = new FollowCamera(this.cameras.main);
+    this.pixels = new PixelFilter(this.cameras.main);
     this.debugDraw = new DebugDraw(this);
 
     const commands: SystemCommands = {
@@ -129,6 +132,7 @@ export class RoomScene extends Phaser.Scene {
     this.toriView?.update(this.paused ? 0 : dt);
     this.overlay?.update(this.usesRelativeCursor());
     this.follow.update(dt, this.sim.poseOf(tori.torso), tori.facing, this.session.config);
+    this.pixels.update(view.pixelSize);
     this.debugDraw.draw(this.sim);
     this.panel.setFps(this.game.loop.actualFps);
   }
