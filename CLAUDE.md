@@ -12,6 +12,7 @@
 - `npm run build`: 타입 검사(`tsc --noEmit`) 후 프로덕션 빌드(`dist/`)
 - `npm test`: Vitest (로직 테스트 + 헤드리스 물리 테스트)
 - `npm run preview`: 빌드 결과 미리보기
+- `npm run sheet`: 움직임을 프레임마다 그린 그림과 움직인 폭의 숫자를 `motion-sheets/`에 만든다. 움직임을 만들거나 고치면 이 그림을 직접 본다(`known-issues.md` 34번)
 
 ## 스택
 
