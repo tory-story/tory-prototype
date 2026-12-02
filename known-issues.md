@@ -54,7 +54,9 @@
   앱 안 브라우저 창이 확인 도중 숨었다 보였다 하면(2026-12-02) 그때마다 게임이 멈춘다. 이때는 Esc로 게임 루프를 멈추고, 한 번의 JS 호출 안에서
   `window.tori.sim.step(window.tori.input)`을 정한 횟수만큼 돌린다. 키 이벤트 대신 `input.moveX`와 `input.pressed`를 직접 적고, 창이 보이면 Esc로 풀어 화면을 찍는다.
   앱 안 브라우저 창이 처음부터 숨겨져 있고 Chrome 확장도 연결되지 않았으면(2026-12-02, 창에 열려 있지 않은 곁 세션) 씬이 시작되지 않아 위 방법을 쓸 수 없다.
-  이때는 설치된 Edge를 화면 없이 띄워 배포된 주소의 DOM을 받는다(`msedge.exe --headless=new --user-data-dir=<임시 폴더> --use-angle=swiftshader --enable-unsafe-swiftshader --virtual-time-budget=20000 --dump-dom <주소>`).
+  이때는 설치된 Chrome을 화면 없이 띄워 배포된 주소의 DOM을 받는다(`chrome.exe --headless=new --no-first-run --disable-sync --user-data-dir=<임시 폴더> --use-angle=swiftshader --enable-unsafe-swiftshader --virtual-time-budget=30000 --dump-dom <주소>`).
+  Edge로는 하지 않는다. Edge는 새 임시 프로필에도 Windows에 로그인된 Microsoft 계정으로 스스로 로그인해 동기화를 시작한다(2026-12-02에 Edge로 일곱 번쯤 띄운 뒤에야 임시 프로필에 계정과 동기화 자료가 생긴 것을 봤다. 프로필은 지웠다). Chrome의 새 프로필에는 계정이 들어오지 않는 것을 확인했다. 쓴 임시 폴더는 끝나면 지운다.
+  넘김 페이지가 마지막에 닿는 주소는 `--dump-dom` 대신 `--remote-debugging-port=<포트>`로 띄우고 `http://127.0.0.1:<포트>/json/list`의 `url`로 본다.
   타이틀 화면(`.title-screen`)이 뜨고 `#load-error`에 `shown`이 없는 것까지 볼 수 있고, 키 입력은 넣지 못한다.
   새 프로필로 처음 띄우면 파일을 내려받는 동안 DOM이 먼저 찍혀 캔버스와 타이틀이 없을 수 있다. 게임이 깨진 것이 아니므로 같은 임시 폴더로 한 번 더 띄워서 본다.
 
