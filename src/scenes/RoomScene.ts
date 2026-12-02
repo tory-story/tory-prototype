@@ -105,8 +105,11 @@ export class RoomScene extends Phaser.Scene {
     if (missing !== null) this.notifyMissing(missing);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanUp());
-    // 브라우저 콘솔에서 상태를 들여다보는 용도. 팀용 주소의 빌드에는 넣지 않는다.
-    if (!__BUILD_VERSION__.startsWith('main')) Object.assign(window, { tori: { sim: this.sim, input: this.reader.state } });
+    // 브라우저 콘솔에서 상태를 들여다보는 용도. 팀용 주소의 빌드에는 디버그 키를 켤 때(주소 끝의 ?debug=1)만 넣는다.
+    // 브랜치가 main 하나가 된 뒤로 배포된 주소에서 확인하려면 이것이 있어야 한다(known-issues 7번).
+    if (!__BUILD_VERSION__.startsWith('main') || session.debug) {
+      Object.assign(window, { tori: { sim: this.sim, input: this.reader.state } });
+    }
   }
 
   override update(_time: number, deltaMs: number): void {
