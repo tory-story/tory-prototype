@@ -53,6 +53,9 @@
   직접 불러 실제 시간으로 돌린다. 그림은 1초에 한 번 그려지므로, 찍을 장면에서는 스텝을 멈추고 1초 넘게 기다린 뒤 찍는다.
   앱 안 브라우저 창이 확인 도중 숨었다 보였다 하면(2026-12-02) 그때마다 게임이 멈춘다. 이때는 Esc로 게임 루프를 멈추고, 한 번의 JS 호출 안에서
   `window.tori.sim.step(window.tori.input)`을 정한 횟수만큼 돌린다. 키 이벤트 대신 `input.moveX`와 `input.pressed`를 직접 적고, 창이 보이면 Esc로 풀어 화면을 찍는다.
+  앱 안 브라우저 창이 처음부터 숨겨져 있고 Chrome 확장도 연결되지 않았으면(2026-12-02, 창에 열려 있지 않은 곁 세션) 씬이 시작되지 않아 위 방법을 쓸 수 없다.
+  이때는 설치된 Edge를 화면 없이 띄워 배포된 주소의 DOM을 받는다(`msedge.exe --headless=new --user-data-dir=<임시 폴더> --use-angle=swiftshader --enable-unsafe-swiftshader --virtual-time-budget=20000 --dump-dom <주소>`).
+  타이틀 화면(`.title-screen`)이 뜨고 `#load-error`에 `shown`이 없는 것까지 볼 수 있고, 키 입력은 넣지 못한다.
 
 ## 8. 돌아설 때 몸통이 크게 돈다 (관절 앵커만 옮기면 솔버가 매달린 바디를 낚아챈다)
 
