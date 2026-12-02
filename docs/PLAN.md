@@ -242,7 +242,7 @@ src/
   ui/                      hud(전광판, 심판 카운트, 화면 위 단추와 알림), startScreen, controlsGuide, tuningPanel, dom, style.css
 tests/                     Vitest. 건너뛴 테스트의 목록은 pendingMotion.ts
 tools/                     npm run sheet(움직임 프레임 그림), npm run board(핵심 자세 그림판)
-docs/                      PLAN.md, art-spec.md, art-guide.svg, map-guide.svg, handoff-2026-11-26.md(그날의 기록), spikes/
+docs/                      PLAN.md, art-spec.md, art-guide.svg, map-guide.svg
 ```
 
 `physics/`, `tori/`, `state/`, `sim/`, `rooms/`, `config/`는 Phaser를 import하지 않는다. 그리기와 입력 장치 읽기는 `view/`, `scenes/`, `ui/`에서만 한다. 결투, 기록관, 대본 사건, 줍기의 판정도 `sim/`에 두어 헤드리스로 테스트한다. 이 경계는 테스트 하나가 지킨다.
