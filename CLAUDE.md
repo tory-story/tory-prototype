@@ -25,7 +25,7 @@ TypeScript, Vite, Phaser 4(4.1 이상), Rapier 2D(`@dimforge/rapier2d-compat`), 
 - 확인용: https://tory-story.github.io/tori-prototype/dev/ (`dev` 브랜치를 푸시하면 배포된다)
 - 팀용: https://tory-story.github.io/tori-prototype/ (`main` 브랜치를 푸시하면 배포된다)
 
-저장소는 팀 조직의 `tory-story/tori-prototype`이다(2026-12-02에 개인 계정에서 옮겼다). 개인 계정에 남은 같은 이름의 저장소 `soomin007/tori-prototype`에는 옛 주소로 들어온 사람을 같은 경로의 새 주소로 넘기는 페이지만 있다. 코드를 올리거나 `gh`로 저장소를 지정할 때 이 이름을 쓰지 않는다(`known-issues.md` 41번).
+저장소는 팀 조직의 `tory-story/tori-prototype`이다(2026-12-02에 개인 계정에서 옮겼다). 앞으로의 작업은 모두 이 저장소에 올린다(2026-12-02 사용자 지시). 개인 계정에 남은 같은 이름의 저장소 `soomin007/tori-prototype`에는 옛 주소로 들어온 사람을 같은 경로의 새 주소로 넘기는 페이지만 있다. 코드를 올리거나 `gh`로 저장소를 지정할 때 이 이름을 쓰지 않는다(`known-issues.md` 41번).
 
 작업은 `dev`에서 한다. 자동 확인과 브라우저 확인을 마치면 `dev`를 푸시해 확인용 주소에 배포하고, 보고에 그 주소를 적는다. 로컬에서 띄워 보라고 하지 않는다. 사용자가 확인용 주소에서 해 보고 좋다고 하면 `dev`를 `main`에 합쳐 푸시한다. 만드는 중인 상태는 `main`에 올리지 않는다. 테스트나 빌드가 실패하면 배포되지 않고 이전 배포가 그대로 남는다.
 
