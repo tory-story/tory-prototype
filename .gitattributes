@@ -1,8 +1,27 @@
 # 윈도우에서도 줄바꿈을 LF로 둔다 (CRLF로 바뀌면 diff가 통째로 바뀐 것처럼 보인다)
 * text=auto eol=lf
+
+# 그림, 소리, 글꼴, 원본 작업 파일은 글자로 보지 않는다. 줄바꿈을 바꾸지 않고, 두 사람이 고친 것을 합치려 들지 않는다.
 *.png binary
 *.jpg binary
+*.jpeg binary
 *.webp binary
+*.gif binary
+*.avif binary
+*.ico binary
+*.psd binary
+*.clip binary
+*.kra binary
+*.ase binary
+*.aseprite binary
 *.ogg binary
 *.mp3 binary
+*.wav binary
+*.mp4 binary
+*.webm binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
 *.wasm binary
+*.zip binary
