@@ -348,7 +348,9 @@ describe('B 방식 (자동)', () => {
 
   for (const facing of [1, -1] as const) {
     it(`J로 휘두르면 앞쪽 상자가 날아간다 (${facing === 1 ? '오른쪽' : '왼쪽'})`, () => {
-      const run = new Run('B', { roomData: { ...FLAT, boxes: [box(30 + facing * 1.05, -0.15, 0.3, 0)] } });
+      // 상자의 앞 끝은 몸통 가운데 앞 0.75m(코끝 바로 앞)다. 2026-12-02에 몸 치수를 걷기 프레임에 맞추며 1타의 꼬리 끝이 닿는
+      // 가장 먼 곳이 몸통 가운데 앞 1.33m에서 0.98m로 줄어, 상자를 1.05m에서 0.9m로 당겼다
+      const run = new Run('B', { roomData: { ...FLAT, boxes: [box(30 + facing * 0.9, -0.15, 0.3, 0)] } });
       if (facing === -1) {
         run.input.moveX = -1;
         run.seconds(FIXED_DT);

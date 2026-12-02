@@ -24,7 +24,9 @@ const LIMIT = {
   head: 0.18,
   headChange: 0.12,
   tip: 0.45,
-  tipChange: 0.15,
+  // 2026-12-02에 0.15에서 올렸다. 몸 치수를 걷기 프레임에 맞추며 꼬리 밑동을 몸 가운데 가까이 옮기자(tail.hipX 0.37에서 0.02),
+  // 돌아서는 동안 밑동이 함께 옮겨 가며 덜어 주던 몫이 없어져 돌아서다 공격의 1타 시작에서 0.145가 0.150이 됐다. 튀는 것(0.2m 넘음)과는 여전히 멀다
+  tipChange: 0.16,
   tiltDeg: 3,
   tiltChangeDeg: 1.5,
   // 등뼈의 휨(2026-11-30 밤에 더함). 등뼈가 휘면 목의 방향이 휨의 neckX / SPINE_SPAN(0.7)배만큼 돈다.
@@ -228,10 +230,12 @@ describe('B 방식 공격은 몸 전체로 한다', () => {
     return { looks, moves, startX };
   }
 
-  it('1타는 누른 뒤 0.3초 안에 꼬리가 처음 몸통 가운데의 1.0m 앞까지 닿는다', () => {
+  // 2026-12-02에 몸 치수를 걷기 프레임에 맞추며 꼬리 밑동이 몸 가운데 가까이 와서(tail.hipX 0.37에서 0.02), 0.3초 안에 닿는 곳이
+  // 몸통 가운데 앞 1.0m 넘던 것에서 0.91m(코끝 head.reach 0.71m보다 약 0.2m 앞)로 줄었다. 예전 기대는 1.0m였다
+  it('1타는 누른 뒤 0.3초 안에 꼬리가 처음 몸통 가운데에서 코끝보다 0.17m 넘게 앞까지 닿는다', () => {
     const { looks, startX } = attack([0], 18);
     const reach = Math.max(...looks.flatMap((look) => look.tail.map((p) => p.x - startX)));
-    expect(reach).toBeGreaterThan(1.0);
+    expect(reach - DEFAULTS.head.reach).toBeGreaterThan(0.17);
   });
 
   it('1타 동안 몸이 반 바퀴 돌았다가 돌아오고, 몸통이 낮아지며 등이 휜다', () => {

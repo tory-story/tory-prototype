@@ -39,8 +39,17 @@ export function toWorld(pose: Pose, flip: number, local: Point): Point {
   return { x: pose.x + cos * lx - sin * local.y, y: pose.y + sin * lx + cos * local.y };
 }
 
-/** 등뼈가 휘는 각(arch)을 재는 길이(m). 어깨와 엉덩이 사이다(legs.frontX + legs.hindX). */
+/**
+ * 등뼈가 휘는 각(arch)을 재는 길이(m). 예전 몸의 어깨와 엉덩이 사이(0.6m)다.
+ * 2026-12-02에 몸을 걷기 프레임에 맞춰 어깨와 엉덩이 사이가 0.34m가 됐지만 이 값은 두었다. 줄이면 같은 arch에 목과 머리가 더 크게 움직여서,
+ * 맞춰 둔 걸음과 공격 동작의 폭(src/config/moves.ts의 arch)이 달라진다.
+ */
 export const SPINE_SPAN = 0.6;
+
+/** 어깨와 엉덩이의 가운데가 몸 가운데보다 앞에 있는 거리(m). 몸통의 맞는 판정과 몸통 그림이 이 자리를 가운데로 놓인다. */
+export function torsoMid({ legs }: GameConfig): number {
+  return (legs.frontX - legs.hindX) / 2;
+}
 
 /**
  * 몸 좌표(m, x는 앞, y는 아래)의 점을 휜 등뼈에 얹는다. 등뼈는 몸통 가운데를 지나는 고른 원호이고,

@@ -1,7 +1,7 @@
 import type { GameConfig } from '../config/defaults';
 import type { Pose } from '../physics/world';
 import type { Point } from '../rooms/rooms';
-import { onSpine, smooth, spineAngle, spotPlaces, tailSamples, toWorld } from './look';
+import { onSpine, smooth, spineAngle, spotPlaces, tailSamples, torsoMid, toWorld } from './look';
 import type { Sample } from './look';
 import { darken, mix } from './paint';
 import type { Paint, Stop } from './paint';
@@ -12,6 +12,8 @@ import type { Paint, Stop } from './paint';
  *
  * 좌표는 그 그림을 1600px 폭으로 받았을 때의 px이고, 그림처럼 왼쪽을 본다(x는 꼬리 쪽으로, y는 아래로 커진다). 750px이 1m다.
  * 그러면 어깨(430)와 엉덩이(880) 사이가 0.6m, 몸통 두께가 0.3m, 키가 0.8m로, 디자인 담당이 적은 캐릭터 높이(125px, 0.83m)와 맞는다.
+ * 2026-12-02부터는 이 그림을 걷기 프레임의 토리 크기로 줄여 그린다(drawScale). 몸통은 어깨와 엉덩이가 legs의 자리에, 두께가 torso.thickness에 오게
+ * 가로와 세로를 따로 줄이고, 머리는 look.headScale만큼 고르게 줄인다. 몸 치수를 바꾸면 그림이 함께 따라간다.
  *
  * 도형은 뼈대 셋에 묶여 움직인다. 머리는 머리 충돌 구에, 몸통은 몸통 충돌 상자에, 엉덩이 뒤는 꼬리의 첫 마디에 묶이고,
  * 목과 엉덩이는 두 뼈대 사이를 섞어 이음매가 벌어지지 않는다. 쉬는 자세에서는 그림과 같은 모양이 된다.
@@ -28,18 +30,49 @@ const DEG = Math.PI / 180;
 
 type Px = readonly [number, number];
 
-/** 그림에서 몸통 충돌 상자의 가운데가 오는 자리. 어깨와 엉덩이의 가운데이고, 발바닥(895)에서 0.3m 위다. */
+/** 그림에서 어깨와 엉덩이의 가운데. 발바닥(895)에서 0.3m 위다. 몸 좌표에서는 몸 가운데보다 (legs.frontX - legs.hindX) / 2 앞에 놓인다(drawScale). */
 export const TORSO_AT: Px = [655, 670];
-/** 그림에서 머리 충돌 구의 가운데가 쉬는 자세에서 오는 자리. 몸통 가운데에서 0.56m 앞, 0.2m 위다(head.neckX + forward, neckY + up). */
-export const HEAD_AT: Px = [235, 520];
-/** 그림에서 꼬리 밑동 관절이 오는 자리(tail.hipX 0.37m 뒤, hipY 0.02m 위)와, 그림 속 꼬리가 밑동에서 뻗는 방향(뒤로, 18도 아래로) */
+/**
+ * 그림에서 머리 충돌 구의 가운데가 쉬는 자세에서 오는 자리. 머리 윤곽(x 66~367, y 292~535)의 가운데다.
+ * 2026-12-02에 턱 밑(235, 520)에서 옮겨, 머리를 줄여도 맞는 판정이 머리를 덮게 했다. 몸 가운데에서의 자리는 head.neckX + forward, neckY + up이다.
+ */
+export const HEAD_AT: Px = [216, 414];
+/** 그림에서 꼬리 밑동 관절이 오는 자리(예전 몸의 tail.hipX 0.37m 뒤, hipY 0.02m 위)와, 그림 속 꼬리가 밑동에서 뻗는 방향(뒤로, 18도 아래로) */
 export const HIP_AT: Px = [930, 652];
 export const TAIL_REST_DEG = 18;
 
+/** 그림에서 어깨(430)와 엉덩이(880) 사이의 길이와 몸통 두께(m). 게임의 몸 치수를 이 값으로 나눈 것이 몸통 그림의 배율이다. */
+const DRAWING_SPAN = 0.6;
+const DRAWING_THICKNESS = 0.3;
+
 /** 목이 머리를 따라가는 구간. x가 from보다 앞(작음)이면 머리에, to보다 뒤면 몸통에 묶인다. */
 const NECK = { from: 350, to: 450 };
-/** 엉덩이가 꼬리의 첫 마디를 따라가는 구간 */
-const RUMP = { from: 870, to: 990 };
+/** 엉덩이가 꼬리의 첫 마디를 따라가는 구간의 반폭(그림 px). 꼬리 밑동 관절이 그림에 오는 x의 앞뒤로 이만큼이다(예전 870~990, 밑동 930). */
+const RUMP_HALF = 60;
+
+/** 그림을 게임의 몸 치수에 맞추는 배율과 자리(2026-12-02) */
+export interface DrawScale {
+  /** 몸통 그림의 가로와 세로 배율. 어깨와 엉덩이 사이가 legs.frontX + legs.hindX, 두께가 torso.thickness가 된다. */
+  x: number;
+  y: number;
+  /** 그림의 어깨와 엉덩이 가운데(TORSO_AT)가 몸 가운데보다 앞에 오는 거리(m) */
+  dx: number;
+  /** 머리 그림의 배율(look.headScale) */
+  head: number;
+  /** 꼬리 밑동 관절의 몸 좌표 x(m, 앞이 +). 엉덩이 그림이 이 둘레로 꼬리를 따라 돈다. */
+  rootU: number;
+}
+
+export function drawScale(config: GameConfig): DrawScale {
+  const { legs, torso, look, tail } = config;
+  return {
+    x: (legs.frontX + legs.hindX) / DRAWING_SPAN,
+    y: torso.thickness / DRAWING_THICKNESS,
+    dx: torsoMid(config),
+    head: look.headScale,
+    rootU: -tail.hipX,
+  };
+}
 
 /**
  * 몸통의 세로 단면. [x, 등, 배]. 머리 공 밑에서 나오는 목 앞(턱 밑에서 가슴으로 내려가는 선)에서 꼬리에 덮이는 엉덩이 뒤까지다.
@@ -354,25 +387,25 @@ function tubePaint(shape: Tube, toneAt: (i: number) => Tone, shade: Shade, out: 
   slices(shape.top, shape.bottom, toneAt, shade, out);
 }
 
-/** 그림의 점을 anchor 기준의 몸 좌표(m, 오른쪽을 볼 때 x가 앞)로 */
-function local(anchor: Px, [x, y]: Px): Point {
-  return { x: -(x - anchor[0]) * PX, y: (y - anchor[1]) * PX };
-}
-
 type At = (p: Px) => Point;
 
 /** 그림의 점을 뼈대에 묶어 세계 좌표로 옮기는 함수를 만든다 */
-function skinner(pose: ToriPose): { skin: At; onHead: At } {
+function skinner(pose: ToriPose, scale: DrawScale): { skin: At; onHead: At } {
   const { torso, head, flip, tailJoints } = pose;
   const arch = pose.arch ?? 0;
+  // 그림의 점을 몸 좌표(m, 오른쪽을 볼 때 x가 앞)로. 몸통은 어깨와 엉덩이 가운데를, 머리는 머리 충돌 구의 가운데를 기준으로 줄인다.
+  const torsoLocal = ([x, y]: Px): Point => ({ x: scale.dx - (x - TORSO_AT[0]) * PX * scale.x, y: (y - TORSO_AT[1]) * PX * scale.y });
+  const headLocal = ([x, y]: Px): Point => ({ x: -(x - HEAD_AT[0]) * PX * scale.head, y: (y - HEAD_AT[1]) * PX * scale.head });
   // 몸통은 휜 등뼈(look.ts의 onSpine)에 얹는다. 휨이 0이면 단단한 몸통과 같다.
-  const onTorso: At = (p) => onSpine(torso, arch, flip, local(TORSO_AT, p));
-  const onHead: At = (p) => toWorld(head, flip, local(HEAD_AT, p));
-  // 꼬리의 첫 마디가 그림 속 방향에서 돈 만큼, 엉덩이를 밑동 관절 둘레로 돌린다. 그림 속 방향은 휜 등뼈의 엉덩이 자리에서 잰다.
+  const onTorso: At = (p) => onSpine(torso, arch, flip, torsoLocal(p));
+  const onHead: At = (p) => toWorld(head, flip, headLocal(p));
+  // 꼬리의 첫 마디가 그림 속 방향에서 돈 만큼, 엉덩이를 밑동 관절 둘레로 돌린다. 그림 속 방향은 휜 등뼈의 밑동 자리에서 잰다.
+  const rootX = TORSO_AT[0] + (scale.dx - scale.rootU) / (PX * scale.x);
+  const rump = { from: rootX - RUMP_HALF, to: rootX + RUMP_HALF };
   let turn = 0;
   const hip = tailJoints[0];
   if (tailJoints.length > 1) {
-    const pelvis = spineAngle(torso, arch, flip, local(TORSO_AT, HIP_AT).x);
+    const pelvis = spineAngle(torso, arch, flip, scale.rootU);
     const rest = toWorld({ x: 0, y: 0, angle: pelvis }, flip, { x: -Math.cos(TAIL_REST_DEG * DEG), y: Math.sin(TAIL_REST_DEG * DEG) });
     const now = { x: tailJoints[1].x - hip.x, y: tailJoints[1].y - hip.y };
     turn = Math.atan2(now.y, now.x) - Math.atan2(rest.y, rest.x);
@@ -385,7 +418,7 @@ function skinner(pose: ToriPose): { skin: At; onHead: At } {
       const h = onHead(p);
       return { x: base.x + (h.x - base.x) * toHead, y: base.y + (h.y - base.y) * toHead };
     }
-    const toTail = smoothstep((p[0] - RUMP.from) / (RUMP.to - RUMP.from));
+    const toTail = smoothstep((p[0] - rump.from) / (rump.to - rump.from));
     if (toTail > 0 && turn !== 0) {
       const a = turn * toTail;
       const [dx, dy] = [base.x - hip.x, base.y - hip.y];
@@ -454,19 +487,19 @@ function trunkTone(i: number): Tone {
 }
 
 /** 몸통 윤곽(목 앞에서 엉덩이 뒤까지). 테스트에서 뼈대를 따라가는지 볼 때 쓴다. */
-export function trunkOutline(pose: ToriPose): Point[] {
-  return trunkShape(skinner(pose).skin).outline;
+export function trunkOutline(config: GameConfig, pose: ToriPose): Point[] {
+  return trunkShape(skinner(pose, drawScale(config)).skin).outline;
 }
 
 /** 머리 윤곽 */
-export function headOutline(pose: ToriPose): Point[] {
-  return smoothClosed(HEAD.map(skinner(pose).onHead), 3);
+export function headOutline(config: GameConfig, pose: ToriPose): Point[] {
+  return smoothClosed(HEAD.map(skinner(pose, drawScale(config)).onHead), 3);
 }
 
 // ---- 머리 ----
 
 function headPaints(look: Look, at: At, outline: readonly Point[]): { farEye: Paint[]; farEyeOutline: Point[]; head: Paint[] } {
-  const r = (px: number): number => px * PX;
+  const r = (px: number): number => px * PX * look.headScale;
   const upper = look.colorUpper;
   const head = look.colorHead;
   const throat = look.colorThroat;
@@ -768,7 +801,8 @@ export function toriPaint(config: GameConfig, pose: ToriPose): Paint[] {
   const { look } = config;
   const side = pose.flip >= 0 ? 1 : -1;
   const shade = shadeFor(look, side);
-  const { skin, onHead } = skinner(pose);
+  const scale = drawScale(config);
+  const { skin, onHead } = skinner(pose, scale);
   const out: Paint[] = [];
 
   const trunk = trunkShape(skin);
@@ -781,11 +815,13 @@ export function toriPaint(config: GameConfig, pose: ToriPose): Paint[] {
   const near = legs.filter(({ leg }) => leg.near);
 
   if (pose.ground !== undefined && pose.ground !== null) {
+    // 서 있는 높이(몸통 가운데에서 바닥까지)보다 뜬 만큼 옅어진다. 그림자는 어깨와 엉덩이 가운데 아래에, 몸통 그림의 가로 배율만큼 줄여 깐다.
     const height = pose.ground - pose.torso.y;
-    const strength = clamp01(1 - (height - 0.3) / GROUND_SHADOW.fade);
+    const strength = clamp01(1 - (height - (config.torso.thickness / 2 + config.torso.clearance)) / GROUND_SHADOW.fade);
     if (strength > 0) {
       const a = GROUND_SHADOW.alpha * strength;
-      out.push({ kind: 'ellipse', x: pose.torso.x, y: pose.ground, rx: GROUND_SHADOW.rx, ry: GROUND_SHADOW.ry, fill: [[0, 0x000000, a], [0.55, 0x000000, a * 0.6], [1, 0x000000, 0]] });
+      const x = toWorld({ ...pose.torso, angle: 0 }, pose.flip, { x: scale.dx, y: 0 }).x;
+      out.push({ kind: 'ellipse', x, y: pose.ground, rx: GROUND_SHADOW.rx * scale.x, ry: GROUND_SHADOW.ry, fill: [[0, 0x000000, a], [0.55, 0x000000, a * 0.6], [1, 0x000000, 0]] });
     }
   }
 

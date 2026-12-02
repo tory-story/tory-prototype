@@ -16,6 +16,16 @@ beforeAll(() => initPhysics());
 
 const FLAT: RoomData = { ...room([ground(0, 60)]), spawn: { x: 30, y: -0.5 } };
 const config = cloneConfig(DEFAULTS);
+/**
+ * 그림 배율이 1인 설정. 그림에서 옮긴 윤곽이 그림에서 잰 자리에 그대로 오는지 보는 테스트에 쓴다.
+ * 2026-12-02에 몸 치수를 걷기 프레임에 맞추며 기본값으로 그리면 몸통과 머리가 줄어들게 됐다(src/tori/drawing.ts의 drawScale).
+ */
+const native = cloneConfig(DEFAULTS);
+native.legs.frontX = 0.3;
+native.legs.hindX = 0.3;
+native.torso.thickness = 0.3;
+native.look.headScale = 1;
+native.tail.hipX = 0.37;
 
 /** 그리는 쪽이 받는 꼬리 관절 자리(스텝 사이를 보간한 것). 꼬리는 2026-11-30부터 자세로 움직인다(PLAN 2.9). */
 function joints(sim: Simulation): Point[] {
@@ -114,7 +124,7 @@ describe('토리 겉모습의 윤곽', () => {
 
   it('쉬는 자세에서 머리와 몸통이 디자인 담당 그림에서 잰 자리에 온다', () => {
     // 머리는 그림에서 x 66~367, y 292~535의 둥근 공이다
-    const head = box(headOutline(restPose()));
+    const head = box(headOutline(native, restPose()));
     expect(head.left).toBeGreaterThan(60);
     expect(head.left).toBeLessThan(72);
     expect(head.right).toBeGreaterThan(362);
@@ -124,10 +134,32 @@ describe('토리 겉모습의 윤곽', () => {
     expect(head.bottom).toBeGreaterThan(528);
     expect(head.bottom).toBeLessThan(542);
     // 몸통은 가운데(x 590)에서 등 562, 배 785로 두께가 0.3m다
-    const trunk = box(trunkOutline(restPose()));
+    const trunk = box(trunkOutline(native, restPose()));
     expect(trunk.bottom).toBeGreaterThan(778);
     expect(trunk.bottom).toBeLessThan(792);
     expect(trunk.right).toBeGreaterThan(990);
+  });
+
+  it('기본 치수로 그린 토리는 디자인 담당의 걷기 프레임과 크기가 같다', () => {
+    // 걷기 프레임(src/assets/tori/walk-01~04.png)은 코끝에서 꼬리 끝까지 화면 210~224px(1080p, 150px이 1m)이고,
+    // 코끝은 몸 가운데에서 0.71m 앞, 머리 위는 바닥에서 80~84px이다(docs/art-spec.md). 공격하면 코드 그림으로 바뀌므로
+    // 쉬는 자세의 코드 그림이 이와 10px 넘게 다르면 공격할 때 토리가 커지거나 작아져 보인다.
+    const sim = new Simulation(config, FLAT, 'B');
+    const input = createInputState();
+    for (let i = 0; i < 90; i += 1) sim.step(input);
+    const look = sim.toriLook();
+    const { position, standDistance } = sim.tori;
+    const paints = toriPaint(config, { torso: look.torso, head: look.head, arch: look.arch, flip: 1, tailJoints: look.tail, tailFirst: 0, pointed: true, legs: [] });
+    const points = paints.flatMap((p) => (p.kind === 'poly' || p.kind === 'line' ? p.points : []));
+    const px = (m: number): number => m * 150;
+    const nose = Math.max(...points.map((p) => p.x)) - position.x;
+    const tail = Math.min(...points.map((p) => p.x)) - position.x;
+    const top = position.y + standDistance - Math.min(...points.map((p) => p.y));
+    sim.free();
+    expect(Math.abs(px(nose - tail) - 220)).toBeLessThan(10);
+    expect(Math.abs(nose - 0.71)).toBeLessThan(0.03);
+    expect(px(top)).toBeGreaterThan(76);
+    expect(px(top)).toBeLessThan(88);
   });
 
   it('머리를 돌리거나 꼬리를 들거나 돌아서는 중에도 칠할 도형의 모든 수가 유한하다', () => {
@@ -144,25 +176,25 @@ describe('토리 겉모습의 윤곽', () => {
   });
 
   it('목과 엉덩이가 뼈대를 따라가 이음매가 벌어지지 않는다', () => {
-    const rest = trunkOutline(restPose());
+    const rest = trunkOutline(native, restPose());
     const x = rest.map((p) => p.x * DRAWING_PX_PER_M);
     // 머리를 25도 돌리면 목 앞쪽(그림의 x 350 앞)은 머리 구 둘레로 같이 돌고, 몸통 가운데는 그대로다
-    const turned = trunkOutline(restPose(25));
+    const turned = trunkOutline(native, restPose(25));
     const moved = rest.map((p, i) => Math.hypot(turned[i].x - p.x, turned[i].y - p.y));
     expect(Math.max(...moved.filter((_, i) => x[i] < 340))).toBeGreaterThan(0.02);
     expect(Math.max(...moved.filter((_, i) => x[i] > 560 && x[i] < 780))).toBeLessThan(1e-9);
     // 꼬리를 위로 들면 엉덩이 뒤쪽(x 990 뒤)이 밑동 관절 둘레로 따라 돈다
-    const raised = trunkOutline(restPose(0, -90));
+    const raised = trunkOutline(native, restPose(0, -90));
     const lifted = rest.map((p, i) => Math.hypot(raised[i].x - p.x, raised[i].y - p.y));
     expect(Math.max(...lifted.filter((_, i) => x[i] > 985))).toBeGreaterThan(0.02);
     expect(Math.max(...lifted.filter((_, i) => x[i] > 560 && x[i] < 780))).toBeLessThan(1e-9);
   });
 
   it('등뼈가 솟으면 몸통 윤곽의 가운데가 들리고 양 끝이 내려가며, 휨이 0이면 단단한 몸통과 같다', () => {
-    const rest = trunkOutline(restPose());
-    expect(trunkOutline({ ...restPose(), arch: 0 })).toEqual(rest);
+    const rest = trunkOutline(native, restPose());
+    expect(trunkOutline(native, { ...restPose(), arch: 0 })).toEqual(rest);
     const x = rest.map((p) => p.x * DRAWING_PX_PER_M);
-    const arched = trunkOutline({ ...restPose(), arch: (14 * Math.PI) / 180 });
+    const arched = trunkOutline(native, { ...restPose(), arch: (14 * Math.PI) / 180 });
     const rise = (from: number, to: number): number[] => rest.map((p, i) => p.y - arched[i].y).filter((_, i) => x[i] > from && x[i] < to);
     // 몸통 가운데(그림 x 600~700)는 거의 그대로이고, 어깨(x 450~520)와 엉덩이 뒤(x 900 뒤)는 내려간다. y는 아래가 +다.
     // 목 앞(x 450 앞)은 머리에 묶여 머리 자세를 따른다.

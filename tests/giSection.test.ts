@@ -344,6 +344,8 @@ const FAR_WEST_UP = [
  * route의 발판을 차례로 한 번씩 뛰어 옮기고, 발판마다 내려앉았는지 본다. 첫 도약은 firstJumpAt에서 뛰고, 나머지는 다음 발판 쪽
  * 끝에서 edge(기본 0.2m) 앞(몸통 중심)에서 뛴다. jumpAt에 도약 번호를 주면 그 도약은 그 자리에서 뛴다. 뛰기 전에 몇 스텝 서서 내려앉는다.
  * 앞 도약의 탄력으로 뛸 자리를 이미 지나 내려앉았으면, 사람이 하듯 0.4m 물러섰다가 도움닫기해서 뛴다(정한 자리에서 뛰는 도약은 빼고).
+ * 도약마다 먼저 멈춰 선다. 2026-12-02에 몸 치수를 걷기 프레임에 맞추자 내려앉는 자리가 달라져, 세로 통로의 둘째 계단에 내려앉아
+ * 오른쪽으로 미끄러지는 채로 왼쪽 첫째 계단으로 뛰다가 떨어졌다. 멈춰 서서 뛰면 그 칸의 뛸 수 있는 폭은 예전 몸과 같다.
  */
 function climbRoute(run: Walker, route: readonly Box[], firstJumpAt: number, jumpAt: Record<number, number> = {}, edge = 0.2): void {
   run.input.moveX = 0;
@@ -353,6 +355,7 @@ function climbRoute(run: Walker, route: readonly Box[], firstJumpAt: number, jum
     const toward = (to.left + to.right) / 2;
     const dir = (from ? (from.left + from.right) / 2 : run.center.x) < toward ? 1 : -1;
     const at = jumpAt[i] ?? (from === null ? firstJumpAt : dir > 0 ? from.right - edge : from.left + edge);
+    if (from !== null) run.walk(0, 1, () => Math.abs(run.sim.tori.velocity.x) < 0.05);
     if (from !== null && jumpAt[i] === undefined) {
       const back = at - dir * 0.4;
       if ((run.center.x - back) * dir > 0) run.walk(-dir, 1, () => (run.center.x - back) * dir <= 0);

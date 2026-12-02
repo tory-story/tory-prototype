@@ -9,6 +9,7 @@ import type { InputState } from '../sim/inputState';
 import { clamp } from './follow';
 import { TailGrab } from './grab';
 import type { Grabbable } from './grab';
+import { onSpine, spineAngle, torsoMid } from './look';
 import { Locomotion } from './motion';
 import { lerpLook, PoseRig, toPoseLocal } from './pose';
 import type { ToriLook } from './pose';
@@ -448,12 +449,17 @@ export class Tori {
     return { pose: rest.map((angle, i) => (i === 0 ? angle : 0) + bend), strength: 1, grab: false, idle: false };
   }
 
-  /** 감지 영역을 그려지는 몸통과 머리 자리에 둔다 */
+  /**
+   * 감지 영역을 그려지는 몸통과 머리 자리에 둔다. 몸통 캡슐은 몸 가운데가 아니라 어깨와 엉덩이의 가운데(torsoMid)에 놓는다.
+   * 걷기 프레임의 몸 가운데(frames.centerX)는 뒷다리 바로 앞이라, 몸통이 그보다 앞에 있다(2026-12-02).
+   */
   private placeSensors(): void {
     const body = { x: this.at.x, y: this.at.y, angle: 0 };
-    const torso = toPoseLocal(body, this.rig.torso);
-    this.bodySensor.setTranslationWrtParent(torso);
-    this.bodySensor.setRotationWrtParent(Math.PI / 2 + this.rig.torso.angle);
+    const { torso, arch, turn } = this.rig;
+    const mid = torsoMid(this.config);
+    const angle = spineAngle(torso, arch, turn, mid);
+    this.bodySensor.setTranslationWrtParent(toPoseLocal(body, onSpine(torso, arch, turn, { x: mid, y: 0 })));
+    this.bodySensor.setRotationWrtParent(Math.PI / 2 + angle);
     this.headSensor.setTranslationWrtParent(toPoseLocal(body, this.rig.head));
   }
 
