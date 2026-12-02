@@ -32,10 +32,16 @@ const BACKDROPS: readonly BackdropData[] = [
   picture('gi-hall-1', -1654, -268, 2896, 1241),
   picture('gi-hall-2', 1242, -268, 2896, 1241),
   picture('gi-hall-3', 5076, -473, 3383, 1450),
+  // 곁방(묶음 가-2b 1부). 등이 달린 방 아래로 내려가는 세로 그림(159:63)이 등이 달린 방의 아래 끝 4px을 덮는다.
+  picture('gi-lower-shaft', 6768, 973, 1691, 3017),
+  picture('gi-junk', 3715, 2682, 3053, 1308),
   picture('gi-shaft', 6002, -3225, 1634, 2752),
   picture('gi-upper-1', 7636, -3225, 3386, 1451),
   picture('gi-upper-2', 11022, -3225, 3385, 1451),
   picture('gi-arena', 14407, -2841, 3372, 1445),
+  // 곁방. 세로 통로 왼쪽 위의 방(159:73)과 그 왼쪽 방(159:75). 왼쪽 방이 오른쪽 방의 왼쪽 끝 60px을 덮는다.
+  picture('gi-west-1', 3050, -3812, 2952, 1440),
+  picture('gi-west-2', -808, -3737, 3918, 1679),
 ];
 
 /** 땅이 그림에 그려져 있는지. 그려진 땅은 배경 그림을 깔 때 따로 칠하지 않는다. */
@@ -81,6 +87,38 @@ const ladder: TerrainData[] = LADDER_TOPS.map((top, i) => {
   return block(column.left, column.right, top, top + RUNG, 'added');
 });
 
+/**
+ * 세로 통로 왼쪽 위의 방(159:73, 묶음 가-2b 1부). 바닥(위 끝 -2590)은 디자인 담당이 통로 안으로 붙인 띠(159:74)의 끝(6672)까지
+ * 이어진다. 띠 밑에 깔린 통로 발판(159:70)은 띠에 가려 보이지 않고 위 끝이 바닥과 같아서 따로 적지 않는다. 방 왼쪽 건물에 그려진
+ * 계단으로 지붕(-3238)까지 오른다. 계단의 위 끝은 그림에서 잰 값이고, 아래는 그림의 아래 끝(-2372)까지 채운다.
+ */
+const WEST_FLOOR = -2590;
+const WEST_BOTTOM = -2372;
+const WEST_STEPS: readonly (readonly [left: number, right: number, top: number])[] = [
+  [3050, 3975, -3238], // 지붕. 위에 그려진 사람과 기계는 부딪히지 않는 그림이다
+  [3975, 4090, -3130],
+  [4090, 4215, -3088],
+  [4215, 4340, -3030],
+  [4340, 4465, -2974],
+  [4465, 4525, -2894],
+  [4525, 4715, -2848],
+  // 바닥에서 오르는 첫 턱. 그림은 1.35m(202px)라 겨우 오르므로 0.1m 안에서 낮춰 1.27m(-2780)로 둔다(PLAN 9.2).
+  [4715, 4835, -2780],
+];
+
+/**
+ * 세로 통로 위쪽의 임시 발판 셋(묶음 가-2b 1부). 위층 복도 입구(159:67)에서 디자인 담당의 발판 159:69를 거쳐 왼쪽 위 방의 바닥으로
+ * 오른다. 디자인 담당이 그린 간격(285px, 416px)은 점프 높이(200px)로 오를 수 없어서 더 놓았고, 답이 오면 2부에서 고친다(PLAN 9.3).
+ * 159:69는 입구 왼쪽 위를 덮고 있어 그 밑에서는 뛰지 못하므로 첫 발판은 입구 오른쪽 위에 두고, 밑으로 걸어 지나갈 수 있게
+ * 아랫면을 입구 바닥에서 1.0m 위에 둔다. 입구 바닥에서 첫 발판의 끝 1.2~1.6m 앞에서 뛰면 오른다(2026-12-02 측정).
+ * 마지막 발판은 띠의 오른쪽 끝에 붙어 턱처럼 오른다.
+ */
+const WEST_RUNGS = [
+  { left: 7297, right: 7636, top: -2070 },
+  { left: 7297, right: 7636, top: -2313 },
+  { left: 6672, right: 7087, top: -2451 },
+];
+
 const TERRAIN: readonly TerrainData[] = [
   // 마을 첫째 장. 맨 아래 검은 띠의 윗변이다.
   ...floor([[-7939, 1813], [-5150, 1813]], 2013, 'picture'),
@@ -118,19 +156,25 @@ const TERRAIN: readonly TerrainData[] = [
   // 위층 복도 입구 발판(159:67)의 왼쪽 끝을 같은 높이로 늘린다. 왼쪽 아래 발판에서 1.4m 틈을 두고 뛰어 오른다.
   block(6749, DESIGNER_HIGH.left, UPPER_FLOOR, UPPER_FLOOR + RUNG, 'added'),
   block(DESIGNER_HIGH.left, DESIGNER_HIGH.right, DESIGNER_HIGH.top, DESIGNER_HIGH.bottom, 'picture'),
-  // 그 위의 발판(159:69)은 뛰어도 닿지 않지만, 복도 입구에서 뛰면 머리가 그림 속 발판에 닿으므로 막아 둔다
+  // 그 위의 발판(159:69). 복도 입구에서 뛰면 머리가 닿으므로 아래까지 막고, 임시 발판을 거쳐 올라선다.
   block(6550, 7087, -2174, -2087, 'picture'),
+  ...WEST_RUNGS.map(({ left, right, top }) => block(left, right, top, top + RUNG, 'added')),
+  // 세로 통로 왼쪽 위의 방. 바닥과 띠, 건물의 계단과 지붕.
+  block(4835, 6672, WEST_FLOOR, WEST_BOTTOM, 'picture'),
+  ...WEST_STEPS.map(([left, right, top]) => block(left, right, top, WEST_BOTTOM, 'picture')),
   // 위층 복도 두 장(그림 아래 끝 115px이 바닥 판이다)
   block(7636, 14407, UPPER_FLOOR, -1774, 'picture'),
   // 결투장 윗단. 복도에서 이어지고, 오른쪽 끝에서 결투장 바닥으로 2.9m 내려간다.
   block(14407, 15317, UPPER_FLOOR, ARENA_FLOOR, 'picture'),
   block(15317, 17779, ARENA_FLOOR, -1396, 'picture'),
-  // 방의 테두리. 그림 바깥(검은 자리)에 세운다.
+  // 방의 테두리. 그림 바깥(검은 자리)에 세운다. 세로 통로의 왼쪽 벽은 왼쪽 위 방의 바닥 밑부터다.
   block(-7989, -7939, -3225, 2013, 'added'),
   block(8459, 8509, -473, 1000, 'added'),
-  block(5952, 6002, -3225, -473, 'added'),
+  block(5952, 6002, WEST_BOTTOM, -473, 'added'),
   block(7636, 7686, -1774, -473, 'added'),
   block(17779, 17829, -3225, -1396, 'added'),
+  // 왼쪽 위 방의 지붕 왼쪽 끝. 왼쪽 방(159:75)의 건물 벽이 그려져 있고, 두 방 사이에 그려진 길이 없다(PLAN 9.3).
+  block(3060, 3110, -3812, -3238, 'picture'),
 ];
 
 /** 결투 1의 결투장 왼쪽 끝과 오른쪽 끝(피그마 px). 결투장 윗단의 오른쪽 끝(15317)에서 150px(1m) 떨어져 시작한다. */
@@ -198,8 +242,9 @@ const EXITS: readonly ExitData[] = [{ x: m(17704), y: m(ARENA_FLOOR), width: 1, 
 
 export const GI_SECTION: RoomData = {
   number: 5,
-  // 마을 바닥(1813)이 화면 아래에서 1.0m 위에 오게 아래 경계를 그림보다 150px 아래(1963)에 둔다(PLAN 9.1)
-  bounds: { left: m(-7939), top: m(-3225), right: m(17779), bottom: m(1963) },
+  // 위와 아래는 곁방 그림의 끝(159:73의 위 끝, 159:63과 159:64의 아래 끝)이다. 카메라는 바닥 선이 화면 아래에서 1.0m 위에
+  // 오게 토리를 따라가므로(PLAN 9.1) 경계를 넓혀도 마을의 화면은 그대로다.
+  bounds: { left: m(-7939), top: m(-3812), right: m(17779), bottom: m(3990) },
   spawn: at(-7639, 1813 - 75),
   terrain: TERRAIN,
   boxes: [],
