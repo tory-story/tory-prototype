@@ -281,6 +281,7 @@
   2026-12-02 16:34에 사용자가 조직의 저장소 이름을 `tori-prototype`에서 `tory-prototype`으로 한 번 더 바꿨다. 게임 주소는 https://tory-story.github.io/tory-prototype/ 가 됐고, 그때까지 쓰던 https://tory-story.github.io/tori-prototype/ 는 404가 됐다. 개인 계정의 넘김 페이지도 그 404 주소로 보내고 있었다.
   GitHub Pages는 저장소 이름을 바꿔도 옛 주소를 넘겨 주지 않는다. github.com의 옛 저장소 주소와 `git`, `gh`는 새 이름으로 넘어가지만, 조직에 `tori-prototype`이라는 저장소를 새로 만들면 그 넘김이 끊기므로 만들지 않는다.
   저장소의 이름이나 자리가 바뀌면 문서의 주소, `origin`, 넘김 페이지의 목적지를 함께 고치고, 배포는 새 주소에서 확인한다.
+  배포는 성공했는데 게임 주소가 파일 하나가 아니라 첫 화면까지 통째로 404이면, 코드보다 저장소의 이름과 공개 범위를 먼저 본다(`gh repo view`가 주는 주소, `gh api repos/<저장소>/pages`의 `html_url`).
 
 ## 42. 테스트 묶음(describe)의 이름을 바꾸자 건너뛰던 테스트가 돌아 실패한다 (건너뛸 목록은 전체 이름으로 맞춘다)
 
