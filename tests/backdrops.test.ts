@@ -29,16 +29,12 @@ describe('배경 그림', () => {
     for (const room of ROOMS) for (const { file } of room.backdrops ?? []) expect(names.has(file)).toBe(true);
   });
 
-  // 방 4(체험판)는 그림을 옆으로 이어 붙였다. 방 5(기 구간)는 피그마에 놓인 자리 그대로라 그림 사이에 빈자리가 있다(PLAN 9.1).
-  it('방 4의 그림이 가로 범위 안에서 빈틈 없이 이어진다', () => {
-    for (const { backdrops = [], bounds } of ROOMS.filter(({ number }) => number === 4)) {
-      expect(backdrops.length).toBeGreaterThan(0);
-      const sorted = [...backdrops].sort((a, b) => a.x - b.x);
-      expect(sorted[0].x).toBeLessThanOrEqual(bounds.left);
-      for (let i = 1; i < sorted.length; i += 1) {
-        const prev = sorted[i - 1];
-        expect(sorted[i].x).toBeLessThanOrEqual(prev.x + prev.width + 1e-9);
-      }
-    }
+  // 그림 폴더의 파일은 모두 빌드에 들어간다(view/backdrops.ts). 방 4(체험판)에 깔았던 예전 마을 그림 2장과 결투장 그림의 절반 크기
+  // 사본은 디자인 담당이 피그마에서 지웠거나 방 5와 겹쳐서 뺐다(PLAN 10절 묶음 가-2a, known-issues 40번).
+  it('방 4에는 그림이 없고, 그림 폴더에는 방이 쓰는 그림만 있다', () => {
+    expect(ROOMS.find(({ number }) => number === 4)?.backdrops ?? []).toEqual([]);
+    const used = new Set(ROOMS.flatMap(({ backdrops = [] }) => backdrops.map(({ file }) => file)));
+    const files = readdirSync(BACKDROPS).map((name) => name.slice(0, name.lastIndexOf('.')));
+    expect(files.filter((file) => !used.has(file))).toEqual([]);
   });
 });

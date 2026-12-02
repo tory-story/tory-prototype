@@ -210,7 +210,7 @@ export interface RoomData {
 /**
  * 방 뒤에 까는 디자인 담당의 그림 한 장(PLAN 9.1). 부딪히지 않는다. 방에 들어갈 때 그 방의 그림만 불러온다.
  * file은 src/assets/backdrops/의 파일 이름(확장자 뺌)이다. (x, y)는 왼쪽 위이고 크기와 함께 미터다.
- * 피그마 px을 미터로 바꾸는 축척은 방 파일마다 적는다(방 4는 예전 축척 200px, 방 5부터는 150px이 1m).
+ * 피그마 px을 미터로 바꾸는 축척은 방 파일마다 적는다(방 5부터 150px이 1m).
  */
 export interface BackdropData {
   file: string;
@@ -405,39 +405,19 @@ function tree(x: number, height: number, radius: number): DecorData {
   return { kind: 'tree', ...at(x, 0), height, radius };
 }
 
-/** 피그마 1px의 길이(m). 피그마 200px이 1m다(PLAN 9.1). */
-const FIGMA_PX = 1 / 200;
-
-/**
- * 그림 한 장을 놓는다. 피그마에서의 크기(px)와, 그림 위 끝에서 바닥 선까지의 거리(피그마 px)를 받아
- * 그림의 바닥 선이 방의 바닥(FLOOR_Y)에 오게 한다. left는 그림 왼쪽 끝의 x(m)다.
- */
-function backdrop(file: string, left: number, figmaWidth: number, figmaHeight: number, figmaFloor: number): BackdropData {
-  return {
-    file,
-    x: left,
-    y: FLOOR_Y - figmaFloor * FIGMA_PX,
-    width: figmaWidth * FIGMA_PX,
-    height: figmaHeight * FIGMA_PX,
-  };
-}
-
-/** 마을 그림의 크기(피그마 px). 두 장은 피그마에서 같은 높이에 나란히 붙어 있다. */
-const VILLAGE_1 = { width: 3376, height: 1440 };
-const VILLAGE_2 = { width: 3360, height: 1440 };
-const ARENA_1 = { width: 3372, height: 1445 };
-
 /** 등록장 길의 턱 높이. 뛰어서는 오르지 못하고(몸통 아랫면이 약 1.63m까지 뜬다), 폐품을 디디면 오른다. */
 const LEDGE_H = 1.8;
 /** 폐품 한 변. 디디고 뛰면 몸통 아랫면이 약 2.3m까지 뜬다. */
 const JUNK_SIZE = 0.7;
 
 /**
- * 방 4: 기 구간의 앞부분인 등록장 길(12월 2일 체험판, PLAN 9절과 10절의 2단계). 왼쪽부터 친구 NPC 자리, 열매가 떨어지는 나무,
+ * 방 4: 기 구간의 앞부분인 등록장 길(12월 2일 수업에 낸 체험판, PLAN 9절과 10절의 2단계). 왼쪽부터 친구 NPC 자리, 열매가 떨어지는 나무,
  * 폐품과 높은 턱, 친구 NPC 자리, 기록관과 문, 결투 1의 결투장 순서다. 글로 가르치지 않고 배치로 해 보게 한다(PLAN 2.5).
  * 열매는 다가가면 머리 위로 떨어져 꼬리로 쳐 보게 하고, 폐품은 꼬리로 끌어 옮기거나 디디고 뛰어 턱에 오르게 한다.
  * 결투 도중 위쪽 인물이 구조물을 떨어뜨린다(대본 사건, PLAN 7.8). 결투 1을 이기면 "체험판 끝" 화면이다(PLAN 7.9).
  * 두 번째 친구 NPC는 기록관 가까이에 두어, 회귀한 뒤 사라진 것이 보이는 자리에 있다. 배치와 치수는 모두 자리값이다.
+ * 12월 2일부터는 디버그 키로 가는 시험용 방이다(PLAN 10절 묶음 가-2a). 주소에 방이 없으면 디자인 담당의 맵(방 5)에서 시작하고,
+ * 이 방의 내용은 묶음 가-2b에서 방 5의 자리로 옮긴다. 깔았던 마을 그림 2장은 디자인 담당이 피그마에서 지운 예전 그림이라 뺐다.
  */
 const GI_ROOM: RoomData = {
   number: 4,
@@ -467,18 +447,12 @@ const GI_ROOM: RoomData = {
   ],
   npcs: [npc('gi-friend-1', 4.4), npc('gi-friend-2', 21.9)],
   decor: [tree(9.1, 3.2, 1.3)],
-  // 체험판의 그림 맛보기(PLAN 10절 묶음 마). 길 뒤에 마을 두 장을 피그마처럼 이어 붙이고, 결투장 그림은 오른쪽 벽에 붙여 결투장 뒤에 둔다.
-  // 결투장 그림이 마을 둘째 장의 오른쪽(오르막)을 덮는다. 맵을 그림대로 다시 짜는 일은 3단계 묶음 가에서 한다.
-  // 바닥 선은 그림에서 잰 값이다. 마을 첫째 장은 맨 아래 검은 띠의 윗변(1376px), 둘째 장은 같은 높이에 놓는다(그 그림의 바닥은
-  // 1390px쯤으로 0.07m 차이). 결투장은 바닥 판의 앞 끝(1389px)이다.
-  backdrops: [
-    backdrop('village-1', -0.5, VILLAGE_1.width, VILLAGE_1.height, 1376),
-    backdrop('village-2', -0.5 + VILLAGE_1.width * FIGMA_PX, VILLAGE_2.width, VILLAGE_2.height, 1376),
-    backdrop('arena-1', 43 - ARENA_1.width * FIGMA_PX, ARENA_1.width, ARENA_1.height, 1389),
-  ],
 };
 
-/** 방 번호 - 1이 자리다. 방 4가 체험판의 첫 방이다(config/share.ts의 DEFAULT_ROOM). 방 5는 기 구간(rooms/giSection.ts)이다. */
+/**
+ * 방 번호 - 1이 자리다. 주소에 방이 없으면 방 5(기 구간, rooms/giSection.ts)에서 시작한다(config/share.ts의 DEFAULT_ROOM).
+ * 방 1~4는 디버그 키로 가는 시험용 방이다.
+ */
 export const ROOMS: readonly RoomData[] = [MOVE_ROOM, TAIL_ROOM, DUEL_ROOM, GI_ROOM, GI_SECTION];
 
 export function hasRoom(room: number): boolean {
