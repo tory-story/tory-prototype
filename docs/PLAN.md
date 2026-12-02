@@ -186,7 +186,7 @@
 - Phaser 4(4.1 이상): 렌더링, 씬, 입력, 카메라, 글자. Phaser의 물리 엔진은 쓰지 않는다. Phaser 3과 달라진 API는 패키지에 들어 있는 `node_modules/phaser/skills/`에서 확인한다.
 - Rapier 2D(`@dimforge/rapier2d-compat`): 지형과 부딪히는 판정(캐릭터 컨트롤러), 물건, 잘린 꼬리. 캐릭터의 움직임에는 쓰지 않는다(2.9). WASM이 패키지 안에 있어 Node 테스트에서도 그대로 돈다. 쓰기 전에 `await RAPIER.init()`. 기획이 물리 중심에서 횡스크롤 액션으로 바뀐 뒤에도 걷어 내지 않는다(2.9, 2026-12-01). 토리의 땅은 경사가 있는 다각형이고, 그 위에서 어디에 막히는지를 Rapier의 캐릭터 컨트롤러가 답한다. 걷어 내면 그 계산과 타격 판정, 감지 영역, 잘린 꼬리를 새로 만들어야 하는데 플레이하는 사람이 느끼는 차이는 없다. 드는 값은 내려받는 크기로, 스크립트 4.95MB 가운데 3.2MB, 압축하면 1.70MB 가운데 약 1.29MB가 Rapier다(2026-11-30 밤 빌드에서 잼).
 - lil-gui(튜닝 패널), Vitest(로직 테스트와 헤드리스 테스트).
-- GitHub Actions → GitHub Pages: `main`이나 `dev`에 푸시하면 두 브랜치를 테스트, 빌드해서 한 번에 배포한다. Vite `base: './'`.
+- GitHub Actions → GitHub Pages: `main`이나 `dev`에 푸시하면 두 브랜치를 테스트, 빌드해서 한 번에 배포한다. Vite `base: './'`. 저장소는 2026-12-02부터 팀 조직의 `tory-story/tori-prototype`에 있고, 수업에서 알린 옛 주소는 개인 계정에 둔 넘김 페이지가 새 주소로 보낸다.
 
 버전은 `package-lock.json`에 고정했다(2026-11-25 기준 phaser 4.2.1, @dimforge/rapier2d-compat 0.21.0, vite 8.3.8, vitest 5.1.2, lil-gui 0.21.0, typescript 7.0.2, Node 26). Vite 8, Vitest 5, TypeScript 7은 나온 지 얼마 안 된 큰 버전이라 설정 파일 형식은 공식 문서를 확인한다. `tsconfig.json`에는 `skipLibCheck: true`가 있다(known-issues 5번).
 
@@ -487,7 +487,7 @@ docs/                      PLAN.md, art-spec.md, art-guide.svg, map-guide.svg, h
 
 ## 10. 일정과 단계
 
-단계마다 배포 링크에서 바로 해 볼 수 있는 상태로 끝낸다. 개발자는 로컬에서 띄워 보지 않고 배포된 주소에서만 확인한다. `main`은 팀원이 보는 주소(https://soomin007.github.io/tori-prototype/)이고, `dev`는 개발자가 확인하는 주소(https://soomin007.github.io/tori-prototype/dev/)다. 작업은 `dev`에서 하고, 자동 확인과 브라우저 확인을 마치면 푸시해서 `dev/` 주소에 배포한다. 개발자가 그 주소에서 확인하고 좋다고 하면 `main`에 합친다. 만드는 중인 상태는 `main`에 올리지 않는다.
+단계마다 배포 링크에서 바로 해 볼 수 있는 상태로 끝낸다. 개발자는 로컬에서 띄워 보지 않고 배포된 주소에서만 확인한다. `main`은 팀원이 보는 주소(https://tory-story.github.io/tori-prototype/)이고, `dev`는 개발자가 확인하는 주소(https://tory-story.github.io/tori-prototype/dev/)다. 작업은 `dev`에서 하고, 자동 확인과 브라우저 확인을 마치면 푸시해서 `dev/` 주소에 배포한다. 개발자가 그 주소에서 확인하고 좋다고 하면 `main`에 합친다. 만드는 중인 상태는 `main`에 올리지 않는다.
 
 묶음을 시작할 때는 그 묶음이 만드는 기능이 3.1의 표에 있는지부터 본다. 표에 없는 일이 할 일에 섞여 있으면 사용자에게 묻는다.
 
