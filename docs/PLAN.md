@@ -237,7 +237,7 @@ src/
     (3단계) items.ts, habits.ts   줍기와 꼬리 칸, 버릇 기록과 보스 준비 고르기
   rooms/
     rooms.ts               방 데이터(지형, 물건, 기록관, 결투장, 대본 사건, NPC 자리, 배경)
-  view/                    Phaser로 그리기와 입력 읽기(toriView, legs, roomView, duelView, eventView, backdrops, camera, tailOverlay, debugDraw, inputReader, paintSurface, pixelFilter)
+  view/                    Phaser로 그리기와 입력 읽기(toriView, toriFrames, legs, roomView, duelView, eventView, backdrops, camera, tailOverlay, debugDraw, inputReader, paintSurface, pixelFilter)
   scenes/                  BootScene, StartScene, RoomScene
   ui/                      hud(전광판, 심판 카운트, 화면 위 단추와 알림), startScreen, controlsGuide, tuningPanel, dom, style.css
 tests/                     Vitest. 건너뛴 테스트의 목록은 pendingMotion.ts
@@ -498,6 +498,7 @@ docs/                      PLAN.md, art-spec.md, art-guide.svg, map-guide.svg
 | 네 발 도마뱀 그림 1장 | 그 그림을 재서 코드로 다시 그린 토리다(2.9) | 그림 자체가 움직여야 하는지, 몸통과 다리와 꼬리가 따로 떨어진 그림이 있는지 묻는다 |
 | 캐릭터 220×125px, 공격 범위 30px | 코끝에서 꼬리 끝까지 약 285px이고, 1타가 몸통 가운데 앞 195px(1.3m)까지 닿는다 | 9.1의 표에 적은 두 가지를 묻는다 |
 | 화면 1920×1080px, 바닥 150px, 점프 200px, 타이틀 그림 | 지정대로다 | |
+| 걷기 프레임 4장(2026-12-02, 순서대로 4장을 1초에 6장) | 받은 그대로 넣어 걷기에 쓴다. 서 있기와 공중은 마지막에 보인 걷기 프레임에서 멈추고, 공격, 쓰러짐, 깔림, 꼬리를 자른 뒤에는 코드로 그린 토리로 바뀐다. 꼬리까지 220px이 되게 놓아 코드로 그린 토리(약 285px)보다 작다. 걸을 때 발이 미끄러져 보인다(`docs/art-spec.md`의 "캐릭터 움직임 프레임") | 서 있기와 점프의 그림, 공격과 쓰러짐의 프레임, 자른 꼬리의 모습, 발이 닿는 선, 가시 3개와 꼬리 구간 4개, 220px에 꼬리가 드는지를 묻는다. 답이 올 때까지 임시다 |
 
 ## 10. 일정과 단계
 
@@ -518,6 +519,8 @@ docs/                      PLAN.md, art-spec.md, art-guide.svg, map-guide.svg
 | 5 | 12월 5일~9일 | 다음 구간. 디자인 담당이 맵을 준 구간을 가-1, 가-2b와 같은 방법으로 넣고, 팀이 남긴 기능을 붙인다 | 다음 구간의 맵, 4번 |
 | 6 | 12월 10일~14일 | 토리의 그림, 소리, 결투 손맛(4단계) | 토리 그림에 대한 디자인 담당의 답(9.3) |
 | 7 | 12월 15일 밤 | 동결. 16일 플레이테스트, 17~18일 발표 | |
+
+표 밖에서 끝난 일이 하나 있다. 12월 2일에 디자인 담당이 걷기 프레임 4장을 주어, 그날 걷기와 서 있기와 점프가 그 그림으로 보이게 했다("순서대로 4장, 1초에 6장"은 디자인 담당의 지정이다). 크기, 발이 닿는 선, 프레임이 없는 움직임(공격, 쓰러짐, 깔림, 자른 꼬리)을 코드로 그리는 것은 답을 받기 전의 임시값이라 설정값(`frames`)으로 두었다. 지금 값과 디자인 담당에게 물을 것은 `docs/art-spec.md`의 "캐릭터 움직임 프레임"에 있고, 답이 오면 6번에서 고친다.
 
 만들지 않는 것은 넷이다. 걸어당기기와 폐품 당겨 오르기, 물리로 움직이는 물건(2.9), Rapier 걷어 내기(12월 9일 뒤에 내려받는 크기를 보고 다시 정한다), 맵이 없는 구간을 개발 쪽이 도형으로 지어 만드는 일이다. 마지막 것은 아래 3단계의 "그림이 오지 않은 구간은 어두운 색 도형으로 만든다"와 다르다. 팀원이 준 맵 위에서만 만들기로 했고(known-issues 40번), 그러면 맵이 오지 않은 구간은 게임에 없게 되므로 팀이 정해야 한다(11.4의 19번).
 

@@ -45,7 +45,8 @@ https://tory-story.github.io/tory-prototype/
 | 타이틀 그림을 바꿈 | `src/assets/title.jpg` |
 | 맵의 땅과 발판을 고침 | [src/rooms/giSection.ts](src/rooms/giSection.ts) |
 | 토리의 생김새와 색을 고침 | 모양은 [src/tori/drawing.ts](src/tori/drawing.ts), 굵기와 색은 [src/config/defaults.ts](src/config/defaults.ts)의 `look` |
-| 토리를 화면에 올리는 방법을 바꿈(코드 그림을 프레임 그림으로) | [src/view/toriView.ts](src/view/toriView.ts) |
+| 프레임 그림의 크기, 발이 닿는 선, 1초에 넘기는 장 수를 고침 | [src/config/defaults.ts](src/config/defaults.ts)의 `frames` |
+| 프레임 그림을 불러오고 놓는 방법을 바꿈 | [src/view/toriFrames.ts](src/view/toriFrames.ts), [src/view/toriView.ts](src/view/toriView.ts) |
 | 걷는 빠르기와 점프 높이를 고침 | [src/config/defaults.ts](src/config/defaults.ts)의 `move`, `jump` |
 | 꼬리 공격 동작을 고침 | [src/config/moves.ts](src/config/moves.ts) |
 | 화면 흔들림과 번쩍임 같은 연출을 고침 | [src/scenes/RoomScene.ts](src/scenes/RoomScene.ts)의 `playEvents()` |
