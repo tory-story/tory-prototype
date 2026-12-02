@@ -4,13 +4,13 @@
 
 게임 주소는 아래 하나이고 팀 모두가 같은 주소를 봄. PC 브라우저로 열면 됨.
 
-https://tory-story.github.io/tori-prototype/
+https://tory-story.github.io/tory-prototype/
 
 ## 올린 것이 게임에 나오는 과정
 
 브랜치는 `main` 하나만 씀. `main`에 올리면(push) GitHub가 테스트와 빌드를 자동으로 돌리고, 통과하면 위 주소에 곧바로 배포함. 올린 뒤 1~2분이면 주소에서 볼 수 있음. 테스트나 빌드가 실패하면 배포되지 않고, 주소에는 이전 것이 그대로 남음.
 
-성공했는지는 [Actions 탭](https://github.com/tory-story/tori-prototype/actions)에서 볼 수 있음. 초록 표시가 성공이고 빨간 표시가 실패임. 게임을 시작하면 화면 왼쪽 아래 구석에 `main 1ab05a3`처럼 빌드 번호가 작게 보임. 뒤의 일곱 글자가 내가 올린 커밋 번호의 앞 일곱 글자와 같으면 내가 올린 것이 배포된 것임. 브라우저가 예전 파일을 10분까지 기억하므로, 예전 번호가 보이면 Ctrl+Shift+R로 새로고침하면 됨.
+성공했는지는 [Actions 탭](https://github.com/tory-story/tory-prototype/actions)에서 볼 수 있음. 초록 표시가 성공이고 빨간 표시가 실패임. 게임을 시작하면 화면 왼쪽 아래 구석에 `main 1ab05a3`처럼 빌드 번호가 작게 보임. 뒤의 일곱 글자가 내가 올린 커밋 번호의 앞 일곱 글자와 같으면 내가 올린 것이 배포된 것임. 브라우저가 예전 파일을 10분까지 기억하므로, 예전 번호가 보이면 Ctrl+Shift+R로 새로고침하면 됨.
 
 이 저장소는 공개 저장소임. 올린 그림과 코드는 누구나 볼 수 있음. 팀 내부 문서(회의록, 기획서)와 피그마 주소는 올리지 않음.
 
@@ -72,8 +72,8 @@ https://tory-story.github.io/tori-prototype/
 그림 파일만 올릴 때는 이 준비가 필요 없음([CONTRIBUTING.md](CONTRIBUTING.md)의 "그림 파일만 올릴 때"). 코드를 고치거나 올리기 전에 테스트를 돌려 보려면 Git과 [Node.js](https://nodejs.org/) 26 이상이 필요함.
 
 ```
-git clone https://github.com/tory-story/tori-prototype.git
-cd tori-prototype
+git clone https://github.com/tory-story/tory-prototype.git
+cd tory-prototype
 npm ci
 ```
 

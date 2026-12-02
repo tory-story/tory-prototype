@@ -96,8 +96,8 @@ GitHub Desktop이나 편집기의 단추로 해도 순서는 같음. 받기(Pull
 
 ## 올린 뒤 확인
 
-1. [Actions 탭](https://github.com/tory-story/tori-prototype/actions)에서 방금 올린 것이 초록 표시로 끝났는지 봄. 1분쯤 걸림.
-2. [게임 주소](https://tory-story.github.io/tori-prototype/)를 열고 게임을 시작해, 화면 왼쪽 아래의 빌드 번호가 내가 올린 커밋 번호와 같은지 봄. 예전 번호가 보이면 1분쯤 뒤에 Ctrl+Shift+R로 새로고침함.
+1. [Actions 탭](https://github.com/tory-story/tory-prototype/actions)에서 방금 올린 것이 초록 표시로 끝났는지 봄. 1분쯤 걸림.
+2. [게임 주소](https://tory-story.github.io/tory-prototype/)를 열고 게임을 시작해, 화면 왼쪽 아래의 빌드 번호가 내가 올린 커밋 번호와 같은지 봄. 예전 번호가 보이면 1분쯤 뒤에 Ctrl+Shift+R로 새로고침함.
 3. 고친 곳을 게임에서 직접 해 봄.
 
 ## 배포가 실패했을 때
