@@ -77,7 +77,8 @@ export class ToriView {
     const canvas = this.frames.canvas;
     const manualTail = !(this.sim.controller instanceof AutoTail);
     if (canvas && drawsFrame(frames, motion, { manualTail, cut: !pointed })) {
-      const place = placeFrame(frames, canvas, this.sim.poseOf(tori.torso), tori.standDistance, frames.fold ? flip : side);
+      // 프레임은 보는 쪽이 바뀐 순간 한 번에 뒤집는다. frames.fold를 켜면 코드 그림처럼 돌아서기의 진행을 따라 접힌다.
+      const place = placeFrame(frames, canvas, this.sim.poseOf(tori.torso), tori.standDistance, frames.fold ? flip : tori.facing);
       this.frames.draw(this.clock.index(this.frames.count), place, config.look.detail);
       this.body.hide();
     } else {
