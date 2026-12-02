@@ -20,7 +20,7 @@ https://tory-story.github.io/tory-prototype/
 
 | 폴더 | 들어 있는 것 |
 |---|---|
-| [src/assets/](src/assets) | 그림 파일. 배경은 `backdrops/`, 타이틀은 `title.jpg`, 토리의 움직임 프레임은 `tori/` |
+| [src/assets/](src/assets) | 그림 파일. 배경은 `backdrops/`, 타이틀 화면은 이름이 `title-`로 시작하는 그림 세 장, 토리의 움직임 프레임은 `tori/` |
 | [src/rooms/](src/rooms) | 방과 맵 데이터. 배경 그림을 놓는 자리, 땅, 발판, 기록관과 결투장의 자리 |
 | [src/config/](src/config) | 숫자와 설정값. 걷는 빠르기, 점프 높이, 공격 동작, 토리의 색 |
 | [src/tori/](src/tori) | 토리의 몸, 자세, 꼬리 계산과 토리의 모양 |
@@ -42,7 +42,8 @@ https://tory-story.github.io/tory-prototype/
 |---|---|
 | 토리의 움직임 프레임을 넣음 | [src/assets/tori/](src/assets/tori). 규격은 [docs/art-spec.md](docs/art-spec.md)의 "캐릭터 움직임 프레임" |
 | 배경 그림을 넣거나 바꿈 | 그림은 [src/assets/backdrops/](src/assets/backdrops), 그림을 놓는 자리는 [src/rooms/giSection.ts](src/rooms/giSection.ts) |
-| 타이틀 그림을 바꿈 | `src/assets/title.jpg` |
+| 타이틀 화면의 그림을 바꿈 | [src/assets/](src/assets)의 `title-bg.jpg`(배경), `title-logo.png`(로고), `title-press-to-start.png`(글자). 내보내는 방법은 [docs/art-spec.md](docs/art-spec.md)의 "타이틀 화면" |
+| 타이틀 화면에서 로고와 글자의 자리, 글자가 깜빡이는 빠르기를 고침 | [src/config/title.ts](src/config/title.ts) |
 | 맵의 땅과 발판을 고침 | [src/rooms/giSection.ts](src/rooms/giSection.ts) |
 | 토리의 생김새와 색을 고침 | 모양은 [src/tori/drawing.ts](src/tori/drawing.ts), 굵기와 색은 [src/config/defaults.ts](src/config/defaults.ts)의 `look` |
 | 프레임 그림의 크기, 발이 닿는 선, 1초에 넘기는 장 수를 고침 | [src/config/defaults.ts](src/config/defaults.ts)의 `frames` |
@@ -61,7 +62,7 @@ https://tory-story.github.io/tory-prototype/
 | 문서 | 내용 |
 |---|---|
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 올리는 순서, 커밋 메시지, 같은 파일을 동시에 고치지 않는 방법, 올린 뒤 확인 |
-| [docs/art-spec.md](docs/art-spec.md) | 그림 규격. 화면과 캐릭터의 크기, 캐릭터 움직임 프레임, 배경과 맵을 그릴 때 쓰는 숫자 |
+| [docs/art-spec.md](docs/art-spec.md) | 그림 규격. 화면과 캐릭터의 크기, 캐릭터 움직임 프레임, 타이틀 화면의 그림 세 장, 배경과 맵을 그릴 때 쓰는 숫자 |
 | [docs/art-guide.svg](docs/art-guide.svg), [docs/map-guide.svg](docs/map-guide.svg) | 위 문서에 들어가는 안내 그림 |
 | [docs/PLAN.md](docs/PLAN.md) | 개발 계획 전체. 길어서 필요한 절만 찾아 읽으면 됨. 팀이 정한 것은 2절, 폴더 구조는 6절, 길과 맵은 9절, 지금 따르는 순서는 10절 맨 앞에 있음 |
 | [known-issues.md](known-issues.md) | 개발하다 밟은 함정의 목록. 코드를 고치기 전에 제목 줄을 훑어보면 됨 |
