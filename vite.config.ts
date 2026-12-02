@@ -10,7 +10,7 @@ function commitHash(): string {
   }
 }
 
-/** 어느 주소의 빌드인지. 배포할 때 deploy.yml이 main이나 dev를 넣고, 이 PC에서 띄우면 local이다. */
+/** 어디서 만든 빌드인지. 배포할 때 deploy.yml이 main을 넣고, 이 PC에서 띄우면 local이다. */
 const channel = process.env.CHANNEL || 'local';
 
 export default defineConfig({

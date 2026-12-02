@@ -49,7 +49,7 @@ export function buildShareUrl(pageUrl: string, session: Session): string {
 
 /**
  * 주소의 ? 뒤를 읽는다. 모르는 항목과 깨진 값은 무시하고 기본값을 쓴다.
- * debugDefault는 주소에 debug가 없을 때의 값이다. 팀용 주소(main)는 끄고, 확인용 주소는 켠다(main.ts).
+ * debugDefault는 주소에 debug가 없을 때의 값이다. 배포된 빌드(main)는 끄고, 이 PC에서 띄운 빌드는 켠다(main.ts).
  */
 export function parseShare(search: string, debugDefault = true): Session {
   const params = new URLSearchParams(search);
