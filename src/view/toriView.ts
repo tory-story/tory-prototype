@@ -2,11 +2,13 @@ import type Phaser from 'phaser';
 import type { GameConfig } from '../config/defaults';
 import type { Point } from '../rooms/rooms';
 import type { Simulation } from '../sim/simulation';
+import { AutoTail } from '../tori/controllers/autoTail';
 import { severedPaint, toriPaint } from '../tori/drawing';
 import { firstLinkIndex } from '../tori/look';
 import type { SeveredLink, TailLink } from '../tori/tail';
 import { LegRig } from './legs';
 import { PaintSurface } from './paintSurface';
+import { drawsFrame, FrameClock, FrameSprite, motionOf, placeFrame } from './toriFrames';
 
 /** 잘린 꼬리는 토리 뒤에 온다 */
 const DEPTH = { severed: 12, body: 20 };
@@ -18,8 +20,11 @@ const SURFACE = { body: 3.2, severed: 1.4 };
 const GROUND_SEARCH = 1.3;
 
 /**
- * 토리를 코드로 그린다. 무엇을 어디에 칠할지는 src/tori/drawing.ts가 디자인 담당의 그림에서 옮긴 도형과 명암으로 정하고,
+ * 토리를 그린다. 디자인 담당이 그린 프레임이 있는 움직임(지금은 걷기, 그리고 걷기 프레임에 멈춰 서는 서 있기와 공중)은
+ * 그 프레임을 놓고(view/toriFrames.ts), 프레임이 없는 움직임(공격, 쓰러짐, 깔림, 자른 꼬리)은 코드로 그린다.
+ * 코드로 그릴 때 무엇을 어디에 칠할지는 src/tori/drawing.ts가 디자인 담당의 그림에서 옮긴 도형과 명암으로 정하고,
  * 여기서는 걸음 계산(LegRig)을 돌리고 그 도형 목록을 캔버스(PaintSurface)에 칠해 화면에 올린다.
+ * 어느 움직임을 프레임으로 그릴지는 설정값(config.frames)이 정하고, 통째로 끄면 언제나 코드로 그린다.
  */
 export class ToriView {
   private readonly scene: Phaser.Scene;
@@ -27,6 +32,8 @@ export class ToriView {
   private readonly config: GameConfig;
   private readonly rig = new LegRig();
   private readonly body: PaintSurface;
+  private readonly frames: FrameSprite;
+  private readonly clock = new FrameClock();
   private readonly severed: PaintSurface[] = [];
 
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig) {
@@ -34,6 +41,7 @@ export class ToriView {
     this.sim = sim;
     this.config = config;
     this.body = new PaintSurface(scene, SURFACE.body, DEPTH.body);
+    this.frames = new FrameSprite(scene, DEPTH.body);
   }
 
   update(dt: number): void {
@@ -58,23 +66,51 @@ export class ToriView {
     });
 
     const { links } = tori.tail;
-    const paints = toriPaint(config, {
-      torso: pose,
-      head: look.head,
-      arch: look.arch,
-      flip,
-      tailJoints: look.tail,
-      tailFirst: firstLinkIndex(config, links[0].section),
-      pointed: isPointed(config, links),
-      legs: this.rig.legs,
-      ground: this.sim.groundBelow(pose.x, pose.y, GROUND_SEARCH),
-    });
-    this.body.draw(pose, paints, config.look.detail);
+    const pointed = isPointed(config, links);
+    const { frames } = config;
+    const motion = motionOf(
+      { pinned: tori.pinned, downed: tori.downed, tailBusy: this.tailBusy(), grounded: tori.grounded, speed: Math.abs(tori.velocity.x) },
+      frames.walkSpeed,
+    );
+    // 걷는 동안에만 프레임을 넘긴다. 코드로 그리는 동안(공격 등)에는 넘기지 않아, 돌아왔을 때 보던 장에서 잇는다.
+    this.clock.advance(dt, motion === 'walk', frames.fps);
+    const canvas = this.frames.canvas;
+    const manualTail = !(this.sim.controller instanceof AutoTail);
+    if (canvas && drawsFrame(frames, motion, { manualTail, cut: !pointed })) {
+      const place = placeFrame(frames, canvas, this.sim.poseOf(tori.torso), tori.standDistance, frames.fold ? flip : side);
+      this.frames.draw(this.clock.index(this.frames.count), place, config.look.detail);
+      this.body.hide();
+    } else {
+      this.frames.hide();
+      const paints = toriPaint(config, {
+        torso: pose,
+        head: look.head,
+        arch: look.arch,
+        flip,
+        tailJoints: look.tail,
+        tailFirst: firstLinkIndex(config, links[0].section),
+        pointed,
+        legs: this.rig.legs,
+        ground: this.sim.groundBelow(pose.x, pose.y, GROUND_SEARCH),
+      });
+      this.body.draw(pose, paints, config.look.detail);
+    }
     this.drawSevered();
   }
 
   destroy(): void {
     for (const surface of [this.body, ...this.severed]) surface.destroy();
+    this.frames.destroy();
+  }
+
+  /**
+   * 꼬리가 일하는 중인지. 공격 동작을 재생하거나, 무언가를 노리거나 잡고 있거나, 자르려고 키를 누르고 있을 때다.
+   * 프레임에는 쉬는 꼬리가 그려져 있어서, 이때는 계산한 꼬리가 보이도록 코드로 그린다(frames.attack을 켜지 않았다면).
+   */
+  private tailBusy(): boolean {
+    const { controller, tori } = this.sim;
+    const attacking = controller instanceof AutoTail && controller.move !== null;
+    return attacking || controller.target !== null || tori.grab.hooked || tori.grab.holding !== null || this.sim.cutHoldProgress > 0;
   }
 
   /** 잘린 조각의 관절 자리. 몸 쪽 관절부터 마디마다 먼 끝까지. 마디의 -y가 꼬리 끝 쪽이다. */

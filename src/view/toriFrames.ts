@@ -1,0 +1,258 @@
+import type Phaser from 'phaser';
+import type { GameConfig } from '../config/defaults';
+import { toPx } from '../physics/world';
+import type { Point } from '../rooms/rooms';
+
+/**
+ * 디자인 담당이 그린 토리의 움직임 프레임을 화면에 올린다(docs/art-spec.md의 "캐릭터 움직임 프레임").
+ * src/assets/tori/에 `walk-01.png`처럼 "움직임 이름-번호"로 넣은 그림을 번호 순서대로 돌린다. 지금 읽는 움직임은 걷기(walk)뿐이다.
+ * 그림은 고치지 않는다. 어느 움직임을 프레임으로 그릴지, 몇 장을 1초에 넘길지, 어디에 얼마나 크게 놓을지는 모두 설정값(config.frames)이고,
+ * 프레임이 없는 움직임은 지금처럼 코드로 그린다(view/toriView.ts).
+ */
+
+// 빌드할 때 있는 파일만 목록에 들어온다. 없는 파일을 불러 404를 내지 않기 위해서다(backdrops.ts와 같은 방식).
+const FILES = import.meta.glob<string>('../assets/tori/walk-*.png', {
+  eager: true,
+  query: '?url&no-inline',
+  import: 'default',
+});
+
+const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'));
+
+/**
+ * 한 움직임의 프레임 파일을 번호 순서로 고른다. 이름이 "움직임-번호"가 아닌 파일은 넣지 않는다.
+ * 번호는 숫자로 견주어서 `walk-2`가 `walk-10`보다 앞에 온다.
+ */
+export function orderFrames(paths: readonly string[], motion: string): string[] {
+  const numbered = paths.flatMap((path) => {
+    const name = baseName(path);
+    const number = name.startsWith(`${motion}-`) ? name.slice(motion.length + 1) : '';
+    return /^\d+$/.test(number) ? [{ path, order: Number(number) }] : [];
+  });
+  return numbered.sort((a, b) => a.order - b.order || a.path.localeCompare(b.path)).map(({ path }) => path);
+}
+
+/** 걷기 프레임의 텍스처 키와 주소(번호 순서) */
+const WALK = orderFrames(Object.keys(FILES), 'walk').map((path) => ({ key: `tori-${baseName(path)}`, url: FILES[path] }));
+
+/** 걷기 프레임을 불러오기 목록에 넣는다. 게임을 열 때 한 번 부른다(scenes/BootScene.ts). */
+export function queueToriFrames(scene: Phaser.Scene): void {
+  for (const { key, url } of WALK) if (!scene.textures.exists(key)) scene.load.image(key, url);
+}
+
+// ---- 어느 움직임인지와, 그 움직임을 프레임으로 그릴지 ----
+
+/** 그리는 쪽이 가르는 토리의 움직임. 설정값(config.frames)의 같은 이름이 그 움직임을 프레임으로 그릴지를 정한다. */
+export type ToriMotion = 'pinned' | 'downed' | 'attack' | 'air' | 'walk' | 'idle';
+
+export interface MotionInput {
+  pinned: boolean;
+  downed: boolean;
+  /** 꼬리가 일하는 중인지(공격 동작, 노리기, 잡기, 자르려고 누르고 있기). 프레임에 그려진 꼬리로는 보여 줄 수 없는 때다. */
+  tailBusy: boolean;
+  grounded: boolean;
+  /** 가로 빠르기(m/s). 방향은 보지 않는다. */
+  speed: number;
+}
+
+/** 지금 토리의 움직임. 위에 적힌 것이 먼저다(깔린 채로는 걷지 않는다). */
+export function motionOf({ pinned, downed, tailBusy, grounded, speed }: MotionInput, walkSpeed: number): ToriMotion {
+  if (pinned) return 'pinned';
+  if (downed) return 'downed';
+  if (tailBusy) return 'attack';
+  if (!grounded) return 'air';
+  return speed > walkSpeed ? 'walk' : 'idle';
+}
+
+export interface FrameUse {
+  /** 조작 방식이 꼬리를 직접 움직이는지(A 방식). 그 꼬리가 보여야 하므로 프레임을 쓰지 않는다. */
+  manualTail: boolean;
+  /** 꼬리를 한 번이라도 잘랐는지. 프레임의 꼬리는 자르지 않은 길이다. */
+  cut: boolean;
+}
+
+/** 이 움직임을 프레임으로 그릴지. 아니면 코드로 그린다. */
+export function drawsFrame(frames: GameConfig['frames'], motion: ToriMotion, { manualTail, cut }: FrameUse): boolean {
+  if (!frames.enabled || manualTail) return false;
+  if (cut && !frames.cutTail) return false;
+  return frames[motion];
+}
+
+// ---- 몇 번째 장인지 ----
+
+/** 걷는 동안에만 시간으로 넘어가는 프레임 번호. 멈추면 마지막에 보인 장에 머물고, 다시 걸으면 그 장에서 잇는다. */
+export class FrameClock {
+  /** 지금까지 넘긴 장 수(소수) */
+  private progress = 0;
+
+  /** dt초가 지났다. running일 때만 1초에 fps장씩 넘긴다. 걷는 빠르기는 보지 않는다(디자인 담당 지정). */
+  advance(dt: number, running: boolean, fps: number): void {
+    if (running) this.progress += Math.max(0, dt) * Math.max(0, fps);
+  }
+
+  /** count장 가운데 지금 보일 장(0부터) */
+  index(count: number): number {
+    return count > 0 ? Math.floor(this.progress) % count : 0;
+  }
+}
+
+// ---- 어디에 얼마나 크게 놓는지 ----
+
+/** 프레임 한 장을 놓는 자리와 크기. 길이는 m다. */
+export interface FramePlace {
+  /** 그림의 기준점이 놓이는 방 좌표. 기준점은 몸통 가운데 바로 아래의 땅이다. */
+  x: number;
+  y: number;
+  /** 기준점이 그림 안에서 있는 자리(0~1) */
+  originX: number;
+  originY: number;
+  /** 뒤집지 않은 그림의 크기 */
+  width: number;
+  height: number;
+  /** 가로 배율. 1이면 그린 대로 오른쪽을 보고, -1이면 기준점을 축으로 뒤집혀 왼쪽을 본다. 돌아서는 동안에는 그 사이 값이다. */
+  flip: number;
+}
+
+/**
+ * 프레임을 놓는 자리. 캔버스의 footY 줄이 몸통 가운데에서 standDistance 아래(서 있을 때의 땅)에 오고, centerX 줄이 몸통 가운데에 온다.
+ * body는 판정하는 몸의 자리다. 보이는 몸통(걸음에 맞춰 오르내리고 착지하면 눌린다)을 따르지 않는 것은,
+ * 그 움직임이 프레임에 이미 그려져 있고 발이 땅에서 떨어지지 않아야 해서다. 공중에서도 같은 식으로 몸을 따라간다.
+ */
+export function placeFrame(
+  frames: GameConfig['frames'],
+  canvas: { width: number; height: number },
+  body: Point,
+  standDistance: number,
+  flip: number,
+): FramePlace {
+  const perPx = frames.width / canvas.width;
+  return {
+    x: body.x,
+    y: body.y + standDistance,
+    originX: frames.centerX / canvas.width,
+    originY: frames.footY / canvas.height,
+    width: frames.width,
+    height: canvas.height * perPx,
+    flip,
+  };
+}
+
+// ---- 화면에 올리기 ----
+
+/** 원본 키 → 지금 쓰는 줄인 사본의 키. 사본은 방을 옮겨도 다시 만들지 않는다. */
+const COPIES = new Map<string, string>();
+
+/**
+ * 원본을 width×height로 줄여 그린다. 한 번에 절반 넘게 줄이면 브라우저의 보간이 원본 픽셀을 건너뛰어 윤곽이 거칠어지므로,
+ * 절반씩 줄여 가다가 마지막에 남은 만큼만 줄인다.
+ */
+function drawReduced(ctx: CanvasRenderingContext2D, source: HTMLImageElement | HTMLCanvasElement, width: number, height: number): void {
+  let current: HTMLImageElement | HTMLCanvasElement = source;
+  let [cw, ch] = [source.width, source.height];
+  while (cw >= width * 2 && ch >= height * 2) {
+    const half = document.createElement('canvas');
+    half.width = Math.ceil(cw / 2);
+    half.height = Math.ceil(ch / 2);
+    const halfCtx = half.getContext('2d');
+    if (!halfCtx) break;
+    halfCtx.imageSmoothingEnabled = true;
+    halfCtx.imageSmoothingQuality = 'high';
+    halfCtx.drawImage(current, 0, 0, cw, ch, 0, 0, half.width, half.height);
+    current = half;
+    [cw, ch] = [half.width, half.height];
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(current, 0, 0, cw, ch, 0, 0, width, height);
+}
+
+/** 불러온 그림의 원본. 불러오지 못했으면 null이다. */
+function sourceOf(scene: Phaser.Scene, key: string): HTMLImageElement | HTMLCanvasElement | null {
+  if (!scene.textures.exists(key)) return null;
+  const source = scene.textures.get(key).getSourceImage();
+  return source instanceof HTMLImageElement || source instanceof HTMLCanvasElement ? source : null;
+}
+
+/** key 그림을 width×height로 줄인 사본의 키. 같은 크기의 사본이 있으면 그것을 쓰고, 크기가 바뀌었으면 예전 사본을 지운다. */
+function reducedCopy(scene: Phaser.Scene, key: string, width: number, height: number): string | null {
+  const copyKey = `${key}@${width}x${height}`;
+  if (scene.textures.exists(copyKey)) return copyKey;
+  const source = sourceOf(scene, key);
+  const texture = source ? scene.textures.createCanvas(copyKey, width, height) : null;
+  if (!source || !texture) return null;
+  drawReduced(texture.context, source, width, height);
+  texture.refresh();
+  const old = COPIES.get(key);
+  if (old && old !== copyKey && scene.textures.exists(old)) scene.textures.remove(old);
+  COPIES.set(key, copyKey);
+  return copyKey;
+}
+
+/**
+ * 걷기 프레임을 보여 주는 그림 하나. 원본(868×425px)은 화면에 놓이는 크기(약 157×77px)보다 다섯 배쯤 커서,
+ * 그대로 줄여 그리면 손그림의 결이 자글거린다. 그래서 원본은 그대로 두고, 화면에 놓일 크기의 detail배로 줄인 사본을 만들어 그 사본을 그린다.
+ * detail은 코드로 그리는 토리의 캔버스와 같은 값(look.detail)이다.
+ */
+export class FrameSprite {
+  private readonly scene: Phaser.Scene;
+  private readonly depth: number;
+  /** 불러온 프레임의 키(번호 순서). 불러오지 못한 장은 빠진다. */
+  private readonly keys: readonly string[];
+  private image: Phaser.GameObjects.Image | null = null;
+
+  constructor(scene: Phaser.Scene, depth: number) {
+    this.scene = scene;
+    this.depth = depth;
+    this.keys = WALK.map(({ key }) => key).filter((key) => sourceOf(scene, key) !== null);
+  }
+
+  /** 프레임의 장 수. 0이면 프레임 없이 코드로 그린다. */
+  get count(): number {
+    return this.keys.length;
+  }
+
+  /** 캔버스의 크기(그림 px). 첫 장의 것이고, 한 움직임의 프레임은 모두 같은 크기로 본다. 프레임이 없으면 null이다. */
+  get canvas(): { width: number; height: number } | null {
+    const source = this.keys.length > 0 ? sourceOf(this.scene, this.keys[0]) : null;
+    return source ? { width: source.width, height: source.height } : null;
+  }
+
+  /** index번째 장을 place에 놓는다 */
+  draw(index: number, place: FramePlace, detail: number): void {
+    const key = this.keys[index % Math.max(1, this.keys.length)];
+    const source = key ? sourceOf(this.scene, key) : null;
+    if (!key || !source) {
+      this.hide();
+      return;
+    }
+    // 사본은 원본보다 크게 만들지 않는다. 돌아서며 접히는 동안에도 크기는 같다(flip은 화면에 놓을 때만 곱한다).
+    const scale = Math.max(1, detail);
+    const width = Math.max(1, Math.min(source.width, Math.round(toPx(place.width) * scale)));
+    const height = Math.max(1, Math.min(source.height, Math.round(toPx(place.height) * scale)));
+    const copy = reducedCopy(this.scene, key, width, height);
+    if (!copy) {
+      this.hide();
+      return;
+    }
+    if (!this.image) this.image = this.scene.add.image(0, 0, copy).setDepth(this.depth);
+    else if (this.image.texture.key !== copy) this.image.setTexture(copy);
+    // 가로 배율이 음수면 기준점을 축으로 뒤집힌다(setFlipX는 그림의 가운데를 축으로 뒤집어 기준점이 옮겨진다)
+    this.image
+      .setOrigin(place.originX, place.originY)
+      .setPosition(toPx(place.x), toPx(place.y))
+      .setScale((toPx(place.width) / width) * place.flip, toPx(place.height) / height)
+      .setVisible(true);
+  }
+
+  hide(): void {
+    this.image?.setVisible(false);
+  }
+
+  /** 줄인 사본은 남겨 둔다. 방을 옮겨 그림을 다시 만들 때 그대로 쓴다. */
+  destroy(): void {
+    this.image?.destroy();
+    this.image = null;
+  }
+}

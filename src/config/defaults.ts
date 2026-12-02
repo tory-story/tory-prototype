@@ -272,6 +272,22 @@ export interface GameConfig extends OpponentGroups {
     colorSpotRim: number;
     colorSpotOff: number;
   };
+  frames: {
+    enabled: boolean;
+    walk: boolean;
+    idle: boolean;
+    air: boolean;
+    attack: boolean;
+    downed: boolean;
+    pinned: boolean;
+    cutTail: boolean;
+    fold: boolean;
+    fps: number;
+    walkSpeed: number;
+    width: number;
+    centerX: number;
+    footY: number;
+  };
 }
 
 /** 근거를 적지 않은 값은 모두 자리값이고, PLAN에서 온 값도 자리값이다. 길이는 m, 시간은 초다. */
@@ -543,6 +559,24 @@ export const DEFAULTS: GameConfig = {
     colorSpotRim: 0x007293, // 켜진 비늘의 테두리
     colorSpotOff: 0x24443d, // 꺼진 비늘
   },
+  // 디자인 담당이 그린 움직임 프레임(src/assets/tori/, docs/art-spec.md의 "캐릭터 움직임 프레임"). 2026-12-02에 걷기 4장을 받았다.
+  // 1초에 6장은 디자인 담당의 지정이고, 나머지는 디자인 담당의 답이 오기 전의 임시값이다. 놓는 계산은 src/view/toriFrames.ts에 있다.
+  frames: {
+    enabled: true, // 끄면 예전처럼 언제나 코드로 그린다
+    walk: true, // 걷기. 받은 프레임을 순서대로 돌린다
+    idle: true, // 서 있기. 그림이 아직 없어, 마지막에 보인 걷기 프레임에서 멈춘다
+    air: true, // 점프와 떨어짐. 그림이 아직 없어, 마지막에 보인 걷기 프레임에서 멈춘다
+    attack: false, // 공격처럼 꼬리가 일하는 동안. 그림이 없어 코드로 그린다. 켜면 걷기 프레임에 멈춘 채로 친다
+    downed: false, // 결투에서 쓰러진 모습과 버둥거림. 그림이 없어 코드로 그린다
+    pinned: false, // 구조물에 깔린 모습. 그림이 없어 코드로 그린다
+    cutTail: false, // 꼬리를 자른 뒤. 그림의 꼬리는 자르지 않은 길이라서, 자른 뒤에는 남은 길이와 회귀 비늘이 보이게 코드로 그린다
+    fold: true, // 돌아설 때 코드로 그린 토리처럼 가로로 접히며 넘어간다. 끄면 반쯤 돌았을 때 한 번에 뒤집힌다
+    fps: 6, // 걷기를 1초에 몇 장 넘기는지. 디자인 담당 지정(2026-12-02). 걷는 빠르기와 상관없이 시간으로 넘긴다
+    walkSpeed: 0.15, // 땅에서 이 빠르기(m/s)보다 빠르게 움직이면 걷는 것으로 본다. 걸음 박자(src/tori/pose.ts)가 도는 빠르기와 같다
+    width: 1.57, // 프레임 캔버스의 가로(868px)를 이만큼(m)으로 놓는다. 그림 속 토리(가로 약 810px)가 디자인 담당이 지정한 220px(150px이 1m)이 되는 값이다
+    centerX: 434, // 캔버스에서 몸통 가운데로 삼는 x(그림 px). 캔버스 가로의 가운데다. 이 줄을 축으로 좌우를 뒤집는다
+    footY: 394, // 캔버스에서 땅에 닿는 줄의 y(그림 px). 네 장의 발바닥 맨 아래 줄은 384, 388, 389, 394다
+  },
 };
 
 export interface ParamMeta {
@@ -771,6 +805,20 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'look.colorSpotCore': color('비늘 가운데'),
   'look.colorSpotRim': color('비늘 테두리'),
   'look.colorSpotOff': color('꺼진 비늘'),
+  'frames.enabled': { label: '프레임 그림 사용' },
+  'frames.walk': { label: '걷기에 프레임' },
+  'frames.idle': { label: '서 있기에 프레임' },
+  'frames.air': { label: '공중에 프레임' },
+  'frames.attack': { label: '공격에 프레임' },
+  'frames.downed': { label: '쓰러짐에 프레임' },
+  'frames.pinned': { label: '깔림에 프레임' },
+  'frames.cutTail': { label: '자른 꼬리에 프레임' },
+  'frames.fold': { label: '돌아설 때 접기' },
+  'frames.fps': { label: '걷기 1초에 몇 장', min: 1, max: 30, step: 1 },
+  'frames.walkSpeed': { label: '걷기로 보는 빠르기 (m/s)', min: 0, max: 2, step: 0.05 },
+  'frames.width': { label: '그림 가로 (m)', min: 0.5, max: 4, step: 0.01 },
+  'frames.centerX': { label: '몸통 가운데 (그림 px)', min: 0, max: 868, step: 1 },
+  'frames.footY': { label: '발바닥 줄 (그림 px)', min: 0, max: 425, step: 1 },
 };
 
 /** 튜닝 패널의 묶음 이름. 키는 DEFAULTS의 첫 단계 이름이다. */
@@ -797,6 +845,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   physics: '물리',
   view: '화면',
   look: '겉모습',
+  frames: '프레임 그림',
 };
 
 /** 패널을 열었을 때 펼쳐 둘 묶음. 나머지는 접어 둔다. */

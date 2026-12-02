@@ -2,8 +2,12 @@ import Phaser from 'phaser';
 import type { Session } from '../config/share';
 import { roomByNumber } from '../rooms/rooms';
 import { queueBackdrops } from '../view/backdrops';
+import { queueToriFrames } from '../view/toriFrames';
 
-/** 처음 여는 방의 그림을 불러온 뒤 첫 화면으로 넘어간다. 다른 방의 그림은 그 방에 들어갈 때 불러온다(PLAN 9.1). */
+/**
+ * 처음 여는 방의 그림과 토리의 움직임 프레임을 불러온 뒤 첫 화면으로 넘어간다. 다른 방의 그림은 그 방에 들어갈 때 불러온다(PLAN 9.1).
+ * 프레임을 불러오지 못해도 게임은 열리고, 토리는 코드로 그려진다(view/toriFrames.ts).
+ */
 export class BootScene extends Phaser.Scene {
   private readonly session: Session;
 
@@ -14,6 +18,7 @@ export class BootScene extends Phaser.Scene {
 
   preload(): void {
     queueBackdrops(this, roomByNumber(this.session.room));
+    queueToriFrames(this);
   }
 
   create(): void {
