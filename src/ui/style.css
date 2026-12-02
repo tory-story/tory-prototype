@@ -478,10 +478,47 @@ kbd {
   overflow-wrap: anywhere;
 }
 
-/* 디자인 담당의 타이틀 그림. 화면을 덮고, 화면 비율이 달라도 가운데의 로고와 글자가 남게 자른다. */
+/* 디자인 담당의 타이틀 화면. 배경, 로고, "press to start" 글자를 따로 겹친다.
+   세 겹의 자리와 크기는 startScreen.ts가 창 크기에 맞춰 px로 적는다(계산은 titleLayout.ts, 숫자는 config/title.ts). */
 .title-screen {
   position: fixed;
   inset: 0;
-  background: #0a0d0b center / cover no-repeat;
+  overflow: hidden;
+  background: #0a0d0b;
   cursor: pointer;
+}
+
+/* 세 그림을 모두 불러온 뒤에 함께 보인다(ready는 startScreen.ts가 붙인다). */
+.title-screen img {
+  position: absolute;
+  max-width: none;
+  visibility: hidden;
+  user-select: none;
+}
+
+.title-screen.ready img {
+  visibility: visible;
+}
+
+/* "press to start"만 천천히 깜빡인다. 가장 흐릴 때의 불투명도와 걸리는 시간은 config/title.ts의 blink에 있고,
+   startScreen.ts가 --title-blink-min과 --title-blink-half(한 번 깜빡이는 시간의 절반)로 넘긴다. */
+@keyframes title-blink {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: var(--title-blink-min);
+  }
+}
+
+.title-screen.ready .title-press {
+  animation: title-blink var(--title-blink-half) ease-in-out infinite alternate;
+}
+
+/* OS의 움직임 줄이기 설정이 켜져 있으면 깜빡이지 않고 그대로 둔다. */
+@media (prefers-reduced-motion: reduce) {
+  .title-screen.ready .title-press {
+    animation: none;
+  }
 }

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOMS } from '../src/rooms/rooms';
@@ -6,6 +6,7 @@ import { ROOMS } from '../src/rooms/rooms';
 // 배경 그림(PLAN 9.1, 10절 묶음 마와 가-1). 그림 파일은 한 장 300KB를 넘지 않는다.
 // 그림은 방에 들어갈 때 그 방의 것만 불러오므로, 한 방이 쓰는 그림의 합계를 3MB 안으로 둔다. 처음에는 기 구간 주 경로 9장(1.6MB)을
 // 보고 2MB로 잡았고, 곁방까지 14장이면 약 2.7MB라 묶음 가-2b 1부에서 3MB로 올렸다.
+// 타이틀 그림 세 장은 tests/title.test.ts가 따로 검사한다.
 const ASSETS = join(__dirname, '../src/assets');
 const BACKDROPS = join(ASSETS, 'backdrops');
 const FILE_LIMIT = 300 * 1024;
@@ -13,10 +14,7 @@ const ROOM_LIMIT = 3 * 1024 * 1024;
 
 describe('배경 그림', () => {
   it('그림 파일이 한 장 300KB, 한 방의 합계 3MB 안이다', () => {
-    const files = [
-      ...readdirSync(BACKDROPS).map((name) => join(BACKDROPS, name)),
-      ...['title.jpg', 'title.webp'].map((name) => join(ASSETS, name)).filter(existsSync),
-    ];
+    const files = readdirSync(BACKDROPS).map((name) => join(BACKDROPS, name));
     for (const file of files) expect(statSync(file).size).toBeLessThanOrEqual(FILE_LIMIT);
     const sizeOf = new Map(readdirSync(BACKDROPS).map((name) => [name.slice(0, name.lastIndexOf('.')), statSync(join(BACKDROPS, name)).size]));
     for (const { backdrops = [] } of ROOMS) {
