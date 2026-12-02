@@ -56,6 +56,7 @@
   앱 안 브라우저 창이 처음부터 숨겨져 있고 Chrome 확장도 연결되지 않았으면(2026-12-02, 창에 열려 있지 않은 곁 세션) 씬이 시작되지 않아 위 방법을 쓸 수 없다.
   이때는 설치된 Edge를 화면 없이 띄워 배포된 주소의 DOM을 받는다(`msedge.exe --headless=new --user-data-dir=<임시 폴더> --use-angle=swiftshader --enable-unsafe-swiftshader --virtual-time-budget=20000 --dump-dom <주소>`).
   타이틀 화면(`.title-screen`)이 뜨고 `#load-error`에 `shown`이 없는 것까지 볼 수 있고, 키 입력은 넣지 못한다.
+  새 프로필로 처음 띄우면 파일을 내려받는 동안 DOM이 먼저 찍혀 캔버스와 타이틀이 없을 수 있다. 게임이 깨진 것이 아니므로 같은 임시 폴더로 한 번 더 띄워서 본다.
 
 ## 8. 돌아설 때 몸통이 크게 돈다 (관절 앵커만 옮기면 솔버가 매달린 바디를 낚아챈다)
 
