@@ -1,13 +1,15 @@
-import type { BackdropData, ExitData, Point, RoomData, TerrainData } from './rooms';
+import type { BackdropData, DuelData, ExitData, Point, RecorderData, RoomData, ScriptedEventData, TerrainData } from './rooms';
 
 /**
- * 기 구간(방 5, PLAN 9.1, 10절 묶음 가-1). 디자인 담당이 피그마에 그린 맵의 주 경로다. 마을 2장, 가운데 복도 3장,
- * 발판이 그려진 세로 통로 1장, 위층 복도 2장, 첫 결투장 1장을 피그마에 놓인 자리 그대로 놓는다.
+ * 기 구간(방 5, PLAN 9.1, 10절 묶음 가-1과 가-2a). 디자인 담당이 피그마에 그린 맵의 주 경로이고, 주소에 방이 없으면 여는 방이다.
+ * 마을 2장, 가운데 복도 3장, 발판이 그려진 세로 통로 1장, 위층 복도 2장, 첫 결투장 1장을 피그마에 놓인 자리 그대로 놓는다.
  *
  * 이 파일의 숫자는 모두 피그마 좌표(px)이고, 방 좌표는 그것을 150으로 나눈 값이다(피그마 150px이 1m). 피그마도 물리도
  * y가 아래로 커지므로 부호는 그대로다. 바닥 선은 그림에서 잰 값이다(밝은 배경에서 어두운 땅으로 바뀌는 줄, 어긋남 15px 이하).
  * 세로 통로의 발판은 디자인 담당이 그린 둘(피그마 159:68, 159:67)을 쓰고 그 사이를 더 놓은 발판으로 잇는다(PLAN 9.1).
- * 꼬리를 거는 걸이는 기획서에 없어서 두지 않는다. 결투, 기록관, 친구 NPC, 자리 번호는 묶음 가-2에서 붙인다.
+ * 더 놓은 발판은 디자인 담당의 답이 올 때까지 임시다(PLAN 9.3). 꼬리를 거는 걸이는 기획서에 없어서 두지 않는다.
+ * 결투장 앞의 기록관과 문, 결투 1과 대본 사건은 묶음 가-2a에서 붙였다. 친구 NPC, 폐품과 높은 턱, 열매, 자리 번호, 곁방은
+ * 기획 담당의 자리표와 디자인 담당의 답을 받은 뒤 묶음 가-2b에서 붙인다.
  */
 
 /** 피그마 150px이 1m다 */
@@ -131,13 +133,67 @@ const TERRAIN: readonly TerrainData[] = [
   block(17779, 17829, -3225, -1396, 'added'),
 ];
 
-/**
- * 결투 1의 결투장 자리(묶음 가-2에서 결투를 붙인다). 너비 14m(2100px)이고 바닥 위 4.5m까지 비어 있다.
- * 결투장 윗단의 오른쪽 끝(15317)에서 1m 떨어져 시작한다.
- */
-export const GI_ARENA = { left: m(15467), right: m(17567), floorY: m(ARENA_FLOOR) };
+/** 결투 1의 결투장 왼쪽 끝과 오른쪽 끝(피그마 px). 결투장 윗단의 오른쪽 끝(15317)에서 150px(1m) 떨어져 시작한다. */
+const ARENA_LEFT = 15467;
+const ARENA_RIGHT = 17567;
 
-/** 구간 끝의 출구. 다음 구간(승)은 아직 없어서 들어서도 옮기지 않는다. */
+/** 결투 1의 결투장 자리. 너비 14m(2100px)이고 바닥 위 4.5m까지 비어 있다. */
+export const GI_ARENA = { left: m(ARENA_LEFT), right: m(ARENA_RIGHT), floorY: m(ARENA_FLOOR) };
+
+/**
+ * 결투장 앞의 기록관(PLAN 7.8, 10절 묶음 가-2a). 결투장 윗단에 서서, 결투장 바닥으로 내려서는 길을 문으로 막는다.
+ * 자리는 기획 담당의 자리표가 오기 전까지 임시다. 체험판(방 4)의 간격을 그대로 옮겨, 기록관은 결투장 왼쪽 끝에서 450px(3m),
+ * 문은 270px(1.8m) 앞에 두고, 토리는 기록관의 165px(1.1m) 왼쪽에 오른쪽을 보고 선다. 문은 윗단의 오른쪽 끝에서 120px 앞이다.
+ * 말을 건 순간이 회귀 지점이라, 회귀하면 이 자리로 돌아와 결투장에 다시 내려간다. 글은 모두 자리표시다.
+ */
+const RECORDER_X = ARENA_LEFT - 450;
+const DOOR_X = ARENA_LEFT - 270;
+const RECORDERS: readonly RecorderData[] = [
+  {
+    id: 'gi-section-1',
+    ...at(RECORDER_X, UPPER_FLOOR),
+    stand: { x: m(RECORDER_X - 165), y: m(UPPER_FLOOR) - 0.5 },
+    line: '기록관 대사 1',
+    number: '번호 1',
+    time: '시각 1',
+    // 체험판의 문과 같은 크기다. 높이 2.8m는 뛰어도 넘지 못한다(뛰면 머리가 약 2.2m까지 오른다, PLAN 9.2).
+    door: { ...at(DOOR_X, UPPER_FLOOR), width: 0.3, height: 2.8 },
+  },
+];
+
+/**
+ * 결투 1(PLAN 7.6). 체험판(방 4)의 결투 1과 같다. 토리의 몸통 중심이 결투장 왼쪽 끝에서 3m를 넘으면 시작하고, 상대는 오른쪽 끝에서
+ * 3m 안쪽에 선다. 결투장은 2.9m 높은 윗단에서 내려서는 자리라, 결투가 끝나도 왼쪽으로는 돌아가지 못한다(PLAN 9.1).
+ * 이기면 "체험판 끝" 화면이다(PLAN 7.9). 상대와 토리는 번호로만 부른다.
+ */
+const DUELS: readonly DuelData[] = [
+  {
+    id: 'gi-section-duel-1',
+    ...GI_ARENA,
+    startX: GI_ARENA.left + 3,
+    opponent: 'opponent-1',
+    opponentX: GI_ARENA.right - 3,
+    numbers: ['번호 1', '번호 2'],
+    endsDemo: true,
+  },
+];
+
+/**
+ * 결투 1 도중 위쪽 인물이 구조물을 떨어뜨리는 대본 사건(PLAN 7.8). 체험판(방 4)의 사건과 계기, 높이, 크기가 같다.
+ * 싸움을 시작하고 8초 뒤나 토리의 체력이 절반 밑으로 내려가면 온다. 인물이 서는 발판은 결투장 바닥 위 3.9m에 그리기만 하고,
+ * 구조물은 결투장 가운데의 바닥 위 3.2m에 매달려 있다.
+ */
+const EVENTS: readonly ScriptedEventData[] = [
+  {
+    id: 'gi-section-drop-1',
+    duel: 'gi-section-duel-1',
+    trigger: { fightSeconds: 8, toriHealthBelow: 0.5 },
+    drop: { x: (GI_ARENA.left + GI_ARENA.right) / 2, y: GI_ARENA.floorY - 3.2, width: 1.4, height: 0.4 },
+    ledge: { left: GI_ARENA.left, right: GI_ARENA.right, y: GI_ARENA.floorY - 3.9 },
+  },
+];
+
+/** 구간 끝의 출구. 다음 구간(승)은 아직 없어서 들어서도 옮기지 않는다. 결투 1을 이기면 체험판이 끝나 지금은 여기까지 오지 않는다. */
 const EXITS: readonly ExitData[] = [{ x: m(17704), y: m(ARENA_FLOOR), width: 1, height: 2, to: 6 }];
 
 export const GI_SECTION: RoomData = {
@@ -148,9 +204,9 @@ export const GI_SECTION: RoomData = {
   terrain: TERRAIN,
   boxes: [],
   branches: [],
-  recorders: [],
-  duels: [],
-  events: [],
+  recorders: RECORDERS,
+  duels: DUELS,
+  events: EVENTS,
   npcs: [],
   decor: [],
   backdrops: BACKDROPS,

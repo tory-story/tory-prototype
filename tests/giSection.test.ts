@@ -6,18 +6,28 @@ import { GI_ARENA, GI_SECTION } from '../src/rooms/giSection';
 import type { Point, RoomData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
+import type { GameState } from '../src/state/gameState';
 
 beforeAll(() => initPhysics());
 
-// 기 구간(방 5, PLAN 10절 묶음 가-1). 좌표는 피그마 px을 150으로 나눈 미터다.
+// 기 구간(방 5, PLAN 10절 묶음 가-1과 가-2a). 좌표는 피그마 px을 150으로 나눈 미터다.
 const m = (px: number): number => px / 150;
+
+/** 결투장 윗단의 오른쪽 끝. 여기서 결투장 바닥으로 2.9m 내려선다. */
+const STEP_EDGE = m(15317);
 
 class Walker {
   readonly sim: Simulation;
   readonly input = createInputState();
 
-  constructor(roomData: RoomData, lookup?: (room: number) => RoomData | undefined) {
-    this.sim = new Simulation(cloneConfig(DEFAULTS), roomData, 'B', {}, lookup);
+  constructor(roomData: RoomData, initial: Partial<GameState> = {}) {
+    this.sim = new Simulation(cloneConfig(DEFAULTS), roomData, 'B', initial);
+  }
+
+  /** E를 한 번 누른다. 기록관 앞이면 말을 걸고, 대사가 떠 있으면 닫는다. */
+  talk(): void {
+    this.input.pressed.interact = true;
+    this.sim.step(this.input);
   }
 
   get center(): Point {
@@ -126,33 +136,61 @@ describe('기 구간(방 5)', () => {
 
   it('정해 둔 입력으로 세로 통로를 올라 위층 복도에 닿는다', () => {
     const run = new Walker({ ...GI_SECTION, spawn: { x: m(7900), y: m(738) - 0.5 } });
-    const box = (left: number, right: number, top: number) => ({ left: m(left), right: m(right), top: m(top) });
-    // 오른쪽 끝 턱에 올라 계단 셋과 긴 발판을 지나, 두 줄 사다리를 번갈아 오르고, 디자인 담당의 발판 둘을 거쳐 복도 입구에 선다
-    const route = [
-      box(8126, 8459, 606),
-      box(7616, 7916, 474),
-      box(7136, 7406, 342),
-      box(5686, 6926, 206),
-      ...[79, -48, -176, -303, -430, -557, -684, -812, -939, -1066, -1193, -1320].map((top, i) =>
-        i % 2 === 0 ? box(7136, 7496, top) : box(6566, 6926, top),
-      ),
-      box(6002, 6539, -1460),
-      box(6749, 7049, -1609),
-      box(6002, 6539, -1749),
-      box(6749, 7636, -1889),
-    ];
-    let from = { left: m(5076), right: m(8459), top: m(738) };
-    for (const [i, to] of route.entries()) {
-      const dir = to.left + to.right > from.left + from.right ? 1 : -1;
-      // 다음 발판 쪽 끝에서 0.2m 앞(몸통 중심)에서 뛴다. 처음 턱은 바닥에서 턱 앞 0.9m에서 뛴다.
-      const jumpAt = i === 0 ? to.left - 0.9 : dir > 0 ? from.right - 0.2 : from.left + 0.2;
-      expect({ step: i, landed: hop(run, to, jumpAt, dir) }).toEqual({ step: i, landed: true });
-      from = to;
-    }
+    climbShaft(run);
   });
 
-  it('정해 둔 입력으로 위층 복도를 지나 결투장에 내려가고, 구간 끝의 출구에 닿는다', () => {
-    const run = new Walker({ ...GI_SECTION, spawn: { x: m(7400), y: m(-1889) - 0.5 } });
+  it('기록관과 문이 결투장 윗단의 땅 위 0.1m 안에 있고, 회귀하면 서는 자리는 땅에서 0.5m 위다', () => {
+    const [recorder] = GI_SECTION.recorders;
+    const { door } = recorder;
+    if (!door) throw new Error('결투장 앞 기록관에 문이 없다');
+    // (x, y)에서 땅까지의 높이. 0.5m 위에서 아래로 쏜다.
+    const height = (x: number, y: number): number => rayToTerrain(colliders(), { x, y: y - 0.5 }, down, 2) - 0.5;
+    expect(Math.abs(height(recorder.x, recorder.y))).toBeLessThanOrEqual(0.1);
+    expect(Math.abs(height(door.x, door.y))).toBeLessThanOrEqual(0.1);
+    expect(Math.abs(height(recorder.stand.x, recorder.stand.y) - 0.5)).toBeLessThanOrEqual(0.1);
+    // 토리, 기록관, 문, 내려서는 곳, 결투장 순서다
+    expect(recorder.stand.x).toBeLessThan(recorder.x);
+    expect(recorder.x).toBeLessThan(door.x);
+    expect(door.x + door.width / 2).toBeLessThan(STEP_EDGE);
+    expect(STEP_EDGE).toBeLessThan(GI_ARENA.left);
+    const [duel] = GI_SECTION.duels;
+    expect(duel).toMatchObject({ ...GI_ARENA, endsDemo: true });
+    expect(GI_SECTION.events.map(({ duel: id }) => id)).toEqual([duel.id]);
+  });
+
+  it('정해 둔 입력으로 시작 자리에서 기록관을 지나 결투장에 들어선다', () => {
+    const run = new Walker(GI_SECTION);
+    const [recorder] = GI_SECTION.recorders;
+    const doorX = recorder.door?.x ?? Infinity;
+    // 마을과 가운데 복도 셋을 지나 등이 달린 방의 계단 앞까지 걷고, 세로 통로를 올라 위층 복도 입구에 선다
+    expect(run.walk(1, 60, () => run.center.x >= m(7950))).toBe(true);
+    climbShaft(run);
+    // 위층 복도를 걸어 기록관 앞에 닿는다. 말을 걸기 전에는 문에 막혀 결투장으로 내려서지 못하고 윗단 위에 남는다.
+    expect(run.walk(1, 40, () => run.sim.nearRecorder?.id === recorder.id)).toBe(true);
+    expect(run.walk(1, 2, () => run.center.x > doorX)).toBe(false);
+    expect(run.center.y).toBeLessThan(m(-1889));
+    // 말을 걸면 문이 열리고 대사가 뜬다. 한 번 더 누르면 대사가 닫힌다.
+    run.input.moveX = 0;
+    run.talk();
+    expect(run.sim.dialogue?.recorder).toBe(recorder.id);
+    expect(run.sim.state).toMatchObject({ room: 5, recorder: recorder.id, talkedTo: [recorder.id] });
+    run.talk();
+    expect(run.sim.dialogue).toBeNull();
+    // 윗단에서 결투장 바닥으로 내려서 걸어 들어가면 결투가 시작된다
+    expect(run.walk(1, 10, () => run.sim.duels[0].phase !== 'waiting')).toBe(true);
+    expect(run.center.x).toBeGreaterThan(GI_ARENA.left);
+    expect(run.center.y).toBeGreaterThan(GI_ARENA.floorY - 1);
+  });
+
+  it('결투 1을 이긴 뒤에는 위층 복도를 지나 결투장에 내려가고, 구간 끝의 출구에 닿는다', () => {
+    // 기록관에게 말을 걸어 문이 열려 있고, 결투 1을 이겨 상대가 없다. 지금은 결투 1을 이기면 체험판이 끝나 출구까지 오지 않는다.
+    const [recorder] = GI_SECTION.recorders;
+    const [duel] = GI_SECTION.duels;
+    const run = new Walker(
+      { ...GI_SECTION, spawn: { x: m(7400), y: m(-1889) - 0.5 } },
+      { recorder: recorder.id, talkedTo: [recorder.id], duelsWon: [duel.id] },
+    );
+    expect(run.sim.duels).toEqual([]);
     expect(run.walk(1, 40, () => run.center.x >= GI_ARENA.left && run.center.y > GI_ARENA.floorY - 1)).toBe(true);
     // 다음 구간(승, 방 6)은 아직 없어서 옮기지 않고 알리기만 한다
     expect(run.walk(1, 20, () => run.sim.missingRoom !== null)).toBe(true);
@@ -161,6 +199,38 @@ describe('기 구간(방 5)', () => {
     expect(run.sim.state.room).toBe(5);
   });
 });
+
+const box = (left: number, right: number, top: number) => ({ left: m(left), right: m(right), top: m(top) });
+
+/**
+ * 세로 통로의 길. 오른쪽 끝 턱에 올라 계단 셋과 긴 발판을 지나, 두 줄 사다리를 번갈아 오르고,
+ * 디자인 담당의 발판 둘을 거쳐 위층 복도 입구에 선다.
+ */
+const SHAFT_ROUTE = [
+  box(8126, 8459, 606),
+  box(7616, 7916, 474),
+  box(7136, 7406, 342),
+  box(5686, 6926, 206),
+  ...[79, -48, -176, -303, -430, -557, -684, -812, -939, -1066, -1193, -1320].map((top, i) =>
+    i % 2 === 0 ? box(7136, 7496, top) : box(6566, 6926, top),
+  ),
+  box(6002, 6539, -1460),
+  box(6749, 7049, -1609),
+  box(6002, 6539, -1749),
+  box(6749, 7636, -1889),
+];
+
+/** 등이 달린 방의 바닥(계단 앞)에서 세로 통로를 올라 위층 복도 입구에 선다. 발판마다 내려앉았는지 본다. */
+function climbShaft(run: Walker): void {
+  let from = { left: m(5076), right: m(8459), top: m(738) };
+  for (const [i, to] of SHAFT_ROUTE.entries()) {
+    const dir = to.left + to.right > from.left + from.right ? 1 : -1;
+    // 다음 발판 쪽 끝에서 0.2m 앞(몸통 중심)에서 뛴다. 처음 턱은 바닥에서 턱 앞 0.9m에서 뛴다.
+    const jumpAt = i === 0 ? to.left - 0.9 : dir > 0 ? from.right - 0.2 : from.left + 0.2;
+    expect({ step: i, landed: hop(run, to, jumpAt, dir) }).toEqual({ step: i, landed: true });
+    from = to;
+  }
+}
 
 /**
  * 다음 발판 to로 한 번 뛰어 옮긴다. dir 쪽으로 걷다가 몸통 중심이 jumpAt을 지나거나 벽에 막히면 뛰고, 내려앉으면 손을 뗀다.

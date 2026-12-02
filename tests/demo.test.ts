@@ -4,6 +4,7 @@ import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import type { Scheme } from '../src/config/presets';
 import { DEFAULT_ROOM, parseShare } from '../src/config/share';
 import { initPhysics } from '../src/physics/world';
+import { GI_SECTION } from '../src/rooms/giSection';
 import { roomByNumber } from '../src/rooms/rooms';
 import type { Point, RoomData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
@@ -46,10 +47,11 @@ class Walker {
   }
 }
 
-describe('체험판의 첫 방(등록장 길)', () => {
-  it('주소에 방이 없으면 등록장 길에서 시작한다', () => {
-    expect(DEFAULT_ROOM).toBe(4);
-    expect(parseShare('').room).toBe(4);
+describe('등록장 길(방 4)', () => {
+  it('주소에 방이 없으면 디자인 담당의 맵(방 5)에서 시작하고, 등록장 길은 방 번호를 붙여야 열린다', () => {
+    expect(DEFAULT_ROOM).toBe(5);
+    expect(parseShare('').room).toBe(5);
+    expect(parseShare('?room=4').room).toBe(4);
     expect(GI.recorders[0].door).not.toBeNull();
   });
 
@@ -148,11 +150,22 @@ describe('체험판의 첫 방(등록장 길)', () => {
     expect(new Simulation(cloneConfig(DEFAULTS), roomData, 'B').npcs.length).toBe(2);
     expect(new Simulation(cloneConfig(DEFAULTS), roomData, 'B', { rewinds: 1 }).npcs.map(({ id }) => id)).toEqual([second.id]);
   });
+});
 
-  for (const scheme of ['A', 'B'] as const) {
-    it(`${scheme} 방식: 기록관에게 말을 걸고 결투 1에 들어가면 구조물에 깔리고, 버둥거리면 기록관 앞으로 돌아와 다시 할 수 있다`, () => {
-      const [recorder] = GI.recorders;
-      const run = new Walker(scheme, { ...GI, spawn: recorder.stand });
+/**
+ * 체험판의 흐름(기록관, 결투 1, 대본 사건, 버둥거려 자르기, 회귀, 재도전, 이기면 "체험판 끝")이 되는 방.
+ * 방 5는 주소에 방이 없으면 여는 방이고(PLAN 10절 묶음 가-2a), 방 4는 12월 2일 수업에 낸 체험판의 방이다.
+ */
+const DEMO_ROOMS = [
+  ['등록장 길(방 4)', GI],
+  ['기 구간(방 5)', GI_SECTION],
+] as const;
+
+describe('체험판의 흐름', () => {
+  for (const [name, room] of DEMO_ROOMS) for (const scheme of ['A', 'B'] as const) {
+    it(`${name}, ${scheme} 방식: 기록관에게 말을 걸고 결투 1에 들어가면 구조물에 깔리고, 버둥거리면 기록관 앞으로 돌아와 다시 할 수 있다`, () => {
+      const [recorder] = room.recorders;
+      const run = new Walker(scheme, { ...room, spawn: recorder.stand });
       const talk = (): void => {
         run.input.pressed.interact = true;
         run.seconds(FIXED_DT);
@@ -173,6 +186,8 @@ describe('체험판의 첫 방(등록장 길)', () => {
       run.seconds(DEFAULTS.cut.rewindSeconds + 0.2);
       expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1, recorder: recorder.id });
       expect(Math.abs(run.center.x - recorder.stand.x)).toBeLessThan(0.5);
+      // 방 5에서는 결투장 바닥보다 2.9m 높은 윗단의 기록관 앞이다
+      expect(Math.abs(run.center.y - recorder.stand.y)).toBeLessThan(0.5);
       expect(run.sim.dialogue?.recorder).toBe(recorder.id);
       // 문은 열린 채로 남아 있어 대사를 닫고 바로 다시 들어갈 수 있다
       talk();
@@ -183,18 +198,21 @@ describe('체험판의 첫 방(등록장 길)', () => {
     });
   }
 
-  it('결투 1을 이기면 "체험판 끝"이다', () => {
-    const arena = GI.duels[0];
-    const run = new Walker('B', { ...GI, spawn: at(arena.startX + 0.5) }, { rewinds: 1, sectionsLeft: 2 });
-    run.seconds(DEFAULTS.duel.startSeconds + 0.2);
-    const [duel] = run.sim.duels;
-    expect(duel.phase).toBe('fighting');
-    expect(run.sim.demoOver).toBe(false);
-    duel.opponent.hurt(1000, 0, run.center.x);
-    run.seconds(FIXED_DT * 2);
-    expect(duel.phase).toBe('won');
-    expect(run.sim.demoOver).toBe(true);
-  });
+  for (const [name, room] of DEMO_ROOMS) {
+    it(`${name}: 결투 1을 이기면 "체험판 끝"이다`, () => {
+      const arena = room.duels[0];
+      const spawn = { x: arena.startX + 0.5, y: arena.floorY - 0.5 };
+      const run = new Walker('B', { ...room, spawn }, { rewinds: 1, sectionsLeft: 2 });
+      run.seconds(DEFAULTS.duel.startSeconds + 0.2);
+      const [duel] = run.sim.duels;
+      expect(duel.phase).toBe('fighting');
+      expect(run.sim.demoOver).toBe(false);
+      duel.opponent.hurt(1000, 0, run.center.x);
+      run.seconds(FIXED_DT * 2);
+      expect(duel.phase).toBe('won');
+      expect(run.sim.demoOver).toBe(true);
+    });
+  }
 });
 
 describe('체험판 끝 화면의 설문 링크', () => {

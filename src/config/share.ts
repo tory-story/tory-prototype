@@ -17,8 +17,11 @@ export interface Session {
 }
 
 export const ROOM_COUNT = 5;
-/** 주소에 방이 없으면 여는 방. 12월 2일 체험판의 첫 방(방 4, 등록장 길)이다. */
-export const DEFAULT_ROOM = 4;
+/**
+ * 주소에 방이 없으면 여는 방. 디자인 담당의 맵을 놓은 기 구간(방 5)이다(PLAN 10절 묶음 가-2a).
+ * 팀용 주소는 디버그 키가 꺼져 있어 숫자 키로 방을 옮길 수 없으므로, 팀원은 이 방만 본다(known-issues 40번).
+ */
+export const DEFAULT_ROOM = 5;
 
 /** 조작 방식의 기본값과 다른 항목만 모은다 */
 export function diffConfig(config: GameConfig, scheme: Scheme): Record<string, ParamValue> {
