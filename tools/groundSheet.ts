@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { GI_SECTION } from '../src/rooms/giSection';
 import type { BackdropData, TerrainData } from '../src/rooms/rooms';
+import { DEFAULTS } from '../src/config/defaults';
 
 /*
  * 기 구간의 배경 그림 위에 충돌 선을 겹쳐 그리고, 그려진 땅(look: 'picture')의 윗변이 그림의 땅 윗변에서 얼마나 벗어났는지 잰다
@@ -259,4 +260,54 @@ Promise.all(IMAGES.map((i) => new Promise((done) => { const img = new Image(); i
   const file = resolve(outDir, `ground-${name}.html`);
   writeFileSync(file, html);
   return { name, file, width, height };
+}
+
+/**
+ * 걷기 프레임을 비탈에 붙이는 두 방법을 나란히 찍는다(`npm run ground -- --slope`). 돌리기(게임에서 쓰는 방법)는 그림을 땅의 기울기만큼
+ * 돌리고, 비틀기(전단)는 세로선을 세운 채 발 선만 비탈을 따르게 한다. 10, 22, 29도 비탈에서 오르막 쪽과 내리막 쪽을 본다.
+ * 그림은 1번 장이고, 숙이는 각과 발 줄은 설정값(DEFAULTS.frames)을 쓴다. 게임 안에서는 비틀기를 고를 수 없다(Phaser 그림은 비틀 수 없다).
+ */
+export function makeSlopeSheet(root: string, outDir: string): GroundSheet {
+  mkdirSync(outDir, { recursive: true });
+  const png = readFileSync(resolve(root, 'src/assets/tori/walk-01.png')).toString('base64');
+  const { frames } = DEFAULTS;
+  const cell = { w: 360, h: 240 };
+  const [width, height] = [cell.w * 4, 30 + cell.h * 3];
+  const script = `
+const F = ${JSON.stringify({ levelDeg: frames.levelDeg, centerX: frames.centerX, footY: frames.footY1, width: frames.width })};
+const PX_PER_M = 150;
+const img = new Image();
+img.onload = () => {
+  const ctx = document.getElementById('shot').getContext('2d');
+  ctx.fillStyle = '#20262a'; ctx.fillRect(0, 0, ${width}, ${height});
+  ctx.font = '600 15px Malgun Gothic, sans-serif'; ctx.fillStyle = '#fff';
+  ['오르막 쪽, 돌리기', '오르막 쪽, 비틀기', '내리막 쪽, 돌리기', '내리막 쪽, 비틀기'].forEach((t, i) => ctx.fillText(t, i * ${cell.w} + 10, 20));
+  const scale = (F.width / img.width) * PX_PER_M;
+  [10, 22, 29].forEach((deg, row) => {
+    for (let col = 0; col < 4; col++) {
+      const ox = col * ${cell.w}, oy = 30 + row * ${cell.h};
+      ctx.save();
+      ctx.beginPath(); ctx.rect(ox, oy, ${cell.w}, ${cell.h}); ctx.clip();
+      // 땅: 가운데(ox + w/2, oy + h*0.7)를 지나 오른쪽이 올라가는 비탈
+      const t = Math.tan(deg * Math.PI / 180), cx = ox + ${cell.w} / 2, cy = oy + ${cell.h} * 0.7;
+      ctx.fillStyle = '#5b5560';
+      ctx.beginPath(); ctx.moveTo(ox, cy + t * ${cell.w} / 2); ctx.lineTo(ox + ${cell.w}, cy - t * ${cell.w} / 2); ctx.lineTo(ox + ${cell.w}, oy + ${cell.h}); ctx.lineTo(ox, oy + ${cell.h}); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillText(deg + '도', ox + 10, oy + 20);
+      const facing = col < 2 ? 1 : -1, shear = col % 2 === 1;
+      const ground = -Math.atan(t);
+      ctx.translate(cx, cy);
+      if (shear) ctx.transform(1, Math.tan(ground), 0, 1, 0, 0); else ctx.rotate(ground);
+      ctx.rotate(F.levelDeg * Math.PI / 180 * facing);
+      ctx.scale(scale * facing, scale);
+      ctx.drawImage(img, -F.centerX, -F.footY);
+      ctx.restore();
+    }
+  });
+  document.getElementById('out').textContent = 'done';
+};
+img.src = 'data:image/png;base64,${png}';`;
+  const html = `<!DOCTYPE html><html><body style="margin:0"><canvas id="shot" width="${width}" height="${height}" style="display:block"></canvas><pre id="out" style="display:none"></pre><script>${script}</script></body></html>`;
+  const file = resolve(outDir, 'ground-slope.html');
+  writeFileSync(file, html);
+  return { name: 'slope', file, width, height };
 }
