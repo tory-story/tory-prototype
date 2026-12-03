@@ -92,16 +92,73 @@ describe('토리 몸', () => {
     expect(Math.abs(run.y - (STAND_Y - 0.2))).toBeLessThan(0.02);
   });
 
-  it('가속과 감속 값을 따로 따른다', () => {
-    const { accel, decel, maxSpeed } = DEFAULTS.move;
-    const run = new Run(FLAT).seconds(0.2, 1);
+  // 묶음 아(2026-12-03): 기본은 가감속 없이 움직인다(move.instant). 예전 기본값(가속 9, 감속 7)은 instant를 끄면 그대로 돈다.
+  it('가감속 없이(기본) 누른 스텝에 최고 속도가 되고, 뗀 스텝에 서고, 반대로 누른 스텝에 방향이 바뀐다', () => {
+    const { maxSpeed } = DEFAULTS.move;
+    const run = new Run(FLAT).seconds(FIXED_DT, 1);
+    expect(run.vx).toBeGreaterThanOrEqual(maxSpeed * 0.95);
+    run.seconds(1, 1);
+    const stopFrom = run.x;
+    run.seconds(FIXED_DT);
+    expect(Math.abs(run.vx)).toBeLessThanOrEqual(0.05);
+    run.seconds(1);
+    expect(run.x - stopFrom).toBeLessThanOrEqual(0.1);
+    run.seconds(1, 1).seconds(FIXED_DT, -1);
+    expect(run.vx).toBeLessThanOrEqual(-maxSpeed * 0.95);
+  });
+
+  it('가감속 없이(기본) 움직이면 공중에서도 누른 스텝에 최고 속도가 되고 뗀 스텝에 선다', () => {
+    const { maxSpeed } = DEFAULTS.move;
+    const run = new Run(FLAT).pressJump().seconds(0.2);
+    expect(run.sim.tori.grounded).toBe(false);
+    run.seconds(FIXED_DT, 1);
+    expect(run.vx).toBeGreaterThanOrEqual(maxSpeed * 0.95);
+    run.seconds(0.1, 1).seconds(FIXED_DT);
+    expect(run.sim.tori.grounded).toBe(false);
+    expect(Math.abs(run.vx)).toBeLessThanOrEqual(0.05);
+  });
+
+  it('가감속을 켜면(예전 설정값) 0.45초에 걸쳐 빨라지고, 가속과 감속 값을 따로 따른다', () => {
+    const config = cloneConfig(DEFAULTS);
+    config.move.instant = false;
+    const { accel, decel, maxSpeed } = config.move;
+    const run = new Run(FLAT, config).seconds(0.2, 1);
     expect(run.vx).toBeCloseTo(accel * 0.2, 0);
-    run.seconds(2, 1);
+    run.seconds(0.2, 1);
+    expect(run.vx).toBeLessThan(maxSpeed * 0.95);
+    run.seconds(0.1, 1);
     expect(run.vx).toBeCloseTo(maxSpeed, 1);
+    run.seconds(1.5, 1);
     const stopFrom = run.x;
     run.seconds(2);
     expect(Math.abs(run.vx)).toBeLessThan(0.05);
     expect(run.x - stopFrom).toBeCloseTo(maxSpeed ** 2 / (2 * decel), 0);
+  });
+
+  it('맞아서 밀려난 속도는 가감속 없이(기본) 움직여도 감속 값으로 줄어든다', () => {
+    const { decel } = DEFAULTS.move;
+    const run = new Run(FLAT);
+    const from = run.x;
+    run.sim.tori.knockback(1, 3, 0);
+    run.seconds(FIXED_DT);
+    expect(run.vx).toBeGreaterThan(2.8);
+    run.seconds(1.5);
+    expect(Math.abs(run.vx)).toBeLessThan(0.05);
+    expect(run.x - from).toBeCloseTo(3 ** 2 / (2 * decel), 1);
+  });
+
+  it('공격 동작이 몸을 내미는 거리는 가감속을 빼도 예전과 같다', () => {
+    const lunge = (instant: boolean): number => {
+      const config = cloneConfig(DEFAULTS);
+      config.move.instant = instant;
+      const run = new Run(FLAT, config);
+      const from = run.x;
+      run.input.pressed.attack = true;
+      run.seconds(1);
+      return Math.abs(run.x - from);
+    };
+    expect(lunge(true)).toBeGreaterThan(0.05);
+    expect(lunge(true)).toBeCloseTo(lunge(false), 2);
   });
 
   it('미끄러운 바닥에서는 더 오래 미끄러진다', () => {

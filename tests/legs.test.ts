@@ -20,11 +20,14 @@ class Walk {
     this.fps = fps;
   }
 
-  /** 한 프레임. 속도는 실제 이동과 같은 가속, 감속으로 바뀐다. */
+  /** 한 프레임. 속도는 실제 이동처럼 바뀐다. 가감속 없이 움직이면(기본) 그 프레임에 목표 속도가 되고, 아니면 가속과 감속 값으로 바뀐다. */
   frame(target: number): void {
-    const { accel, decel } = this.config.move;
-    const rate = (Math.abs(target) > Math.abs(this.vx) ? accel : decel) / this.fps;
-    this.vx += Math.max(-rate, Math.min(rate, target - this.vx));
+    const { accel, decel, instant } = this.config.move;
+    if (instant) this.vx = target;
+    else {
+      const rate = (Math.abs(target) > Math.abs(this.vx) ? accel : decel) / this.fps;
+      this.vx += Math.max(-rate, Math.min(rate, target - this.vx));
+    }
     this.x += this.vx / this.fps;
     if (!this.grounded) {
       this.vy += this.config.physics.gravity / this.fps;

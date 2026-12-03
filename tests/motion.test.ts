@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { cloneConfig, DEFAULTS, DEG } from '../src/config/defaults';
+import { cloneConfig, DEFAULTS, DEG, FIXED_DT } from '../src/config/defaults';
 import type { Scheme } from '../src/config/presets';
 import { initPhysics } from '../src/physics/world';
 import type { Point, RoomData } from '../src/rooms/rooms';
@@ -21,7 +21,10 @@ beforeAll(() => initPhysics());
  * 머리의 2차 차분이 0.2m를 넘고, 꼬리가 반대편으로 뒤집히면 끝이 한 스텝에 1m 넘게 옮겨진다.
  */
 const LIMIT = {
-  head: 0.18,
+  // 2026-12-03(묶음 아)에 0.18에서 몸이 최고 속도로 한 프레임에 가는 거리(0.067m)만큼 올렸다. 가감속을 빼자 걷다 돌아서면
+  // 몸이 그 스텝부터 반대쪽으로 최고 속도로 가는데, 머리도 같은 쪽으로 넘어가서 둘이 더해져 0.14가 0.21이 됐다. 예전에는 몸이 감속하며 0을 지났다.
+  // 머리의 2차 차분(headChange)은 그대로 상한 안이다
+  head: 0.18 + DEFAULTS.move.maxSpeed * FIXED_DT,
   headChange: 0.12,
   tip: 0.45,
   // 2026-12-02에 0.15에서 올렸다. 몸 치수를 걷기 프레임에 맞추며 꼬리 밑동을 몸 가운데 가까이 옮기자(tail.hipX 0.37에서 0.02),

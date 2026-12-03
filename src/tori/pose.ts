@@ -19,6 +19,8 @@ export interface BodyState {
   velocity: Point;
   /** 가로 가속(m/s²) */
   accelX: number;
+  /** 걸음 흔들림의 박자 비율과 폭이 보는 가로 빠르기(m/s). 가감속 없이 움직이면 실제 속도를 예전의 가감속으로 따라간 값이다(motion.ts). */
+  feltSpeed: number;
   facing: 1 | -1;
   grounded: boolean;
   /** 몸통 가운데 아래 바닥의 y. 없으면 null */
@@ -269,13 +271,16 @@ export class PoseRig {
     const speed = Math.abs(state.velocity.x);
     const target = state.grounded && !state.downed ? clamp(speed / Math.max(move.maxSpeed * pose.walkFull, 1e-3), 0, 1) : 0;
     const level = Math.max(0, this.strideLevel.update(dt, target, { hz: 3, damping: 1, response: 0 }));
-    const fast = clamp(speed / Math.max(move.maxSpeed, 1e-3), 0, 1);
+    // 박자 비율(duty)과 폭을 줄이는 몫(calm)은 feltSpeed로 정한다. 실제 속도로 정하면 가감속 없이 멈추는 스텝에 둘이 한꺼번에 바뀌어
+    // 흔들림의 위상과 폭이 한 프레임에 꺾였다(몸 기울기의 2차 차분 1.7도, tests/motion.test.ts).
+    const felt = state.feltSpeed;
+    const fast = clamp(felt / Math.max(move.maxSpeed, 1e-3), 0, 1);
     const duty = legs.dutySlow + (legs.dutyFast - legs.dutySlow) * fast;
     // 그보다 빠르면 걸음이 잦아지는 만큼 폭을 줄여 흔들리는 빠르기를 지킨다. 줄이지 않으면 최고 속도(1초에 5.2걸음)에서 몸이 떨려 보이고,
     // 계단을 내려올 때 기울기가 한 프레임에 3도 넘게 바뀌었다(tests/motion.test.ts).
     const full = move.maxSpeed * pose.walkFull;
     const fullDuty = legs.dutySlow + (legs.dutyFast - legs.dutySlow) * clamp(pose.walkFull, 0, 1);
-    const calm = Math.min(1, (fullDuty * full) / Math.max(duty * speed, 1e-6));
+    const calm = Math.min(1, (fullDuty * full) / Math.max(duty * felt, 1e-6));
     const amount = level * calm;
     // 첫째 짝이 디딘 가운데. 다리 그림은 박자가 duty보다 작을 때 디디고 있다(view/legs.ts).
     const mid = 2 * Math.PI * (this.gait - duty / 2);

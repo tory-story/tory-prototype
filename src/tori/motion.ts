@@ -15,6 +15,7 @@ export interface MoveIntent {
  *
  * 가로는 기본(move.instant)으로 목표 속도가 곧 그 스텝의 속도다. 이동 키를 누르면 그 스텝에 최고 속도가 되고, 떼면 그 스텝에 서고,
  * 공중에서도 같다(PLAN 10절의 묶음 아). 맞거나 공격으로 내밀린 속도만 감속 값으로 줄어들고, 미끄러운 바닥은 그대로 미끄러진다.
+ * 지난 스텝에 벽이나 모서리에 막힌 쪽으로 계속 누를 때도 가속 값으로 따라간다(nextVelocityX의 주석). 막힘이 풀리면 그 스텝에 최고 속도다.
  * move.instant를 끄면 예전처럼 목표 속도를 가속과 감속 값으로 따라간다(늘어날 때와 줄어들 때를 따로). 세로는 디자인 담당이 정한 점프 높이(jump.height)와
  * 꼭대기까지의 시간(jump.riseSeconds)에서 오를 때의 중력과 처음 속도를 계산하고, 내려올 때는 중력에 jump.fallGravity를 곱한다.
  * 그래서 높이는 늘 jump.height이고, 시간만 바꿀 수 있다. 발판 끝에서 떨어진 직후의 점프(코요테 시간)와 착지 직전에 누른 점프
@@ -44,6 +45,8 @@ export class Locomotion {
   private pushed = false;
   /** 바로 움직이는 설정에서 출발과 멈춤의 쏠림이 보는 가로 속도. 실제 속도를 예전의 가속과 감속 값으로 따라간다(feel). */
   private feltX = 0;
+  /** 지난 스텝에 벽이나 모서리에 막힌 쪽. 오른쪽 1, 왼쪽 -1, 막히지 않았으면 0 */
+  private blockedSide = 0;
 
   constructor(config: GameConfig) {
     this.config = config;
@@ -64,6 +67,14 @@ export class Locomotion {
   get jumpSpeed(): number {
     const { height, riseSeconds } = this.config.jump;
     return (2 * Math.max(height, 0)) / Math.max(riseSeconds, 0.05);
+  }
+
+  /**
+   * 자세(pose.ts)의 걸음 흔들림이 보는 가로 빠르기(m/s, 0 이상). 바로 움직이는 설정에서는 feltX이고, 아니면 실제 속도다.
+   * 실제 속도는 한 스텝에 0과 최고 속도 사이를 오가서, 흔들림의 박자 비율과 폭이 그 스텝에 한꺼번에 바뀐다.
+   */
+  get feltSpeed(): number {
+    return Math.abs(this.config.move.instant ? this.feltX : this.velocity.x);
   }
 
   /** 이동 키만 읽어 보는 쪽을 정한다. 막힌 입력에서도 부른다(대화 중에는 moveX가 0이다). */
@@ -113,6 +124,7 @@ export class Locomotion {
     } else if (blockedUp) {
       this.velocity.y = Math.max(this.velocity.y, 0);
     }
+    this.blockedSide = blockedX ? Math.sign(this.velocity.x) : 0;
     if (blockedX && Math.abs(moved.x) < Math.abs(this.velocity.x * dt)) this.velocity.x = moved.x / dt;
     this.coyote = this.grounded ? jump.coyoteSeconds : Math.max(0, this.coyote - dt);
     if (this.config.move.instant) this.feel(dt);
@@ -162,8 +174,8 @@ export class Locomotion {
   }
 
   /**
-   * 이번 스텝의 가로 속도. 바로 움직이는 설정(move.instant)이면 목표 속도를 그대로 준다. 내밀린 속도가 남았거나 미끄러운 바닥이면
-   * 예전처럼 가속과 감속 값으로 다가가고, 목표에 닿으면 내밀린 속도가 다 줄어든 것으로 본다.
+   * 이번 스텝의 가로 속도. 바로 움직이는 설정(move.instant)이면 목표 속도를 그대로 준다. 내밀린 속도가 남았거나, 미끄러운 바닥이거나,
+   * 지난 스텝에 막힌 쪽으로 누르면 예전처럼 가속과 감속 값으로 다가가고, 목표에 닿으면 내밀린 속도가 다 줄어든 것으로 본다.
    */
   private nextVelocityX(moveX: number, surface: Surface, dt: number): number {
     const { move, ground } = this.config;
@@ -172,8 +184,11 @@ export class Locomotion {
     // 가는 쪽으로 더 빨라질 때만 가속 값을 쓰고, 느려지거나 되돌아설 때는 감속 값을 쓴다
     const speedingUp = moveX !== 0 && vx * moveX >= 0 && Math.abs(target) > Math.abs(vx);
     const slippery = this.grounded && surface === 'slippery';
-    // 내밀린 속도보다 더 빨리 가려고 누르면 그때부터 바로 움직인다
-    if (move.instant && !slippery && (speedingUp || !this.pushed)) {
+    // 지난 스텝에 막힌 쪽으로 계속 누르면 그쪽 속도는 예전처럼 가속 값으로 다시 붙인다. 막힌 다음 스텝마다 최고 속도로 다시 밀면
+    // 캐릭터 컨트롤러가 둥근 몸이 닿은 발판 모서리를 오를 수 있는 경사로 보고 타고 올라, 떨어지던 몸이 모서리에 0.2초 넘게 걸려 있었다
+    // (2026-12-03, 등이 달린 방 바닥의 구멍 안 발판). 내밀린 속도보다 더 빨리 가려고 누르면 그때부터 바로 움직인다.
+    const intoWall = moveX * this.blockedSide > 0;
+    if (move.instant && !slippery && !intoWall && (speedingUp || !this.pushed)) {
       this.pushed = false;
       return target;
     }

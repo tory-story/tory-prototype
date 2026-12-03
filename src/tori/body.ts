@@ -423,6 +423,7 @@ export class Tori {
       position: this.at,
       velocity: motion.velocity,
       accelX: motion.accelX,
+      feltSpeed: motion.feltSpeed,
       facing: motion.facing,
       grounded: motion.grounded,
       groundY: this.groundY,
