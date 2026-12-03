@@ -145,7 +145,10 @@ const JUNK_FLOOR = 3825;
 const LOWER_BOTTOM = 3990;
 /**
  * 아래 그림의 계단(그림). 오른쪽 위에서 왼쪽 아래의 턱으로 내려온다. 위 끝은 그림에서 잰 값이다. 계단은 얇은 판으로 그려져 있지만
- * 칸 사이가 좁아 위 칸의 밑면에 머리가 걸리므로, 칸마다 아래 바닥까지 채운다. 계단 밑의 기계와 다리는 들어갈 일이 없는 그림이다.
+ * 칸 사이가 좁아 위 칸의 밑면에 머리가 걸리므로(known-issues 44번), 칸마다 한 칸 아래 칸(맨 아래 칸은 턱)의 윗면보다 RUNG만큼
+ * 아래까지 채운다. 오르내리는 칸의 앞면은 아래 칸의 윗면부터 막혀 있고, 계단 밑은 그림처럼 트여 아래 그림의 바닥을 오른쪽 벽까지
+ * 걸어 들어간다. 처음(묶음 가-2b 1부)에는 칸마다 아래 바닥까지 채워 계단 밑이 보이지 않는 벽이었다(2026-12-03 사용자 지적, known-issues 54번).
+ * 계단 밑의 기계와 그 받침대는 부딪히지 않는 그림이다.
  */
 const LOWER_STAIRS: readonly Span[] = [
   [8410, 8459, 1958], [8360, 8410, 2050], [8295, 8355, 2104], [8220, 8290, 2155], [8115, 8215, 2215],
@@ -271,7 +274,7 @@ const TERRAIN: readonly TerrainData[] = [
   // 등이 달린 방 아래로 내려가는 그림. 바닥, 계단 아래 끝의 턱, 그림의 계단, 돌아오는 임시 발판.
   block(6768, 8459, LOWER_GROUND, LOWER_BOTTOM, 'picture'),
   block(LOWER_LEDGE.left, LOWER_LEDGE.right, LOWER_LEDGE.top, LOWER_LEDGE.bottom, 'picture'),
-  ...LOWER_STAIRS.map(([left, right, top]) => block(left, right, top, LOWER_GROUND, 'picture')),
+  ...LOWER_STAIRS.map(([left, right, top], i) => block(left, right, top, (LOWER_STAIRS[i + 1]?.[2] ?? LOWER_LEDGE.top) + RUNG, 'picture')),
   ...slabs(LOWER_RUNGS_UP_TO_LEDGE, RUNG, 'added'),
   block(LOWER_FIRST_RUNG_FILL.left, LOWER_FIRST_RUNG_FILL.right, LOWER_FIRST_RUNG_FILL.top + RUNG, LOWER_FIRST_RUNG_FILL.bottom, 'added'),
   ...slabs(LOWER_RUNGS_UP_TO_HOLE, RUNG, 'added'),

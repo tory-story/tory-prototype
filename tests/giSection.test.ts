@@ -278,6 +278,13 @@ describe('기 구간(방 5)', () => {
     }
   });
 
+  it('아래 그림의 바닥에서 오른쪽으로 걸으면 뛰지 않고 계단 밑을 지나 오른쪽 벽 앞까지 간다', () => {
+    // 계단은 칸마다 한 칸 아래 칸의 윗면 밑 0.2m까지만 채워, 그림처럼 트인 계단 밑으로 바닥이 이어진다(2026-12-03, known-issues 54번)
+    const run = new Walker({ ...GI_SECTION, spawn: { x: m(6900), y: m(3698) - 0.5 } });
+    expect(run.walk(1, 6, () => run.center.x > m(8300))).toBe(true);
+    expect(run.center.y).toBeGreaterThan(m(3698) - 1);
+  });
+
   it('세로 통로 왼쪽 위 방의 지붕 끝에서 위층 왼쪽 끝 방에 들어가 끝까지 가고, 임시 발판으로 지붕에 돌아온다', () => {
     const run = new Walker({ ...GI_SECTION, spawn: { x: m(3400), y: m(-3238) - 0.5 } });
     // 지붕에서 비탈을 걸어 내려가 받침대를 지나고, 받침대 왼쪽 끝에서 떨어져 바닥에 내려서 방 왼쪽 끝까지 걷는다
