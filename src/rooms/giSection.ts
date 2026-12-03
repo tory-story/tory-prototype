@@ -47,8 +47,12 @@ const BACKDROPS: readonly BackdropData[] = [
   picture('gi-west-2', -808, -3737, 3918, 1679),
 ];
 
-/** 땅이 그림에 그려져 있는지. 그려진 땅은 배경 그림을 깔 때 따로 칠하지 않는다. */
-type Drawn = 'picture' | 'added';
+/**
+ * 땅이 그림에 그려져 있는지. 그려진 땅('picture')은 배경 그림을 깔 때 따로 칠하지 않는다. 그림에 길이 없어 개발 쪽이 놓은 땅('added')은
+ * 임시 무늬로 칠해 검은 자리에서도 보이고 임시라는 것이 드러나게 한다(2026-12-03 사용자 지시, known-issues 53번).
+ * 그림 바깥(검은 자리)에 세운 방의 테두리('edge')만 배경에 맞춘 어두운 색으로 칠한다.
+ */
+type Drawn = 'picture' | 'added' | 'edge';
 
 /** 꺾은선 바닥. 이웃한 두 점마다 아래로 bottom까지 채운 볼록 사각형 하나를 만든다. */
 function floor(points: readonly (readonly [number, number])[], bottom: number, drawn: Drawn): TerrainData[] {
@@ -63,7 +67,8 @@ function block(left: number, right: number, top: number, bottom: number, drawn: 
   return { points: [at(left, top), at(right, top), at(right, bottom), at(left, bottom)], surface: 'normal', ...look(drawn) };
 }
 
-const look = (drawn: Drawn): Pick<TerrainData, 'look'> => (drawn === 'picture' ? { look: 'picture' } : {});
+const LOOKS: Record<Drawn, Pick<TerrainData, 'look'>> = { picture: { look: 'picture' }, added: { look: 'temporary' }, edge: {} };
+const look = (drawn: Drawn): Pick<TerrainData, 'look'> => LOOKS[drawn];
 
 /** 더 놓은 발판의 두께(피그마 px). 0.2m. 두꺼우면 바로 위 발판까지의 머리 위 여유가 줄어 뛰는 자리의 폭이 좁아진다. */
 const RUNG = 30;
@@ -280,12 +285,12 @@ const TERRAIN: readonly TerrainData[] = [
   ...slabs(FAR_WEST_RUNGS, RUNG, 'added'),
   block(3060, 3110, WEST_BOTTOM, FAR_WEST_FLOOR, 'picture'),
   // 방의 테두리. 그림 바깥(검은 자리)에 세운다. 세로 통로의 왼쪽 벽은 왼쪽 위 방의 바닥 밑부터다.
-  block(-7989, -7939, -3225, 2013, 'added'),
-  block(8459, 8509, -473, LOWER_BOTTOM, 'added'),
-  block(5952, 6002, WEST_BOTTOM, -473, 'added'),
-  block(7636, 7686, -1774, -473, 'added'),
-  block(17779, 17829, -3225, -1396, 'added'),
-  block(-858, -808, -3737, FAR_WEST_BOTTOM, 'added'),
+  block(-7989, -7939, -3225, 2013, 'edge'),
+  block(8459, 8509, -473, LOWER_BOTTOM, 'edge'),
+  block(5952, 6002, WEST_BOTTOM, -473, 'edge'),
+  block(7636, 7686, -1774, -473, 'edge'),
+  block(17779, 17829, -3225, -1396, 'edge'),
+  block(-858, -808, -3737, FAR_WEST_BOTTOM, 'edge'),
 ];
 
 /** 결투 1의 결투장 왼쪽 끝과 오른쪽 끝(피그마 px). 결투장 윗단의 오른쪽 끝(15317)에서 150px(1m) 떨어져 시작한다. */

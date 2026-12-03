@@ -18,8 +18,11 @@ export type Surface = 'normal' | 'slippery';
 export interface TerrainData {
   points: readonly Point[];
   surface: Surface;
-  /** 'picture'면 배경 그림에 그려진 땅이라 그림을 깔 때 따로 칠하지 않는다. 없으면 늘 칠한다. */
-  look?: 'picture';
+  /**
+   * 'picture'면 배경 그림에 그려진 땅이라 그림을 깔 때 따로 칠하지 않는다. 'temporary'면 그림에 길이 없어 개발 쪽이 임시로 놓은 땅이라
+   * 그림을 깔든 말든 임시 무늬로 칠한다(roomView의 TEMPORARY). 없으면 늘 칠한다.
+   */
+  look?: 'picture' | 'temporary';
 }
 
 /**

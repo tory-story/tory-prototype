@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { toPx } from '../physics/world';
-import type { BoxData, DecorData, DoorData, NpcData, RecorderData, RoomData, Surface } from '../rooms/rooms';
+import type { BoxData, DecorData, DoorData, NpcData, Point, RecorderData, RoomData, Surface } from '../rooms/rooms';
 import type { Simulation } from '../sim/simulation';
 import { drawBackdrops, hasBackdrops, shadeColor, SILHOUETTE } from './backdrops';
 
@@ -23,6 +23,13 @@ const TREE_COLORS = { trunk: 0x6b5240, leaves: 0x3f6b4a };
 const BRANCH_COLOR = 0x9a6b42;
 const RECORDER_COLORS = { body: 0xd8b07a, head: 0xe6c592, eye: 0x20262d };
 const DOOR_COLORS = { panel: 0x6b5240, frame: 0x45352a };
+/**
+ * 그림에 길이 없어 개발 쪽이 임시로 놓은 땅(TerrainData.look 'temporary')의 무늬. 공사장 가림막처럼 주황 바탕에 밝은 빗금을 넣고
+ * 어두운 테를 둘러, 그림이 없는 검은 자리와 배경 그림 위 어디서나 보이고 임시라는 것이 드러나게 한다(2026-12-03 사용자 지시).
+ * 처음에는 배경에 맞춘 실루엣 색으로 칠해 검은 자리에서 보이지 않았다(known-issues 53번). 주황은 토리(초록), 상대(보라),
+ * 기록관(모래색)과 갈린다. 빗금은 방 좌표에 맞춰 긋기 때문에 이웃한 조각끼리 이어진다. 길이는 m, 테 두께는 px이다.
+ */
+const TEMPORARY = { fill: 0xe8772e, stripe: 0xf7e3c4, edge: 0x3a1c08, stripeWidth: 0.12, period: 0.3, edgeWidth: 2 };
 /** 배경 그림이 깔렸을 때의 색. 땅, 문, 나무를 어두운 실루엣으로 바꾼다(PLAN 10절 묶음 마). */
 const SILHOUETTE_SURFACE: Record<Surface, number> = { normal: SILHOUETTE.ground, slippery: SILHOUETTE.slippery };
 const SILHOUETTE_DOOR = { panel: SILHOUETTE.panel, frame: SILHOUETTE.frame };
@@ -138,13 +145,57 @@ function drawTerrain(
   const g = scene.add.graphics().setDepth(DEPTH.terrain);
   for (const { points, surface, look } of terrain) {
     if (pictureDrawn && look === 'picture') continue;
+    if (look === 'temporary') {
+      drawTemporary(g, points);
+      continue;
+    }
     g.fillStyle(colors[surface]);
-    g.beginPath();
-    points.forEach(({ x, y }, i) => (i === 0 ? g.moveTo(toPx(x), toPx(y)) : g.lineTo(toPx(x), toPx(y))));
-    g.closePath();
+    tracePolygon(g, points);
     g.fillPath();
   }
   return g;
+}
+
+function tracePolygon(g: Phaser.GameObjects.Graphics, points: readonly Point[]): void {
+  g.beginPath();
+  points.forEach(({ x, y }, i) => (i === 0 ? g.moveTo(toPx(x), toPx(y)) : g.lineTo(toPx(x), toPx(y))));
+  g.closePath();
+}
+
+/** 임시로 놓은 땅 한 조각(볼록 다각형)을 주황 바탕, 밝은 빗금, 어두운 테로 칠한다(TEMPORARY) */
+function drawTemporary(g: Phaser.GameObjects.Graphics, points: readonly Point[]): void {
+  const { fill, stripe, edge, stripeWidth, period, edgeWidth } = TEMPORARY;
+  g.fillStyle(fill);
+  tracePolygon(g, points);
+  g.fillPath();
+  // 빗금은 x + y가 같은 선을 따라 오른쪽 위로 긋는다. 한 줄은 x + y가 [start, start + stripeWidth]인 띠를 조각 안으로 자른 것이다.
+  const sums = points.map(({ x, y }) => x + y);
+  const [low, high] = [Math.min(...sums), Math.max(...sums)];
+  g.fillStyle(stripe);
+  for (let start = Math.floor(low / period) * period; start < high; start += period) {
+    const band = keepSide(keepSide(points, 1, start), -1, -(start + stripeWidth));
+    if (band.length < 3) continue;
+    tracePolygon(g, band);
+    g.fillPath();
+  }
+  g.lineStyle(edgeWidth, edge);
+  tracePolygon(g, points);
+  g.strokePath();
+}
+
+/** 볼록 다각형에서 sign·(x + y) ≥ limit인 쪽만 남긴다(한 직선으로 자르는 Sutherland-Hodgman) */
+function keepSide(points: readonly Point[], sign: 1 | -1, limit: number): Point[] {
+  const kept: Point[] = [];
+  points.forEach((p, i) => {
+    const q = points[(i + 1) % points.length];
+    const [fp, fq] = [sign * (p.x + p.y) - limit, sign * (q.x + q.y) - limit];
+    if (fp >= 0) kept.push(p);
+    if (fp * fq < 0) {
+      const t = fp / (fp - fq);
+      kept.push({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+    }
+  });
+  return kept;
 }
 
 /** 기록관의 자리표시 그림. 몸통과 머리, 토리 쪽(왼쪽)을 보는 눈 */
