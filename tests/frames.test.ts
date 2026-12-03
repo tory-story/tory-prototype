@@ -1,7 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { cloneConfig, DEFAULTS } from '../src/config/defaults';
-import { drawsFrame, FrameClock, motionOf, orderFrames, placeFrame } from '../src/view/toriFrames';
-import type { MotionInput, ToriMotion } from '../src/view/toriFrames';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
+import { initPhysics } from '../src/physics/world';
+import type { Point } from '../src/rooms/rooms';
+import { createInputState } from '../src/sim/inputState';
+import { Simulation } from '../src/sim/simulation';
+import { drawsFrame, FrameClock, FrameSettle, footLine, measureFooting, motionOf, orderFrames, placeFrame } from '../src/view/toriFrames';
+import type { FramePlace, GroundProbe, MotionInput, ToriMotion } from '../src/view/toriFrames';
+import { GI_SECTION } from '../src/rooms/giSection';
+import { ground, room } from './testRooms';
+
+beforeAll(() => initPhysics());
 
 // 디자인 담당이 그린 움직임 프레임을 고르고 놓는 계산(docs/art-spec.md의 "캐릭터 움직임 프레임", src/view/toriFrames.ts).
 // 그림 파일의 장 수와 크기는 여기서 검사하지 않는다. 디자인 담당이 그림을 올리거나 바꿔도 테스트에 걸려 배포가 멈추지 않게 하려는 것이다.
@@ -115,7 +123,7 @@ describe('움직임 프레임', () => {
     expect(place.x).toBe(body.x);
     expect(place.y).toBeCloseTo(body.y + stand, 9);
     expect(place.originX).toBeCloseTo(0.5, 9);
-    expect(place.originY).toBeCloseTo(frames.footY / CANVAS.height, 9);
+    expect(place.originY).toBeCloseTo(frames.footY1 / CANVAS.height, 9);
     // 그림의 가로세로 비는 그대로이고, 뒤집는 쪽은 크기와 따로 간다
     expect(place.height / place.width).toBeCloseTo(CANVAS.height / CANVAS.width, 9);
     expect(place.width).toBe(frames.width);
@@ -126,5 +134,167 @@ describe('움직임 프레임', () => {
     expect(Math.abs(DRAWN_LENGTH * perPx * MAP_PX_PER_M - 220)).toBeLessThan(1);
     // 공중에서도 같은 식으로 몸을 따라간다(땅을 찾지 않는다)
     expect(placeFrame(frames, CANVAS, { x: 3, y: -5 }, stand, 1).y).toBeCloseTo(-5 + stand, 9);
+  });
+});
+
+/*
+ * 걷기 프레임을 수평에 맞추고 땅의 기울기만큼 돌리기(PLAN 10절 묶음 자).
+ * 아래 점은 2026-12-04에 src/assets/tori/walk-01~04.png에서 잰 디딘 발끝이다(그림 px, 칸마다 불투명한 맨 아래 줄).
+ * 그림 파일을 바꾸면 이 표도 다시 잰다. 2번 장은 앞발 둘이 들린 장이라 뒷발만 디딘다.
+ */
+const PLANTED: readonly (readonly Point[])[] = [
+  [{ x: 455, y: 382 }, { x: 658, y: 364 }],
+  [{ x: 397, y: 387 }],
+  [{ x: 372, y: 389 }, { x: 633, y: 358 }],
+  [{ x: 447, y: 394 }, { x: 576, y: 375 }],
+];
+const STAND = DEFAULTS.torso.thickness / 2 + DEFAULTS.torso.clearance;
+
+/** 그림 위의 점(px)이 화면에 놓이는 방 좌표(m) */
+function onScreen(place: FramePlace, frames: typeof DEFAULTS.frames, index: number, point: Point): Point {
+  const perPx = place.width / CANVAS.width;
+  const lx = (point.x - frames.centerX) * perPx * place.flip;
+  const ly = (point.y - footLine(frames, index)) * perPx;
+  const [c, s] = [Math.cos(place.rotation), Math.sin(place.rotation)];
+  return { x: place.x + lx * c - ly * s, y: place.y + lx * s + ly * c };
+}
+
+/** 높이가 surface(x)인 땅을 재는 레이 */
+function probeOf(surface: (x: number) => number): GroundProbe {
+  return (x, y, max) => {
+    const ground = surface(x);
+    return ground >= y && ground - y <= max ? ground : null;
+  };
+}
+
+describe('프레임을 땅에 붙이기', () => {
+  it('평지에서 네 장 모두 디딘 앞발과 뒷발의 맨 아래가 땅에서 1cm 안이고, 어느 발도 땅에 묻히지 않는다', () => {
+    const { frames } = DEFAULTS;
+    for (const facing of [1, -1]) {
+      const body = { x: 5, y: -STAND };
+      const footing = measureFooting(frames, CANVAS, body, STAND, facing, probeOf(() => 0));
+      expect(footing).toEqual({ y: 0, angle: 0 });
+      PLANTED.forEach((points, index) => {
+        const place = placeFrame(frames, CANVAS, body, STAND, facing, index, { offset: 0, angle: 0 });
+        for (const point of points) {
+          const foot = onScreen(place, frames, index, point);
+          expect(Math.abs(foot.y), `${index + 1}번 장 ${point.x}px`).toBeLessThan(0.01);
+          expect(foot.y, `${index + 1}번 장 ${point.x}px`).toBeLessThan(0.002);
+        }
+      });
+    }
+  });
+
+  it('숙이는 각을 0으로 하면 예전처럼 그림이 돌지 않고, 땅 기울기를 끄면 판정 몸 아래에 수평으로 놓인다', () => {
+    const frames = { ...DEFAULTS.frames, levelDeg: 0, slope: false };
+    const settle = new FrameSettle();
+    const body = { x: 5, y: -1 };
+    const footing = measureFooting(frames, CANVAS, body, STAND, 1, probeOf((x) => -x * 0.4));
+    for (let i = 0; i < 30; i += 1) {
+      const place = placeFrame(frames, CANVAS, body, STAND, 1, 0, settle.update(FIXED_DT, frames, footing, true, body.y + STAND));
+      expect(place.rotation).toBe(0);
+      expect(place.y).toBeCloseTo(body.y + STAND, 9);
+    }
+  });
+
+  /** 평지(x 0~4), 비탈(4~4+run), 윗단으로 된 방. 비탈의 높이는 deg도로 오른다. */
+  function slopeRoom(deg: number, run: number) {
+    const rise = Math.tan((deg * Math.PI) / 180) * run;
+    const surface = (x: number): number => (x < 4 ? 0 : x < 4 + run ? -(x - 4) * (rise / run) : -rise);
+    return { data: room([ground(0, 4), ground(4, 4 + run, 0, rise), ground(4 + run, 4 + run + 6, rise)]), surface, top: 4 + run };
+  }
+
+  /** 판정 몸으로 걸으며 스텝마다 화면에 놓일 프레임을 구한다(view/toriView.ts와 같은 계산) */
+  function walkFrames(sim: Simulation, moveX: number, seconds: number, each: (place: FramePlace, index: number, body: Point) => void, jumpAt = -1) {
+    const { frames } = DEFAULTS;
+    const input = createInputState();
+    const settle = new FrameSettle();
+    const clock = new FrameClock();
+    const { tori } = sim;
+    input.moveX = moveX;
+    for (let step = 0; step < Math.round(seconds / FIXED_DT); step += 1) {
+      if (step === jumpAt) input.pressed.jump = true;
+      sim.step(input);
+      const body = tori.torso.translation();
+      const footing = measureFooting(frames, CANVAS, body, tori.standDistance, tori.facing, (x, y, max) => sim.groundBelow(x, y, max));
+      const offset = settle.update(FIXED_DT, frames, footing, tori.grounded, body.y + tori.standDistance);
+      clock.advance(FIXED_DT, tori.grounded && Math.abs(tori.velocity.x) > frames.walkSpeed, frames.fps);
+      const index = clock.index(4);
+      each(placeFrame(frames, CANVAS, body, tori.standDistance, tori.facing, index, offset), index, { x: body.x, y: body.y });
+    }
+  }
+
+  for (const deg of [10, 22, 29]) {
+    it(`${deg}도 비탈에서 오르막 쪽과 내리막 쪽을 보고 걸을 때 디딘 발이 땅에서 2cm 안이다`, () => {
+      const { data, surface, top } = slopeRoom(deg, 6);
+      const sim = new Simulation(cloneConfig(DEFAULTS), { ...data, spawn: { x: 1.5, y: -0.5 } }, 'B');
+      let worst = 0;
+      let checked = 0;
+      const check = (place: FramePlace, index: number, body: Point) => {
+        // 꼭짓점에서 0.6m 넘게 떨어진 비탈 위에서만 발을 잰다(꼭짓점 근처는 기울기를 따라가는 중이다)
+        if (!sim.tori.grounded || body.x < 4.6 || body.x > top - 0.6) return;
+        for (const point of PLANTED[index]) {
+          const foot = onScreen(place, DEFAULTS.frames, index, point);
+          worst = Math.max(worst, Math.abs(foot.y - surface(foot.x)));
+        }
+        checked += 1;
+      };
+      // 오르막 쪽을 보고 올라갔다가, 돌아서서 내리막 쪽을 보고 내려온다
+      walkFrames(sim, 1, 3.5, check);
+      expect(sim.tori.torso.translation().x).toBeGreaterThan(top + 0.5);
+      walkFrames(sim, -1, 3.5, check);
+      expect(sim.tori.torso.translation().x).toBeLessThan(3.5);
+      expect(checked).toBeGreaterThan(40);
+      expect(worst).toBeLessThan(0.02);
+    });
+  }
+
+  it('비탈에서 뛰고 내려앉을 때 그림의 높이와 각도가 판정 몸보다 크게 튀지 않는다', () => {
+    const { data } = slopeRoom(29, 6);
+    const sim = new Simulation(cloneConfig(DEFAULTS), { ...data, spawn: { x: 6, y: -1.6 } }, 'B');
+    const frame: number[] = [];
+    const body: number[] = [];
+    const rotation: number[] = [];
+    let airborne = 0;
+    walkFrames(
+      sim,
+      1,
+      2.5,
+      (place, _index, at) => {
+        if (!sim.tori.grounded) airborne += 1;
+        frame.push(place.y);
+        body.push(at.y);
+        rotation.push((place.rotation * 180) / Math.PI);
+      },
+      40,
+    );
+    expect(airborne).toBeGreaterThan(20);
+    const jerk = (values: number[]) => Math.max(...values.slice(2).map((v, i) => Math.abs(v - 2 * values[i + 1] + values[i])));
+    const turn = Math.max(...rotation.slice(1).map((v, i) => Math.abs(v - rotation[i])));
+    // 그림의 높이가 한 스텝에 바뀌는 빠르기의 변화는 판정 몸이 뛰고 내려앉을 때의 것보다 크지 않다
+    expect(jerk(frame)).toBeLessThan(jerk(body) + 0.005);
+    expect(turn).toBeLessThan(3.5);
+    expect(jerk(rotation)).toBeLessThan(0.6);
+  });
+
+  it('마을 오르막을 오르내릴 때 꺾은선의 꼭짓점에서 그림이 한 스텝에 2도 넘게 돌지 않는다', () => {
+    // 마을 첫째 장의 오른쪽 끝(피그마 -5400)에서 오르막을 지나 복도(-1400)까지 갔다가 돌아온다
+    const sim = new Simulation(cloneConfig(DEFAULTS), { ...GI_SECTION, spawn: { x: -5400 / 150, y: 1813 / 150 - 0.5 } }, 'B');
+    let turn = 0;
+    let where = '';
+    let previous: FramePlace | null = null;
+    const check = (place: FramePlace) => {
+      if (previous && previous.flip === place.flip) {
+        const d = (Math.abs(place.rotation - previous.rotation) * 180) / Math.PI;
+        if (d > turn) where = `${Math.round(place.x * 150)} ${place.flip} ${sim.tori.grounded} ${((place.rotation * 180) / Math.PI).toFixed(1)}`;
+        turn = Math.max(turn, d);
+      }
+      previous = place;
+    };
+    walkFrames(sim, 1, 9, check);
+    expect(sim.tori.torso.translation().x).toBeGreaterThan(-1400 / 150);
+    walkFrames(sim, -1, 9, check);
+    expect(sim.tori.torso.translation().x).toBeLessThan(-5000 / 150);
+    expect(turn, where).toBeLessThan(2);
   });
 });

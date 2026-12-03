@@ -8,7 +8,7 @@ import { firstLinkIndex } from '../tori/look';
 import type { SeveredLink, TailLink } from '../tori/tail';
 import { LegRig } from './legs';
 import { PaintSurface } from './paintSurface';
-import { drawsFrame, FrameClock, FrameSprite, motionOf, placeFrame } from './toriFrames';
+import { drawsFrame, FrameClock, FrameSettle, FrameSprite, measureFooting, motionOf, placeFrame } from './toriFrames';
 
 /** 잘린 꼬리는 토리 뒤에 온다 */
 const DEPTH = { severed: 12, body: 20 };
@@ -34,6 +34,7 @@ export class ToriView {
   private readonly body: PaintSurface;
   private readonly frames: FrameSprite;
   private readonly clock = new FrameClock();
+  private readonly settle = new FrameSettle();
   private readonly severed: PaintSurface[] = [];
 
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig) {
@@ -78,8 +79,13 @@ export class ToriView {
     const manualTail = !(this.sim.controller instanceof AutoTail);
     if (canvas && drawsFrame(frames, motion, { manualTail, cut: !pointed })) {
       // 프레임은 보는 쪽이 바뀐 순간 한 번에 뒤집는다. frames.fold를 켜면 코드 그림처럼 돌아서기의 진행을 따라 접힌다.
-      const place = placeFrame(frames, canvas, this.sim.poseOf(tori.torso), tori.standDistance, frames.fold ? flip : tori.facing);
-      this.frames.draw(this.clock.index(this.frames.count), place, config.look.detail);
+      // 땅에 있으면 뒷발과 앞발 아래의 땅을 재서 그림을 땅의 기울기만큼 돌리고 땅까지 내린다(PLAN 10절 묶음 자)
+      const body = this.sim.poseOf(tori.torso);
+      const facing = frames.fold ? flip : tori.facing;
+      const footing = measureFooting(frames, canvas, body, tori.standDistance, facing, (x, y, max) => this.sim.groundBelow(x, y, max));
+      const settle = this.settle.update(dt, frames, footing, tori.grounded, body.y + tori.standDistance);
+      const index = this.clock.index(this.frames.count);
+      this.frames.draw(index, placeFrame(frames, canvas, body, tori.standDistance, facing, index, settle), config.look.detail);
       this.body.hide();
     } else {
       this.frames.hide();

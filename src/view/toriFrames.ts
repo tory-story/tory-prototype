@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import type { GameConfig } from '../config/defaults';
 import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
+import { Follow, Glide } from '../tori/follow';
 
 /**
  * 디자인 담당이 그린 토리의 움직임 프레임을 화면에 올린다(docs/art-spec.md의 "캐릭터 움직임 프레임").
@@ -111,12 +112,30 @@ export interface FramePlace {
   height: number;
   /** 가로 배율. 1이면 그린 대로 오른쪽을 보고, -1이면 기준점을 축으로 뒤집혀 왼쪽을 본다. frames.fold를 켜면 돌아서는 동안 그 사이 값이 된다. */
   flip: number;
+  /** 기준점을 축으로 돌리는 각(라디안). 화면에서 시계 방향(오른쪽이 내려가는 쪽)이 +다. 그림을 수평에 맞추는 각과 땅의 기울기를 더한 값이다. */
+  rotation: number;
+}
+
+/** 땅에 붙이려고 판정 몸의 자리에서 더 옮기는 양. offset은 아래로 m, angle은 땅의 기울기(라디안, 오른쪽이 내려가면 +)다. */
+export interface Settle {
+  offset: number;
+  angle: number;
+}
+
+const LEVEL: Settle = { offset: 0, angle: 0 };
+const DEG = Math.PI / 180;
+
+/** index번째 장의 발이 닿는 줄(그림 px). 다섯째 장부터는 넷째 장의 줄을 쓴다. */
+export function footLine(frames: GameConfig['frames'], index: number): number {
+  const lines = [frames.footY1, frames.footY2, frames.footY3, frames.footY4];
+  return lines[Math.min(Math.max(0, index), lines.length - 1)];
 }
 
 /**
- * 프레임을 놓는 자리. 캔버스의 footY 줄이 몸통 가운데에서 standDistance 아래(서 있을 때의 땅)에 오고, centerX 줄이 몸통 가운데에 온다.
+ * 프레임을 놓는 자리. index번째 장의 발 줄이 몸통 가운데에서 standDistance 아래(서 있을 때의 땅)에 오고, centerX 줄이 몸통 가운데에 온다.
+ * 그림은 frames.levelDeg만큼 숙여 디딘 앞발과 뒷발이 같은 높이에 오게 하고, settle이 있으면 땅의 기울기만큼 더 돌리고 땅까지 옮긴다.
  * body는 판정하는 몸의 자리다. 보이는 몸통(걸음에 맞춰 오르내리고 착지하면 눌린다)을 따르지 않는 것은,
- * 그 움직임이 프레임에 이미 그려져 있고 발이 땅에서 떨어지지 않아야 해서다. 공중에서도 같은 식으로 몸을 따라간다.
+ * 그 움직임이 프레임에 이미 그려져 있고 발이 땅에서 떨어지지 않아야 해서다. 공중에서는 settle이 0이 되어 몸을 따라간다.
  */
 export function placeFrame(
   frames: GameConfig['frames'],
@@ -124,17 +143,112 @@ export function placeFrame(
   body: Point,
   standDistance: number,
   flip: number,
+  index = 0,
+  settle: Settle = LEVEL,
 ): FramePlace {
   const perPx = frames.width / canvas.width;
+  // 뒤집힌 그림은 숙이는 쪽도 반대다(코가 왼쪽에 있다)
+  const level = frames.levelDeg * DEG * (flip < 0 ? -1 : 1);
   return {
     x: body.x,
-    y: body.y + standDistance,
+    y: body.y + standDistance + settle.offset,
     originX: frames.centerX / canvas.width,
-    originY: frames.footY / canvas.height,
+    originY: footLine(frames, index) / canvas.height,
     width: frames.width,
     height: canvas.height * perPx,
     flip,
+    rotation: level + settle.angle,
   };
+}
+
+/** 땅 아래로 쏘는 레이. (x, y)에서 아래로 maxDistance 안의 땅의 y를 돌려주고, 없으면 null이다(Simulation.groundBelow). */
+export type GroundProbe = (x: number, y: number, maxDistance: number) => number | null;
+
+/** 몸통 가운데 x에서 프레임의 발 선이 놓일 땅의 높이(y, m)와 기울기(angle, 라디안, 오른쪽이 내려가면 +) */
+export interface Footing {
+  y: number;
+  angle: number;
+}
+
+/** 땅을 재는 레이를 몸통 가운데보다 이만큼(m) 위에서 쏜다. 오르막 쪽 발 아래의 땅이 몸통 가운데보다 높을 수 있어서다. */
+const PROBE_ABOVE = 0.15;
+/** 서 있을 때의 땅보다 이만큼(m) 아래까지 잰다. 50도 내리막에서 앞발 자리(0.34m 앞) 아래의 땅까지 닿는 길이다. */
+const PROBE_BELOW = 0.45;
+
+/**
+ * 뒷발, 몸통 가운데, 앞발 자리 아래의 땅을 재서 프레임의 발 선을 정한다. 발 선은 뒷발과 앞발 아래의 땅을 잇는 선이고,
+ * 볼록한 꼭짓점(언덕 마루)에서 그 선이 몸통 가운데 아래의 땅보다 낮으면 땅 위로 올린다. 그림이 땅에 파묻히지 않게 하려는 것이다.
+ * 재진 땅이 maxSlopeDeg보다 가파르게 기울면 턱이나 낭떠러지로 보고 그 자리를 빼고 잰다. 아무 땅도 없으면 null이다.
+ * facing이 음수면 그림이 왼쪽을 봐서 앞발 자리도 왼쪽이다.
+ */
+export function measureFooting(
+  frames: GameConfig['frames'],
+  canvas: { width: number; height: number },
+  body: Point,
+  standDistance: number,
+  facing: number,
+  probe: GroundProbe,
+): Footing | null {
+  const perPx = frames.width / canvas.width;
+  const side = facing < 0 ? -1 : 1;
+  const top = body.y - PROBE_ABOVE;
+  const reach = PROBE_ABOVE + standDistance + PROBE_BELOW;
+  const at = (px: number): Point | null => {
+    const x = body.x + side * (px - frames.centerX) * perPx;
+    const y = probe(x, top, reach);
+    // 레이가 땅 속에서 시작하면 거리 0으로 맞는다. 머리 위의 판 속이라 발 아래의 땅이 아니다.
+    return y === null || y <= top + 1e-6 ? null : { x, y };
+  };
+  const center = at(frames.centerX);
+  const steep = Math.tan(Math.min(89, Math.max(0, frames.maxSlopeDeg)) * DEG);
+  const reference = center?.y ?? body.y + standDistance;
+  const near = (point: Point | null): Point | null =>
+    point && Math.abs(point.y - reference) <= Math.abs(point.x - body.x) * steep + 0.02 ? point : null;
+  const feet = [near(at(frames.backFootX)), near(at(frames.frontFootX))].filter((point): point is Point => point !== null);
+  const line = feet.length === 2 ? feet : center && feet.length === 1 ? [feet[0], center] : null;
+  if (!line || Math.abs(line[1].x - line[0].x) < 1e-6) return center ? { y: center.y, angle: 0 } : null;
+  const [a, b] = line[0].x < line[1].x ? line : [line[1], line[0]];
+  const slope = (b.y - a.y) / (b.x - a.x);
+  const y = a.y + (body.x - a.x) * slope;
+  return { y: center ? Math.min(y, center.y) : y, angle: Math.atan(slope) };
+}
+
+/**
+ * 땅에 붙이는 양(Settle)을 부드럽게 옮긴다. 기울기는 2차 추종(slopeHz)으로 따라가 꺾은선의 꼭짓점에서 튀지 않는다.
+ * 땅에 있는지 공중인지가 바뀌면 땅까지 옮기는 높이는 landSeconds, 기울기는 tiltSeconds 동안 최소 저크 곡선으로 옮겨 가,
+ * 뛰고 내려앉는 순간에도 그림이 튀지 않는다(known-issues 33번). 높이는 공중에서 판정 몸을 따르고, 땅에서는 따라가지 않고 그대로 쓴다.
+ * 비탈을 걷는 동안 높이를 늦게 따라가면 발이 뜨거나 땅에 묻힌다.
+ */
+export class FrameSettle {
+  private readonly angle = new Follow();
+  private readonly lift = new Glide(0);
+  private readonly tilt = new Glide(0);
+  private offset = 0;
+  private started = false;
+
+  /**
+   * dt초가 지났다. footing은 지금 잰 땅이고(없으면 null), grounded는 판정 몸이 땅에 있는지다.
+   * bodyGround는 판정 몸을 따를 때의 발 선 높이(body.y + standDistance)다.
+   */
+  update(dt: number, frames: GameConfig['frames'], footing: Footing | null, grounded: boolean, bodyGround: number): Settle {
+    const on = frames.slope && grounded && footing !== null;
+    // 높이와 기울기는 땅에 있을 때만 새로 잰다. 뛰어오른 뒤에는 마지막 값을 줄여 가며 판정 몸을 따른다.
+    if (on) this.offset = footing.y - bodyGround;
+    if (!this.started) {
+      this.started = true;
+      this.angle.reset(on ? footing.angle : 0);
+      this.lift.reset(on ? 1 : 0);
+      this.tilt.reset(on ? 1 : 0);
+    } else if (dt > 0) {
+      // 공중에서 다 수평이 된 뒤 내려앉으면 그 땅의 기울기에서 시작한다. 예전 땅의 기울기에서 출발하지 않게 한다.
+      if (on && this.tilt.value <= 0) this.angle.reset(footing.angle);
+      else if (on) this.angle.update(dt, footing.angle, { hz: frames.slopeHz, damping: 1, response: 0 });
+      this.lift.update(dt, on ? 1 : 0, frames.landSeconds);
+      this.tilt.update(dt, on ? 1 : 0, frames.tiltSeconds);
+    }
+    const weight = (glide: Glide) => Math.min(1, Math.max(0, glide.value));
+    return { offset: weight(this.lift) * this.offset, angle: weight(this.tilt) * this.angle.value };
+  }
 }
 
 // ---- 화면에 올리기 ----
@@ -243,6 +357,7 @@ export class FrameSprite {
       .setOrigin(place.originX, place.originY)
       .setPosition(toPx(place.x), toPx(place.y))
       .setScale((toPx(place.width) / width) * place.flip, toPx(place.height) / height)
+      .setRotation(place.rotation)
       .setVisible(true);
   }
 

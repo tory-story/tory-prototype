@@ -288,7 +288,18 @@ export interface GameConfig extends OpponentGroups {
     walkSpeed: number;
     width: number;
     centerX: number;
-    footY: number;
+    levelDeg: number;
+    footY1: number;
+    footY2: number;
+    footY3: number;
+    footY4: number;
+    slope: boolean;
+    backFootX: number;
+    frontFootX: number;
+    slopeHz: number;
+    maxSlopeDeg: number;
+    landSeconds: number;
+    tiltSeconds: number;
   };
 }
 
@@ -347,7 +358,7 @@ export const DEFAULTS: GameConfig = {
     attackDamping: 0.8,
   },
   // 몸 치수는 2026-12-02에 디자인 담당의 걷기 프레임(src/assets/tori/walk-01~04.png)에서 다시 쟀다(docs/art-spec.md의 "몸 치수를 프레임에 맞춘 값").
-  // 프레임 그림 1px은 0.00181m(그림 810px이 화면 220px, 150px이 1m)이고, 몸 가운데는 프레임의 x 434(frames.centerX), 땅은 y 394(frames.footY)다.
+  // 프레임 그림 1px은 0.00181m(그림 810px이 화면 220px, 150px이 1m)이고, 몸 가운데는 프레임의 x 434(frames.centerX), 땅은 y 394(그때의 frames.footY, 2026-12-04에 장마다 따로 두었다)다.
   // 그 몸 가운데는 뒷다리 바로 앞이라, 어깨와 머리는 앞으로 멀고 엉덩이는 가깝다. 예전 값은 2026-11-30 도마뱀 그림에서 잰 것이다.
   torso: {
     length: 0.5, // 맞는 판정의 몸통 캡슐 길이. 어깨와 엉덩이 가운데(몸 가운데 0.11m 앞)에 놓여, 꼬리가 나오는 엉덩이 뒤(프레임 x 345)에서 가슴 앞(x 630)까지 덮는다. 예전 1
@@ -599,7 +610,23 @@ export const DEFAULTS: GameConfig = {
     walkSpeed: 0.15, // 땅에서 이 빠르기(m/s)보다 빠르게 움직이면 걷는 것으로 본다. 걸음 박자(src/tori/pose.ts)가 도는 빠르기와 같다
     width: 1.57, // 프레임 캔버스의 가로(868px)를 이만큼(m)으로 놓는다. 그림 속 토리(가로 약 810px)가 디자인 담당이 지정한 220px(150px이 1m)이 되는 값이다
     centerX: 434, // 캔버스에서 몸통 가운데로 삼는 x(그림 px). 캔버스 가로의 가운데다. 이 줄을 축으로 좌우를 뒤집는다
-    footY: 394, // 캔버스에서 땅에 닿는 줄의 y(그림 px). 네 장의 발바닥 맨 아래 줄은 384, 388, 389, 394다
+    // 걷기 프레임 네 장은 코를 든 쪽으로 기울게 그려져, 디딘 앞발의 맨 아래가 디딘 뒷발보다 그림 px로 19~36px 높다(2026-12-04 측정).
+    // 그림 파일은 고치지 않고, 네 장을 같은 각만큼 숙여 놓는다. 장마다 다르게 돌리면 걸을 때 그림이 흔들린다.
+    // 6.3도에서 1, 3, 4번 장은 디딘 앞발과 뒷발의 맨 아래 차이가 4.6px(0.84cm) 안이다. 2번 장은 앞발 둘이 들린 장이라 뒷발만 땅에 닿는다.
+    levelDeg: 6.3,
+    // 장마다 발이 닿는 줄(그림 px). 몸통 가운데 줄(centerX)에서, 숙인 뒤 가장 낮은 발끝을 지나는 수평선이 원래 그림에서 있는 y다.
+    // 숙이기 전 네 장의 발바닥 맨 아래 줄은 384, 388, 389, 394였다. 다섯째 장부터는 footY4를 쓴다.
+    footY1: 389,
+    footY2: 383,
+    footY3: 382,
+    footY4: 395,
+    slope: true, // 땅에 있을 때 프레임을 땅의 기울기만큼 돌린다. 끄면 예전처럼 늘 수평으로, 판정 몸 아래에 놓는다
+    backFootX: 360, // 땅의 기울기를 재는 뒷발 자리(그림 px). 네 장의 디딘 뒷발 끝은 x 372~455이고, 그보다 조금 뒤를 잰다
+    frontFootX: 670, // 앞발 자리(그림 px). 디딘 앞발 끝은 x 568~658이다. 둘 사이가 넓을수록 꼭짓점에서 그림이 천천히 돈다(380과 650에서는 마을 오르막 아래 끝에서 한 스텝에 2.2도였다)
+    slopeHz: 4.5, // 그림의 각도가 땅의 기울기를 따라가는 빠르기(Hz). 꺾은선의 꼭짓점을 지날 때 튀지 않게 한다. 마을 오르막에서 한 스텝에 1.94도까지 돈다(6에서는 2.4도). 4로 낮추면 29도 비탈에서 발이 2cm 넘게 뜬다
+    maxSlopeDeg: 50, // 이보다 가파르게 재진 땅은 턱이나 낭떠러지로 보고 기울기를 재는 데 쓰지 않는다. 맵의 가장 가파른 비탈은 44도다
+    landSeconds: 0.15, // 뛰거나 내려앉을 때, 판정 몸을 따르는 공중 자리와 땅에 붙인 자리 사이를 옮겨 가는 시간(초)
+    tiltSeconds: 0.3, // 뛰어오르면 땅의 기울기에서 수평으로, 내려앉으면 수평에서 땅의 기울기로 돌아가는 시간(초)
   },
 };
 
@@ -844,7 +871,18 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'frames.walkSpeed': { label: '걷기로 보는 빠르기 (m/s)', min: 0, max: 2, step: 0.05 },
   'frames.width': { label: '그림 가로 (m)', min: 0.5, max: 4, step: 0.01 },
   'frames.centerX': { label: '몸통 가운데 (그림 px)', min: 0, max: 868, step: 1 },
-  'frames.footY': { label: '발바닥 줄 (그림 px)', min: 0, max: 425, step: 1 },
+  'frames.levelDeg': { label: '그림 숙이기 (도)', min: -15, max: 15, step: 0.1 },
+  'frames.footY1': { label: '1번 장 발 줄 (그림 px)', min: 0, max: 425, step: 1 },
+  'frames.footY2': { label: '2번 장 발 줄 (그림 px)', min: 0, max: 425, step: 1 },
+  'frames.footY3': { label: '3번 장 발 줄 (그림 px)', min: 0, max: 425, step: 1 },
+  'frames.footY4': { label: '4번 장 발 줄 (그림 px)', min: 0, max: 425, step: 1 },
+  'frames.slope': { label: '땅 기울기 따라 돌리기' },
+  'frames.backFootX': { label: '뒷발 자리 (그림 px)', min: 0, max: 868, step: 1 },
+  'frames.frontFootX': { label: '앞발 자리 (그림 px)', min: 0, max: 868, step: 1 },
+  'frames.slopeHz': { label: '기울기 따라가기 (Hz)', min: 1, max: 20, step: 0.5 },
+  'frames.maxSlopeDeg': { label: '기울기로 보는 한계 (도)', min: 10, max: 80, step: 1 },
+  'frames.landSeconds': { label: '뛰고 내려앉을 때 옮기기 (초)', min: 0.02, max: 0.5, step: 0.01 },
+  'frames.tiltSeconds': { label: '뛰고 내려앉을 때 돌기 (초)', min: 0.02, max: 1, step: 0.01 },
 };
 
 /** 튜닝 패널의 묶음 이름. 키는 DEFAULTS의 첫 단계 이름이다. */
