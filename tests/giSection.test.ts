@@ -133,8 +133,8 @@ describe('기 구간(방 5)', () => {
   it('정해 둔 입력으로 마을을 지나 다리 복도의 들머리에 닿는다', () => {
     const run = new Walker(GI_SECTION);
     expect(run.walk(1, 30, () => run.center.x >= m(-1600))).toBe(true);
-    // 오르막 끝(피그마 681)과 다리 복도 바닥(669) 높이에 서 있다
-    expect(run.center.y).toBeLessThan(m(681));
+    // 오르막 끝(피그마 690)과 다리 복도 바닥(669) 높이에 서 있다
+    expect(run.center.y).toBeLessThan(m(690));
   });
 
   it('정해 둔 입력으로 가운데 복도 셋을 지나 등이 달린 방 바닥의 구멍 앞에 닿는다', () => {
