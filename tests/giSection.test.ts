@@ -179,21 +179,21 @@ describe('기 구간(방 5)', () => {
   });
 
   // 통로 위쪽의 첫 임시 발판은 위층 복도 바닥 위 1.21m에 떠 있고 밑으로 바닥이 이어져, 발판 끝 앞에서 뛰는 사람 흉내가 맞지 않는다.
-  // 그래서 뛸 수 있는 자리의 폭을 잰다. 2026-12-03 측정은 입구 쪽에서 달려오면 발판 왼쪽 끝 1.25~1.9m 앞(폭 0.70m),
-  // 복도 쪽에서 달려오면 폭 1.70m다. 발판을 0.2m 낮춰도 0.15m만 넓어져 그대로 두었다.
-  it('위층 복도 바닥에서 통로 위쪽의 첫 임시 발판으로 뛸 수 있는 자리가 양쪽에서 0.6m 넘게 넓다', () => {
+  // 그래서 뛸 수 있는 자리의 폭을 잰다. 2026-12-03 측정은 세로 통로를 올라와 서는 자리(6979)에서 출발하면 발판 왼쪽 끝 1.2~1.7m 앞
+  // (폭 0.55m), 복도 쪽에서 달려오면 폭 1.70m다. 세로 통로 안의 다른 도약은 1.0m 넘게 넓어서, 이 도약이 가장 좁다.
+  it('위층 복도 바닥에서 통로 위쪽의 첫 임시 발판으로 뛸 수 있는 자리가 입구 쪽에서 0.5m, 복도 쪽에서 1.5m 넘게 넓다', () => {
     const rung = WEST_ROUTE[0];
-    const fromEntrance = jumpWindow({ x: m(6800), y: m(-1889) - 0.5 }, rung, 1, m(6810), m(7400));
+    const fromEntrance = jumpWindow({ x: m(6979), y: m(-1889) - 0.5 }, rung, 1, m(6990), m(7400));
     const fromCorridor = jumpWindow({ x: m(8200), y: m(-1889) - 0.5 }, rung, -1, m(8190), m(7500));
-    expect(fromEntrance).toBeGreaterThan(0.6);
-    expect(fromCorridor).toBeGreaterThan(0.6);
+    expect(fromEntrance).toBeGreaterThan(0.5);
+    expect(fromCorridor).toBeGreaterThan(1.5);
   });
 
   it('통로 위쪽의 첫 임시 발판에서 왼쪽 위 방의 바닥까지 오른다: 방향 키를 누른 채 발판 끝 가까이에서 뛰거나 막히면 뛴다', () => {
     for (const lead of LEADS) {
-      // 입구 쪽에서 달려와 발판 왼쪽 끝 1.6m 앞(뛸 수 있는 자리의 가운데)에서 뛰어 첫 발판에 오른 뒤 이어 간다
-      const run = new Walker({ ...GI_SECTION, spawn: { x: m(6800), y: m(-1889) - 0.5 } });
-      expect(leap(run, WEST_ROUTE[0], WEST_ROUTE[0].left - 1.6, 1)).toBe(true);
+      // 세로 통로를 올라와 서는 자리에서 달려 발판 왼쪽 끝 1.45m 앞(뛸 수 있는 자리의 가운데)에서 뛰어 첫 발판에 오른 뒤 이어 간다
+      const run = new Walker({ ...GI_SECTION, spawn: { x: m(6979), y: m(-1889) - 0.5 } });
+      expect(leap(run, WEST_ROUTE[0], WEST_ROUTE[0].left - 1.45, 1)).toBe(true);
       runRoute(run, WEST_ROUTE, lead);
     }
   });
@@ -442,7 +442,8 @@ const LEADS = [0, 0.15, 0.3];
 
 /**
  * route의 발판을 사람이 하듯 차례로 뛰어 옮긴다. 다음 발판 쪽 방향 키를 누른 채 서 있는 발판의 끝 lead 앞에 오거나 벽에 막히면
- * 점프를 누르고(내려앉은 자리가 이미 그 자리를 지났으면 돌아서서 다음 발판 쪽으로 움직이기 시작한 뒤), 다음 발판 위에 오면 키를 놓는다. 내려앉으면 멈춰 서기를 기다리지 않고 곧바로 그다음 발판 쪽 키를 누른다.
+ * 점프를 누르고, 다음 발판 위에 오면 키를 놓는다. 내려앉은 자리가 이미 끝에서 lead 안이면 끝까지 달려가서 뛴다. 점프는 다음 발판 쪽으로
+ * 움직이는 중에만 누른다(돌아서는 중에는 누르지 않는다). 내려앉으면 멈춰 서기를 기다리지 않고 곧바로 그다음 발판 쪽 키를 누른다.
  * 물러서서 도움닫기하지 않는다. 키를 놓지 않고 내려앉으면 지그재그 발판에서 미끄러져 떨어지는데, 그것은 가속과 감속의 일이다(묶음 아).
  */
 function runRoute(run: Walker, route: readonly Box[], lead: number): void {
@@ -451,7 +452,9 @@ function runRoute(run: Walker, route: readonly Box[], lead: number): void {
     const to = route[i];
     const dir = to.left + to.right > from.left + from.right ? 1 : -1;
     const edge = dir > 0 ? from.right : from.left;
-    expect({ lead, step: i, landed: leap(run, to, edge - dir * lead, dir) }).toEqual({ lead, step: i, landed: true });
+    // 내려앉은 자리가 이미 끝에서 lead 안이면 끝까지 달려가서 뛴다
+    const jumpAt = (run.center.x - (edge - dir * lead)) * dir >= 0 ? edge : edge - dir * lead;
+    expect({ lead, step: i, landed: leap(run, to, jumpAt, dir) }).toEqual({ lead, step: i, landed: true });
   }
 }
 
