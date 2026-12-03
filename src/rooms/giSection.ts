@@ -154,6 +154,13 @@ const LOWER_LEDGE = { left: 6768, right: 7470, top: 2700, bottom: 2900 };
  */
 const HOLE_STEP: Span = [7376, 7556, 620];
 /**
+ * 둘째 계단(474)의 왼쪽 끝 밑을 구멍 위 발판의 높이까지 채운 기둥. 계단은 얇은 판이라, 기둥이 없으면 구멍 위 발판에서 계단 밑으로
+ * 걸어 들어가 뛰다가 머리가 판 밑면에 걸려 구멍으로 떨어진다. 바닥에서 뛰어 이 발판에 내려앉으면 방향 키를 누른 채 계단 밑까지
+ * 미끄러지므로, 기본 가속(9m/s²)으로는 발판 가운데에서 뛸 수 있는 폭이 0.10m였다(2026-12-03 측정, known-issues 50번).
+ * 기둥이 있으면 머리가 기둥에 막혀 발판 위에 서고, 거기서 뛰면 턱을 오르듯 계단에 오른다. 기둥 밑은 구멍으로 떨어지는 길보다 높다.
+ */
+const HOLE_STEP_PILLAR = { left: 7616, right: 7716, top: 474 + RUNG, bottom: 640 };
+/**
  * 아래 그림의 바닥에서 턱으로 오르는 임시 발판 7개. 계단이 턱의 오른쪽 위를 덮고 있어 오른쪽에서는 오르지 못하므로,
  * 폐품 방의 오른쪽 위에서 두 줄로 번갈아 올라 턱의 왼쪽 끝으로 올라선다. 첫 발판은 아래 그림의 바닥과 거의 같은 높이라 걸어서 오른다.
  */
@@ -162,12 +169,20 @@ const LOWER_RUNGS_UP_TO_LEDGE: readonly Span[] = [
   [6510, 6748, 3122], [6040, 6300, 2981], [6510, 6748, 2841],
 ];
 /**
+ * 첫 발판 밑을 폐품 방 바닥까지 채운 덩어리. 얇은 판 그대로면 폐품 방 바닥에서 오른쪽으로 걷다가 판 밑으로 들어가 아래 그림의 바닥 턱(0.85m)에
+ * 막히고, 거기서 뛰면 머리가 판 밑면에 걸려 오르지 못한다(2026-12-03 측정, known-issues 50번). 채우면 폐품 방 바닥에서 0.94m 턱이 되어
+ * 벽 앞에서 뛰어도 오른다. 아래 그림의 바닥 쪽에서 걸어 오르는 것은 그대로다.
+ */
+const LOWER_FIRST_RUNG_FILL = { left: 6510, right: 6768, top: 3684, bottom: JUNK_FLOOR };
+/**
  * 계단의 윗부분(8115~8215)에서 구멍 안을 두 줄로 번갈아 올라 등이 달린 방 바닥의 오른쪽(7956~)으로 돌아오는 임시 발판 9개. 높이 차 148px.
  * 바닥 오른쪽에서는 가-1에서 놓은 턱과 계단으로 주 경로에 다시 오른다. 맨 위 발판을 왼쪽 줄에 두면 구멍 위 임시 발판이 바로 위를 덮어
  * 바닥으로 뛸 때 몸 뒤쪽이 걸리므로, 오른쪽 줄에서 끝낸다.
+ * 첫 발판만 오른쪽으로 44px(0.29m) 늘렸다. 계단의 위쪽 칸은 몸보다 좁아 칸 끝 0.1m 앞에서 이미 땅에서 떨어지므로, 계단 위에서 뛰는 폭이
+ * 0.35m였다. 늘리면 0.70m다(2026-12-03 측정). 늘린 끝 밑의 계단까지는 1.8m라 계단을 오를 때 머리가 닿지 않는다.
  */
 const LOWER_RUNGS_UP_TO_HOLE: readonly Span[] = [
-  [7716, 7946, 2067], [7236, 7506, 1920], [7716, 7946, 1772], [7236, 7506, 1624], [7716, 7946, 1477],
+  [7716, 7990, 2067], [7236, 7506, 1920], [7716, 7946, 1772], [7236, 7506, 1624], [7716, 7946, 1477],
   [7236, 7506, 1329], [7716, 7946, 1181], [7236, 7506, 1034], [7716, 7946, 886],
 ];
 
@@ -214,6 +229,7 @@ const TERRAIN: readonly TerrainData[] = [
   // 턱 앞에서 뛸 때 몸 뒤쪽이 둘째 계단에 걸리지 않게, 둘째 계단은 턱에서 1.4m 떨어뜨린다.
   block(8126, 8459, 606, 738, 'added'),
   block(7616, 7916, 474, 474 + RUNG, 'added'),
+  block(HOLE_STEP_PILLAR.left, HOLE_STEP_PILLAR.right, HOLE_STEP_PILLAR.top, HOLE_STEP_PILLAR.bottom, 'added'),
   block(R.left, 7406, 342, 342 + RUNG, 'added'),
   // 세로 통로
   ...ladder,
@@ -239,6 +255,7 @@ const TERRAIN: readonly TerrainData[] = [
   block(LOWER_LEDGE.left, LOWER_LEDGE.right, LOWER_LEDGE.top, LOWER_LEDGE.bottom, 'picture'),
   ...LOWER_STAIRS.map(([left, right, top]) => block(left, right, top, LOWER_GROUND, 'picture')),
   ...slabs(LOWER_RUNGS_UP_TO_LEDGE, RUNG, 'added'),
+  block(LOWER_FIRST_RUNG_FILL.left, LOWER_FIRST_RUNG_FILL.right, LOWER_FIRST_RUNG_FILL.top + RUNG, LOWER_FIRST_RUNG_FILL.bottom, 'added'),
   ...slabs(LOWER_RUNGS_UP_TO_HOLE, RUNG, 'added'),
   // 폐품 방. 바닥은 아래 그림의 바닥보다 0.85m 낮다. 왼쪽의 폐품 더미는 약 44도로 오르다가 천장까지 막힌다.
   ...floor([[4480, 3440], [4880, JUNK_FLOOR], [6768, JUNK_FLOOR]], LOWER_BOTTOM, 'picture'),

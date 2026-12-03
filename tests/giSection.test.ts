@@ -161,6 +161,34 @@ describe('기 구간(방 5)', () => {
     expect(run.center.y).toBeGreaterThan(m(738) - 1);
   });
 
+  // 사람이 하듯 지나간다(2026-12-03). 위 테스트들은 뛰기 전에 멈춰 서고 물러서서 도움닫기하지만, 사람은 방향 키를 누른 채 달리다가
+  // 발판 끝이 가까워지거나 벽에 막히면 점프를 누른다. 기본 가속에서 그렇게 하면 구멍 위 발판에서 둘째 계단으로 오르지 못했다(known-issues 50번).
+  // 점프를 누르는 자리(발판 끝에서 LEADS만큼 앞)를 바꿔 가며 모두 지나가야 한다.
+  it('구멍 위 발판을 건너 긴 발판에 오른다: 방향 키를 누른 채 발판 끝 가까이에서 뛰기만 한다', () => {
+    for (const lead of LEADS) {
+      const run = new Walker({ ...GI_SECTION, spawn: { x: m(6700), y: m(738) - 0.5 } });
+      runRoute(run, [box(6400, 7226, 738), ...SHAFT_ROUTE.slice(0, 4)], lead);
+    }
+  });
+
+  it('구멍으로 걸어 내려가 폐품 방 바닥에 닿는다: 방향 키만 누르고, 막히면 뛴다', () => {
+    const run = new Walker({ ...GI_SECTION, spawn: { x: m(7000), y: m(738) - 0.5 } });
+    expect(run.walk(1, 6, () => run.center.y > m(2300))).toBe(true);
+    expect(walkJumping(run, -1, 40, () => run.center.x < m(6400) && run.center.y > m(3825) - 1)).toBe(true);
+  });
+
+  it('폐품 방 바닥에서 다시 올라와 등이 달린 방 바닥의 오른쪽을 거쳐 긴 발판에 오른다: 방향 키를 누른 채 발판 끝 가까이에서 뛰거나 막히면 뛴다', () => {
+    for (const lead of LEADS) {
+      const run = new Walker({ ...GI_SECTION, spawn: { x: m(5200), y: m(3825) - 0.5 } });
+      runRoute(run, [box(4880, 6768, 3825), ...LOWER_TO_LEDGE], lead);
+      // 턱에서 오른쪽으로 걸으며 막힐 때마다 뛰어 계단 위쪽 끝의 벽에 닿는다. 맨 위 두 칸은 벽에 머리가 닿아 몸이 올라서지 못하고,
+      // 몸통 중심이 8353에서 막힌다. 키를 놓고 내려선 칸에서 돌아서서 계단 위쪽 칸들(8220~)의 왼쪽 끝에서 구멍 안의 첫 발판으로 뛴다.
+      expect({ lead, top: walkJumping(run, 1, 20, () => run.center.x >= m(8340)) }).toEqual({ lead, top: true });
+      run.walk(0, 2, () => run.sim.tori.grounded && Math.abs(run.sim.tori.velocity.x) < 0.05);
+      runRoute(run, [box(8220, 8459, 2155), ...HOLE_UP, box(8126, 8459, 606), ...SHAFT_ROUTE.slice(1, 4)], lead);
+    }
+  });
+
   it('아래 그림과 폐품 방의 어느 발판에서도 왼쪽으로 걸으면 폐품 방 바닥에 닿는다', () => {
     // 계단 위 끝과 가운데, 턱, 구멍 안의 두 줄 발판, 아래 그림의 바닥, 폐품 방 쪽 임시 발판
     const spots = [
@@ -329,7 +357,7 @@ const LOWER_TO_LEDGE = [
 
 /** 아래 그림의 계단 윗부분(8115~8215)에서 구멍 안의 두 줄 발판 9개를 올라 등이 달린 방 바닥의 오른쪽에 서는 길 */
 const HOLE_UP = [
-  box(7716, 7946, 2067), box(7236, 7506, 1920), box(7716, 7946, 1772), box(7236, 7506, 1624), box(7716, 7946, 1477),
+  box(7716, 7990, 2067), box(7236, 7506, 1920), box(7716, 7946, 1772), box(7236, 7506, 1624), box(7716, 7946, 1477),
   box(7236, 7506, 1329), box(7716, 7946, 1181), box(7236, 7506, 1034), box(7716, 7946, 886),
   box(7956, 8459, 738),
 ];
@@ -380,6 +408,49 @@ const WEST_ROUTE = [
 /** 위층 복도 입구에서 세로 통로 위쪽을 올라 왼쪽 위 방의 바닥에 선다. 첫 발판은 입구 바닥에서 발판 왼쪽 끝 1.4m 앞에서 뛴다(오르는 폭 1.2~1.6m). */
 function climbWest(run: Walker): void {
   climbRoute(run, WEST_ROUTE, WEST_ROUTE[0].left - 1.4);
+}
+
+/** 사람이 점프를 누르는 자리. 서 있는 발판의 끝에서 이만큼(m) 앞이다. 0은 끝을 막 지난 순간이다(떨어진 뒤 0.1초 동안 점프를 받아 준다). */
+const LEADS = [0, 0.15, 0.3];
+
+/**
+ * route의 발판을 사람이 하듯 차례로 뛰어 옮긴다. 다음 발판 쪽 방향 키를 누른 채 서 있는 발판의 끝 lead 앞에 오거나 벽에 막히면
+ * 점프를 누르고(내려앉은 자리가 이미 그 자리를 지났으면 돌아서서 다음 발판 쪽으로 움직이기 시작한 뒤), 다음 발판 위에 오면 키를 놓는다. 내려앉으면 멈춰 서기를 기다리지 않고 곧바로 그다음 발판 쪽 키를 누른다.
+ * 물러서서 도움닫기하지 않는다. 키를 놓지 않고 내려앉으면 지그재그 발판에서 미끄러져 떨어지는데, 그것은 가속과 감속의 일이다(묶음 아).
+ */
+function runRoute(run: Walker, route: readonly Box[], lead: number): void {
+  for (let i = 1; i < route.length; i += 1) {
+    const from = route[i - 1];
+    const to = route[i];
+    const dir = to.left + to.right > from.left + from.right ? 1 : -1;
+    const edge = dir > 0 ? from.right : from.left;
+    expect({ lead, step: i, landed: leap(run, to, edge - dir * lead, dir) }).toEqual({ lead, step: i, landed: true });
+  }
+}
+
+/** 방향 키를 누른 채 다음 발판 쪽으로 움직이며 jumpAt을 지나거나, 벽에 막히면 뛴다. to 위에 오면 키를 놓고, 내려앉으면 참이다. */
+function leap(run: Walker, to: Box, jumpAt: number, dir: number): boolean {
+  let jumped = false;
+  let stuck = 0;
+  let still = 0;
+  let last = run.center;
+  for (let i = 0; i < Math.round(4 / FIXED_DT); i += 1) {
+    const p = run.center;
+    run.input.moveX = jumped && p.x > to.left && p.x < to.right && p.y < to.top ? 0 : dir;
+    stuck = Math.abs(p.x - last.x) < 1e-4 ? stuck + 1 : 0;
+    last = p;
+    const toward = run.sim.tori.velocity.x * dir > 0;
+    if (!jumped && ((toward && (p.x - jumpAt) * dir >= 0) || stuck > 3)) {
+      run.input.pressed.jump = true;
+      jumped = true;
+    }
+    run.sim.step(run.input);
+    const q = run.center;
+    const on = q.x > to.left && q.x < to.right && q.y < to.top && q.y > to.top - 1;
+    still = jumped && on && run.sim.tori.grounded ? still + 1 : 0;
+    if (still > 2) return true;
+  }
+  return false;
 }
 
 /**
