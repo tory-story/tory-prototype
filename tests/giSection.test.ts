@@ -171,6 +171,33 @@ describe('기 구간(방 5)', () => {
     }
   });
 
+  it('세로 통로를 올라 위층 복도 입구에 선다: 방향 키를 누른 채 발판 끝 가까이에서 뛰거나 막히면 뛴다', () => {
+    for (const lead of LEADS) {
+      const run = new Walker({ ...GI_SECTION, spawn: { x: m(6700), y: m(738) - 0.5 } });
+      runRoute(run, [box(6400, 7226, 738), ...SHAFT_ROUTE], lead);
+    }
+  });
+
+  // 통로 위쪽의 첫 임시 발판은 위층 복도 바닥 위 1.21m에 떠 있고 밑으로 바닥이 이어져, 발판 끝 앞에서 뛰는 사람 흉내가 맞지 않는다.
+  // 그래서 뛸 수 있는 자리의 폭을 잰다. 2026-12-03 측정은 입구 쪽에서 달려오면 발판 왼쪽 끝 1.25~1.9m 앞(폭 0.70m),
+  // 복도 쪽에서 달려오면 폭 1.70m다. 발판을 0.2m 낮춰도 0.15m만 넓어져 그대로 두었다.
+  it('위층 복도 바닥에서 통로 위쪽의 첫 임시 발판으로 뛸 수 있는 자리가 양쪽에서 0.6m 넘게 넓다', () => {
+    const rung = WEST_ROUTE[0];
+    const fromEntrance = jumpWindow({ x: m(6800), y: m(-1889) - 0.5 }, rung, 1, m(6810), m(7400));
+    const fromCorridor = jumpWindow({ x: m(8200), y: m(-1889) - 0.5 }, rung, -1, m(8190), m(7500));
+    expect(fromEntrance).toBeGreaterThan(0.6);
+    expect(fromCorridor).toBeGreaterThan(0.6);
+  });
+
+  it('통로 위쪽의 첫 임시 발판에서 왼쪽 위 방의 바닥까지 오른다: 방향 키를 누른 채 발판 끝 가까이에서 뛰거나 막히면 뛴다', () => {
+    for (const lead of LEADS) {
+      // 입구 쪽에서 달려와 발판 왼쪽 끝 1.6m 앞(뛸 수 있는 자리의 가운데)에서 뛰어 첫 발판에 오른 뒤 이어 간다
+      const run = new Walker({ ...GI_SECTION, spawn: { x: m(6800), y: m(-1889) - 0.5 } });
+      expect(leap(run, WEST_ROUTE[0], WEST_ROUTE[0].left - 1.6, 1)).toBe(true);
+      runRoute(run, WEST_ROUTE, lead);
+    }
+  });
+
   it('구멍으로 걸어 내려가 폐품 방 바닥에 닿는다: 방향 키만 누르고, 막히면 뛴다', () => {
     const run = new Walker({ ...GI_SECTION, spawn: { x: m(7000), y: m(738) - 0.5 } });
     expect(run.walk(1, 6, () => run.center.y > m(2300))).toBe(true);
@@ -451,6 +478,20 @@ function leap(run: Walker, to: Box, jumpAt: number, dir: number): boolean {
     if (still > 2) return true;
   }
   return false;
+}
+
+/**
+ * start에서 dir 쪽으로 달려 몸통 중심이 각 자리를 지날 때 뛰어 보고(from에서 to까지 0.05m 간격), to에 내려앉은 자리의 수에 0.05m를 곱해 돌려준다.
+ * 막히면 그 자리에서 뛴다. 자리마다 새로 시작한다.
+ */
+function jumpWindow(start: Point, to: Box, dir: number, from: number, until: number): number {
+  let count = 0;
+  for (let x = from; (until - x) * dir >= 0; x += dir * 0.05) {
+    const run = new Walker({ ...GI_SECTION, spawn: start });
+    run.walk(0, 40 * FIXED_DT, () => false);
+    if (leap(run, to, x, dir)) count += 1;
+  }
+  return count * 0.05;
 }
 
 /**
