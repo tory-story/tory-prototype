@@ -24,6 +24,7 @@ export const DEG = Math.PI / 180;
 export interface GameConfig extends OpponentGroups {
   move: {
     maxSpeed: number;
+    instant: boolean;
     accel: number;
     decel: number;
     airControl: number;
@@ -295,9 +296,13 @@ export interface GameConfig extends OpponentGroups {
 export const DEFAULTS: GameConfig = {
   move: {
     maxSpeed: 4, // m/s
-    accel: 9, // m/s². 4m/s까지 약 0.45초
-    decel: 7, // m/s². 4m/s에서 약 1.1m 미끄러진다
-    airControl: 0.6, // 공중에서 가속과 감속에 곱한다
+    // 켜면 이동 키를 누른 스텝에 최고 속도가 되고, 떼면 그 스텝에 서고, 반대 키를 누르면 그 스텝에 방향이 바뀐다. 공중에서도 같다.
+    // 팀이 가속도 같은 것은 필요하지 않다고 해서(2026-12-02, PLAN 2.9) 묶음 아(2026-12-03)에서 켰다. 그 말을 이렇게 읽은 것은 계획 세션이고
+    // 팀의 답을 기다린다(PLAN 11.4의 20번). 끄면 아래 세 값으로 예전처럼 빨라지고 미끄러진다.
+    instant: true,
+    accel: 9, // m/s². instant를 끄면 4m/s까지 약 0.45초. 물건과 상대를 몸으로 미는 힘에도 쓴다(torso.mass)
+    decel: 7, // m/s². instant를 끄면 4m/s에서 약 1.1m 미끄러진다. 맞거나 공격으로 내밀린 속도는 instant여도 이 값으로 줄어든다
+    airControl: 0.6, // 공중에서 가속과 감속에 곱한다. instant를 켜면 내밀린 속도가 줄어드는 데만 쓴다
     turnSeconds: 0.25, // 보는 쪽이 바뀐 뒤 몸, 머리, 꼬리가 반대쪽으로 넘어가는 시간. 천천히 출발해 천천히 멈춘다. 예전 0.2초는 같은 빠르기로 넘어갔다
   },
   // 점프의 높이는 디자인 담당 지정이고(PLAN 9.2, 200px), 나머지는 자리값이다. 오를 때의 중력과 처음 속도는 높이와 시간에서 계산한다.
@@ -616,6 +621,7 @@ const color = (label: string): ParamMeta => ({ label, min: 0, max: 0xffffff, ste
 /** 키는 DEFAULTS의 경로다. 빠진 항목이 있으면 테스트가 실패한다. */
 export const PARAM_META: Record<string, ParamMeta> = {
   'move.maxSpeed': { label: '최고 속도 (m/s)', min: 0.5, max: 10, step: 0.1 },
+  'move.instant': { label: '가감속 없이 움직이기' },
   'move.accel': { label: '가속 (m/s²)', min: 0.5, max: 60, step: 0.5 },
   'move.decel': { label: '감속 (m/s²)', min: 0.5, max: 60, step: 0.5 },
   'move.airControl': { label: '공중 조작 배율', min: 0, max: 1.5, step: 0.05 },
