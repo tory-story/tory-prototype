@@ -168,6 +168,7 @@ export interface GameConfig extends OpponentGroups {
     lift: number;
     pushMass: number;
     cooldownSeconds: number;
+    minTailLength: number;
   };
   cut: {
     holdSeconds: number;
@@ -490,6 +491,12 @@ export const DEFAULTS: GameConfig = {
     lift: 0.45, // 튕기는 방향에 더하는 위쪽 비율
     pushMass: 1, // kg. 이보다 무거운 물건은 무거운 만큼 덜 튕긴다
     cooldownSeconds: 0.25, // 같은 물건을 다시 칠 때까지
+    // 타격 판정에 쓰는 꼬리 길이의 하한(m). 꼬리가 이보다 짧으면 맨 끝 마디의 판정을 꼬리 방향으로 늘여, 가장 짧은 꼬리로도
+    // 1타가 코끝 앞까지 닿게 한다(기획서 3절의 회의 메모, PLAN 3.1). 그림은 늘이지 않는다. 0이면 늘이지 않는다.
+    // 1타가 닿는 곳은 꼬리 길이에 비례해 1마디(0.083m)에 0.083m씩 줄고, 코끝보다 앞에 닿으려면 7마디가 넘어야 한다(2026-12-04 측정).
+    // 기본값 0.664m(8마디)는 예전에 한 번 자른 꼬리의 길이로, 1타가 코끝보다 약 0.11m(17px) 앞까지 닿는다. 자르지 않은 꼬리는 약 0.28m(42px)다.
+    // 디자인 담당이 적은 공격 범위 30px을 어디서 잰 것인지 답이 오면 맞춘다(PLAN 11.4의 12번). 기획이 정할 때까지의 자리값이다
+    minTailLength: 0.664,
   },
   cut: {
     holdSeconds: 1, // 디버그 키 Q를 이만큼 누르고 있으면 자른다(PLAN 7.10)
@@ -805,6 +812,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'hit.lift': { label: '위로 튕기기', min: 0, max: 2, step: 0.05 },
   'hit.pushMass': { label: '다 튕기는 무게 (kg)', min: 0.1, max: 5, step: 0.1 },
   'hit.cooldownSeconds': { label: '다시 칠 때까지 (초)', min: 0.05, max: 1, step: 0.05 },
+  'hit.minTailLength': { label: '타격 꼬리 길이 하한 (m)', min: 0, max: 1.2, step: 0.01 },
   'cut.holdSeconds': { label: 'Q 누르는 시간 (초)', min: 0.1, max: 3, step: 0.1 },
   'cut.rewindSeconds': { label: '회귀 전 연출 (초)', min: 0.2, max: 5, step: 0.1 },
   'cut.fadeSeconds': { label: '어두워지기 (초)', min: 0, max: 3, step: 0.05 },

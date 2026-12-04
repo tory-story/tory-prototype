@@ -6,6 +6,7 @@ import type { Point, RoomData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import type { InputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
+import { hitSegments } from '../src/sim/strike';
 import { Follow, Glide } from '../src/tori/follow';
 import { SPINE_SPAN } from '../src/tori/look';
 import { ground, room } from './testRooms';
@@ -239,6 +240,28 @@ describe('B 방식 공격은 몸 전체로 한다', () => {
     const { looks, startX } = attack([0], 18);
     const reach = Math.max(...looks.flatMap((look) => look.tail.map((p) => p.x - startX)));
     expect(reach - DEFAULTS.head.reach).toBeGreaterThan(0.17);
+  });
+
+  // 꼬리를 자를수록 1타의 꼬리 끝이 1마디에 0.083m씩 덜 나가서, 7마디보다 짧으면 코끝에 못 미친다(2026-12-04 측정).
+  // 그래서 판정만 꼬리 길이의 하한(hit.minTailLength)까지 늘인다. 그림의 꼬리는 그대로다
+  it('꼬리를 세 번 잘라 밑동 2마디만 남아도 1타의 판정은 코끝보다 0.1m 넘게 앞까지 닿는다', () => {
+    const config = cloneConfig(DEFAULTS);
+    const sim = new Simulation(config, FLAT, 'B', { sectionsLeft: 0 });
+    const input = createInputState();
+    for (let i = 0; i < 30; i += 1) sim.step(input);
+    const startX = sim.toriLook().torso.x;
+    let [judged, drawn] = [-Infinity, -Infinity];
+    for (let i = 0; i < 60; i += 1) {
+      input.pressed.attack = i === 0;
+      sim.step(input);
+      const { joints, links } = sim.tori.tail;
+      const segments = hitSegments(joints, links.map(({ radius }) => radius), config.tail.linkLength, config.hit.minTailLength);
+      for (const { to } of segments) judged = Math.max(judged, to.x - startX);
+      for (const joint of joints) drawn = Math.max(drawn, joint.x - startX);
+    }
+    expect(sim.tori.tail.links).toHaveLength(config.tail.baseLinks);
+    expect(drawn - config.head.reach).toBeLessThan(0);
+    expect(judged - config.head.reach).toBeGreaterThan(0.1);
   });
 
   it('1타 동안 몸이 반 바퀴 돌았다가 돌아오고, 몸통이 낮아지며 등이 휜다', () => {

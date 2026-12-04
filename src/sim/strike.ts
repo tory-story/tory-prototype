@@ -141,12 +141,37 @@ interface LinkShape {
   angle: number;
 }
 
-/** 꼬리 마디마다 판정 캡슐. 굵기는 그림의 꼬리 굵기다. */
-function linkShapes(tori: Tori, config: GameConfig): LinkShape[] {
-  const half = config.tail.linkLength / 2;
-  const { joints } = tori.tail;
-  return tori.tail.links.map(({ radius }, i) => {
-    const [from, to] = [joints[i], joints[i + 1]];
+/** 판정 선분 하나. 마디의 몸 쪽 끝에서 먼 끝까지이고, radius는 그 둘레의 굵기다. */
+export interface HitSegment {
+  from: Point;
+  to: Point;
+  radius: number;
+}
+
+/**
+ * 꼬리 마디마다 판정 선분(joints는 몸 쪽부터의 관절, radii는 마디마다 굵기).
+ * 꼬리 전체가 minLength보다 짧으면 맨 끝 마디를 그 마디 방향으로 모자란 만큼 늘인다. 가장 짧은 꼬리로도 1타가 코끝 앞까지 닿게 하는
+ * 하한이다(hit.minTailLength, PLAN 3.1). 그림의 꼬리는 늘이지 않는다.
+ */
+export function hitSegments(joints: readonly Point[], radii: readonly number[], linkLength: number, minLength: number): HitSegment[] {
+  const segments = radii.map((radius, i) => ({ from: joints[i], to: joints[i + 1], radius }));
+  const extra = minLength - radii.length * linkLength;
+  const last = segments[segments.length - 1];
+  if (!last || extra <= 0) return segments;
+  const [dx, dy] = [last.to.x - last.from.x, last.to.y - last.from.y];
+  const length = Math.hypot(dx, dy);
+  if (length < 1e-6) return segments;
+  const scale = (length + extra) / length;
+  segments[segments.length - 1] = { ...last, to: { x: last.from.x + dx * scale, y: last.from.y + dy * scale } };
+  return segments;
+}
+
+/** 꼬리 마디마다 판정 캡슐. 굵기는 그림의 꼬리 굵기다. stretch를 끄면 그림의 꼬리 길이 그대로 잰다. */
+function linkShapes(tori: Tori, config: GameConfig, stretch = true): LinkShape[] {
+  const radii = tori.tail.links.map(({ radius }) => radius);
+  const minLength = stretch ? config.hit.minTailLength : 0;
+  return hitSegments(tori.tail.joints, radii, config.tail.linkLength, minLength).map(({ from, to, radius }) => {
+    const half = Math.hypot(to.x - from.x, to.y - from.y) / 2;
     return {
       shape: new RAPIER.Capsule(Math.max(half - radius, 0.001), Math.max(radius, 0.01)),
       center: { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
@@ -155,9 +180,9 @@ function linkShapes(tori: Tori, config: GameConfig): LinkShape[] {
   });
 }
 
-/** 꼬리의 어느 마디든 collider와 겹치는지. 테스트와 그리기에서 쓴다. */
+/** 그림의 꼬리(늘이지 않은 마디)가 collider와 겹치는지. 테스트와 그리기에서 쓴다. */
 export function tailOverlaps(tori: Tori, config: GameConfig, collider: RAPIER.Collider): boolean {
-  return linkShapes(tori, config).some((shape) => overlapping(shape, collider));
+  return linkShapes(tori, config, false).some((shape) => overlapping(shape, collider));
 }
 
 /** 꼬리는 물리 바디가 아니므로(PLAN 2.9) 접촉 대신 두 도형이 겹치는지를 본다 */
