@@ -29,7 +29,6 @@ export class Strikes {
   readonly recent: Strike[] = [];
   private readonly cooldown = new Map<SimObject | Opponent, number>();
   private readonly flying = new Set<SimObject>();
-  private linkVelocity: Point[] = [];
   private torsoVelocity: Point = { x: 0, y: 0 };
   private objectVelocity: Point[] = [];
   private foeVelocity: Point[] = [];
@@ -39,7 +38,6 @@ export class Strikes {
    * 꼬리 마디의 속도는 자세의 차분이다(꼬리는 물리 바디가 아니다, PLAN 2.9).
    */
   before(tori: Tori, objects: readonly SimObject[], foes: readonly Opponent[] = []): void {
-    this.linkVelocity = tori.tail.links.map((_, i) => tori.tail.velocityOf(i));
     this.torsoVelocity = { ...tori.velocity };
     this.objectVelocity = objects.map(({ body }) => body.linvel());
     this.foeVelocity = foes.map(({ body }) => body.linvel());
@@ -74,7 +72,7 @@ export class Strikes {
 
       let fastest: { velocity: Point; speed: number; link: number } | null = null;
       links.forEach((shape, i) => {
-        const link = this.linkVelocity[i];
+        const link = shape.velocity;
         const velocity = { x: link.x - this.objectVelocity[o].x, y: link.y - this.objectVelocity[o].y };
         const speed = Math.hypot(velocity.x, velocity.y);
         if (speed < hit.minSpeed || speed <= (fastest?.speed ?? 0)) return;
@@ -114,7 +112,7 @@ export class Strikes {
       const before = this.foeVelocity[f] ?? foe.body.linvel();
       let fastest: { speed: number; link: number } | null = null;
       links.forEach((shape, i) => {
-        const speed = Math.hypot(this.linkVelocity[i].x - before.x, this.linkVelocity[i].y - before.y);
+        const speed = Math.hypot(shape.velocity.x - before.x, shape.velocity.y - before.y);
         if (speed < hit.minSpeed || speed <= (fastest?.speed ?? 0)) return;
         if (overlapping(shape, foe.collider)) fastest = { speed, link: i };
       });
@@ -139,6 +137,8 @@ interface LinkShape {
   shape: RAPIER.Capsule;
   center: Point;
   angle: number;
+  /** 판정 선분 가운데의 속도(m/s). 타격의 기준 속도와 세기는 이것으로 잰다 */
+  velocity: Point;
 }
 
 /** 판정 선분 하나. 마디의 몸 쪽 끝에서 먼 끝까지이고, radius는 그 둘레의 굵기다. */
@@ -170,12 +170,23 @@ export function hitSegments(joints: readonly Point[], radii: readonly number[], 
 function linkShapes(tori: Tori, config: GameConfig, stretch = true): LinkShape[] {
   const radii = tori.tail.links.map(({ radius }) => radius);
   const minLength = stretch ? config.hit.minTailLength : 0;
-  return hitSegments(tori.tail.joints, radii, config.tail.linkLength, minLength).map(({ from, to, radius }) => {
+  const { joints, previousJoints } = tori.tail;
+  const now = hitSegments(joints, radii, config.tail.linkLength, minLength);
+  // 속도는 같은 판정 선분을 한 스텝 앞의 관절로 다시 만들어 가운데가 움직인 거리로 잰다. 늘이지 않은 마디는
+  // 마디 가운데의 속도(tail.velocityOf)와 같고, 늘인 맨 끝 마디는 마디 끝에 붙은 막대처럼 더 빨리 돈다.
+  // 마디의 속도로 재면 늘인 판정이 상대에 닿는 순간 기준 속도에 못 미쳐 자른 꼬리의 1타가 맞지 않았다(known-issues 59번)
+  const before = hitSegments(joints.map((p, i) => previousJoints[i] ?? p), radii, config.tail.linkLength, minLength);
+  return now.map(({ from, to, radius }, i) => {
     const half = Math.hypot(to.x - from.x, to.y - from.y) / 2;
+    const last = before[i];
     return {
       shape: new RAPIER.Capsule(Math.max(half - radius, 0.001), Math.max(radius, 0.01)),
       center: { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
       angle: Math.atan2(to.x - from.x, from.y - to.y),
+      velocity: {
+        x: (from.x + to.x - last.from.x - last.to.x) / 2 / FIXED_DT,
+        y: (from.y + to.y - last.from.y - last.to.y) / 2 / FIXED_DT,
+      },
     };
   });
 }

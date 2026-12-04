@@ -32,6 +32,17 @@ describe('꼬리 타격 피해', () => {
     expect(strike?.speed).toBeGreaterThanOrEqual(DEFAULTS.hit.minSpeed);
   });
 
+  // 자른 꼬리는 그림보다 판정을 늘리고(hit.minTailLength), 타격의 속도도 늘린 판정에서 잰다. 짧은 마디의 속도로 재거나
+  // 판정을 덜 늘리면 1타가 빠르게 휘두르는 동안 상대에 닿지 못해 2타만 맞았다(2026-12-04 사용자 보고, known-issues 59번)
+  it.each([2, 1, 0])('B 방식: 꼬리를 잘라 구간이 %i개 남아도 1타가 자르기 전과 같은 거리에서 맞는다', (sectionsLeft) => {
+    const run = new Duelist('B', faceToFace(0.8), PASSIVE, { sectionsLeft }).seconds(1.5);
+    expect(run.sim.tori.tail.links.length).toBeLessThan(linkCount(DEFAULTS.tail, DEFAULTS.tail.sections));
+    const before = run.foe.health;
+    run.input.pressed.attack = true;
+    run.seconds(0.6);
+    expect(run.foe.health).toBeLessThan(before);
+  });
+
   it('A 방식: 커서를 뒤에서 머리 위를 넘어 앞으로 휘두르면 상대의 체력이 준다', () => {
     const run = new Duelist('A', faceToFace(0.8), PASSIVE).point(-1.3, -0.3).seconds(1.5);
     const before = run.foe.health;

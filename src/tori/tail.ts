@@ -130,6 +130,11 @@ export class Tail {
     return this.points;
   }
 
+  /** 한 스텝 앞의 관절 자리(joints와 같은 순서). 자른 뒤에는 남은 관절만 있다 */
+  get previousJoints(): readonly Point[] {
+    return this.previous;
+  }
+
   /** 마디마다의 세계 각 */
   get worldAngles(): readonly number[] {
     return this.angles;
