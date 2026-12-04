@@ -13,7 +13,10 @@ beforeAll(() => initPhysics());
 const m = (px: number): number => px / 150;
 const SETTINGS = DEFAULTS.sceneChange;
 const CUTS = GI_SECTION.sceneCuts ?? [];
-const [CUT] = CUTS;
+/** 다리 그림의 왼쪽 끝(마을 둘째 그림과 만나는 곳)과 오른쪽 끝(큰 기계가 있는 방과 만나는 곳) */
+const [LEFT, CUT] = CUTS;
+/** 게임 화면의 가로 반폭(1920px, PPM 100) */
+const HALF = 9.6;
 /** 다리 복도 바닥의 높이에서 몸통 중심 */
 const FLOOR_Y = m(690) - 0.5;
 /** 위층 왼쪽 끝 방의 높이. 선과 같은 x를 지나지만 높이 범위 밖이다. */
@@ -37,31 +40,35 @@ const straddles = (cut: SceneCutData, center: number, half: number): boolean =>
   center - half < cut.x - 1e-9 && center + half > cut.x + 1e-9;
 
 describe('맵 사이의 장면 전환', () => {
-  it('기 구간의 끊기는 선은 다리 그림의 오른쪽 끝 하나이고, 높이 범위는 그 그림의 위와 아래 끝이다', () => {
-    expect(CUTS).toHaveLength(1);
-    const hall = GI_SECTION.backdrops?.find(({ file }) => file === 'gi-hall-1');
-    expect(hall).toBeDefined();
-    expect(CUT.x).toBeCloseTo(hall!.x + hall!.width, 6);
-    expect(CUT.top).toBeCloseTo(hall!.y, 6);
-    expect(CUT.bottom).toBeCloseTo(hall!.y + hall!.height, 6);
+  it('기 구간의 끊기는 선은 다리 그림의 양쪽 끝이고, 높이 범위는 맞닿은 두 그림의 위와 아래 끝이다', () => {
+    expect(CUTS).toHaveLength(2);
+    const picture = (name: string) => GI_SECTION.backdrops!.find(({ file }) => file === name)!;
+    const [hall, village] = [picture('gi-hall-1'), picture('gi-village-2')];
+    expect(LEFT.x).toBeCloseTo(hall.x, 6);
+    expect(LEFT.x).toBeCloseTo(village.x + village.width, 6);
+    expect(LEFT.top).toBeCloseTo(hall.y, 6);
+    expect(LEFT.bottom).toBeCloseTo(village.y + village.height, 6);
+    expect(CUT.x).toBeCloseTo(hall.x + hall.width, 6);
+    expect(CUT.top).toBeCloseTo(hall.y, 6);
+    expect(CUT.bottom).toBeCloseTo(hall.y + hall.height, 6);
   });
 
   it('몸통 중심이 선의 높이 범위 안에서 선을 넘으면 전환이 한 번 일어나고, 가장 어두울 때 카메라가 넘어간 쪽으로 옮겨 간다', () => {
     const change = new SceneChange();
     change.reset(CUTS, { x: CUT.x - 2, y: FLOOR_Y });
-    expect(change.shown).toEqual([-1]);
+    expect(change.shown).toEqual([1, -1]);
     const jumps = drive(change, path(CUT.x - 2, CUT.x + 1));
     expect(change.changes).toBe(1);
     expect(jumps).toBe(1);
-    expect(change.sides).toEqual([1]);
-    expect(change.shown).toEqual([1]);
+    expect(change.sides).toEqual([1, 1]);
+    expect(change.shown).toEqual([1, 1]);
     // 어두워지고 밝아지는 데 0.5초. 그 뒤에는 밝다.
     drive(change, Array(40).fill(CUT.x + 1));
     expect(change.darkness).toBe(0);
     // 되돌아가도 한 번
     drive(change, path(CUT.x + 1, CUT.x - 2));
     expect(change.changes).toBe(2);
-    expect(change.shown).toEqual([-1]);
+    expect(change.shown).toEqual([1, -1]);
   });
 
   it('어두워지는 동안에는 카메라가 옮겨 가지 않고, 0.2초 뒤 가장 어두울 때 옮겨 간 뒤 0.3초 동안 밝아진다', () => {
@@ -74,7 +81,7 @@ describe('맵 사이의 장면 전환', () => {
     for (let i = 0; i < 60; i += 1) {
       change.update(dt, { x, y: FLOOR_Y }, SETTINGS);
       darkness.push(change.darkness);
-      shown.push(change.shown[0]);
+      shown.push(change.shown[1]);
     }
     const black = darkness.findIndex((d) => d >= 1);
     expect((black + 1) * dt).toBeCloseTo(SETTINGS.fadeOutSeconds, 1);
@@ -104,25 +111,43 @@ describe('맵 사이의 장면 전환', () => {
     drive(change, path(CUT.x + 3, CUT.x - 3), UPPER_Y);
     expect(change.changes).toBe(0);
     expect(change.darkness).toBe(0);
-    expect(change.shown).toEqual([-1]);
+    expect(change.shown).toEqual([1, -1]);
     expect(clampViewX(CUTS, change.shown, UPPER_Y, CUT.x, 6)).toBe(CUT.x);
   });
 
-  it('토리가 선의 어느 쪽에 있든, 전환하는 중이든 계산한 화면이 선을 걸치지 않는다', () => {
-    for (const half of [3, 6.4, 9.6]) {
+  it('토리가 선의 어느 쪽에 있든, 전환하는 중이든 계산한 화면이 선을 걸치지 않고, 다리 그림 위에서는 두 선 사이에 있다', () => {
+    for (const half of [3, 6.4, HALF]) {
       const change = new SceneChange();
-      change.reset(CUTS, { x: CUT.x - 4, y: FLOOR_Y });
-      for (const x of [...path(CUT.x - 4, CUT.x + 4, 0.05), ...path(CUT.x + 4, CUT.x - 4, 0.05)]) {
+      change.reset(CUTS, { x: LEFT.x - 4, y: FLOOR_Y });
+      const there = path(LEFT.x - 4, CUT.x + 4, 0.05);
+      for (const x of [...there, ...[...there].reverse()]) {
         change.update(1 / 60, { x, y: FLOOR_Y }, SETTINGS);
         for (const look of [-0.8, 0, 0.8]) {
           const center = clampViewX(CUTS, change.shown, FLOOR_Y, x + look, half);
-          expect(straddles(CUT, center, half)).toBe(false);
+          for (const cut of CUTS) expect(straddles(cut, center, half)).toBe(false);
+          if (change.shown[0] === 1 && change.shown[1] === -1) {
+            expect(center - half).toBeGreaterThanOrEqual(LEFT.x - 1e-9);
+            expect(center + half).toBeLessThanOrEqual(CUT.x + 1e-9);
+          }
         }
       }
     }
   });
 
-  it('토리를 걸려 다리를 건너면 오른쪽 끝에서 한 번 넘어가고, 되돌아오면 한 번 더 넘어온다', () => {
+  it('토리를 한 번에 옮기면 전환 없이 화면이 그 자리의 쪽에 놓인다', () => {
+    const change = new SceneChange();
+    change.reset(CUTS, { x: LEFT.x - 3, y: FLOOR_Y });
+    for (const x of [CUT.x + 2, LEFT.x - 3, (LEFT.x + CUT.x) / 2, CUT.x + 0.1, LEFT.x + 0.1]) {
+      change.reset(CUTS, { x, y: FLOOR_Y });
+      expect(change.update(1 / 60, { x, y: FLOOR_Y }, SETTINGS)).toBe(false);
+      expect(change.changes).toBe(0);
+      expect(change.darkness).toBe(0);
+      const center = clampViewX(CUTS, change.shown, FLOOR_Y, x, HALF);
+      for (const cut of CUTS) expect(Math.sign(center - cut.x)).toBe(Math.sign(x - cut.x));
+    }
+  });
+
+  it('토리를 걸리면 다리의 양쪽 끝에서 한 번씩 넘어가고, 넘어온 쪽을 보여 준다', () => {
     const sim = new Simulation(cloneConfig(DEFAULTS), { ...GI_SECTION, spawn: { x: m(-1554), y: m(669) - 0.5 } }, 'B');
     const input = createInputState();
     const change = new SceneChange();
@@ -137,12 +162,16 @@ describe('맵 사이의 장면 전환', () => {
       }
       return false;
     };
-    expect(walk(1, () => torso().x > CUT.x + 1.5)).toBe(true);
+    // 다리 왼쪽 끝에서 마을로 나갔다가 돌아와 다리를 건너 큰 기계가 있는 방에 들어가고, 다시 다리로 돌아온다
+    expect(walk(-1, () => torso().x < LEFT.x - 1.5)).toBe(true);
     expect(change.changes).toBe(1);
-    expect(change.shown).toEqual([1]);
+    expect(change.shown).toEqual([-1, -1]);
+    expect(walk(1, () => torso().x > CUT.x + 1.5)).toBe(true);
+    expect(change.changes).toBe(3);
+    expect(change.shown).toEqual([1, 1]);
     expect(walk(-1, () => torso().x < CUT.x - 1.5)).toBe(true);
-    expect(change.changes).toBe(2);
-    expect(change.shown).toEqual([-1]);
+    expect(change.changes).toBe(4);
+    expect(change.shown).toEqual([1, -1]);
   });
 
   it('앞에 그리는 윤곽은 방의 배경 그림 가운데 하나를 가리키고, 점이 모두 그 그림의 네모 안에 있다', () => {
@@ -162,11 +191,22 @@ describe('맵 사이의 장면 전환', () => {
   });
 
   it('다리 오른쪽 끝의 바위는 선에서 왼쪽으로 3m 안에 있고, 토리가 선에 닿기 전에 몸통 높이를 덮는다', () => {
-    const [rock] = GI_SECTION.foregrounds ?? [];
+    const rock = (GI_SECTION.foregrounds ?? []).find(({ outline }) => outline.some(({ x }) => Math.abs(x - CUT.x) < 1e-9))!;
     const left = Math.min(...rock.outline.map(({ x }) => x));
     expect(CUT.x - left).toBeLessThan(3.5);
     // 선에서 1m 왼쪽에서 윤곽이 몸통 중심보다 0.5m 넘게 위까지 올라간다
     const top = Math.min(...rock.outline.filter(({ x }) => x >= CUT.x - 1).map(({ y }) => y));
     expect(top).toBeLessThan(FLOOR_Y - 0.5);
+  });
+  it('다리 왼쪽 끝의 선 앞에는 마을 쪽 바위 더미와 다리 쪽 검은 바위가 있고, 둘 다 선에서 2m 안에 있고 선 가까이에서 몸통 높이를 덮는다', () => {
+    const parts = (GI_SECTION.foregrounds ?? []).filter(({ outline }) => outline.some(({ x }) => Math.abs(x - LEFT.x) < 1e-9));
+    expect(parts.map(({ file }) => file).sort()).toEqual(['gi-hall-1', 'gi-village-2']);
+    const torsoY = m(690) - 0.5;
+    for (const { outline } of parts) {
+      const far = Math.max(...outline.map(({ x }) => Math.abs(x - LEFT.x)));
+      expect(far).toBeLessThan(2);
+      const near = outline.filter(({ x }) => Math.abs(x - LEFT.x) < 0.5);
+      expect(Math.min(...near.map(({ y }) => y))).toBeLessThan(torsoY - 0.5);
+    }
   });
 });
