@@ -155,7 +155,9 @@ export class RoomScene extends Phaser.Scene {
     this.updateSceneChange(this.paused ? 0 : dt, torso);
     const cuts = this.sim.roomData.sceneCuts ?? [];
     const { shown } = this.sceneChange;
-    this.follow.update(dt, torso, tori.facing, this.session.config, (x, half) => clampViewX(cuts, shown, torso.y, x, half));
+    const duel = this.sim.duel?.active ? this.sim.duel.data : null;
+    const hold = duel && { left: duel.left, right: duel.right };
+    this.follow.update(dt, torso, tori.facing, this.session.config, (x, half) => clampViewX(cuts, shown, torso.y, x, half), hold);
     this.pixels.update(view.pixelSize);
     this.debugDraw.draw(this.sim);
     this.panel.setFps(this.game.loop.actualFps);

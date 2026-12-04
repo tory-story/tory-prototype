@@ -238,6 +238,7 @@ export interface GameConfig extends OpponentGroups {
     lookAhead: number;
     lookSeconds: number;
     offsetY: number;
+    anchorX: number;
   };
   sceneChange: {
     fadeOutSeconds: number;
@@ -556,6 +557,9 @@ export const DEFAULTS: GameConfig = {
     // 카메라는 보이는 몸통 가운데를 따라가므로, 이 값에 서 있는 높이(몸통 가운데에서 바닥까지)를 더한 2.45m를 지킨다.
     // 2026-12-02에 서 있는 높이가 0.3m에서 0.255m가 되어 2.15에서 2.195로 올렸다
     offsetY: 2.195,
+    // 평상시 토리가 서는 화면의 가로 자리. 화면 왼쪽 끝에서 잰 화면 폭의 비율이고 0.5가 가운데다(2026-12-04 사용자 지시, 0.3은 자리값).
+    // 방의 끝이나 끊기는 선에 닿으면 화면이 멈추고 토리가 오른쪽으로 걸어간다. 결투 중에는 화면이 결투장에 머문다.
+    anchorX: 0.3,
   },
   // 맵 사이의 장면 전환(PLAN 10절 묶음 차). 시간은 자리값이고, 그동안 게임은 멈추지 않는다.
   sceneChange: {
@@ -840,6 +844,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'camera.lookAhead': { label: '가는 쪽 더 보기 (m)', min: 0, max: 4, step: 0.1 },
   'camera.lookSeconds': { label: '더 보기 넘어가기 (초)', min: 0, max: 2, step: 0.05 },
   'camera.offsetY': { label: '위쪽 더 보기 (m)', min: -2, max: 3, step: 0.1 },
+  'camera.anchorX': { label: '토리 가로 자리 (화면 비)', min: 0.1, max: 0.9, step: 0.05 },
   'sceneChange.fadeOutSeconds': { label: '어두워지기 (초)', min: 0, max: 2, step: 0.05 },
   'sceneChange.fadeInSeconds': { label: '밝아지기 (초)', min: 0, max: 2, step: 0.05 },
   'sceneChange.margin': { label: '선 넘는 거리 (m)', min: 0, max: 1, step: 0.05 },
