@@ -14,7 +14,8 @@ import { restoreCheckpoint, takeCheckpoint } from '../state/checkpoints';
 import type { Checkpoint } from '../state/checkpoints';
 import { createGameState } from '../state/gameState';
 import type { GameState } from '../state/gameState';
-import { canCut, rewindState, RewindSequence } from '../state/rewind';
+import { canCut, CLEAR, eyeOpening, fadeDarkness, rewindState, RewindSequence, wakeTotal } from '../state/rewind';
+import type { Blackout } from '../state/rewind';
 import { Tori } from '../tori/body';
 import type { TailController } from '../tori/controllers/aim';
 import { AutoTail } from '../tori/controllers/autoTail';
@@ -72,6 +73,10 @@ export class Simulation {
   private readonly config: GameConfig;
   private readonly stepper = new FixedStepper();
   private readonly sequence = new RewindSequence();
+  /** 회귀한 뒤 눈을 뜨는 동안 지난 시간(초). 눈을 다 떴으면 null이다. */
+  private wakeElapsed: number | null = null;
+  /** 눈을 다 뜨면 띄울 기록관의 대사 */
+  private wakeDialogue: Dialogue | null = null;
   private readonly events: SimEvent[] = [];
   /** 회귀로 돌아갈 수 있게 들어가 본 방을 번호로 기억한다. 테스트용 방은 ROOMS에 없다. */
   private readonly knownRooms = new Map<number, RoomData>();
@@ -151,16 +156,29 @@ export class Simulation {
     return this.sequence.active;
   }
 
+  /** 회귀한 뒤 눈을 다 뜨기 전까지. 그동안 조작을 막는다. */
+  get waking(): boolean {
+    return this.wakeElapsed !== null;
+  }
+
+  /** 회귀 연출이 화면에 그릴 것. 자른 뒤 어두워지고, 회귀한 뒤 깜깜한 채 있다가 눈을 꿈뻑이며 뜬다(PLAN 7.4). */
+  get blackout(): Blackout {
+    const { cut } = this.config;
+    if (this.sequence.active) return { darkness: fadeDarkness(this.sequence.seconds, cut), eyes: 1 };
+    if (this.wakeElapsed !== null) return { darkness: 0, eyes: eyeOpening(this.wakeElapsed, cut) };
+    return CLEAR;
+  }
+
   /** 말을 걸 수 있는 기록관. 대화 중이거나 회귀 연출 중이면 없다. */
   get nearRecorder(): Recorder | null {
-    if (this.dialogue || this.sequence.active) return null;
+    if (this.dialogue || this.sequence.active || this.waking) return null;
     const center = this.tori.position;
     return this.room.recorders.find((recorder) => recorder.hears(center, this.config)) ?? null;
   }
 
   /** 디버그 키 Q를 누른 정도(0~1). 자를 수 없으면 0이다. */
   get cutHoldProgress(): number {
-    if (this.cutLatched || this.sequence.active || !canCut(this.state)) return 0;
+    if (this.cutLatched || this.sequence.active || this.waking || !canCut(this.state)) return 0;
     return Math.min(1, this.cutHold / Math.max(this.config.cut.holdSeconds, FIXED_DT));
   }
 
@@ -215,7 +233,7 @@ export class Simulation {
    * 남은 구간이 0이거나 이미 연출 중이면 아무 일도 일어나지 않고 false를 준다.
    */
   cutTail(): boolean {
-    if (this.sequence.active || !canCut(this.state)) return false;
+    if (this.sequence.active || this.waking || !canCut(this.state)) return false;
     const piece = this.tori.cutTail();
     if (!piece) return false;
     this.severed.push(piece);
@@ -261,6 +279,7 @@ export class Simulation {
       this.frozen = Math.round(config.auto.hitStopSeconds / FIXED_DT);
     }
     for (const duel of this.room.duels) duel.afterStep(tori, this.state);
+    this.advanceWake();
     // 방을 다시 만들면 지금 월드를 지우므로 스텝의 맨 끝에서 한다
     if (this.sequence.advance(FIXED_DT, config.cut.rewindSeconds)) this.finishRewind();
     else if (this.room.duels.some((duel) => duel.retryDue)) this.retry();
@@ -297,7 +316,7 @@ export class Simulation {
 
   /** E를 누르면 가까운 기록관에게 말을 걸고, 대화 중이면 대사를 닫는다 */
   private handleTalk(input: InputState): void {
-    if (!input.pressed.interact || this.sequence.active) return;
+    if (!input.pressed.interact || this.sequence.active || this.waking) return;
     if (this.dialogue) {
       this.dialogue = null;
       return;
@@ -326,10 +345,10 @@ export class Simulation {
     }
   }
 
-  /** 대화 중, 회귀 연출 중, 결투에서 맞아 경직됐거나 쓰러져 있을 때는 이동과 꼬리 입력을 막는다 */
+  /** 대화 중, 회귀 연출 중(눈을 다 뜰 때까지), 결투에서 맞아 경직됐거나 쓰러져 있을 때는 이동과 꼬리 입력을 막는다 */
   private liveInput(input: InputState): InputState {
     const held = this.room.duels.some((duel) => duel.holdsTori);
-    if (!this.dialogue && !this.sequence.active && !held) return input;
+    if (!this.dialogue && !this.sequence.active && !this.waking && !held) return input;
     const talking = this.dialogue !== null;
     this.blockedInput.held.grab = talking && this.keptGrab.grab;
     this.blockedInput.held.pointerGrab = talking && this.keptGrab.pointerGrab;
@@ -345,7 +364,7 @@ export class Simulation {
       this.cutLatched = false;
       return;
     }
-    if (this.cutLatched || this.sequence.active) return;
+    if (this.cutLatched || this.sequence.active || this.waking) return;
     this.cutHold += FIXED_DT;
     if (this.cutHold + 1e-9 < this.config.cut.holdSeconds) return;
     this.cutHold = 0;
@@ -369,7 +388,7 @@ export class Simulation {
     this.backToRecorder();
   }
 
-  /** 마지막으로 말을 건 기록관의 방을 다시 만들어 그 앞에 서고, 같은 대사를 띄운다 */
+  /** 마지막으로 말을 건 기록관의 방을 다시 만들어 그 앞에 서고, 눈을 다 뜨면 같은 대사를 띄운다 */
   private backToRecorder(): void {
     const roomData = this.knownRooms.get(this.state.room) ?? roomByNumber(this.state.room);
     this.roomData = roomData;
@@ -379,8 +398,28 @@ export class Simulation {
     this.rebuildWorld(stand ?? roomData.spawn);
     // 회귀 횟수로 걸러 기록관이 나타나지 않으면 대사도 없다
     const recorder = this.room.recorder(this.state.recorder);
-    if (recorder) this.dialogue = recorder.dialogue();
+    this.startWake(recorder ? recorder.dialogue() : null);
     this.events.push('rewind');
+  }
+
+  /** 깜깜한 채 눈을 뜨기 시작한다. 눈을 뜨는 시간이 0이면 바로 대사를 띄운다. */
+  private startWake(dialogue: Dialogue | null): void {
+    if (wakeTotal(this.config.cut) <= 1e-9) {
+      this.dialogue = dialogue;
+      return;
+    }
+    this.wakeElapsed = 0;
+    this.wakeDialogue = dialogue;
+  }
+
+  /** 눈을 다 뜨면 조작을 돌려주고 기록관의 대사를 띄운다 */
+  private advanceWake(): void {
+    if (this.wakeElapsed === null) return;
+    this.wakeElapsed += FIXED_DT;
+    if (this.wakeElapsed + 1e-9 < wakeTotal(this.config.cut)) return;
+    this.wakeElapsed = null;
+    this.dialogue = this.wakeDialogue;
+    this.wakeDialogue = null;
   }
 
   // ---- 출구 ----
@@ -449,6 +488,9 @@ export class Simulation {
     this.controller = createController(this.scheme);
     this.severed = [];
     this.dialogue = null;
+    // 다시 만들면 눈을 뜨던 것도 그친다. 회귀는 다시 만든 뒤에 눈을 뜨기 시작한다.
+    this.wakeElapsed = null;
+    this.wakeDialogue = null;
     this.keptGrab = { grab: false, pointerGrab: false };
     this.cutHold = 0;
     this.atExit = null;

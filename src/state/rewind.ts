@@ -1,3 +1,4 @@
+import { smoothstep } from '../tori/follow';
 import { restoreCheckpoint } from './checkpoints';
 import type { Checkpoint } from './checkpoints';
 import type { GameState } from './schema';
@@ -28,6 +29,11 @@ export class RewindSequence {
     return this.elapsed !== null;
   }
 
+  /** 자르고 나서 지난 시간(초). 연출 중이 아니면 0이다. */
+  get seconds(): number {
+    return this.elapsed ?? 0;
+  }
+
   /** 지나간 비율(0~1). 연출 중이 아니면 0이다. */
   progress(seconds: number): number {
     return this.elapsed === null ? 0 : Math.min(1, this.elapsed / Math.max(seconds, 1e-6));
@@ -49,4 +55,66 @@ export class RewindSequence {
     this.elapsed = null;
     return true;
   }
+}
+
+// ---- 화면 연출의 시간표 ----
+
+/** 회귀 연출이 화면에 그릴 것. darkness는 화면 전체를 덮는 검은 정도(0~1), eyes는 눈을 뜬 정도(0이면 감았고 1이면 눈꺼풀이 없다). */
+export interface Blackout {
+  darkness: number;
+  eyes: number;
+}
+
+/** 연출이 없을 때 */
+export const CLEAR: Blackout = { darkness: 0, eyes: 1 };
+
+/** 연출의 시간 설정(config.cut에서 쓰는 것만) */
+export interface BlackoutTiming {
+  rewindSeconds: number;
+  fadeSeconds: number;
+  darkSeconds: number;
+  wakeSeconds: number;
+  blinks: number;
+  peek: number;
+}
+
+/** 떴다 감는 한 번과 마지막으로 다 뜨는 것의 시간 비. 뜨는 데 1, 뜬 채 0.35, 감는 데 0.6, 다 뜨는 데 1.8이다. */
+const BLINK_SHAPE = { open: 1, hold: 0.35, close: 0.6, final: 1.8 };
+
+/** 자르고 나서 elapsed초 뒤 화면이 어두운 정도. 꿈틀거림이 끝나기 fadeSeconds 전부터 어두워져 회귀하는 순간 깜깜하다. */
+export function fadeDarkness(elapsed: number, timing: BlackoutTiming): number {
+  const start = Math.max(0, timing.rewindSeconds - timing.fadeSeconds);
+  const span = timing.rewindSeconds - start;
+  if (span <= 1e-9) return 0;
+  return smoothstep((elapsed - start) / span);
+}
+
+/** 회귀한 뒤 눈을 다 뜰 때까지(초). 그동안 조작을 막는다. */
+export function wakeTotal(timing: BlackoutTiming): number {
+  return Math.max(0, timing.darkSeconds) + Math.max(0, timing.wakeSeconds);
+}
+
+/**
+ * 회귀하고 나서 elapsed초 뒤 눈을 뜬 정도(0~1).
+ * darkSeconds 동안 감고 있다가, wakeSeconds 동안 blinks번 떴다 감은 뒤 끝까지 뜬다. 뜰 때마다 peek까지 고르게 더 크게 뜬다.
+ * 모든 구간을 smoothstep으로 이어 눈꺼풀이 한 프레임에 튀지 않는다.
+ */
+export function eyeOpening(elapsed: number, timing: BlackoutTiming): number {
+  const since = elapsed - Math.max(0, timing.darkSeconds);
+  if (since <= 0) return 0;
+  const total = Math.max(0, timing.wakeSeconds);
+  if (since >= total) return 1;
+  const blinks = Math.max(0, Math.round(timing.blinks));
+  const { open, hold, close, final } = BLINK_SHAPE;
+  let at = (since / total) * (blinks * (open + hold + close) + final);
+  for (let i = 1; i <= blinks; i += 1) {
+    const peak = (timing.peek * i) / blinks;
+    if (at < open) return peak * smoothstep(at / open);
+    at -= open;
+    if (at < hold) return peak;
+    at -= hold;
+    if (at < close) return peak * (1 - smoothstep(at / close));
+    at -= close;
+  }
+  return smoothstep(at / final);
 }

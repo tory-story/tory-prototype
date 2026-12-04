@@ -11,6 +11,7 @@ import { createInputState } from '../src/sim/inputState';
 import type { InputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
+import { wakeTotal } from '../src/state/rewind';
 
 beforeAll(() => initPhysics());
 
@@ -183,7 +184,7 @@ describe('체험판의 흐름', () => {
         run.input.moveX = Math.floor(time / 0.1) % 2 === 0 ? 1 : -1;
       });
       run.input.moveX = 0;
-      run.seconds(DEFAULTS.cut.rewindSeconds + 0.2);
+      run.seconds(DEFAULTS.cut.rewindSeconds + wakeTotal(DEFAULTS.cut) + 0.2);
       expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1, recorder: recorder.id });
       expect(Math.abs(run.center.x - recorder.stand.x)).toBeLessThan(0.5);
       // 방 5에서는 결투장 바닥보다 2.9m 높은 윗단의 기록관 앞이다

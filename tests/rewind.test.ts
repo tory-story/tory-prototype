@@ -9,6 +9,7 @@ import { createInputState } from '../src/sim/inputState';
 import type { InputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
+import { CLEAR, eyeOpening, fadeDarkness, wakeTotal } from '../src/state/rewind';
 import { box, ground, room } from './testRooms';
 
 beforeAll(() => initPhysics());
@@ -17,13 +18,15 @@ const FLAT: RoomData = { ...room([ground(0, 60)]), spawn: { x: 30, y: -0.5 } };
 const { baseLinks, linksPerSection, sections } = DEFAULTS.tail;
 const FULL_LINKS = baseLinks + sections * linksPerSection;
 const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
+/** 자르고 나서 회귀하고 눈을 다 뜰 때까지(초) */
+const REWIND_AND_WAKE = DEFAULTS.cut.rewindSeconds + wakeTotal(DEFAULTS.cut);
 
 class Run {
   readonly sim: Simulation;
   readonly input: InputState = createInputState();
 
-  constructor(scheme: Scheme, roomData: RoomData = FLAT, initial: Partial<GameState> = {}) {
-    this.sim = new Simulation(cloneConfig(DEFAULTS), roomData, scheme, initial);
+  constructor(scheme: Scheme, roomData: RoomData = FLAT, initial: Partial<GameState> = {}, config = cloneConfig(DEFAULTS)) {
+    this.sim = new Simulation(config, roomData, scheme, initial);
   }
 
   seconds(seconds: number, each?: (time: number) => void): this {
@@ -170,7 +173,7 @@ describe('회귀', () => {
     const run = new Run('A').seconds(0.5);
     for (let i = 0; i < sections; i += 1) {
       expect(run.sim.cutTail()).toBe(true);
-      run.seconds(DEFAULTS.cut.rewindSeconds + 0.1);
+      run.seconds(REWIND_AND_WAKE + 0.1);
     }
     expect(run.links).toBe(baseLinks);
     expect(run.sim.cutTail()).toBe(false);
@@ -191,7 +194,7 @@ describe('회귀', () => {
       [25, 33],
     ]) {
       run.sim.cutTail();
-      run.seconds(DEFAULTS.cut.rewindSeconds + 0.1);
+      run.seconds(REWIND_AND_WAKE + 0.1);
       expect(present()).toEqual(expected);
     }
   });
@@ -247,6 +250,10 @@ describe('방 3과 기록관', () => {
       expect(run.sim.severed.length).toBe(1);
       run.seconds(DEFAULTS.cut.rewindSeconds);
       expect(run.sim.rewinding).toBe(false);
+      // 깜깜한 채 눈을 뜨는 동안에는 대사가 없고, 다 뜨면 뜬다
+      expect(run.sim.waking).toBe(true);
+      expect(run.sim.dialogue).toBeNull();
+      run.seconds(wakeTotal(DEFAULTS.cut));
       expect(run.sim.dialogue).toEqual(line);
       expect(distance(run.sim.tori.torso.translation(), recorder.stand)).toBeLessThan(0.3);
       expect(run.sim.state).toMatchObject({ room: 3, sectionsLeft: sections - 1, rewinds: 1, recorder: 'duel-1' });
@@ -271,7 +278,7 @@ describe('방 3과 기록관', () => {
     expect(run.sim.state.room).toBe(2);
     run.seconds(0.5);
     run.sim.cutTail();
-    run.seconds(DEFAULTS.cut.rewindSeconds + 0.1);
+    run.seconds(REWIND_AND_WAKE + 0.1);
     expect(run.sim.roomData.number).toBe(3);
     expect(run.sim.state.room).toBe(3);
     expect(run.sim.dialogue?.recorder).toBe('duel-1');
@@ -299,5 +306,90 @@ describe('능력표', () => {
     } finally {
       Object.assign(row, saved);
     }
+  });
+});
+
+describe('회귀 연출: 암전과 눈 뜨기', () => {
+  const timing = DEFAULTS.cut;
+  /** 한 스텝마다의 값 */
+  const sample = (seconds: number, at: (t: number) => number): number[] =>
+    Array.from({ length: Math.round(seconds / FIXED_DT) + 1 }, (_, i) => at(i * FIXED_DT));
+  const largestStep = (values: number[]): number => Math.max(...values.slice(1).map((v, i) => Math.abs(v - values[i])));
+
+  it('꿈틀거림이 끝나 갈 때 어두워지기 시작해 회귀하는 순간 깜깜하다', () => {
+    const fade = sample(timing.rewindSeconds, (t) => fadeDarkness(t, timing));
+    const start = Math.floor((timing.rewindSeconds - timing.fadeSeconds) / FIXED_DT);
+    expect(fade.slice(0, start + 1).every((d) => d === 0)).toBe(true);
+    expect(fade.at(-1)).toBe(1);
+    expect(fade.every((d, i) => i === 0 || d >= fade[i - 1])).toBe(true);
+    expect(largestStep(fade)).toBeLessThan(0.1);
+  });
+
+  it('깜깜한 채 있다가 뜰 때마다 조금 더 크게 떴다 감기를 두 번 한 뒤 다 뜨고, 한 스텝에 튀지 않는다', () => {
+    const eyes = sample(wakeTotal(timing), (t) => eyeOpening(t, timing));
+    expect(eyes.slice(0, Math.floor(timing.darkSeconds / FIXED_DT)).every((e) => e === 0)).toBe(true);
+    expect(eyes.at(-1)).toBe(1);
+    expect(largestStep(eyes)).toBeLessThan(0.1);
+    // 떴다가 다시 감은 번수와 그때 뜬 정도
+    const peaks: number[] = [];
+    let high = 0;
+    for (const e of eyes) {
+      if (e > 0.02) high = Math.max(high, e);
+      else if (high > 0 && e < 0.01) {
+        peaks.push(high);
+        high = 0;
+      }
+    }
+    expect(peaks).toHaveLength(timing.blinks);
+    expect(peaks[0]).toBeLessThan(peaks[1]);
+    expect(peaks[1]).toBeCloseTo(timing.peek, 5);
+  });
+
+  it('회귀한 뒤 눈을 다 뜰 때까지 움직이지도 말을 걸지도 못하고, 다 뜨면 기록관의 대사가 뜬다', () => {
+    const run = new Run('B', roomByNumber(3)).seconds(0.5);
+    run.input.moveX = 1;
+    run.seconds(2.5);
+    run.input.moveX = 0;
+    run.pressE();
+    const line = run.sim.dialogue;
+    expect(line?.recorder).toBe('duel-1');
+    run.pressE();
+    run.sim.cutTail();
+    run.seconds(timing.rewindSeconds - FIXED_DT);
+    expect(run.sim.blackout.darkness).toBeGreaterThan(0.99);
+    run.seconds(FIXED_DT);
+    expect(run.sim.rewinding).toBe(false);
+    expect(run.sim.waking).toBe(true);
+    expect(run.sim.blackout).toEqual({ darkness: 0, eyes: 0 });
+    expect(run.sim.dialogue).toBeNull();
+
+    const x = run.x;
+    run.input.moveX = 1;
+    run.seconds(wakeTotal(timing) - 0.1, () => {
+      run.input.pressed.interact = true;
+    });
+    expect(Math.abs(run.x - x)).toBeLessThan(0.05);
+    expect(run.sim.dialogue).toBeNull();
+    expect(run.sim.cutTail()).toBe(false);
+
+    run.input.moveX = 0;
+    run.seconds(0.1 + FIXED_DT);
+    expect(run.sim.waking).toBe(false);
+    expect(run.sim.blackout).toEqual(CLEAR);
+    expect(run.sim.dialogue).toEqual(line);
+  });
+
+  it('눈을 뜨는 시간을 0으로 두면 회귀하자마자 대사가 뜬다', () => {
+    const config = cloneConfig(DEFAULTS);
+    Object.assign(config.cut, { darkSeconds: 0, wakeSeconds: 0 });
+    const run = new Run('B', roomByNumber(3), {}, config).seconds(0.5);
+    run.input.moveX = 1;
+    run.seconds(2.5);
+    run.input.moveX = 0;
+    run.pressE().pressE();
+    run.sim.cutTail();
+    run.seconds(timing.rewindSeconds);
+    expect(run.sim.waking).toBe(false);
+    expect(run.sim.dialogue?.recorder).toBe('duel-1');
   });
 });

@@ -8,6 +8,7 @@ import type { FoePhase } from '../src/sim/opponent';
 import type { EventPhase } from '../src/sim/scripted';
 import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
+import { wakeTotal } from '../src/state/rewind';
 import { alternateKeys, Duelist, duelRoom, PASSIVE, RECORDER, shakeMouse } from './duelist';
 
 beforeAll(() => initPhysics());
@@ -117,7 +118,7 @@ describe('대본 사건', () => {
       expect(run.sim.tori.tail.links.length).toBe(baseLinks + (DEFAULTS.tail.sections - 1) * linksPerSection);
       run.input.moveX = 0;
       run.input.mouseMotion = { x: 0, y: 0 };
-      run.seconds(DEFAULTS.cut.rewindSeconds + 0.1);
+      run.seconds(DEFAULTS.cut.rewindSeconds + wakeTotal(DEFAULTS.cut) + 0.1);
       expect(run.events).toContain('rewind');
       expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });
       expect(Math.abs(run.center.x - RECORDER.stand.x)).toBeLessThan(0.5);
@@ -133,7 +134,7 @@ describe('대본 사건', () => {
     const first = watch(run, resolved, 12);
     run.seconds(2.5, alternateKeys(run));
     run.input.moveX = 0;
-    run.until(() => run.sim.state.rewinds === 1 && !run.sim.rewinding, 4);
+    run.until(() => run.sim.state.rewinds === 1 && !run.sim.rewinding && !run.sim.waking, 8);
     expect(run.sim.scripted[0]).toMatchObject({ phase: 'waiting', first: false });
     // 회귀하면 같은 대사가 떠 있다. 닫고 다시 들어간다.
     walkIn(run.pressE());
@@ -210,6 +211,8 @@ describe('대본 사건', () => {
     expect(run.duel.pinned).toBe(true);
     expect(run.duel.count).toBeNull();
     run.seconds(DEFAULTS.scripted.retrySeconds + 0.1, alternateKeys(run));
+    run.input.moveX = 0;
+    run.seconds(wakeTotal(DEFAULTS.cut));
     expect(run.events).not.toContain('cut');
     expect(run.events).toContain('rewind');
     expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });

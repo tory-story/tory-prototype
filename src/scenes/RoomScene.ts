@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { Session } from '../config/share';
 import { hasRoom, roomByNumber } from '../rooms/rooms';
 import type { Point } from '../rooms/rooms';
+import { toPx } from '../physics/world';
 import { clampViewX, SceneChange } from '../rooms/sceneCuts';
 import { Simulation } from '../sim/simulation';
 import { Hud } from '../ui/hud';
@@ -17,12 +18,12 @@ import type { SystemCommands } from '../view/inputReader';
 import { RoomView } from '../view/roomView';
 import { TailOverlay } from '../view/tailOverlay';
 import { ToriView } from '../view/toriView';
+import { WakeView } from '../view/wakeView';
 
 /** 탭을 떠났다 돌아왔을 때 다리 그림과 카메라가 한 번에 움직일 시간의 상한(초) */
 const MAX_VIEW_SECONDS = 0.1;
-/** 회귀 연출의 자리표시(PLAN 7.4): 꼬리가 끊길 때 화면이 흔들리고, 돌아올 때 하얗게 깜빡인다(ms, 세기) */
+/** 꼬리가 끊길 때 화면이 흔들린다(ms, 세기). 그 뒤 어두워졌다가 눈을 뜨는 회귀 연출은 WakeView가 그린다(PLAN 7.4). */
 const CUT_SHAKE = { ms: 150, intensity: 0.004 };
-const REWIND_FLASH_MS = 600;
 /** 결투 연출의 자리표시: 토리가 맞으면 짧게, 쓰러지면 길게 흔들린다(ms, 세기) */
 const HURT_SHAKE = { ms: 120, intensity: 0.006 };
 const DOWN_SHAKE = { ms: 300, intensity: 0.01 };
@@ -46,6 +47,8 @@ export class RoomScene extends Phaser.Scene {
   /** 맵 사이의 장면 전환(PLAN 10절 묶음 차) */
   private sceneChange!: SceneChange;
   private darkness!: Phaser.GameObjects.Rectangle;
+  /** 회귀 연출의 검은 화면과 눈꺼풀 */
+  private wake!: WakeView;
   private roomView?: RoomView;
   private toriView?: ToriView;
   private duelView?: DuelView;
@@ -82,6 +85,7 @@ export class RoomScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(DARKNESS_DEPTH)
       .setAlpha(0);
+    this.wake = new WakeView(this);
     this.debugDraw = new DebugDraw(this);
 
     const commands: SystemCommands = {
@@ -151,13 +155,15 @@ export class RoomScene extends Phaser.Scene {
     this.eventView?.update(this.paused ? 0 : dt);
     this.toriView?.update(this.paused ? 0 : dt);
     this.overlay?.update(this.usesRelativeCursor());
-    const { torso } = this.sim.toriLook();
+    const { torso, head } = this.sim.toriLook();
     this.updateSceneChange(this.paused ? 0 : dt, torso);
     const cuts = this.sim.roomData.sceneCuts ?? [];
     const { shown } = this.sceneChange;
     const duel = this.sim.duel?.active ? this.sim.duel.data : null;
     const hold = duel && { left: duel.left, right: duel.right };
     this.follow.update(dt, torso, tori.facing, this.session.config, (x, half) => clampViewX(cuts, shown, torso.y, x, half), hold);
+    // 눈꺼풀은 카메라를 옮긴 뒤의 토리 머리 높이에서 만난다
+    this.wake.update(this.sim.blackout, toPx(head.y) - this.cameras.main.scrollY);
     this.pixels.update(view.pixelSize);
     this.debugDraw.draw(this.sim);
     this.panel.setFps(this.game.loop.actualFps);
@@ -177,7 +183,6 @@ export class RoomScene extends Phaser.Scene {
     const camera = this.cameras.main;
     for (const event of this.sim.drainEvents()) {
       if (event === 'cut') camera.shake(CUT_SHAKE.ms, CUT_SHAKE.intensity);
-      else if (event === 'rewind') camera.flash(REWIND_FLASH_MS, 255, 255, 255);
       else if (event === 'tori-hurt') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
       else if (event === 'down') camera.shake(DOWN_SHAKE.ms, DOWN_SHAKE.intensity);
       else if (event === 'pinned' || event === 'event-land') camera.shake(DROP_SHAKE.ms, DROP_SHAKE.intensity);

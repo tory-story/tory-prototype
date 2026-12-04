@@ -171,6 +171,11 @@ export interface GameConfig extends OpponentGroups {
   cut: {
     holdSeconds: number;
     rewindSeconds: number;
+    fadeSeconds: number;
+    darkSeconds: number;
+    wakeSeconds: number;
+    blinks: number;
+    peek: number;
     wriggleDeg: number;
     wriggleHz: number;
     wriggleLag: number;
@@ -483,6 +488,13 @@ export const DEFAULTS: GameConfig = {
   cut: {
     holdSeconds: 1, // 디버그 키 Q를 이만큼 누르고 있으면 자른다(PLAN 7.10)
     rewindSeconds: 2, // 잘린 꼬리가 꿈틀거린 뒤 회귀할 때까지(PLAN 7.4)
+    // 회귀 연출(2026-12-04 사용자 요청). 꿈틀거림이 끝나 갈 때 화면이 어두워지고, 깜깜한 동안 기록관 앞으로 돌아간 뒤
+    // 눈을 꿈뻑이며 뜬다. 눈을 다 뜰 때까지 조작을 막고, 기록관의 대사는 눈을 다 뜬 뒤에 띄운다. 시간과 횟수는 자리값이다.
+    fadeSeconds: 0.6, // 꿈틀거림이 끝나기 이만큼 전부터 어두워진다
+    darkSeconds: 0.5, // 회귀한 뒤 깜깜한 채 있는 시간
+    wakeSeconds: 2.2, // 눈을 꿈뻑이기 시작해 다 뜰 때까지
+    blinks: 2, // 다 뜨기 전에 떴다 감는 횟수. 뜰 때마다 조금씩 더 크게 뜬다
+    peek: 0.2, // 마지막으로 떴다 감을 때 뜨는 정도. 1이면 눈꺼풀이 화면 밖까지 걷힌다
     wriggleDeg: 30, // 잘린 꼬리의 관절마다 흔드는 폭. 관절 제한(35도) 안이어야 한다
     wriggleHz: 4, // 잘린 도마뱀붙이 꼬리는 1초에 4~8번 움직인다(Higham과 Russell 2010의 보도 자료)
     wriggleLag: 1.2, // 관절 하나마다 물결이 늦어지는 각(라디안). 크면 꼬리가 S자로 휜다
@@ -788,6 +800,11 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'hit.cooldownSeconds': { label: '다시 칠 때까지 (초)', min: 0.05, max: 1, step: 0.05 },
   'cut.holdSeconds': { label: 'Q 누르는 시간 (초)', min: 0.1, max: 3, step: 0.1 },
   'cut.rewindSeconds': { label: '회귀 전 연출 (초)', min: 0.2, max: 5, step: 0.1 },
+  'cut.fadeSeconds': { label: '어두워지기 (초)', min: 0, max: 3, step: 0.05 },
+  'cut.darkSeconds': { label: '깜깜한 시간 (초)', min: 0, max: 3, step: 0.05 },
+  'cut.wakeSeconds': { label: '눈 뜨기 (초)', min: 0, max: 5, step: 0.1 },
+  'cut.blinks': { label: '꿈뻑이는 횟수', min: 0, max: 4, step: 1 },
+  'cut.peek': { label: '꿈뻑일 때 뜨는 정도', min: 0.05, max: 0.8, step: 0.01 },
   'cut.wriggleDeg': { label: '꿈틀 폭 (도)', min: 0, max: 35, step: 1 },
   'cut.wriggleHz': { label: '꿈틀 빠르기 (Hz)', min: 0.5, max: 10, step: 0.1 },
   'cut.wriggleLag': { label: '꿈틀 물결 늦어짐 (rad)', min: 0, max: 3, step: 0.05 },

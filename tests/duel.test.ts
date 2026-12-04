@@ -7,6 +7,7 @@ import type { FoePhase } from '../src/sim/opponent';
 import { Simulation } from '../src/sim/simulation';
 import { tailOverlaps } from '../src/sim/strike';
 import type { GameState } from '../src/state/gameState';
+import { wakeTotal } from '../src/state/rewind';
 import { alternateKeys, Duelist, duelRoom, faceToFace, PASSIVE, RECORDER } from './duelist';
 import { ground, room } from './testRooms';
 
@@ -91,7 +92,7 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
       expect(run.events).toContain('cut');
       expect(run.sim.tori.tail.links.length).toBe(baseLinks + (DEFAULTS.tail.sections - 1) * DEFAULTS.tail.linksPerSection);
       run.input.moveX = 0;
-      run.seconds(DEFAULTS.cut.rewindSeconds + 0.1);
+      run.seconds(DEFAULTS.cut.rewindSeconds + wakeTotal(DEFAULTS.cut) + 0.1);
       expect(run.events).toContain('rewind');
       expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });
       expect(Math.abs(run.center.x - RECORDER.stand.x)).toBeLessThan(0.5);
