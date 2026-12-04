@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { toPx } from '../physics/world';
-import type { RoomData } from '../rooms/rooms';
+import type { BackdropData, ForegroundData, RoomData } from '../rooms/rooms';
 
 /**
  * 방 뒤에 까는 디자인 담당의 그림(PLAN 9.1, 10절 묶음 마). src/assets/backdrops/에 방 데이터의 file과 같은 이름의
@@ -24,6 +24,8 @@ const textureKey = (file: string): string => `backdrop-${file}`;
 
 /** 그림은 눈금보다도 뒤에 그린다 */
 const DEPTH = -30;
+/** 토리 앞에 한 번 더 그리는 그림 조각(맵 끝의 검은 구조물). 토리 몸(20)보다 앞, 떨어지는 구조물(42)과 결투 게이지(48)보다 뒤다. */
+const FRONT_DEPTH = 30;
 
 /**
  * 배경 그림이 깔릴 때 땅, 벽, 문, 발판에 쓰는 어두운 실루엣 색(자리값). 그림의 앞쪽 검은 땅과 이어져 보이게 거의 검은색으로 둔다.
@@ -66,14 +68,16 @@ export function releaseBackdrops(scene: Phaser.Scene, { backdrops = [] }: RoomDa
     const key = textureKey(name);
     if (!used.has(key) && scene.textures.exists(key)) scene.textures.remove(key);
   }
+  // 앞에 그리는 조각은 방을 다시 그릴 때마다 drawBackdrops가 새로 오리므로 여기서 모두 지운다
+  for (const key of scene.textures.getTextureKeys()) if (key.startsWith('foreground-')) scene.textures.remove(key);
 }
 
 /**
  * 방의 배경 그림을 깐다. 불러오지 못한 그림은 건너뛴다. 한 장도 깔지 못하면 빈 배열이다.
  * 피그마에 놓인 자리 그대로 놓고, 그림이 없는 자리는 카메라 배경색으로 남는다.
  */
-export function drawBackdrops(scene: Phaser.Scene, { backdrops = [] }: RoomData): Phaser.GameObjects.Image[] {
-  return backdrops
+export function drawBackdrops(scene: Phaser.Scene, { backdrops = [], foregrounds = [] }: RoomData): Phaser.GameObjects.Image[] {
+  const behind = backdrops
     .filter(({ file }) => scene.textures.exists(textureKey(file)))
     .map(({ file, x, y, width, height }) =>
       scene.add
@@ -82,6 +86,48 @@ export function drawBackdrops(scene: Phaser.Scene, { backdrops = [] }: RoomData)
         .setDisplaySize(toPx(width), toPx(height))
         .setDepth(DEPTH),
     );
+  const front = foregrounds.flatMap((part, i) => {
+    const backdrop = backdrops.find(({ file }) => file === part.file);
+    const image = backdrop && drawForeground(scene, backdrop, part, `foreground-${part.file}-${i}`);
+    return image ? [image] : [];
+  });
+  return [...behind, ...front];
+}
+
+/**
+ * 배경 그림의 윤곽 안쪽만 오려 캔버스 텍스처로 만들고, 같은 자리에 토리보다 앞에 그린다(PLAN 10절 묶음 차).
+ * 오리는 네모는 그림 파일의 정수 픽셀로 잡아 뒤의 그림과 한 픽셀도 어긋나지 않게 놓는다.
+ */
+function drawForeground(
+  scene: Phaser.Scene,
+  { file, x, y, width, height }: BackdropData,
+  { outline }: ForegroundData,
+  key: string,
+): Phaser.GameObjects.Image | null {
+  if (!scene.textures.exists(textureKey(file))) return null;
+  const source = scene.textures.get(textureKey(file)).getSourceImage() as CanvasImageSource & { width: number; height: number };
+  const [sw, sh] = [source.width, source.height];
+  const points = outline.map((p) => ({ u: ((p.x - x) / width) * sw, v: ((p.y - y) / height) * sh }));
+  const u0 = Math.max(0, Math.floor(Math.min(...points.map(({ u }) => u))));
+  const v0 = Math.max(0, Math.floor(Math.min(...points.map(({ v }) => v))));
+  const u1 = Math.min(sw, Math.ceil(Math.max(...points.map(({ u }) => u))));
+  const v1 = Math.min(sh, Math.ceil(Math.max(...points.map(({ v }) => v))));
+  if (u1 <= u0 || v1 <= v0) return null;
+  if (scene.textures.exists(key)) scene.textures.remove(key);
+  const canvas = scene.textures.createCanvas(key, u1 - u0, v1 - v0);
+  if (!canvas) return null;
+  const { context } = canvas;
+  context.beginPath();
+  points.forEach(({ u, v }, i) => (i === 0 ? context.moveTo(u - u0, v - v0) : context.lineTo(u - u0, v - v0)));
+  context.closePath();
+  context.clip();
+  context.drawImage(source, -u0, -v0);
+  canvas.refresh();
+  return scene.add
+    .image(toPx(x + (u0 / sw) * width), toPx(y + (v0 / sh) * height), key)
+    .setOrigin(0, 0)
+    .setDisplaySize(toPx(((u1 - u0) / sw) * width), toPx(((v1 - v0) / sh) * height))
+    .setDepth(FRONT_DEPTH);
 }
 
 /** 배경 그림의 밝기(0~1)를 곱하는 회색 */

@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import type { Session } from '../config/share';
 import { hasRoom, roomByNumber } from '../rooms/rooms';
+import type { Point } from '../rooms/rooms';
+import { clampViewX, SceneChange } from '../rooms/sceneCuts';
 import { Simulation } from '../sim/simulation';
 import { Hud } from '../ui/hud';
 import { TuningPanel } from '../ui/tuningPanel';
@@ -28,6 +30,8 @@ const DOWN_SHAKE = { ms: 300, intensity: 0.01 };
 const DEMO_END_DELAY_MS = 1500;
 /** 대본 사건의 구조물이 바닥이나 토리에 떨어질 때 흔들린다(ms, 세기) */
 const DROP_SHAKE = { ms: 250, intensity: 0.012 };
+/** 장면 전환에서 화면을 덮는 검은 판. 디버그 그림(1000)보다도 앞이다. */
+const DARKNESS_DEPTH = 2000;
 
 /** 시뮬레이션을 프레임마다 진행하고 그린다. 게임 규칙은 sim/에 두고 여기에는 넣지 않는다. */
 export class RoomScene extends Phaser.Scene {
@@ -39,6 +43,9 @@ export class RoomScene extends Phaser.Scene {
   private debugDraw!: DebugDraw;
   private follow!: FollowCamera;
   private pixels!: PixelFilter;
+  /** 맵 사이의 장면 전환(PLAN 10절 묶음 차) */
+  private sceneChange!: SceneChange;
+  private darkness!: Phaser.GameObjects.Rectangle;
   private roomView?: RoomView;
   private toriView?: ToriView;
   private duelView?: DuelView;
@@ -66,6 +73,15 @@ export class RoomScene extends Phaser.Scene {
     this.sim = new Simulation(session.config, roomByNumber(session.room), session.scheme);
     this.follow = new FollowCamera(this.cameras.main);
     this.pixels = new PixelFilter(this.cameras.main);
+    this.sceneChange = new SceneChange();
+    // 화면 좌표에 고정한 검은 판. 창 크기가 바뀌어도 덮이도록 화면의 세 배로 둔다.
+    const { width, height } = this.scale;
+    this.darkness = this.add
+      .rectangle(-width, -height, width * 3, height * 3, 0x000000)
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(DARKNESS_DEPTH)
+      .setAlpha(0);
     this.debugDraw = new DebugDraw(this);
 
     const commands: SystemCommands = {
@@ -135,10 +151,23 @@ export class RoomScene extends Phaser.Scene {
     this.eventView?.update(this.paused ? 0 : dt);
     this.toriView?.update(this.paused ? 0 : dt);
     this.overlay?.update(this.usesRelativeCursor());
-    this.follow.update(dt, this.sim.toriLook().torso, tori.facing, this.session.config);
+    const { torso } = this.sim.toriLook();
+    this.updateSceneChange(this.paused ? 0 : dt, torso);
+    const cuts = this.sim.roomData.sceneCuts ?? [];
+    const { shown } = this.sceneChange;
+    this.follow.update(dt, torso, tori.facing, this.session.config, (x, half) => clampViewX(cuts, shown, torso.y, x, half));
     this.pixels.update(view.pixelSize);
     this.debugDraw.draw(this.sim);
     this.panel.setFps(this.game.loop.actualFps);
+  }
+
+  /**
+   * 토리가 끊기는 선을 넘으면 화면을 어둡게 했다 밝히고, 가장 어두울 때 카메라를 넘어간 쪽으로 옮긴다(PLAN 10절 묶음 차).
+   * 그동안에도 시뮬레이션과 조작은 그대로 돈다.
+   */
+  private updateSceneChange(dt: number, torso: Point): void {
+    if (this.sceneChange.update(dt, torso, this.session.config.sceneChange)) this.follow.jump();
+    this.darkness.setAlpha(this.sceneChange.darkness);
   }
 
   /** 시뮬레이션에서 일어난 일에 화면 연출을 붙인다 */
@@ -225,6 +254,8 @@ export class RoomScene extends Phaser.Scene {
     this.toriView = new ToriView(this, this.sim, this.session.config);
     this.overlay = new TailOverlay(this, this.sim);
     this.follow.enterRoom(this.sim.roomData);
+    this.sceneChange.reset(this.sim.roomData.sceneCuts ?? [], this.sim.toriLook().torso);
+    this.darkness.setAlpha(0);
     this.drawnGeneration = this.sim.generation;
     this.drawnBackdrop = backdrop;
   }

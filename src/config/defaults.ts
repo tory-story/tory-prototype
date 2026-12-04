@@ -239,6 +239,11 @@ export interface GameConfig extends OpponentGroups {
     lookSeconds: number;
     offsetY: number;
   };
+  sceneChange: {
+    fadeOutSeconds: number;
+    fadeInSeconds: number;
+    margin: number;
+  };
   physics: {
     gravity: number;
     solverIterations: number;
@@ -552,6 +557,12 @@ export const DEFAULTS: GameConfig = {
     // 2026-12-02에 서 있는 높이가 0.3m에서 0.255m가 되어 2.15에서 2.195로 올렸다
     offsetY: 2.195,
   },
+  // 맵 사이의 장면 전환(PLAN 10절 묶음 차). 시간은 자리값이고, 그동안 게임은 멈추지 않는다.
+  sceneChange: {
+    fadeOutSeconds: 0.2, // 끊기는 선을 넘으면 이 시간 동안 어두워진다
+    fadeInSeconds: 0.3, // 카메라를 옮긴 뒤 이 시간 동안 밝아진다
+    margin: 0.3, // 몸통 중심이 선을 이만큼 넘어야 넘어간다. 선 위에서 왔다 갔다 해도 되풀이되지 않게 한다(m)
+  },
   physics: {
     gravity: 9.81, // m/s², 아래쪽
     solverIterations: 16, // Rapier 기본값 4로는 꼬리가 늘어난다(known-issues 1번)
@@ -829,6 +840,9 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'camera.lookAhead': { label: '가는 쪽 더 보기 (m)', min: 0, max: 4, step: 0.1 },
   'camera.lookSeconds': { label: '더 보기 넘어가기 (초)', min: 0, max: 2, step: 0.05 },
   'camera.offsetY': { label: '위쪽 더 보기 (m)', min: -2, max: 3, step: 0.1 },
+  'sceneChange.fadeOutSeconds': { label: '어두워지기 (초)', min: 0, max: 2, step: 0.05 },
+  'sceneChange.fadeInSeconds': { label: '밝아지기 (초)', min: 0, max: 2, step: 0.05 },
+  'sceneChange.margin': { label: '선 넘는 거리 (m)', min: 0, max: 1, step: 0.05 },
   'physics.gravity': { label: '중력 (m/s²)', min: 0, max: 30, step: 0.01 },
   'physics.solverIterations': { label: '솔버 반복', min: 1, max: 64, step: 1 },
   'physics.maxStepsPerFrame': { label: '프레임당 최대 스텝', min: 1, max: 10, step: 1 },
@@ -906,6 +920,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   ground: '바닥',
   props: '물건',
   camera: '카메라',
+  sceneChange: '장면 전환',
   physics: '물리',
   view: '화면',
   look: '겉모습',
