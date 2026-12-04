@@ -7,6 +7,7 @@ import { MovePlayer } from '../moves';
 import type { TailCommand } from '../tail';
 import { aimPose, restCommand } from './aim';
 import type { TailContext, TailController } from './aim';
+import { linkCount } from '../sections';
 
 /**
  * B 방식. 평소에는 쉬는 자세로 저절로 살랑이고, 키를 누르면 공격 동작을 재생하거나 잡으러 간다.
@@ -72,8 +73,7 @@ export class AutoTail implements TailController {
     const { hip } = tori.tail;
     const center = tori.position;
     // 자르지 않은 꼬리의 길이로 잰다. 짧아진 꼬리의 길이로 재면 달려가며 뛸 때 미리 뻗을 시간이 모자라 가지를 놓친다.
-    const { baseLinks, sections, linksPerSection, linkLength } = config.tail;
-    const reach = (baseLinks + sections * linksPerSection) * linkLength * reachFactor;
+    const reach = linkCount(config.tail, config.tail.sections) * config.tail.linkLength * reachFactor;
     const ahead = (target: Grabbable): boolean => (target.body.translation().x - center.x) * tori.facing >= 0;
 
     const inReach = grabbables

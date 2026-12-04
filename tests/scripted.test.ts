@@ -10,11 +10,12 @@ import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
 import { wakeTotal } from '../src/state/rewind';
 import { alternateKeys, Duelist, duelRoom, PASSIVE, RECORDER, shakeMouse } from './duelist';
+import { linkCount } from '../src/tori/sections';
 
 beforeAll(() => initPhysics());
 
 const { warnSeconds } = DEFAULTS.scripted;
-const { baseLinks, linksPerSection } = DEFAULTS.tail;
+
 
 /** 결투장(x 8~30) 위에 매달린 구조물. 싸움이 시작되고 6초 뒤나, 토리의 체력이 절반 밑으로 내려가면 떨어진다. */
 const DROP: ScriptedEventData = {
@@ -115,7 +116,7 @@ describe('대본 사건', () => {
       expect(run.duel.pinned).toBe(true);
       run.seconds(2.5, scheme === 'A' ? shakeMouse(run) : alternateKeys(run));
       expect(run.events).toContain('cut');
-      expect(run.sim.tori.tail.links.length).toBe(baseLinks + (DEFAULTS.tail.sections - 1) * linksPerSection);
+      expect(run.sim.tori.tail.links.length).toBe(linkCount(DEFAULTS.tail, DEFAULTS.tail.sections - 1));
       run.input.moveX = 0;
       run.input.mouseMotion = { x: 0, y: 0 };
       run.seconds(DEFAULTS.cut.rewindSeconds + wakeTotal(DEFAULTS.cut) + 0.1);

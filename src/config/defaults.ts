@@ -111,6 +111,7 @@ export interface GameConfig extends OpponentGroups {
     baseLinks: number;
     sections: number;
     linksPerSection: number;
+    tipSectionLinks: number;
     linkLength: number;
     baseThickness: number;
     tipThickness: number;
@@ -418,8 +419,13 @@ export const DEFAULTS: GameConfig = {
   },
   tail: {
     baseLinks: 2, // 자를 수 없는 밑동. 다 잘라도 이만큼은 남는다
-    sections: 4, // 자를 수 있는 구간 수. 디자인 담당 그림의 푸른 점이 넷이고, 점 하나가 구간 하나다(PLAN 7.3의 3에서 바꿨다)
-    linksPerSection: 2,
+    // 자를 수 있는 구간 수. 디자인 담당의 걷기 프레임에서 등에서 꼬리로 난 가시 셋이 회귀 횟수라서(2026-12-02 팀의 답, PLAN 11.4의 14번)
+    // 2026-12-04에 넷에서 셋으로 줄였다. 가시 하나가 구간 하나와 함께 떨어진다(src/tori/sections.ts)
+    sections: 3,
+    linksPerSection: 2, // 맨 끝이 아닌 구간의 마디 수
+    // 맨 끝 구간의 마디 수. 프레임의 가시는 밑동 쪽 절반에 몰려 있고 말려 올라간 끝에는 없어서, 맨 끝 구간이 가장 바깥 가시까지 덮게 길게 둔다.
+    // 프레임에서 자르는 자리(frames.cutX1~3)로 남는 꼬리와 비율이 맞는 값이다. 밑동 2마디는 엉덩이 그림 속에 숨는다
+    tipSectionLinks: 4,
     linkLength: 0.083, // 10마디면 꼬리 전체가 0.83m. 디자인 담당 그림의 꼬리 길이(622px)다(PLAN 7.3의 1.5m에서 줄였다)
     baseThickness: 0.18, // 잘린 조각의 충돌 굵기. 그림의 굵기는 look.tailBase다
     tipThickness: 0.05,
@@ -750,6 +756,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'tail.baseLinks': { label: '밑동 마디 수', min: 1, max: 6, step: 1, rebuild: true },
   'tail.sections': { label: '자를 수 있는 구간 수', min: 0, max: 5, step: 1, rebuild: true },
   'tail.linksPerSection': { label: '구간마다 마디 수', min: 1, max: 4, step: 1, rebuild: true },
+  'tail.tipSectionLinks': { label: '끝 구간 마디 수', min: 1, max: 8, step: 1, rebuild: true },
   'tail.linkLength': { label: '마디 길이 (m)', min: 0.05, max: 0.25, step: 0.005, rebuild: true },
   'tail.baseThickness': { label: '잘린 조각 밑동 굵기 (m)', min: 0.06, max: 0.3, step: 0.01, rebuild: true },
   'tail.tipThickness': { label: '잘린 조각 끝 굵기 (m)', min: 0.04, max: 0.3, step: 0.01, rebuild: true },

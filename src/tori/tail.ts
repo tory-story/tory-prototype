@@ -8,6 +8,7 @@ import { clamp, Follow, nearAngle, softLimit } from './follow';
 import type { Grabbable } from './grab';
 import type { BodyMove } from './moves';
 import { firstLinkIndex, tailWidth } from './look';
+import { linkCount, sectionOfLink } from './sections';
 
 /**
  * 꼬리 마디 하나. 살아 있는 꼬리는 물리 바디가 아니라 자세(관절 각)로 움직인다.
@@ -106,11 +107,10 @@ export class Tail {
   constructor(config: GameConfig, sections: number, hip: Point, torsoAngle: number, turn: number) {
     this.config = config;
     const { tail } = config;
-    const count = tail.baseLinks + Math.max(0, Math.min(sections, tail.sections)) * tail.linksPerSection;
-    this.chain = Array.from({ length: count }, (_, i) => {
-      const section = i < tail.baseLinks ? 0 : 1 + Math.floor((i - tail.baseLinks) / tail.linksPerSection);
-      return { section, radius: tailWidth(config, i + 0.5, true) / 2 };
-    });
+    this.chain = Array.from({ length: linkCount(tail, sections) }, (_, i) => ({
+      section: sectionOfLink(tail, i),
+      radius: tailWidth(config, i + 0.5, true) / 2,
+    }));
     this.torsoAngle = torsoAngle;
     const rest = this.restPose(turn);
     let angle = torsoAngle;

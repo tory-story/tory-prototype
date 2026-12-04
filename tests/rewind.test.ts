@@ -10,13 +10,16 @@ import type { InputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
 import { CLEAR, eyeOpening, fadeDarkness, wakeTotal } from '../src/state/rewind';
+import { linkCount } from '../src/tori/sections';
 import { box, ground, room } from './testRooms';
 
 beforeAll(() => initPhysics());
 
 const FLAT: RoomData = { ...room([ground(0, 60)]), spawn: { x: 30, y: -0.5 } };
-const { baseLinks, linksPerSection, sections } = DEFAULTS.tail;
-const FULL_LINKS = baseLinks + sections * linksPerSection;
+const { baseLinks, tipSectionLinks, sections } = DEFAULTS.tail;
+const FULL_LINKS = linkCount(DEFAULTS.tail, sections);
+/** 처음 자를 때 떨어지는 맨 끝 구간의 마디 수 */
+const FIRST_CUT = tipSectionLinks;
 const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 /** 자르고 나서 회귀하고 눈을 다 뜰 때까지(초) */
 const REWIND_AND_WAKE = DEFAULTS.cut.rewindSeconds + wakeTotal(DEFAULTS.cut);
@@ -75,10 +78,10 @@ describe('꼬리 자르기', () => {
     expect(body.translation().y).toBeLessThan(-1.2);
 
     expect(run.sim.cutTail()).toBe(true);
-    expect(run.links).toBe(FULL_LINKS - linksPerSection);
+    expect(run.links).toBe(FULL_LINKS - FIRST_CUT);
     expect(run.sim.tori.grab.holding).toBeNull();
     const [piece] = run.sim.severed;
-    expect(piece.links.length).toBe(linksPerSection);
+    expect(piece.links.length).toBe(FIRST_CUT);
     expect(piece.carried?.body.handle).toBe(body.handle);
 
     // 잡기 입력을 그대로 누르고 있어도 물건은 잘린 꼬리에 붙은 채 바닥까지 떨어진다
@@ -131,7 +134,7 @@ describe('꼬리 자르기', () => {
     run.holdQ(0.8);
     expect(run.links).toBe(FULL_LINKS);
     run.holdQ(1.05);
-    expect(run.links).toBe(FULL_LINKS - linksPerSection);
+    expect(run.links).toBe(FULL_LINKS - FIRST_CUT);
   });
 
   it('Q를 계속 누르고 있어도 한 번만 자른다', () => {
@@ -139,7 +142,7 @@ describe('꼬리 자르기', () => {
     run.input.held.cutTail = true;
     run.seconds(5);
     expect(run.sim.state.rewinds).toBe(1);
-    expect(run.links).toBe(FULL_LINKS - linksPerSection);
+    expect(run.links).toBe(FULL_LINKS - FIRST_CUT);
   });
 
   it('남은 구간이 0이면 자르기 계기가 와도 잘리지 않는다', () => {
@@ -165,7 +168,7 @@ describe('회귀', () => {
     expect(run.sim.state.sectionsLeft).toBe(sections - 1);
     expect(run.sim.state.rewinds).toBe(1);
     expect(Math.abs(run.x - FLAT.spawn.x)).toBeLessThan(0.3);
-    expect(run.links).toBe(FULL_LINKS - linksPerSection);
+    expect(run.links).toBe(FULL_LINKS - FIRST_CUT);
     expect(run.sim.dialogue).toBeNull();
   });
 
@@ -257,7 +260,7 @@ describe('방 3과 기록관', () => {
       expect(run.sim.dialogue).toEqual(line);
       expect(distance(run.sim.tori.torso.translation(), recorder.stand)).toBeLessThan(0.3);
       expect(run.sim.state).toMatchObject({ room: 3, sectionsLeft: sections - 1, rewinds: 1, recorder: 'duel-1' });
-      expect(run.links).toBe(FULL_LINKS - linksPerSection);
+      expect(run.links).toBe(FULL_LINKS - FIRST_CUT);
       expect(run.sim.recorders[0].doorClosed).toBe(false);
 
       // 대사를 닫으면 짧아진 꼬리로 다시 걷는다

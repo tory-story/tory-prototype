@@ -1,6 +1,7 @@
 import type { GameConfig } from '../config/defaults';
 import type { Pose } from '../physics/world';
 import type { Point } from '../rooms/rooms';
+import { firstLinkOf, linkCount } from './sections';
 
 /**
  * 토리의 윤곽을 만드는 계산. 그림에서 옮긴 몸통, 머리, 다리 모양은 src/tori/drawing.ts에 있다. Phaser를 쓰지 않아 Node에서 테스트한다.
@@ -110,12 +111,12 @@ export function pathLength(points: readonly Point[]): number {
 
 /** 꼬리 전체(자르지 않은 꼬리)의 마디 수 */
 export function totalLinks({ tail }: GameConfig): number {
-  return tail.baseLinks + tail.sections * tail.linksPerSection;
+  return linkCount(tail, tail.sections);
 }
 
 /** 구간 번호로 그 구간 첫 마디의 꼬리 전체에서의 번호. 밑동(0)은 0번부터다. */
 export function firstLinkIndex({ tail }: GameConfig, section: number): number {
-  return section === 0 ? 0 : tail.baseLinks + (section - 1) * tail.linksPerSection;
+  return firstLinkOf(tail, section);
 }
 
 /**
@@ -216,12 +217,14 @@ const SPOT_IN_SECTION = 0.2;
  * 그 안에 자리가 들어 있는 비늘만 몸 쪽부터 돌려준다. r은 그 자리에서 꼬리 띠 폭의 절반이다.
  */
 export function spotPlaces(config: GameConfig, samples: readonly (Sample & { u: number })[]): Sample[] {
-  const { sections, baseLinks, linksPerSection } = config.tail;
+  const { tail } = config;
   if (samples.length < 2) return [];
   const [from, to] = [samples[0].u, samples[samples.length - 1].u];
   const out: Sample[] = [];
-  for (let k = 0; k < sections; k++) {
-    const u = baseLinks + (k + SPOT_IN_SECTION) * linksPerSection;
+  for (let k = 0; k < tail.sections; k++) {
+    // 비늘은 구간 첫 마디에서 보통 구간 길이(linksPerSection)의 SPOT_IN_SECTION만큼 들어간 자리다. 맨 끝 구간이 길어도
+    // 비늘은 구간 앞쪽에 있어서, 프레임의 가장 바깥 가시처럼 자르는 자리 바로 뒤에 놓인다
+    const u = firstLinkOf(tail, k + 1) + SPOT_IN_SECTION * tail.linksPerSection;
     if (u >= from && u <= to) out.push(pointAt(samples, u));
   }
   return out;
