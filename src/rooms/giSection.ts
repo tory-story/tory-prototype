@@ -1,4 +1,15 @@
-import type { BackdropData, DuelData, ExitData, Point, RecorderData, RoomData, ScriptedEventData, TerrainData } from './rooms';
+import type {
+  BackdropData,
+  DuelData,
+  ExitData,
+  ForegroundData,
+  Point,
+  RecorderData,
+  RoomData,
+  SceneCutData,
+  ScriptedEventData,
+  TerrainData,
+} from './rooms';
 
 /**
  * 기 구간(방 5, PLAN 9.1, 10절 묶음 가-1, 가-2a, 가-2b 1부). 디자인 담당이 피그마에 그린 맵이고, 주소에 방이 없으면 여는 방이다.
@@ -358,6 +369,32 @@ const EVENTS: readonly ScriptedEventData[] = [
   },
 ];
 
+/**
+ * 장면이 끊기는 선(PLAN 10절 묶음 차, 2.9). 디자인 담당이 말로 확인한 자리는 다리 그림(gi-hall-1)의 오른쪽 끝 하나다.
+ * 높이 범위는 그 그림의 위와 아래 끝이라, 같은 x를 지나는 위층 왼쪽 끝 방에서는 끊기지 않는다.
+ * 나머지 그림 경계는 디자인 담당이 맵 그림을 고칠 때(12월 7일 주) 받아 여기에 더한다.
+ */
+const SCENE_CUTS: readonly SceneCutData[] = [{ x: m(1242), top: m(-268), bottom: m(973) }];
+
+/**
+ * 토리 앞에 한 번 더 그리는 다리 오른쪽 끝의 바위(디자인 담당이 흰 선으로 두른 구조물). 윤곽은
+ * `npm run ground -- --zoom 650 250 1250 760`으로 그림의 검은 덩어리 둘레를 따라 적었다(피그마 px). 위로 삐져나온 가는 풀잎은 넣지 않았다.
+ * 땅 선 아래는 토리가 가지 않으므로 그림 아래 끝까지 덮는다. 디자인 담당이 구조물만 따로 그린 그림을 주면 그것으로 바꾼다.
+ */
+const FOREGROUNDS: readonly ForegroundData[] = [
+  {
+    file: 'gi-hall-1',
+    outline: (
+      [
+        [766, 973], [766, 726], [826, 654], [858, 644], [874, 628], [906, 612], [926, 586], [946, 560],
+        [970, 546], [970, 526], [978, 506], [990, 490], [1002, 478], [1022, 474], [1050, 458], [1090, 448],
+        [1146, 442], [1150, 422], [1154, 402], [1166, 326], [1202, 298], [1218, 278], [1226, 262], [1242, 262],
+        [1242, 973],
+      ] as const
+    ).map(([x, y]) => at(x, y)),
+  },
+];
+
 /** 구간 끝의 출구. 다음 구간(승)은 아직 없어서 들어서도 옮기지 않는다. 결투 1을 이기면 체험판이 끝나 지금은 여기까지 오지 않는다. */
 const EXITS: readonly ExitData[] = [{ x: m(17704), y: m(ARENA_FLOOR), width: 1, height: 2, to: 6 }];
 
@@ -377,4 +414,6 @@ export const GI_SECTION: RoomData = {
   decor: [],
   backdrops: BACKDROPS,
   exits: EXITS,
+  sceneCuts: SCENE_CUTS,
+  foregrounds: FOREGROUNDS,
 };

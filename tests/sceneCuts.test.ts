@@ -1,0 +1,172 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
+import { initPhysics } from '../src/physics/world';
+import { GI_SECTION } from '../src/rooms/giSection';
+import type { Point, SceneCutData } from '../src/rooms/rooms';
+import { clampViewX, SceneChange } from '../src/rooms/sceneCuts';
+import { createInputState } from '../src/sim/inputState';
+import { Simulation } from '../src/sim/simulation';
+
+beforeAll(() => initPhysics());
+
+// 맵 사이의 장면 전환(PLAN 10절 묶음 차). 좌표는 피그마 px을 150으로 나눈 미터다.
+const m = (px: number): number => px / 150;
+const SETTINGS = DEFAULTS.sceneChange;
+const CUTS = GI_SECTION.sceneCuts ?? [];
+const [CUT] = CUTS;
+/** 다리 복도 바닥의 높이에서 몸통 중심 */
+const FLOOR_Y = m(690) - 0.5;
+/** 위층 왼쪽 끝 방의 높이. 선과 같은 x를 지나지만 높이 범위 밖이다. */
+const UPPER_Y = m(-3000);
+
+/** 몸통 중심을 xs의 자리로 한 프레임씩 옮기며 전환을 진행한다. 카메라를 옮긴 프레임 수를 준다. */
+function drive(change: SceneChange, xs: readonly number[], y = FLOOR_Y, dt = 1 / 60): number {
+  let jumps = 0;
+  for (const x of xs) if (change.update(dt, { x, y }, SETTINGS)) jumps += 1;
+  return jumps;
+}
+
+/** from에서 to까지 한 프레임에 step씩 */
+const path = (from: number, to: number, step = 0.03): number[] => {
+  const n = Math.ceil(Math.abs(to - from) / step);
+  return Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n);
+};
+
+/** 화면 가운데 x와 반폭으로 본 화면이 선을 걸치는지 */
+const straddles = (cut: SceneCutData, center: number, half: number): boolean =>
+  center - half < cut.x - 1e-9 && center + half > cut.x + 1e-9;
+
+describe('맵 사이의 장면 전환', () => {
+  it('기 구간의 끊기는 선은 다리 그림의 오른쪽 끝 하나이고, 높이 범위는 그 그림의 위와 아래 끝이다', () => {
+    expect(CUTS).toHaveLength(1);
+    const hall = GI_SECTION.backdrops?.find(({ file }) => file === 'gi-hall-1');
+    expect(hall).toBeDefined();
+    expect(CUT.x).toBeCloseTo(hall!.x + hall!.width, 6);
+    expect(CUT.top).toBeCloseTo(hall!.y, 6);
+    expect(CUT.bottom).toBeCloseTo(hall!.y + hall!.height, 6);
+  });
+
+  it('몸통 중심이 선의 높이 범위 안에서 선을 넘으면 전환이 한 번 일어나고, 가장 어두울 때 카메라가 넘어간 쪽으로 옮겨 간다', () => {
+    const change = new SceneChange();
+    change.reset(CUTS, { x: CUT.x - 2, y: FLOOR_Y });
+    expect(change.shown).toEqual([-1]);
+    const jumps = drive(change, path(CUT.x - 2, CUT.x + 1));
+    expect(change.changes).toBe(1);
+    expect(jumps).toBe(1);
+    expect(change.sides).toEqual([1]);
+    expect(change.shown).toEqual([1]);
+    // 어두워지고 밝아지는 데 0.5초. 그 뒤에는 밝다.
+    drive(change, Array(40).fill(CUT.x + 1));
+    expect(change.darkness).toBe(0);
+    // 되돌아가도 한 번
+    drive(change, path(CUT.x + 1, CUT.x - 2));
+    expect(change.changes).toBe(2);
+    expect(change.shown).toEqual([-1]);
+  });
+
+  it('어두워지는 동안에는 카메라가 옮겨 가지 않고, 0.2초 뒤 가장 어두울 때 옮겨 간 뒤 0.3초 동안 밝아진다', () => {
+    const change = new SceneChange();
+    change.reset(CUTS, { x: CUT.x - 1, y: FLOOR_Y });
+    const x = CUT.x + SETTINGS.margin + 0.01;
+    const dt = 0.01;
+    const darkness: number[] = [];
+    const shown: number[] = [];
+    for (let i = 0; i < 60; i += 1) {
+      change.update(dt, { x, y: FLOOR_Y }, SETTINGS);
+      darkness.push(change.darkness);
+      shown.push(change.shown[0]);
+    }
+    const black = darkness.findIndex((d) => d >= 1);
+    expect((black + 1) * dt).toBeCloseTo(SETTINGS.fadeOutSeconds, 1);
+    expect(shown.slice(0, black).every((side) => side === -1)).toBe(true);
+    expect(shown[black]).toBe(1);
+    const light = darkness.findIndex((d, i) => i > black && d <= 0);
+    expect((light - black) * dt).toBeCloseTo(SETTINGS.fadeInSeconds, 1);
+  });
+
+  it('선에서 0.3m 안을 오가면 전환이 다시 일어나지 않는다', () => {
+    const change = new SceneChange();
+    change.reset(CUTS, { x: CUT.x - 2, y: FLOOR_Y });
+    drive(change, path(CUT.x - 2, CUT.x + 0.5));
+    expect(change.changes).toBe(1);
+    for (let i = 0; i < 10; i += 1) drive(change, [...path(CUT.x + 0.29, CUT.x - 0.29), ...path(CUT.x - 0.29, CUT.x + 0.29)]);
+    expect(change.changes).toBe(1);
+    // 처음부터 선 위에서 오가도 일어나지 않는다
+    const still = new SceneChange();
+    still.reset(CUTS, { x: CUT.x - 0.2, y: FLOOR_Y });
+    for (let i = 0; i < 10; i += 1) drive(still, [...path(CUT.x - 0.29, CUT.x + 0.29), ...path(CUT.x + 0.29, CUT.x - 0.29)]);
+    expect(still.changes).toBe(0);
+  });
+
+  it('선의 높이 범위 밖에서 같은 x를 지나면 전환이 일어나지 않고, 카메라도 가두지 않는다', () => {
+    const change = new SceneChange();
+    change.reset(CUTS, { x: CUT.x + 3, y: UPPER_Y });
+    drive(change, path(CUT.x + 3, CUT.x - 3), UPPER_Y);
+    expect(change.changes).toBe(0);
+    expect(change.darkness).toBe(0);
+    expect(change.shown).toEqual([-1]);
+    expect(clampViewX(CUTS, change.shown, UPPER_Y, CUT.x, 6)).toBe(CUT.x);
+  });
+
+  it('토리가 선의 어느 쪽에 있든, 전환하는 중이든 계산한 화면이 선을 걸치지 않는다', () => {
+    for (const half of [3, 6.4, 9.6]) {
+      const change = new SceneChange();
+      change.reset(CUTS, { x: CUT.x - 4, y: FLOOR_Y });
+      for (const x of [...path(CUT.x - 4, CUT.x + 4, 0.05), ...path(CUT.x + 4, CUT.x - 4, 0.05)]) {
+        change.update(1 / 60, { x, y: FLOOR_Y }, SETTINGS);
+        for (const look of [-0.8, 0, 0.8]) {
+          const center = clampViewX(CUTS, change.shown, FLOOR_Y, x + look, half);
+          expect(straddles(CUT, center, half)).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('토리를 걸려 다리를 건너면 오른쪽 끝에서 한 번 넘어가고, 되돌아오면 한 번 더 넘어온다', () => {
+    const sim = new Simulation(cloneConfig(DEFAULTS), { ...GI_SECTION, spawn: { x: m(-1554), y: m(669) - 0.5 } }, 'B');
+    const input = createInputState();
+    const change = new SceneChange();
+    const torso = (): Point => sim.tori.torso.translation();
+    change.reset(CUTS, torso());
+    const walk = (dir: number, until: () => boolean): boolean => {
+      input.moveX = dir;
+      for (let i = 0; i < Math.round(30 / FIXED_DT); i += 1) {
+        sim.step(input);
+        change.update(FIXED_DT, torso(), SETTINGS);
+        if (until()) return true;
+      }
+      return false;
+    };
+    expect(walk(1, () => torso().x > CUT.x + 1.5)).toBe(true);
+    expect(change.changes).toBe(1);
+    expect(change.shown).toEqual([1]);
+    expect(walk(-1, () => torso().x < CUT.x - 1.5)).toBe(true);
+    expect(change.changes).toBe(2);
+    expect(change.shown).toEqual([-1]);
+  });
+
+  it('앞에 그리는 윤곽은 방의 배경 그림 가운데 하나를 가리키고, 점이 모두 그 그림의 네모 안에 있다', () => {
+    const parts = GI_SECTION.foregrounds ?? [];
+    expect(parts.length).toBeGreaterThan(0);
+    for (const { file, outline } of parts) {
+      const picture = GI_SECTION.backdrops?.find((backdrop) => backdrop.file === file);
+      expect(picture).toBeDefined();
+      expect(outline.length).toBeGreaterThanOrEqual(3);
+      for (const { x, y } of outline) {
+        expect(x).toBeGreaterThanOrEqual(picture!.x - 1e-9);
+        expect(x).toBeLessThanOrEqual(picture!.x + picture!.width + 1e-9);
+        expect(y).toBeGreaterThanOrEqual(picture!.y - 1e-9);
+        expect(y).toBeLessThanOrEqual(picture!.y + picture!.height + 1e-9);
+      }
+    }
+  });
+
+  it('다리 오른쪽 끝의 바위는 선에서 왼쪽으로 3m 안에 있고, 토리가 선에 닿기 전에 몸통 높이를 덮는다', () => {
+    const [rock] = GI_SECTION.foregrounds ?? [];
+    const left = Math.min(...rock.outline.map(({ x }) => x));
+    expect(CUT.x - left).toBeLessThan(3.5);
+    // 선에서 1m 왼쪽에서 윤곽이 몸통 중심보다 0.5m 넘게 위까지 올라간다
+    const top = Math.min(...rock.outline.filter(({ x }) => x >= CUT.x - 1).map(({ y }) => y));
+    expect(top).toBeLessThan(FLOOR_Y - 0.5);
+  });
+});

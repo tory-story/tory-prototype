@@ -208,6 +208,29 @@ export interface RoomData {
   backdrops?: readonly BackdropData[];
   /** 다음 방으로 가는 출구 */
   exits?: readonly ExitData[];
+  /** 장면이 끊기는 선(PLAN 10절 묶음 차). 방 데이터는 나누지 않고, 화면만 선에서 끊는다. */
+  sceneCuts?: readonly SceneCutData[];
+  /** 배경 그림 가운데 토리 앞에 한 번 더 그리는 부분(맵 끝의 검은 구조물) */
+  foregrounds?: readonly ForegroundData[];
+}
+
+/**
+ * 장면이 끊기는 세로 선(PLAN 10절 묶음 차, 2.9). 토리의 몸통 중심이 top~bottom 사이에서 선을 넘으면 화면이 어두워졌다 밝아지고,
+ * 카메라는 선을 걸치지 않아 넘어온 쪽의 그림이 보이지 않는다. 높이 범위 밖에서 같은 x를 지나면 아무 일도 없다. 미터다.
+ */
+export interface SceneCutData {
+  x: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * 배경 그림 한 장의 일부를 토리 앞에 한 번 더 그린다(PLAN 10절 묶음 차). 맵 끝의 검은 구조물 뒤로 토리가 사라지게 하려는 것이다.
+ * file은 같은 방 backdrops의 file이고, outline은 그 부분의 윤곽(방 좌표, 미터)이다. 그림 파일은 고치지 않는다.
+ */
+export interface ForegroundData {
+  file: string;
+  outline: readonly Point[];
 }
 
 /**
