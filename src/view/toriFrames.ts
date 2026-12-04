@@ -3,6 +3,7 @@ import type { GameConfig } from '../config/defaults';
 import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
 import { Follow, Glide } from '../tori/follow';
+import { cutAway } from './frameCut';
 
 /**
  * 디자인 담당이 그린 토리의 움직임 프레임을 화면에 올린다(docs/art-spec.md의 "캐릭터 움직임 프레임").
@@ -68,15 +69,28 @@ export function motionOf({ pinned, downed, tailBusy, grounded, speed }: MotionIn
 export interface FrameUse {
   /** 조작 방식이 꼬리를 직접 움직이는지(A 방식). 그 꼬리가 보여야 하므로 프레임을 쓰지 않는다. */
   manualTail: boolean;
-  /** 꼬리를 한 번이라도 잘랐는지. 프레임의 꼬리는 자르지 않은 길이다. */
-  cut: boolean;
+  /** 잘라 낸 구간 수. 0이면 자르지 않은 꼬리다. */
+  cuts: number;
 }
 
-/** 이 움직임을 프레임으로 그릴지. 아니면 코드로 그린다. */
-export function drawsFrame(frames: GameConfig['frames'], motion: ToriMotion, { manualTail, cut }: FrameUse): boolean {
+/**
+ * 이 움직임을 프레임으로 그릴지. 아니면 코드로 그린다. 꼬리를 잘랐으면 frames.cutTail이 켜져 있고
+ * 그 횟수의 자르는 자리(frames.cutX1~3)가 있을 때만 프레임으로 그린다.
+ */
+export function drawsFrame(frames: GameConfig['frames'], motion: ToriMotion, { manualTail, cuts }: FrameUse): boolean {
   if (!frames.enabled || manualTail) return false;
-  if (cut && !frames.cutTail) return false;
+  if (cuts > 0 && (!frames.cutTail || cutLine(frames, cuts) === null)) return false;
   return frames[motion];
+}
+
+/**
+ * cuts번 자른 꼬리를 프레임에서 끊는 세로선(그림 px). 오른쪽을 보는 그림에서 이 선의 왼쪽(꼬리 끝 쪽)을 지운다.
+ * 자르지 않았으면 0이고, 그 횟수의 자리가 없으면 null이다.
+ */
+export function cutLine(frames: GameConfig['frames'], cuts: number): number | null {
+  if (cuts <= 0) return 0;
+  const lines = [frames.cutX1, frames.cutX2, frames.cutX3];
+  return cuts <= lines.length ? lines[cuts - 1] : null;
 }
 
 // ---- 몇 번째 장인지 ----
@@ -253,7 +267,7 @@ export class FrameSettle {
 
 // ---- 화면에 올리기 ----
 
-/** 원본 키 → 지금 쓰는 줄인 사본의 키. 사본은 방을 옮겨도 다시 만들지 않는다. */
+/** 원본 키와 자른 자리 → 지금 쓰는 줄인 사본의 키. 사본은 방을 옮겨도 다시 만들지 않는다. */
 const COPIES = new Map<string, string>();
 
 /**
@@ -289,18 +303,48 @@ function sourceOf(scene: Phaser.Scene, key: string): HTMLImageElement | HTMLCanv
   return source instanceof HTMLImageElement || source instanceof HTMLCanvasElement ? source : null;
 }
 
-/** key 그림을 width×height로 줄인 사본의 키. 같은 크기의 사본이 있으면 그것을 쓰고, 크기가 바뀌었으면 예전 사본을 지운다. */
-function reducedCopy(scene: Phaser.Scene, key: string, width: number, height: number): string | null {
-  const copyKey = `${key}@${width}x${height}`;
+/** 원본에서 cut 세로선의 왼쪽으로 떨어져 나간 꼬리를 지운 그림. 원본 키와 세로선마다 한 번만 만든다. */
+const CUT_SOURCES = new Map<string, HTMLCanvasElement | null>();
+
+function cutSource(source: HTMLImageElement | HTMLCanvasElement, key: string, cut: number, seed: Point): HTMLCanvasElement | null {
+  const cacheKey = `${key}#${cut}`;
+  if (CUT_SOURCES.has(cacheKey)) return CUT_SOURCES.get(cacheKey) ?? null;
+  const canvas = document.createElement('canvas');
+  canvas.width = source.width;
+  canvas.height = source.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let result: HTMLCanvasElement | null = null;
+  if (ctx) {
+    ctx.drawImage(source, 0, 0);
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const alpha = new Uint8Array(canvas.width * canvas.height);
+    for (let i = 0; i < alpha.length; i += 1) alpha[i] = image.data[i * 4 + 3];
+    const erase = cutAway(alpha, canvas.width, canvas.height, cut, seed);
+    for (let i = 0; i < erase.length; i += 1) if (erase[i]) image.data[i * 4 + 3] = 0;
+    ctx.putImageData(image, 0, 0);
+    result = canvas;
+  }
+  CUT_SOURCES.set(cacheKey, result);
+  return result;
+}
+
+/**
+ * key 그림을 width×height로 줄인 사본의 키. cut이 0보다 크면 그 세로선에서 꼬리를 끊은 그림을 줄인다.
+ * 같은 사본이 있으면 그것을 쓰고, 크기나 자른 자리가 바뀌었으면 예전 사본을 지운다.
+ */
+function reducedCopy(scene: Phaser.Scene, key: string, width: number, height: number, cut: number, seed: Point): string | null {
+  const copyKey = cut > 0 ? `${key}#${cut}@${width}x${height}` : `${key}@${width}x${height}`;
   if (scene.textures.exists(copyKey)) return copyKey;
-  const source = sourceOf(scene, key);
+  const original = sourceOf(scene, key);
+  const source = original && cut > 0 ? cutSource(original, key, cut, seed) : original;
   const texture = source ? scene.textures.createCanvas(copyKey, width, height) : null;
   if (!source || !texture) return null;
   drawReduced(texture.context, source, width, height);
   texture.refresh();
-  const old = COPIES.get(key);
+  const slot = `${key}#${cut}`;
+  const old = COPIES.get(slot);
   if (old && old !== copyKey && scene.textures.exists(old)) scene.textures.remove(old);
-  COPIES.set(key, copyKey);
+  COPIES.set(slot, copyKey);
   return copyKey;
 }
 
@@ -333,8 +377,11 @@ export class FrameSprite {
     return source ? { width: source.width, height: source.height } : null;
   }
 
-  /** index번째 장을 place에 놓는다 */
-  draw(index: number, place: FramePlace, detail: number): void {
+  /**
+   * index번째 장을 place에 놓는다. cut이 0보다 크면 그 세로선(그림 px)에서 꼬리를 끊은 그림을 쓴다(cutLine).
+   * seed는 끊은 뒤에도 남길 몸 안의 한 점(그림 px)이다.
+   */
+  draw(index: number, place: FramePlace, detail: number, cut = 0, seed: Point = { x: 0, y: 0 }): void {
     const key = this.keys[index % Math.max(1, this.keys.length)];
     const source = key ? sourceOf(this.scene, key) : null;
     if (!key || !source) {
@@ -345,7 +392,7 @@ export class FrameSprite {
     const scale = Math.max(1, detail);
     const width = Math.max(1, Math.min(source.width, Math.round(toPx(place.width) * scale)));
     const height = Math.max(1, Math.min(source.height, Math.round(toPx(place.height) * scale)));
-    const copy = reducedCopy(this.scene, key, width, height);
+    const copy = reducedCopy(this.scene, key, width, height, cut, seed);
     if (!copy) {
       this.hide();
       return;

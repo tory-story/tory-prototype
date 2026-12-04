@@ -4,7 +4,8 @@ import { initPhysics } from '../src/physics/world';
 import type { Point } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
-import { drawsFrame, FrameClock, FrameSettle, footLine, measureFooting, motionOf, orderFrames, placeFrame } from '../src/view/toriFrames';
+import { cutLine, drawsFrame, FrameClock, FrameSettle, footLine, measureFooting, motionOf, orderFrames, placeFrame } from '../src/view/toriFrames';
+import { cutAway } from '../src/view/frameCut';
 import type { FramePlace, GroundProbe, MotionInput, ToriMotion } from '../src/view/toriFrames';
 import { GI_SECTION } from '../src/rooms/giSection';
 import { ground, room } from './testRooms';
@@ -15,7 +16,7 @@ beforeAll(() => initPhysics());
 // 그림 파일의 장 수와 크기는 여기서 검사하지 않는다. 디자인 담당이 그림을 올리거나 바꿔도 테스트에 걸려 배포가 멈추지 않게 하려는 것이다.
 
 const STANDING: MotionInput = { pinned: false, downed: false, tailBusy: false, grounded: true, speed: 0 };
-const FULL_TAIL = { manualTail: false, cut: false };
+const FULL_TAIL = { manualTail: false, cuts: 0 };
 const MOTIONS: readonly ToriMotion[] = ['walk', 'idle', 'air', 'attack', 'downed', 'pinned'];
 /** 디자인 담당이 2026-12-02에 준 걷기 프레임의 캔버스(px)와, 그 안에서 토리가 차지하는 가로(px) */
 const CANVAS = { width: 868, height: 425 };
@@ -84,14 +85,30 @@ describe('움직임 프레임', () => {
     expect(clock.index(0)).toBe(0);
   });
 
-  it('걷기, 서 있기, 공중은 프레임으로, 공격과 쓰러짐과 깔림과 자른 꼬리는 코드로 그린다', () => {
+  it('걷기, 서 있기, 공중은 프레임으로, 공격과 쓰러짐과 깔림은 코드로 그린다. 꼬리를 세 번까지 잘라도 프레임으로 그린다', () => {
     const { frames } = DEFAULTS;
     const drawn = MOTIONS.filter((motion) => drawsFrame(frames, motion, FULL_TAIL));
     expect(drawn).toEqual(['walk', 'idle', 'air']);
-    // 프레임의 꼬리는 자르지 않은 길이라서, 자른 뒤에는 남은 길이와 회귀 비늘이 보이게 코드로 그린다
-    expect(MOTIONS.filter((motion) => drawsFrame(frames, motion, { manualTail: false, cut: true }))).toEqual([]);
+    // 자른 뒤에는 프레임에서 그 횟수의 세로선(frames.cutX1~3) 왼쪽 꼬리를 지워 그린다(2026-12-04)
+    for (const cuts of [1, 2, 3]) {
+      expect(MOTIONS.filter((motion) => drawsFrame(frames, motion, { manualTail: false, cuts })), String(cuts)).toEqual(['walk', 'idle', 'air']);
+    }
+    // 자르는 자리가 없는 횟수(설정에서 구간을 늘렸을 때)는 코드로 그린다
+    expect(MOTIONS.filter((motion) => drawsFrame(frames, motion, { manualTail: false, cuts: 4 }))).toEqual([]);
     // A 방식은 마우스로 움직이는 꼬리가 보여야 한다
-    expect(MOTIONS.filter((motion) => drawsFrame(frames, motion, { manualTail: true, cut: false }))).toEqual([]);
+    expect(MOTIONS.filter((motion) => drawsFrame(frames, motion, { manualTail: true, cuts: 0 }))).toEqual([]);
+  });
+
+  it('꼬리를 끊는 세로선은 자를수록 몸 쪽으로 오고, 자르지 않았으면 0이다', () => {
+    const { frames } = DEFAULTS;
+    expect(cutLine(frames, 0)).toBe(0);
+    const lines = [1, 2, 3].map((cuts) => cutLine(frames, cuts) as number);
+    expect(lines[0]).toBeGreaterThan(0);
+    expect(lines[1]).toBeGreaterThan(lines[0]);
+    expect(lines[2]).toBeGreaterThan(lines[1]);
+    // 몸통 가운데(frames.centerX)보다 왼쪽, 곧 꼬리 쪽이다
+    expect(lines[2]).toBeLessThan(frames.centerX);
+    expect(cutLine(frames, 4)).toBeNull();
   });
 
   it('움직임마다 켜고 끌 수 있고, 통째로 끄면 예전처럼 언제나 코드로 그린다', () => {
@@ -108,9 +125,11 @@ describe('움직임 프레임', () => {
     off.enabled = false;
     expect(MOTIONS.filter((motion) => drawsFrame(off, motion, FULL_TAIL))).toEqual([]);
 
-    const { frames: keep } = cloneConfig(DEFAULTS);
-    keep.cutTail = true;
-    expect(drawsFrame(keep, 'walk', { manualTail: false, cut: true })).toBe(true);
+    // 자른 꼬리의 프레임을 끄면 예전처럼 자른 뒤에는 코드로 그린다
+    const { frames: plain } = cloneConfig(DEFAULTS);
+    plain.cutTail = false;
+    expect(drawsFrame(plain, 'walk', { manualTail: false, cuts: 1 })).toBe(false);
+    expect(drawsFrame(plain, 'walk', FULL_TAIL)).toBe(true);
   });
 
   it('캔버스의 발바닥 줄이 땅에, 가로 가운데가 몸통 가운데에 오고, 그림 속 토리의 가로가 지정한 220px이 된다', () => {
@@ -296,5 +315,59 @@ describe('프레임을 땅에 붙이기', () => {
     walkFrames(sim, -1, 9, check);
     expect(sim.tori.torso.translation().x).toBeLessThan(-5000 / 150);
     expect(turn, where).toBeLessThan(2);
+  });
+});
+
+// 자른 꼬리를 프레임에서 지우는 계산(src/view/frameCut.ts). 그림 파일 대신 작은 도형으로 잰다(위의 주석과 같은 까닭이다).
+describe('자른 꼬리를 프레임에서 지우기', () => {
+  const [W, H] = [60, 30];
+  /** 오른쪽을 보는 작은 토리. 몸통, 왼쪽으로 뻗은 꼬리, 꼬리 끝에서 말려 올라가 오른쪽으로 꺾인 끝, 몸에서 내려와 왼쪽으로 뻗은 발, 따로 떨어진 점 */
+  function lizard(): Uint8Array {
+    const alpha = new Uint8Array(W * H);
+    const paint = (x0: number, x1: number, y0: number, y1: number, value = 255) => {
+      for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) alpha[y * W + x] = value;
+    };
+    paint(30, 55, 8, 20); // 몸통
+    paint(2, 29, 12, 17); // 꼬리
+    paint(2, 5, 2, 11); // 말려 올라간 꼬리
+    paint(6, 12, 2, 3); // 오른쪽으로 꺾인 꼬리 끝(세로선 10을 넘는다)
+    paint(30, 33, 21, 28); // 다리
+    paint(20, 29, 26, 28); // 왼쪽으로 뻗은 발(세로선 25를 지난다)
+    paint(3, 4, 24, 25); // 따로 떨어진 점
+    paint(6, 29, 11, 11, 20); // 꼬리 윗변의 반투명한 가장자리(말려 올라간 꼬리와 이어진 곳은 비운다)
+    return alpha;
+  }
+  const SEED = { x: 45, y: 14 };
+  const at = (mask: Uint8Array, x: number, y: number) => mask[y * W + x];
+
+  it('세로선 왼쪽의 꼬리를 지우고, 몸과 같은 세로선을 지나는 발과 떨어진 점은 남긴다', () => {
+    const erase = cutAway(lizard(), W, H, 25, SEED);
+    expect(at(erase, 10, 14)).toBe(1); // 꼬리
+    expect(at(erase, 3, 6)).toBe(1); // 말려 올라간 꼬리
+    expect(at(erase, 12, 2)).toBe(1); // 꼬리 끝
+    expect(at(erase, 26, 14)).toBe(0); // 남는 꼬리 밑동
+    expect(at(erase, 45, 14)).toBe(0); // 몸통
+    expect(at(erase, 21, 27)).toBe(0); // 세로선 왼쪽까지 뻗은 발
+    expect(at(erase, 3, 24)).toBe(0); // 따로 떨어진 점
+  });
+
+  it('말려 올라간 꼬리 끝이 세로선 오른쪽으로 넘어와 있어도 함께 지운다', () => {
+    const erase = cutAway(lizard(), W, H, 10, SEED);
+    expect(at(erase, 11, 2)).toBe(1);
+    expect(at(erase, 12, 3)).toBe(1);
+    expect(at(erase, 5, 14)).toBe(1);
+    expect(at(erase, 15, 14)).toBe(0);
+  });
+
+  it('반투명한 가장자리는 지운 꼬리 곁의 것만 지우고 남은 꼬리 곁의 것은 남긴다', () => {
+    const erase = cutAway(lizard(), W, H, 25, SEED);
+    expect(at(erase, 8, 11)).toBe(1);
+    expect(at(erase, 28, 11)).toBe(0);
+  });
+
+  it('몸 안의 점이 비어 있거나 세로선이 그림 밖이면 아무것도 지우지 않는다', () => {
+    expect(cutAway(lizard(), W, H, 25, { x: 58, y: 2 }).some((v) => v === 1)).toBe(false);
+    expect(cutAway(lizard(), W, H, 0, SEED).some((v) => v === 1)).toBe(false);
+    expect(cutAway(lizard(), W, H, W, SEED).some((v) => v === 1)).toBe(false);
   });
 });

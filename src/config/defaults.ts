@@ -296,6 +296,9 @@ export interface GameConfig extends OpponentGroups {
     downed: boolean;
     pinned: boolean;
     cutTail: boolean;
+    cutX1: number;
+    cutX2: number;
+    cutX3: number;
     fold: boolean;
     fps: number;
     walkSpeed: number;
@@ -644,7 +647,16 @@ export const DEFAULTS: GameConfig = {
     attack: false, // 공격처럼 꼬리가 일하는 동안. 그림이 없어 코드로 그린다. 켜면 걷기 프레임에 멈춘 채로 친다
     downed: false, // 결투에서 쓰러진 모습과 버둥거림. 그림이 없어 코드로 그린다
     pinned: false, // 구조물에 깔린 모습. 그림이 없어 코드로 그린다
-    cutTail: false, // 꼬리를 자른 뒤. 그림의 꼬리는 자르지 않은 길이라서, 자른 뒤에는 남은 길이와 회귀 비늘이 보이게 코드로 그린다
+    // 꼬리를 자른 뒤에도 프레임으로 그린다. 그림의 꼬리는 자르지 않은 길이라서, 자른 횟수의 세로선(아래 cutX1~3)에서 꼬리를 끊고
+    // 꼬리 끝 쪽을 지운 그림을 쓴다(src/view/frameCut.ts). 가시가 구간과 함께 하나씩 떨어진다. 끄면 예전처럼 자른 뒤에는 코드로 그린다.
+    // 2026-12-04에 켰다. 전에는 첫 절단 뒤로 게임이 끝날 때까지 디자인 담당의 그림이 보이지 않았다
+    cutTail: true,
+    // 꼬리를 끊는 세로선(그림 px, 오른쪽을 보는 그림의 x). 1, 2, 3번째 절단마다 하나이고, 선의 왼쪽(꼬리 끝 쪽)이 지워진다.
+    // 걷기 프레임 네 장의 가시(바깥부터 x 61~128, 165~213, 265~315)를 모두 피해, 그 절단에 떨어질 가시의 몸 쪽 끝과
+    // 남을 가시 사이에 두었다(2026-12-04 측정). 셋째 선은 3번 장에서 x 326부터 뒷다리와 꼬리가 붙어 있어 그 앞에 두었다
+    cutX1: 150,
+    cutX2: 238,
+    cutX3: 320,
     fold: false, // 끄면 방향 키를 누른 순간 한 번에 뒤집힌다. 켜면 코드로 그린 토리처럼 move.turnSeconds 동안 가로로 접히며 넘어가는데, 그동안 그림이 찌그러져 보인다
     fps: 6, // 걷기를 1초에 몇 장 넘기는지. 디자인 담당 지정(2026-12-02). 걷는 빠르기와 상관없이 시간으로 넘긴다
     walkSpeed: 0.15, // 땅에서 이 빠르기(m/s)보다 빠르게 움직이면 걷는 것으로 본다. 걸음 박자(src/tori/pose.ts)가 도는 빠르기와 같다
@@ -927,6 +939,9 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'frames.footY2': { label: '2번 장 발 줄 (그림 px)', min: 0, max: 425, step: 1 },
   'frames.footY3': { label: '3번 장 발 줄 (그림 px)', min: 0, max: 425, step: 1 },
   'frames.footY4': { label: '4번 장 발 줄 (그림 px)', min: 0, max: 425, step: 1 },
+  'frames.cutX1': { label: '첫 절단 자리 (그림 px)', min: 1, max: 433, step: 1 },
+  'frames.cutX2': { label: '둘째 절단 자리 (그림 px)', min: 1, max: 433, step: 1 },
+  'frames.cutX3': { label: '셋째 절단 자리 (그림 px)', min: 1, max: 433, step: 1 },
   'frames.slope': { label: '땅 기울기 따라 돌리기' },
   'frames.backFootX': { label: '뒷발 자리 (그림 px)', min: 0, max: 868, step: 1 },
   'frames.frontFootX': { label: '앞발 자리 (그림 px)', min: 0, max: 868, step: 1 },

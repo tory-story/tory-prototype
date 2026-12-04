@@ -8,7 +8,7 @@ import { firstLinkIndex } from '../tori/look';
 import type { SeveredLink, TailLink } from '../tori/tail';
 import { LegRig } from './legs';
 import { PaintSurface } from './paintSurface';
-import { drawsFrame, FrameClock, FrameSettle, FrameSprite, measureFooting, motionOf, placeFrame } from './toriFrames';
+import { cutLine, drawsFrame, footLine, FrameClock, FrameSettle, FrameSprite, measureFooting, motionOf, placeFrame } from './toriFrames';
 
 /** 잘린 꼬리는 토리 뒤에 온다 */
 const DEPTH = { severed: 12, body: 20 };
@@ -68,6 +68,8 @@ export class ToriView {
 
     const { links } = tori.tail;
     const pointed = isPointed(config, links);
+    // 잘라 낸 구간 수. 맨 끝 마디의 구간이 자르지 않은 꼬리의 마지막 구간보다 모자란 만큼이다
+    const cuts = Math.max(0, config.tail.sections - links[links.length - 1].section);
     const { frames } = config;
     const motion = motionOf(
       { pinned: tori.pinned, downed: tori.downed, tailBusy: this.tailBusy(), grounded: tori.grounded, speed: Math.abs(tori.velocity.x) },
@@ -77,7 +79,7 @@ export class ToriView {
     this.clock.advance(dt, motion === 'walk', frames.fps);
     const canvas = this.frames.canvas;
     const manualTail = !(this.sim.controller instanceof AutoTail);
-    if (canvas && drawsFrame(frames, motion, { manualTail, cut: !pointed })) {
+    if (canvas && drawsFrame(frames, motion, { manualTail, cuts })) {
       // 프레임은 보는 쪽이 바뀐 순간 한 번에 뒤집는다. frames.fold를 켜면 코드 그림처럼 돌아서기의 진행을 따라 접힌다.
       // 땅에 있으면 뒷발과 앞발 아래의 땅을 재서 그림을 땅의 기울기만큼 돌리고 땅까지 내린다(PLAN 10절 묶음 자)
       const body = this.sim.poseOf(tori.torso);
@@ -85,7 +87,10 @@ export class ToriView {
       const footing = measureFooting(frames, canvas, body, tori.standDistance, facing, (x, y, max) => this.sim.groundBelow(x, y, max));
       const settle = this.settle.update(dt, frames, footing, tori.grounded, body.y + tori.standDistance);
       const index = this.clock.index(this.frames.count);
-      this.frames.draw(index, placeFrame(frames, canvas, body, tori.standDistance, facing, index, settle), config.look.detail);
+      const place = placeFrame(frames, canvas, body, tori.standDistance, facing, index, settle);
+      // 꼬리를 끊은 뒤에 남길 몸 안의 한 점. 몸통 가운데 줄에서 발 줄보다 0.2m 위다(그림 px)
+      const seed = { x: frames.centerX, y: footLine(frames, index) - (0.2 * canvas.width) / frames.width };
+      this.frames.draw(index, place, config.look.detail, cutLine(frames, cuts) ?? 0, seed);
       this.body.hide();
     } else {
       this.frames.hide();
