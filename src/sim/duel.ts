@@ -25,7 +25,8 @@ export type DuelPhase = 'waiting' | 'starting' | 'fighting' | 'downed' | 'won' |
 export type DuelEvent = 'duel-start' | 'tori-hurt' | 'down' | 'pinned' | 'struggle' | 'won' | 'lost' | EventSignal;
 
 /** 결투장 벽의 두께(m, 자리값) */
-const WALL_WIDTH = 0.3;
+/** 결투장 벽의 두께(m). 전체 맵 보기의 설 자리 찾기(rooms/mapSheet.ts)도 이 값으로 벽 옆을 비킨다. */
+export const WALL_WIDTH = 0.3;
 /** 처음 한 번의 대본 사건이 일어나기 전에 두 참가자의 체력이 내려가지 않는 하한(scripted.forceFirst) */
 const GUARD_HEALTH = 1;
 

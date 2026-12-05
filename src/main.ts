@@ -3,6 +3,7 @@ import { VIEW_HEIGHT, VIEW_WIDTH } from './config/defaults';
 import { parseShare } from './config/share';
 import { initPhysics } from './physics/world';
 import { BootScene } from './scenes/BootScene';
+import { MapScene } from './scenes/MapScene';
 import { RoomScene } from './scenes/RoomScene';
 import { StartScene } from './scenes/StartScene';
 
@@ -27,7 +28,7 @@ async function start(): Promise<void> {
     // 소리는 발표용 스테이지에서 넣는다
     audio: { noAudio: true },
     banner: false,
-    scene: [new BootScene(session), new StartScene(), new RoomScene(session)],
+    scene: [new BootScene(session), new StartScene(), new RoomScene(session), new MapScene()],
   });
   // 개발 서버에서만 브라우저 도구로 화면을 확대해 보려고 건다. 배포 빌드에는 들어가지 않는다.
   if (import.meta.env.DEV) (window as unknown as { game: Phaser.Game }).game = game;

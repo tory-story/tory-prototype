@@ -124,6 +124,11 @@ kbd {
   font-size: 14px;
 }
 
+/* 전체 맵 보기(디버그)가 열려 있는 동안 게임 화면 위의 것을 가린다. 알림과 버전은 남긴다. */
+.map-open > :is(.hud-bar, .hud-help, .dialogue, .scoreboard, .referee-count, .bad-ending, .hud-pause) {
+  display: none !important;
+}
+
 .hud-status {
   position: fixed;
   bottom: 8px;

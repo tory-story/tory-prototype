@@ -193,6 +193,7 @@ export class Hud {
 
   destroy(): void {
     window.clearTimeout(this.toastTimer);
+    this.root.classList.remove('map-open');
     this.root.replaceChildren();
   }
 
@@ -217,6 +218,11 @@ export class Hud {
       element('h3', '', '화면'),
       keyList(systemKeys(this.debug)),
     );
+  }
+
+  /** 전체 맵 보기가 열려 있는 동안 단추, 도움말, 대사, 전광판, 일시정지 창을 가린다. 알림과 버전은 남긴다. */
+  setMapOpen(open: boolean): void {
+    this.root.classList.toggle('map-open', open);
   }
 
   toggleHelp(): void {

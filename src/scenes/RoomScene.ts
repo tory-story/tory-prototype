@@ -1,10 +1,15 @@
 import Phaser from 'phaser';
+import type { GameConfig } from '../config/defaults';
+import { MAP_VIEW } from '../config/mapView';
 import { DEFAULT_ROOM } from '../config/share';
 import type { Session } from '../config/share';
-import { hasRoom, roomByNumber } from '../rooms/rooms';
+import { standBody, standDistance, standSpot, withAt } from '../rooms/mapSheet';
+import type { StandBody } from '../rooms/mapSheet';
+import { findRoom, hasRoom, ROOMS, roomByNumber } from '../rooms/rooms';
 import type { Point } from '../rooms/rooms';
 import { toPx } from '../physics/world';
 import { clampViewX, SceneChange } from '../rooms/sceneCuts';
+import { WALL_WIDTH } from '../sim/duel';
 import { Simulation } from '../sim/simulation';
 import { Hud } from '../ui/hud';
 import { TuningPanel } from '../ui/tuningPanel';
@@ -20,6 +25,7 @@ import { RoomView } from '../view/roomView';
 import { TailOverlay } from '../view/tailOverlay';
 import { ToriView } from '../view/toriView';
 import { WakeView } from '../view/wakeView';
+import type { MapSceneData } from './MapScene';
 
 /** 탭을 떠났다 돌아왔을 때 다리 그림과 카메라가 한 번에 움직일 시간의 상한(초) */
 const MAX_VIEW_SECONDS = 0.1;
@@ -59,6 +65,8 @@ export class RoomScene extends Phaser.Scene {
   /** 그린 때의 배경 그림 설정. 튜닝 패널에서 바꾸면 그림을 다시 그린다. */
   private drawnBackdrop = false;
   private paused = false;
+  /** 개발자용 전체 맵 보기(MapScene)가 열려 있는지. 열려 있는 동안 이 장면은 멈춘다. */
+  private mapOpen = false;
   /** 체험판의 마지막 결투를 이긴 뒤 지난 시간(ms). 이기기 전에는 null이다. */
   private demoWonFor: number | null = null;
 
@@ -72,6 +80,7 @@ export class RoomScene extends Phaser.Scene {
     const missing = hasRoom(session.room) ? null : session.room;
     if (missing !== null) session.room = DEFAULT_ROOM;
     this.paused = false;
+    this.mapOpen = false;
     this.drawnGeneration = -1;
     this.demoWonFor = null;
     this.sim = new Simulation(session.config, roomByNumber(session.room), session.scheme);
@@ -103,10 +112,12 @@ export class RoomScene extends Phaser.Scene {
         this.sim.reset();
         this.setPaused(false);
       },
-      togglePause: () => this.setPaused(!this.paused),
+      // 전체 맵 보기가 열려 있으면 Esc는 맵 보기를 닫는다
+      togglePause: () => (this.mapOpen ? this.closeMap() : this.setPaused(!this.paused)),
       pause: () => this.setPaused(true),
       goToRoom: (room) => this.goToRoom(room),
       toStart: () => this.scene.start('Start'),
+      toggleMap: () => (this.mapOpen ? this.closeMap() : this.openMap()),
     };
     this.hud = new Hud(document.getElementById('hud') as HTMLElement, commands, session.debug);
     this.panel = new TuningPanel(session, {
@@ -124,6 +135,7 @@ export class RoomScene extends Phaser.Scene {
     this.reader = new InputReader(this.game.canvas, commands, () => this.wantsPointerLock(), session.debug);
     this.showStatus();
     if (missing !== null) this.notifyMissing(missing);
+    this.startAtAddress();
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanUp());
     // 브라우저 콘솔에서 상태를 들여다보는 용도. 팀용 주소의 빌드에는 디버그 키를 켤 때(주소 끝의 ?debug=1)만 넣는다.
@@ -223,6 +235,69 @@ export class RoomScene extends Phaser.Scene {
     this.hud.setPaused(paused);
   }
 
+  /**
+   * 디버그 모드에서 주소에 at(전체 맵 보기에서 순간이동한 자리)이 있으면 처음 자리 대신 거기서 시작한다. 한 번만 쓴다.
+   * 주소의 값은 발밑 자리라 그 위의 땅을 다시 찾는다. 땅이 없으면 처음 자리에서 시작하고 알린다.
+   */
+  private startAtAddress(): void {
+    const { at } = this.session;
+    if (!at) return;
+    delete this.session.at;
+    const spot = standSpot(this.sim.roomData, at, mapStandBody(this.session.config));
+    if (!spot) {
+      this.hud.notify('주소의 자리에 설 땅이 없습니다.');
+      return;
+    }
+    this.sim.enterRoom(this.sim.roomData, this.torsoAt(spot));
+  }
+
+  private torsoAt(spot: Point): Point {
+    return { x: spot.x, y: spot.y - standDistance(this.session.config.torso) };
+  }
+
+  /** 전체 맵 보기를 연다(디버그 키 M). 맵 보기가 열려 있는 동안 이 장면은 멈추고, 그동안 누른 키는 닫을 때 버린다. */
+  private openMap(): void {
+    if (this.mapOpen) return;
+    this.mapOpen = true;
+    this.reader.clear();
+    this.hud.setMapOpen(true);
+    const start = roomByNumber(DEFAULT_ROOM);
+    const data: MapSceneData = {
+      rooms: [start, ...ROOMS.filter((room) => room !== start)],
+      current: { room: this.sim.roomData.number, torso: { ...this.sim.tori.position } },
+      checkpoint: { room: this.sim.checkpoint.timeline.room, recorder: this.sim.checkpoint.timeline.recorder },
+      body: mapStandBody(this.session.config),
+      teleport: (room, spot) => this.teleport(room, spot),
+      notify: (message) => this.hud.notify(message),
+    };
+    this.scene.launch('Map', data);
+    this.scene.pause();
+  }
+
+  private closeMap(): void {
+    if (!this.mapOpen) return;
+    this.mapOpen = false;
+    this.scene.stop('Map');
+    this.scene.resume();
+    this.reader.clear();
+    this.hud.setMapOpen(false);
+  }
+
+  /**
+   * 전체 맵 보기에서 누른 자리로 토리를 옮긴다. 걸어서 그 방에 들어선 것처럼 방을 다시 만들고(카메라 범위, 끊기는 선, 앞에 그리는 구조물),
+   * 장면 전환의 어두워지는 연출은 건너뛴다. 꼬리와 체크포인트는 그대로다. 옮긴 자리는 주소의 at에 남겨, 새로고침하면 같은 자리에서 시작한다.
+   */
+  private teleport(room: number, spot: Point): void {
+    const data = findRoom(room);
+    if (!data) return;
+    this.closeMap();
+    this.session.room = room;
+    this.sim.enterRoom(data, this.torsoAt(spot));
+    this.setPaused(false);
+    this.showStatus();
+    history.replaceState(history.state, '', withAt(location.href, room, spot));
+  }
+
   private goToRoom(room: number): void {
     if (!hasRoom(room)) {
       this.notifyMissing(room);
@@ -243,7 +318,7 @@ export class RoomScene extends Phaser.Scene {
   }
 
   private wantsPointerLock(): boolean {
-    return this.usesRelativeCursor() && !this.paused;
+    return this.usesRelativeCursor() && !this.paused && !this.mapOpen;
   }
 
   private rebuildViews(): void {
@@ -290,6 +365,8 @@ export class RoomScene extends Phaser.Scene {
 
   /** 첫 화면으로 나갈 때. Phaser 물체는 씬이 스스로 지운다. */
   private cleanUp(): void {
+    if (this.mapOpen) this.scene.stop('Map');
+    this.mapOpen = false;
     this.reader.dispose();
     this.panel.destroy();
     this.hud.destroy();
@@ -300,4 +377,9 @@ export class RoomScene extends Phaser.Scene {
     this.toriView = undefined;
     this.overlay = undefined;
   }
+}
+
+/** 설 자리를 찾는 몸(rooms/mapSheet.ts). 튜닝 패널에서 바꾼 몸의 치수를 따른다. */
+function mapStandBody(config: GameConfig): StandBody {
+  return standBody(config.torso, MAP_VIEW.stand, { width: WALL_WIDTH, height: config.duel.wallHeight });
 }

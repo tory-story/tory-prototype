@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { toMeters } from '../physics/world';
-import { createInputState } from '../sim/inputState';
+import { clearMomentary, createInputState } from '../sim/inputState';
 import type { Action } from '../sim/inputState';
 
 /** 게임 진행과 상관없이 늘 먹는 키. 화면 단추도 같은 함수를 부른다. */
@@ -13,6 +13,8 @@ export interface SystemCommands {
   pause(): void;
   goToRoom(room: number): void;
   toStart(): void;
+  /** 개발자용 전체 맵 보기를 열고 닫는다(scenes/MapScene.ts) */
+  toggleMap(): void;
 }
 
 type SimpleCommand = Exclude<keyof SystemCommands, 'goToRoom'>;
@@ -26,6 +28,7 @@ const FUNCTION_KEYS: Record<string, SimpleCommand> = {
 
 const LETTER_COMMANDS: Record<string, SimpleCommand> = {
   KeyR: 'restartRoom',
+  KeyM: 'toggleMap',
   Escape: 'togglePause',
 };
 
@@ -33,7 +36,7 @@ const LETTER_COMMANDS: Record<string, SimpleCommand> = {
 const ROOM_KEYS: Record<string, number> = { Digit4: 4, Digit5: 5 };
 
 /** 플레이를 망칠 수 있는 디버그 키(PLAN 7.10). 디버그 키를 끄면 아무 일도 하지 않는다. */
-const DEBUG_CODES = new Set(['KeyQ', 'KeyR', ...Object.keys(ROOM_KEYS)]);
+const DEBUG_CODES = new Set(['KeyQ', 'KeyR', 'KeyM', ...Object.keys(ROOM_KEYS)]);
 
 /** 브라우저가 Esc로 포인터 잠금을 풀면서 Esc 키도 보낼 수 있어, 이 시간 안의 Esc는 버린다(ms) */
 const UNLOCK_ESCAPE_MS = 300;
@@ -106,6 +109,14 @@ export class InputReader {
     const world = camera.getWorldPoint(px, py);
     this.state.pointer.x = toMeters(world.x);
     this.state.pointer.y = toMeters(world.y);
+  }
+
+  /** 누르고 있던 키와 눌린 순간을 지운다. 전체 맵 보기를 열고 닫을 때 불러, 닫은 뒤에 게임이 그동안 누른 키를 받지 않게 한다. */
+  clear(): void {
+    this.down.clear();
+    clearMomentary(this.state);
+    for (const action of Object.keys(this.state.held) as Action[]) this.state.held[action] = false;
+    this.state.moveX = 0;
   }
 
   dispose(): void {

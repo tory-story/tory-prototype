@@ -188,14 +188,17 @@ export class Simulation {
     this.controller = createController(scheme);
   }
 
-  /** 다른 방으로 옮긴다. 상태는 그대로 두고 방 번호만 바꾼다. */
-  enterRoom(roomData: RoomData): void {
+  /**
+   * 다른 방으로 옮긴다. 상태(남은 꼬리, 체크포인트)는 그대로 두고 방 번호만 바꾼다. at(몸통 중심)을 주면 처음 자리 대신 거기에 선다.
+   * 개발자용 전체 맵 보기의 순간이동도 이것을 부른다. 같은 방이어도 걸어서 들어선 것처럼 방을 다시 만들어, 하던 동작과 결투는 처음으로 돌아간다.
+   */
+  enterRoom(roomData: RoomData, at: Point = roomData.spawn): void {
     this.settleRewind();
     this.knownRooms.set(roomData.number, roomData);
     this.roomData = roomData;
     this.state.room = roomData.number;
     this.stepper.reset();
-    this.rebuildWorld(roomData.spawn);
+    this.rebuildWorld(at);
   }
 
   free(): void {

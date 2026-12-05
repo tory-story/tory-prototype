@@ -2,7 +2,9 @@ import { getParam, PARAM_META, paramPaths, setParam } from './defaults';
 import type { GameConfig, ParamValue } from './defaults';
 import { DEFAULT_SCHEME, presetConfig, SCHEMES } from './presets';
 import type { Scheme } from './presets';
+import { parseAt } from '../rooms/mapSheet';
 import { hasRoom } from '../rooms/rooms';
+import type { Point } from '../rooms/rooms';
 
 /** 링크 하나로 전할 수 있는 실행 설정 */
 export interface Session {
@@ -11,10 +13,15 @@ export interface Session {
   room: number;
   config: GameConfig;
   /**
-   * 디버그 키(Q 자르기, R 처음부터, 숫자 키 방 이동)를 받는지(PLAN 7.10). 수업에 내는 빌드에서는 끈다.
+   * 디버그 키(Q 자르기, R 처음부터, 숫자 키 방 이동, M 전체 맵 보기)를 받는지(PLAN 7.10). 수업에 내는 빌드에서는 끈다.
    * 끄면 이 키들은 아무 일도 하지 않고, 도움말과 일시정지 창에서도 빠진다.
    */
   debug: boolean;
+  /**
+   * 전체 맵 보기에서 순간이동한 자리(방 좌표, 미터). 주소의 at=x,y에서 읽고, 디버그 키가 켜져 있을 때만 있다.
+   * 있으면 타이틀을 건너뛰고 room 방의 그 자리에서 시작한다. 새로고침하면 고친 자리를 바로 다시 보려는 것이다.
+   */
+  at?: Point;
 }
 
 /**
@@ -58,11 +65,14 @@ export function parseShare(search: string, debugDefault = true): Session {
   const room = Number(params.get('room'));
   const config = presetConfig(scheme);
   applyDiff(config, decode(params.get('cfg')));
+  const debug = flag === '1' ? true : flag === '0' ? false : debugDefault;
+  const at = debug ? parseAt(params.get('at')) : null;
   return {
     scheme,
     room: Number.isInteger(room) && hasRoom(room) ? room : DEFAULT_ROOM,
     config,
-    debug: flag === '1' ? true : flag === '0' ? false : debugDefault,
+    debug,
+    ...(at ? { at } : {}),
   };
 }
 

@@ -61,15 +61,20 @@ export function queueBackdrops(scene: Phaser.Scene, { backdrops = [] }: RoomData
   return queued;
 }
 
-/** keep 방이 쓰지 않는 배경 그림을 메모리에서 지운다. 그 그림을 쓰는 화면 물체를 지운 뒤에 부른다. */
-export function releaseBackdrops(scene: Phaser.Scene, { backdrops = [] }: RoomData): void {
+/** keep 방이 쓰지 않는 배경 그림을 메모리에서 지운다. 그 그림을 쓰는 화면 물체를 지운 뒤에 부른다. 앞에 그리는 조각도 모두 지운다. */
+export function releaseBackdrops(scene: Phaser.Scene, keep: RoomData): void {
+  releaseUnusedBackdrops(scene, keep);
+  // 앞에 그리는 조각은 방을 다시 그릴 때마다 drawBackdrops가 새로 오리므로 여기서 모두 지운다
+  for (const key of scene.textures.getTextureKeys()) if (key.startsWith('foreground-')) scene.textures.remove(key);
+}
+
+/** keep 방이 쓰지 않는 배경 그림만 지운다. 전체 맵 보기(scenes/MapScene.ts)가 닫을 때 부른다. 앞에 그리는 조각은 남긴다. */
+export function releaseUnusedBackdrops(scene: Phaser.Scene, { backdrops = [] }: RoomData): void {
   const used = new Set(backdrops.map(({ file }) => textureKey(file)));
   for (const name of URLS.keys()) {
     const key = textureKey(name);
     if (!used.has(key) && scene.textures.exists(key)) scene.textures.remove(key);
   }
-  // 앞에 그리는 조각은 방을 다시 그릴 때마다 drawBackdrops가 새로 오리므로 여기서 모두 지운다
-  for (const key of scene.textures.getTextureKeys()) if (key.startsWith('foreground-')) scene.textures.remove(key);
 }
 
 /**
