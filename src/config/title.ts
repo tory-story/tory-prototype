@@ -10,7 +10,6 @@ export interface TitleConfig {
   stage: { width: number; height: number };
   logo: TitleRect;
   press: TitleRect;
-  safeMargin: number;
   blink: { minOpacity: number; periodSeconds: number };
 }
 
@@ -36,8 +35,6 @@ export const TITLE: TitleConfig = {
    * 더 올리려면 y를 줄이고, 피그마의 자리로 돌리려면 2860으로 고친다.
    */
   press: { x: 2616.5, y: 2842, width: 1133, height: 112 },
-  /** 창이 아주 길쭉하거나 좁아서 로고나 글자가 잘릴 때, 둘을 줄여서 둘레에 남기는 여백(피그마 px). 자리값이다 */
-  safeMargin: 100,
   /** "press to start"의 깜빡임. 둘 다 임시값이다(2026-12-02, 사용자가 배포된 화면을 보고 정한다) */
   blink: {
     /** 가장 흐릴 때의 불투명도(0~1). 가장 밝을 때는 1이다 */

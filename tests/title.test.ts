@@ -2,7 +2,7 @@ import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { TITLE } from '../src/config/title';
-import { layoutTitle } from '../src/ui/titleLayout';
+import { gameFrame, layoutTitle } from '../src/ui/titleLayout';
 
 // 타이틀 화면(2026-12-02). 배경, 로고, "press to start" 글자를 따로 겹쳐 띄운다(src/ui/startScreen.ts, docs/art-spec.md의 "타이틀 화면").
 const ASSETS = join(__dirname, '../src/assets');
@@ -47,68 +47,56 @@ describe('타이틀 화면', () => {
     expect(TITLE.blink.periodSeconds).toBeGreaterThan(0);
   });
 
-  it('화면 비율이 16:9면 세 겹이 피그마에서의 자리 그대로 겹친다', () => {
-    const { background, logo, press, coverScale, artScale } = layoutTitle(1920, 1080);
+  it('화면 비율이 16:9면 상자가 창을 채우고, 세 겹이 피그마에서의 자리 그대로 겹친다', () => {
+    const { frame, background, logo, press, scale } = layoutTitle(1920, 1080);
+    expect(frame).toEqual({ x: 0, y: 0, width: 1920, height: 1080 });
     // 배경 그림은 16:9보다 조금 넓어서(6365:3567) 높이를 맞추고 좌우를 3.6px씩 자른다
-    expect(coverScale).toBeCloseTo(1080 / TITLE.stage.height, 9);
+    expect(scale).toBeCloseTo(1080 / TITLE.stage.height, 9);
     expect(background.y).toBeCloseTo(0, 6);
     expect(background.height).toBeCloseTo(1080, 6);
     expect(background.x).toBeCloseTo(-3.58, 1);
     // 로고와 글자는 배경과 같은 배율로, 배경의 왼쪽 위에서 피그마 px만큼 떨어진 자리에 놓인다
-    expect(artScale).toBe(coverScale);
     for (const [placed, rect] of [
       [logo, TITLE.logo],
       [press, TITLE.press],
     ] as const) {
-      expect(placed.x - background.x).toBeCloseTo(rect.x * coverScale, 6);
-      expect(placed.y - background.y).toBeCloseTo(rect.y * coverScale, 6);
-      expect(placed.width).toBeCloseTo(rect.width * coverScale, 6);
-      expect(placed.height).toBeCloseTo(rect.height * coverScale, 6);
+      expect(placed.x - background.x).toBeCloseTo(rect.x * scale, 6);
+      expect(placed.y - background.y).toBeCloseTo(rect.y * scale, 6);
+      expect(placed.width).toBeCloseTo(rect.width * scale, 6);
+      expect(placed.height).toBeCloseTo(rect.height * scale, 6);
     }
   });
 
-  it('자주 쓰는 창 크기에서는 로고와 글자를 줄이거나 옮기지 않아도 다 보이고, 배경이 창을 덮는다', () => {
-    for (const [width, height] of COMMON_VIEWS) {
-      const { background, logo, press, coverScale, artScale } = layoutTitle(width, height);
-      expect(artScale, `${width}×${height}`).toBe(coverScale);
+  it('창의 비율이 16:9가 아니면 게임 화면과 같은 상자에 넣고, 상자 밖은 비워 둔다(2026-12-05)', () => {
+    for (const [width, height] of [...COMMON_VIEWS, [1000, 760], [1920, 500], [3440, 900], [600, 1000], [400, 300]]) {
+      const view = `${width}×${height}`;
+      const { frame, background, logo, press, scale } = layoutTitle(width, height);
+      // 상자는 게임 화면(Phaser의 Scale.FIT, CENTER_BOTH)과 같다
+      expect(frame, view).toEqual(gameFrame(width, height));
+      expect(frame.width / frame.height, view).toBeCloseTo(16 / 9, 9);
+      expect(frame.x, view).toBeGreaterThanOrEqual(0);
+      expect(frame.y, view).toBeGreaterThanOrEqual(0);
+      expect(right(frame), view).toBeLessThanOrEqual(width + 1e-6);
+      expect(bottom(frame), view).toBeLessThanOrEqual(height + 1e-6);
+      expect(Math.max(frame.width - width, frame.height - height), view).toBeCloseTo(0, 6);
+      // 배경은 상자를 덮고, 로고와 글자는 상자 안에 있다
+      expect(background.x, view).toBeLessThanOrEqual(1e-6);
+      expect(background.y, view).toBeLessThanOrEqual(1e-6);
+      expect(right(background), view).toBeGreaterThanOrEqual(frame.width - 1e-6);
+      expect(bottom(background), view).toBeGreaterThanOrEqual(frame.height - 1e-6);
       for (const rect of [logo, press]) {
-        expect(rect.x, `${width}×${height}`).toBeGreaterThanOrEqual(0);
-        expect(rect.y, `${width}×${height}`).toBeGreaterThanOrEqual(0);
-        expect(right(rect), `${width}×${height}`).toBeLessThanOrEqual(width);
-        expect(bottom(rect), `${width}×${height}`).toBeLessThanOrEqual(height);
+        expect(rect.x, view).toBeGreaterThanOrEqual(0);
+        expect(rect.y, view).toBeGreaterThanOrEqual(0);
+        expect(right(rect), view).toBeLessThanOrEqual(frame.width);
+        expect(bottom(rect), view).toBeLessThanOrEqual(frame.height);
       }
-      expect(background.x).toBeLessThanOrEqual(1e-6);
-      expect(background.y).toBeLessThanOrEqual(1e-6);
-      expect(right(background)).toBeGreaterThanOrEqual(width - 1e-6);
-      expect(bottom(background)).toBeGreaterThanOrEqual(height - 1e-6);
+      // 상자 안의 모습은 1920×1080 화면을 같은 비율로 줄이거나 키운 것이다
+      expect(scale * TITLE.stage.height, view).toBeCloseTo(frame.height, 6);
     }
   });
 
-  it('아주 길쭉하거나 좁은 창에서는 로고와 글자만 줄여 창 안에 두고, 배경은 그대로 창을 덮는다', () => {
-    for (const [width, height] of [
-      [1920, 500],
-      [3440, 900],
-      [600, 1000],
-      [400, 300],
-    ]) {
-      const { background, logo, press, coverScale, artScale } = layoutTitle(width, height);
-      for (const rect of [logo, press]) {
-        expect(rect.x, `${width}×${height}`).toBeGreaterThanOrEqual(0);
-        expect(rect.y, `${width}×${height}`).toBeGreaterThanOrEqual(0);
-        expect(right(rect), `${width}×${height}`).toBeLessThanOrEqual(width);
-        expect(bottom(rect), `${width}×${height}`).toBeLessThanOrEqual(height);
-      }
-      expect(artScale).toBeLessThanOrEqual(coverScale);
-      expect(background.x).toBeLessThanOrEqual(1e-6);
-      expect(background.y).toBeLessThanOrEqual(1e-6);
-      expect(right(background)).toBeGreaterThanOrEqual(width - 1e-6);
-      expect(bottom(background)).toBeGreaterThanOrEqual(height - 1e-6);
-    }
-    // 길쭉한 창과 좁은 창에서는 실제로 줄어든다
-    expect(layoutTitle(1920, 500).artScale).toBeLessThan(layoutTitle(1920, 500).coverScale);
-    expect(layoutTitle(600, 1000).artScale).toBeLessThan(layoutTitle(600, 1000).coverScale);
-    // 줄어들어도 로고와 글자는 창의 가운데에 배경의 가운데를 맞춘 채 함께 작아진다
-    const narrow = layoutTitle(600, 1000);
-    expect(narrow.logo.x + narrow.logo.width / 2).toBeCloseTo(300, 6);
+  it('상자의 자리는 Phaser가 캔버스를 놓는 계산과 같다(남는 여백을 둘로 나눠 내림)', () => {
+    expect(gameFrame(1000, 760)).toEqual({ x: 0, y: 98, width: 1000, height: 562.5 });
+    expect(gameFrame(1921, 1000)).toEqual({ x: 71, y: 0, width: 1000 * (16 / 9), height: 1000 });
   });
 });

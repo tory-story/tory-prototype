@@ -393,13 +393,19 @@ kbd {
 }
 
 /* 디자인 담당의 타이틀 화면. 배경, 로고, "press to start" 글자를 따로 겹친다.
-   세 겹의 자리와 크기는 startScreen.ts가 창 크기에 맞춰 px로 적는다(계산은 titleLayout.ts, 숫자는 config/title.ts). */
+   세 겹은 게임 화면과 같은 16:9 상자(.title-frame) 안에만 그리고, 상자 밖은 게임을 할 때처럼 페이지 바탕이 보인다.
+   상자와 세 겹의 자리와 크기는 startScreen.ts가 창 크기에 맞춰 px로 적는다(계산은 titleLayout.ts, 숫자는 config/title.ts). */
 .title-screen {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: #0a0d0b;
   cursor: pointer;
+}
+
+.title-frame {
+  position: absolute;
+  overflow: hidden;
+  background: #0a0d0b;
 }
 
 /* 세 그림을 모두 불러온 뒤에 함께 보인다(ready는 startScreen.ts가 붙인다). */

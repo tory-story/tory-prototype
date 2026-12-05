@@ -68,18 +68,22 @@ export class StartScreen {
     const bg = layer('title-bg', layers.bg);
     const logo = layer('title-logo', layers.logo);
     const press = layer('title-press', layers.press);
-    title.append(bg, logo, press);
+    // 세 겹은 게임 화면과 같은 16:9 상자 안에만 그린다. 상자 밖은 게임을 할 때처럼 비어 있다(titleLayout.ts의 gameFrame)
+    const frame = element('div', 'title-frame');
+    frame.append(bg, logo, press);
+    title.append(frame);
     this.root.replaceChildren(title);
 
-    // 세 겹의 자리와 크기를 창 크기에 맞춰 px로 적는다. 창 크기가 바뀌면 다시 적는다
-    const put = (image: HTMLImageElement, rect: TitleRect): void => {
-      image.style.left = `${rect.x}px`;
-      image.style.top = `${rect.y}px`;
-      image.style.width = `${rect.width}px`;
-      image.style.height = `${rect.height}px`;
+    // 상자와 세 겹의 자리와 크기를 창 크기에 맞춰 px로 적는다. 창 크기가 바뀌면 다시 적는다
+    const put = (target: HTMLElement, rect: TitleRect): void => {
+      target.style.left = `${rect.x}px`;
+      target.style.top = `${rect.y}px`;
+      target.style.width = `${rect.width}px`;
+      target.style.height = `${rect.height}px`;
     };
     const layout = (): void => {
       const placed = layoutTitle(title.clientWidth, title.clientHeight);
+      put(frame, placed.frame);
       put(bg, placed.background);
       put(logo, placed.logo);
       put(press, placed.press);
