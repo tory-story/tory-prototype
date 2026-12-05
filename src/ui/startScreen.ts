@@ -1,14 +1,11 @@
-import { PLAYABLE_SCHEMES } from '../config/presets';
-import type { Scheme } from '../config/presets';
 import { TITLE } from '../config/title';
 import type { TitleRect } from '../config/title';
-import { COMMON_KEYS, keyList, SCHEME_GUIDES } from './controlsGuide';
-import { button, element } from './dom';
+import { element } from './dom';
 import { layoutTitle } from './titleLayout';
 
 // 디자인 담당의 타이틀 그림 세 겹(배경, 로고, "press to start" 글자). 피그마에 따로 놓여 있는 것을 따로 받아 겹쳐 띄운다.
 // 놓는 자리는 config/title.ts에, 그림을 바꾸는 방법은 docs/art-spec.md의 "타이틀 화면"에 있다.
-// 셋 가운데 하나라도 없으면 타이틀 없이 고르기 화면부터 보인다(tests/title.test.ts가 셋이 다 있는지 검사한다).
+// 셋 가운데 하나라도 없으면 타이틀 없이 바로 게임이 시작된다(tests/title.test.ts가 셋이 다 있는지 검사한다).
 const TITLE_FILES = import.meta.glob<string>(
   ['../assets/title-bg.jpg', '../assets/title-logo.png', '../assets/title-press-to-start.png'],
   { eager: true, query: '?url&no-inline', import: 'default' },
@@ -29,28 +26,26 @@ function titleLayers(): TitleLayers | null {
 
 const TITLE_LAYERS = titleLayers();
 
+/** 타이틀 그림 세 장이 모두 빌드에 들어 있는지. 없으면 첫 화면 없이 바로 게임을 연다. */
+export const hasTitle = (): boolean => TITLE_LAYERS !== null;
+
 /** 타이틀에서 눌러도 넘어가지 않는 키. 새로고침(F5)과 개발자 도구(F12), 창 전환 같은 브라우저 동작을 막지 않는다. */
 const PASS_KEYS = /^(F\d+|Tab|Alt|Control|Shift|Meta|OS|ContextMenu|AltGraph|CapsLock|NumLock|ScrollLock)$/;
 
 /**
- * 첫 화면. showTitle이면 타이틀 그림을 먼저 띄우고, 아무 키나 눌렀다 떼거나 클릭하면 꼬리 조작 방식을 고르는 화면으로 넘어간다.
- * 고르는 화면에서는 키 안내를 본다.
+ * 첫 화면. 디자인 담당의 타이틀 그림을 띄우고, 아무 키나 눌렀다 떼거나 클릭하면 onStart를 부른다.
+ * 예전에는 그 뒤에 꼬리 조작 방식을 고르는 화면이 있었는데, 2026-12-05에 사용자가 지우기로 해 게임이 바로 B 방식으로 시작한다.
+ * 키 안내는 게임 안의 도움말(F3)에 있다. 타이틀 그림이 없으면 이 화면을 만들지 않는다(hasTitle).
  */
 export class StartScreen {
   private readonly root: HTMLElement;
-  private readonly current: Scheme;
-  private readonly version: string;
-  private readonly onChoose: (scheme: Scheme) => void;
+  private readonly onStart: () => void;
   private detach: (() => void) | null = null;
 
-  /** current는 링크나 지난 판에서 고른 방식이다. 고르는 화면에서 처음에 그 단추에 초점을 둔다. */
-  constructor(root: HTMLElement, current: Scheme, version: string, showTitle: boolean, onChoose: (scheme: Scheme) => void) {
+  constructor(root: HTMLElement, onStart: () => void) {
     this.root = root;
-    this.current = current;
-    this.version = version;
-    this.onChoose = onChoose;
-    if (showTitle && TITLE_LAYERS) this.showTitle(TITLE_LAYERS);
-    else this.showChoice();
+    this.onStart = onStart;
+    if (TITLE_LAYERS) this.showTitle(TITLE_LAYERS);
   }
 
   private showTitle(layers: TitleLayers): void {
@@ -104,7 +99,7 @@ export class StartScreen {
       });
     void Promise.all([bg, logo, press].map(settled)).then(() => title.classList.add('ready'));
 
-    // 키를 뗄 때 넘어간다. 누를 때 넘어가면 같은 키를 떼는 순간(스페이스) 고르기 화면의 단추가 눌린다.
+    // 키를 뗄 때 넘어간다. 누를 때 넘어가면 같은 키를 떼는 순간 게임이 그 키를 받는다(스페이스면 점프).
     // 이 화면이 뜬 뒤에 누른 키만 센다. 새로고침 단축키처럼 뜨기 전에 누른 키를 떼도 넘어가지 않게 한다.
     const pressed = new Set<string>();
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -133,47 +128,7 @@ export class StartScreen {
   private next(): void {
     this.detach?.();
     this.detach = null;
-    this.showChoice();
-  }
-
-  private showChoice(): void {
-    const panel = element('div', 'start');
-    panel.append(element('h1', '', '토리 프로토타입'));
-    // 고를 방식이 하나뿐이면(2026-11-30 밤부터 B만) 고르라는 말 없이 키 안내와 시작 단추만 둔다
-    const single = PLAYABLE_SCHEMES.length === 1;
-    if (!single) {
-      const intro = element('p', 'start-intro');
-      // 좁은 화면에서도 문장 단위로 줄이 나뉜다
-      intro.append(
-        element('span', 'nw', '꼬리 조작 방식을 선택해 주세요.'),
-        ' ',
-        element('span', 'nw', '게임 중에도 튜닝 패널에서 바꿀 수 있습니다.'),
-      );
-      panel.append(intro);
-    }
-
-    const cards = element('div', 'start-cards');
-    let focused: HTMLButtonElement | null = null;
-    for (const scheme of PLAYABLE_SCHEMES) {
-      const { title, summary, keys } = SCHEME_GUIDES[scheme];
-      const card = element('section', 'start-card');
-      const start = button(single ? '시작하기' : `${scheme}로 시작하기`, 'start-button', () => this.onChoose(scheme));
-      // 방식이 하나면 이동과 점프, 꼬리, 말 걸기 순서로 키를 한 칸에 모으고 그 아래에 시작 단추를 둔다
-      if (single) card.append(keyList([...COMMON_KEYS.slice(0, 2), ...keys, ...COMMON_KEYS.slice(2)]), start);
-      else card.append(element('h2', '', `${scheme}. ${title}`), element('p', '', summary), keyList(keys), start);
-      cards.append(card);
-      if (single || scheme === this.current) focused = start;
-    }
-    panel.append(cards);
-
-    if (!single) {
-      const common = element('section', 'start-common');
-      common.append(keyList(COMMON_KEYS));
-      panel.append(common, element('p', 'start-note', '조작 방식은 아직 정하지 않았습니다. 둘 다 해 보고 비교해 주세요.'));
-    }
-    panel.append(element('p', 'start-version', this.version));
-    this.root.replaceChildren(panel);
-    focused?.focus();
+    this.onStart();
   }
 
   destroy(): void {

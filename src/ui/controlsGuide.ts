@@ -32,7 +32,7 @@ export const SCHEME_GUIDES: Record<Scheme, SchemeGuide> = {
   },
 };
 
-/** 두 방식에 같은 키. 첫 화면에도 나온다. */
+/** 두 방식에 같은 키. 도움말(F3)의 맨 위에 나온다. */
 export const COMMON_KEYS: readonly KeyRow[] = [
   ['A / D 또는 ← / →', '이동'],
   ['Space 또는 C', '점프'],
