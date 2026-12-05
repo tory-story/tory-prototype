@@ -212,6 +212,19 @@ export interface RoomData {
   sceneCuts?: readonly SceneCutData[];
   /** 배경 그림 가운데 토리 앞에 한 번 더 그리는 부분(맵 끝의 검은 구조물) */
   foregrounds?: readonly ForegroundData[];
+  /**
+   * 그림은 없지만 토리가 지나가서 카메라가 보여 줄 수 있는 곳(rooms/viewAreas.ts). 카메라는 맵 그림과 이 네모 밖을 따라가지 않는다.
+   * 그림 사이의 빈자리에 임시 땅을 놓은 곳에 적는다. 디자인 담당이 그 자리를 그려 주면 지운다.
+   */
+  cameraAreas?: readonly AreaData[];
+}
+
+/** 방 좌표의 네모. (x, y)는 왼쪽 위이고 크기와 함께 미터다. */
+export interface AreaData {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 /**
@@ -238,12 +251,8 @@ export interface ForegroundData {
  * file은 src/assets/backdrops/의 파일 이름(확장자 뺌)이다. (x, y)는 왼쪽 위이고 크기와 함께 미터다.
  * 피그마 px을 미터로 바꾸는 축척은 방 파일마다 적는다(방 5부터 150px이 1m).
  */
-export interface BackdropData {
+export interface BackdropData extends AreaData {
   file: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
 }
 
 /** 바닥 윗면의 y. 아래 도우미는 이 높이에서 위로 잰 값(h)을 받는다. */

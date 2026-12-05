@@ -6,9 +6,10 @@ import type { Session } from '../config/share';
 import { standBody, standDistance, standSpot, withAt } from '../rooms/mapSheet';
 import type { StandBody } from '../rooms/mapSheet';
 import { findRoom, hasRoom, ROOMS, roomByNumber } from '../rooms/rooms';
-import type { Point } from '../rooms/rooms';
+import type { AreaData, Point } from '../rooms/rooms';
 import { toPx } from '../physics/world';
 import { clampViewX, SceneChange } from '../rooms/sceneCuts';
+import { confineView, viewAreas } from '../rooms/viewAreas';
 import { WALL_WIDTH } from '../sim/duel';
 import { Simulation } from '../sim/simulation';
 import { Hud } from '../ui/hud';
@@ -53,6 +54,10 @@ export class RoomScene extends Phaser.Scene {
   private pixels!: PixelFilter;
   /** 맵 사이의 장면 전환(PLAN 10절 묶음 차) */
   private sceneChange!: SceneChange;
+  /** 카메라가 보여 줄 수 있는 곳. 방에 들어올 때 정한다(rooms/viewAreas.ts) */
+  private viewAreas: AreaData[] = [];
+  /** 토리가 마지막으로 땅에 섰던 몸통 높이. 카메라를 가로로 가둘 범위를 이 높이에서 잰다(rooms/viewAreas.ts의 confineView) */
+  private standY = 0;
   private darkness!: Phaser.GameObjects.Rectangle;
   /** 회귀 연출의 검은 화면과 눈꺼풀 */
   private wake!: WakeView;
@@ -174,7 +179,18 @@ export class RoomScene extends Phaser.Scene {
     const { shown } = this.sceneChange;
     const duel = this.sim.duel?.active ? this.sim.duel.data : null;
     const hold = duel && { left: duel.left, right: duel.right };
-    this.follow.update(dt, torso, tori.facing, this.session.config, (x, half) => clampViewX(cuts, shown, torso.y, x, half), hold);
+    const { config } = this.session;
+    if (tori.grounded) this.standY = torso.y;
+    const anchor = { x: torso.x, y: this.standY };
+    this.follow.update(
+      dt,
+      torso,
+      tori.facing,
+      config,
+      (x, half) => clampViewX(cuts, shown, torso.y, x, half),
+      hold,
+      (goal, half) => (config.camera.confine ? confineView(this.viewAreas, anchor, goal, half, config.camera.confineMinWidth) : goal),
+    );
     // 눈꺼풀은 카메라를 옮긴 뒤의 토리 머리 높이에서 만난다
     this.wake.update(this.sim.blackout, toPx(head.y) - this.cameras.main.scrollY);
     this.pixels.update(view.pixelSize);
@@ -337,6 +353,8 @@ export class RoomScene extends Phaser.Scene {
     this.toriView = new ToriView(this, this.sim, this.session.config);
     this.overlay = new TailOverlay(this, this.sim);
     this.follow.enterRoom(this.sim.roomData);
+    this.viewAreas = viewAreas(this.sim.roomData);
+    this.standY = this.sim.toriLook().torso.y;
     this.sceneChange.reset(this.sim.roomData.sceneCuts ?? [], this.sim.toriLook().torso);
     this.darkness.setAlpha(0);
     this.drawnGeneration = this.sim.generation;

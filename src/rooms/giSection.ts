@@ -1,4 +1,5 @@
 import type {
+  AreaData,
   BackdropData,
   DuelData,
   ExitData,
@@ -427,6 +428,12 @@ const FOREGROUNDS: readonly ForegroundData[] = [
   },
 ];
 
+/**
+ * 그림은 없지만 토리가 지나가서 카메라가 보여 줄 수 있는 곳(rooms/viewAreas.ts). 큰 기계가 있는 복도(gi-hall-2)와 등이 달린 방(gi-hall-3) 사이의
+ * 빈자리(938px)에 임시 땅이 있다. 높이는 두 그림이 함께 덮는 범위다. 디자인 담당이 이 자리를 그려 주면 지운다.
+ */
+const CAMERA_AREAS: readonly AreaData[] = [{ x: m(4138), y: m(-268), width: m(5076 - 4138), height: m(973 + 268) }];
+
 /** 구간 끝의 출구. 다음 구간(승)은 아직 없어서 들어서도 옮기지 않는다. 결투 1을 이기면 체험판이 끝나 지금은 여기까지 오지 않는다. */
 const EXITS: readonly ExitData[] = [{ x: m(17704), y: m(ARENA_FLOOR), width: 1, height: 2, to: 6 }];
 
@@ -448,4 +455,5 @@ export const GI_SECTION: RoomData = {
   exits: EXITS,
   sceneCuts: SCENE_CUTS,
   foregrounds: FOREGROUNDS,
+  cameraAreas: CAMERA_AREAS,
 };

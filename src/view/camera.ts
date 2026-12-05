@@ -49,7 +49,9 @@ export class FollowCamera {
 
   /**
    * clampX는 화면 가운데의 x(m)와 화면 가로 반폭(m)을 받아 끊기는 선을 걸치지 않는 x를 준다(rooms/sceneCuts.ts의 clampViewX).
-   * 따라가는 계산은 그대로 두고 화면에 놓을 때만 가둔다. hold가 있으면 결투 중이다(cameraGoalX).
+   * 가려던 자리에도 걸고, 화면에 놓을 때 한 번 더 건다. 따라가는 도중에도 선 너머가 보이지 않는다. hold가 있으면 결투 중이다(cameraGoalX).
+   * confine은 가려던 화면 가운데와 화면의 반폭, 반높이(m)를 받아 맵 그림이 끝나는 쪽으로 밀지 않은 자리를 준다(rooms/viewAreas.ts의 confineView).
+   * 가려던 자리를 옮기므로, 가둘 자리가 바뀌어도 화면은 튀지 않고 따라가는 속도로 옮겨 간다.
    */
   update(
     dt: number,
@@ -58,15 +60,20 @@ export class FollowCamera {
     { camera }: GameConfig,
     clampX: (centerX: number, halfWidth: number) => number = (x) => x,
     hold: CameraHold | null = null,
+    confine: (goal: Point, half: Point) => Point = (goal) => goal,
   ): void {
     const step = (seconds: number): number => (this.placed ? 1 - Math.exp(-dt / Math.max(seconds, 1e-3)) : 1);
     const halfWidth = toMeters(this.camera.width / this.camera.zoom / 2);
+    const halfHeight = toMeters(this.camera.height / this.camera.zoom / 2);
     this.look += (facing * camera.lookAhead - this.look) * step(camera.lookSeconds);
-    const goalX = cameraGoalX(target.x, this.look, halfWidth, camera.anchorX, hold);
-    this.x += (goalX - this.x) * step(camera.followSeconds);
     if (!hold) this.heldY = null;
     else this.heldY ??= target.y - camera.offsetY;
-    this.y += ((this.heldY ?? target.y - camera.offsetY) - this.y) * step(camera.followSecondsY);
+    const goal = confine(
+      { x: clampX(cameraGoalX(target.x, this.look, halfWidth, camera.anchorX, hold), halfWidth), y: this.heldY ?? target.y - camera.offsetY },
+      { x: halfWidth, y: halfHeight },
+    );
+    this.x += (goal.x - this.x) * step(camera.followSeconds);
+    this.y += (goal.y - this.y) * step(camera.followSecondsY);
     this.placed = true;
     this.camera.centerOn(toPx(clampX(this.x, halfWidth)), toPx(this.y));
   }

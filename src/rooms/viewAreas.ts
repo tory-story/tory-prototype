@@ -1,0 +1,86 @@
+import type { AreaData, Point, RoomData } from './rooms';
+
+/**
+ * 카메라가 갈 데 없는 쪽을 따라가지 않게 하는 계산(2026-12-05 사용자 지시). Phaser 없이 Node에서 테스트한다(CLAUDE.md 반드시 지킬 것 5번).
+ *
+ * 카메라가 보여 줄 곳은 디자인 담당이 그린 맵 그림과, 그림은 없지만 토리가 지나가는 곳(방 데이터의 cameraAreas)이다.
+ * 본보기는 할로우 나이트와 슈퍼 메트로이드다. 할로우 나이트는 카메라가 방의 끝에서 멈추고, 방 안에서도 정해 둔 구역 밖을 보여 주지 않는다.
+ * 슈퍼 메트로이드는 방을 화면 크기의 칸으로 나눠 칸마다 보여 줄지 정하고, 숨긴 칸 쪽으로는 화면을 밀지 않는다.
+ * 그 원리를 그림 단위로 옮겨, 그림이 끝나는 쪽으로는 화면을 밀지 않는다.
+ *
+ * - 가로: 토리가 마지막으로 땅에 섰던 몸통 높이를 지나는 가로줄에서, 그림이 이어지는 끝까지만 화면이 간다.
+ *   그 폭이 화면보다 좁으면(세로 통로) 화면을 그 가운데에 둔다. 점프하는 동안에는 줄을 바꾸지 않는다.
+ *   그림의 위아래 끝 근처에서 뛸 때마다 가둘 범위가 바뀌어 화면이 좌우로 흔들리지 않게 하려는 것이다.
+ * - 위: 화면 폭 안 어디에든 위로 이어진 그림이 있으면 그 끝까지 올라간다. 오르는 길이 그림 밖에 놓인 곳(폐품 방의 임시 발판)에서도
+ *   가는 곳이 보이게, 토리가 선 칸만 보지 않고 화면 폭 전체를 본다. 화면 가장자리에 minWidth보다 좁게 걸친 그림은 세지 않는다.
+ * - 아래: 가두지 않는다. 토리는 바닥 아래로 가지 않고, 바닥 선을 화면 아래 끝에서 1.0m 위에 두는 지정(PLAN 9.1)을 그림 끝보다 앞세운다.
+ *   그림이 바닥 선 아래로 1.0m가 안 되는 곳(결투장, 위층 복도)은 그림을 고쳐 받기로 했다(PLAN 9.3).
+ */
+
+/** 한 축의 이어진 구간 */
+export interface Span {
+  low: number;
+  high: number;
+}
+
+const EPS = 1e-6;
+
+/** 카메라가 보여 줄 수 있는 곳. 방의 맵 그림과 cameraAreas다. 그림이 없는 방은 비어 있고, 그때는 카메라를 가두지 않는다. */
+export function viewAreas(room: RoomData): AreaData[] {
+  return [...(room.backdrops ?? []), ...(room.cameraAreas ?? [])].map(({ x, y, width, height }) => ({ x, y, width, height }));
+}
+
+/** [low, high]가 band와 겹치는지. band가 한 점이면 그 점을 품는지 본다. 넓이가 있으면 minWidth보다 넓게 겹쳐야 센다. */
+function meets(low: number, high: number, [from, to]: readonly [number, number], minWidth: number): boolean {
+  if (to - from <= EPS) return from >= low - EPS && from <= high + EPS;
+  return Math.min(high, to) - Math.max(low, from) > Math.max(minWidth, EPS);
+}
+
+/**
+ * areas를 axis 축으로 비춘 그림자 가운데 at을 품는 이어진 구간. 맞닿은 네모는 이어진 것으로 본다.
+ * band는 다른 축에서 볼 범위이고, 그 범위와 minWidth보다 넓게 겹치는 네모만 센다. at을 품는 구간이 없으면 null이다.
+ */
+export function spanThrough(
+  areas: readonly AreaData[],
+  axis: 'x' | 'y',
+  band: readonly [number, number],
+  at: number,
+  minWidth = 0,
+): Span | null {
+  const pieces = areas
+    .filter((a) => (axis === 'x' ? meets(a.y, a.y + a.height, band, minWidth) : meets(a.x, a.x + a.width, band, minWidth)))
+    .map((a): Span => (axis === 'x' ? { low: a.x, high: a.x + a.width } : { low: a.y, high: a.y + a.height }))
+    .sort((p, q) => p.low - q.low);
+  const holds = (span: Span): boolean => at >= span.low - EPS && at <= span.high + EPS;
+  let span: Span | null = null;
+  for (const piece of pieces) {
+    if (span && piece.low <= span.high + EPS) {
+      span.high = Math.max(span.high, piece.high);
+      continue;
+    }
+    if (span && holds(span)) return span;
+    span = { ...piece };
+  }
+  return span && holds(span) ? span : null;
+}
+
+/** 화면 가운데(center)를 반폭 half의 화면이 span 밖으로 나가지 않게 옮긴다. span이 화면보다 좁으면 span의 가운데에 둔다. */
+function fit(center: number, { low, high }: Span, half: number): number {
+  if (high - low <= 2 * half) return (low + high) / 2;
+  return Math.min(high - half, Math.max(low + half, center));
+}
+
+/**
+ * 카메라가 가려던 화면 가운데(goal)를 보여 줄 수 있는 곳(viewAreas) 안으로 옮긴다. half는 화면의 가로 반폭과 세로 반높이(m)다.
+ * anchor는 토리의 몸통 x와 마지막으로 땅에 섰던 몸통 y다. 가로는 anchor를 지나는 가로줄로, 위는 옮긴 화면의 가로 범위로 잰다.
+ * anchor가 보여 줄 수 있는 곳 밖에 있으면 그 축은 그대로 둔다. minWidth(m)보다 좁게 걸친 그림은 위로 따라갈 곳으로 세지 않는다.
+ * 가로는 anchor가 든 구간 안에서만 옮기고, 위는 화면의 위 끝이 그 구간의 위 끝보다 위로 가지 않게만 가둔다.
+ */
+export function confineView(areas: readonly AreaData[], anchor: Point, goal: Point, half: Point, minWidth = 0): Point {
+  if (areas.length === 0) return goal;
+  const row = spanThrough(areas, 'x', [anchor.y, anchor.y], anchor.x);
+  const x = row ? fit(goal.x, row, half.x) : goal.x;
+  const column = spanThrough(areas, 'y', [x - half.x, x + half.x], anchor.y, minWidth);
+  const y = column ? Math.max(goal.y, column.low + half.y) : goal.y;
+  return { x, y };
+}
