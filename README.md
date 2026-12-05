@@ -32,7 +32,7 @@ https://tory-story.github.io/tory-prototype/
 | [docs/](docs) | 문서와 안내 그림 |
 | `public/` | 예전 주소로 들어온 사람을 지금 주소로 넘기는 페이지 |
 
-게임 주소에서 열리는 맵은 [src/rooms/giSection.ts](src/rooms/giSection.ts)의 방 5 하나임. [src/rooms/rooms.ts](src/rooms/rooms.ts)의 방 1~4는 개발용 시험 방이고, 주소 끝에 `?debug=1`을 붙여야 숫자 키로 갈 수 있음.
+게임 주소에서 열리는 맵은 [src/rooms/giSection.ts](src/rooms/giSection.ts)의 방 5 하나임. [src/rooms/rooms.ts](src/rooms/rooms.ts)의 방 4는 12월 2일 체험판의 시험 방이고, 주소 끝에 `?debug=1`을 붙여야 숫자 키 4로 갈 수 있음. 예전 물리 엔진 시험 방 1~3은 2026-12-05에 지웠음.
 
 게임은 계산하는 쪽과 그리는 쪽으로 나뉘어 있음. 계산하는 쪽(`src/tori/`, `src/sim/`, `src/state/`, `src/physics/`, `src/rooms/`, `src/config/`)이 토리의 자리, 보는 쪽, 공격이 맞았는지를 정하고, 그리는 쪽(`src/view/`, `src/scenes/`, `src/ui/`)이 그 값을 받아 화면에 그림. 그림과 연출을 바꾸는 일은 대부분 그리는 쪽과 `src/assets/`, `src/config/`에서 끝남.
 
@@ -86,4 +86,4 @@ npm ci
 | `npm test` | 자동 테스트를 돌림 |
 | `npm run build` | 타입 검사를 하고 배포용 파일을 `dist/`에 만듦 |
 
-이 PC에서 띄운 게임은 빌드 번호가 `local`로 시작하고, 디버그 키(숫자 키로 방 옮기기, R로 방 처음부터)가 켜져 있음.
+이 PC에서 띄운 게임은 빌드 번호가 `local`로 시작하고, 디버그 키(숫자 키로 방 옮기기, R로 방 처음부터, M으로 전체 맵 보기)가 켜져 있음.
