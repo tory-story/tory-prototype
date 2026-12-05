@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import type { GameConfig } from '../config/defaults';
 import { MAP_VIEW } from '../config/mapView';
-import { DEFAULT_ROOM } from '../config/share';
+import { DEFAULT_ROOM, withAt, withoutAt } from '../config/share';
 import type { Session } from '../config/share';
-import { standBody, standDistance, standSpot, withAt } from '../rooms/mapSheet';
+import { spotOf, standBody, standDistance, standSpot } from '../rooms/mapSheet';
 import type { StandBody } from '../rooms/mapSheet';
 import { findRoom, hasRoom, ROOMS, roomByNumber } from '../rooms/rooms';
 import type { AreaData, Point } from '../rooms/rooms';
@@ -116,12 +116,16 @@ export class RoomScene extends Phaser.Scene {
       restartRoom: () => {
         this.sim.reset();
         this.setPaused(false);
+        this.clearAddress();
       },
       // 전체 맵 보기가 열려 있으면 Esc는 맵 보기를 닫는다
       togglePause: () => (this.mapOpen ? this.closeMap() : this.setPaused(!this.paused)),
       pause: () => this.setPaused(true),
       goToRoom: (room) => this.goToRoom(room),
-      toStart: () => this.scene.start('Start'),
+      toStart: () => {
+        this.clearAddress();
+        this.scene.start('Start');
+      },
       toggleMap: () => (this.mapOpen ? this.closeMap() : this.openMap()),
     };
     this.hud = new Hud(document.getElementById('hud') as HTMLElement, commands, session.debug);
@@ -253,13 +257,18 @@ export class RoomScene extends Phaser.Scene {
 
   /**
    * 디버그 모드에서 주소에 at(전체 맵 보기에서 순간이동한 자리)이 있으면 처음 자리 대신 거기서 시작한다. 한 번만 쓴다.
-   * 주소의 값은 발밑 자리라 그 위의 땅을 다시 찾는다. 땅이 없으면 처음 자리에서 시작하고 알린다.
+   * 주소의 값은 발밑 자리라 그 위의 땅을 다시 찾는다. 맵 그림의 이름을 찾지 못하거나 땅이 없으면 처음 자리에서 시작하고 알린다.
    */
   private startAtAddress(): void {
     const { at } = this.session;
     if (!at) return;
     delete this.session.at;
-    const spot = standSpot(this.sim.roomData, at, mapStandBody(this.session.config));
+    const target = spotOf(this.sim.roomData, at);
+    if (!target) {
+      this.hud.notify('주소의 맵 그림을 찾지 못했습니다.');
+      return;
+    }
+    const spot = standSpot(this.sim.roomData, target, mapStandBody(this.session.config));
     if (!spot) {
       this.hud.notify('주소의 자리에 설 땅이 없습니다.');
       return;
@@ -301,7 +310,8 @@ export class RoomScene extends Phaser.Scene {
 
   /**
    * 전체 맵 보기에서 누른 자리로 토리를 옮긴다. 걸어서 그 방에 들어선 것처럼 방을 다시 만들고(카메라 범위, 끊기는 선, 앞에 그리는 구조물),
-   * 장면 전환의 어두워지는 연출은 건너뛴다. 꼬리와 체크포인트는 그대로다. 옮긴 자리는 주소의 at에 남겨, 새로고침하면 같은 자리에서 시작한다.
+   * 장면 전환의 어두워지는 연출은 건너뛴다. 꼬리와 체크포인트는 그대로다. 옮긴 자리는 주소의 at에 맵 그림의 이름과 그 그림 안의 자리로 남겨,
+   * 새로고침하면 같은 자리에서 시작한다(config/share.ts의 withAt). 처음부터, 첫 화면으로, 숫자 키의 방 이동을 고르면 지운다(clearAddress).
    */
   private teleport(room: number, spot: Point): void {
     const data = findRoom(room);
@@ -311,7 +321,13 @@ export class RoomScene extends Phaser.Scene {
     this.sim.enterRoom(data, this.torsoAt(spot));
     this.setPaused(false);
     this.showStatus();
-    history.replaceState(history.state, '', withAt(location.href, room, spot));
+    history.replaceState(history.state, '', withAt(location.href, data, spot));
+  }
+
+  /** 주소에서 순간이동한 자리를 지운다(2026-12-05 사용자 지시, config/share.ts의 withoutAt). 바뀔 것이 없으면 주소를 건드리지 않는다. */
+  private clearAddress(): void {
+    const next = withoutAt(location.href, this.session.room);
+    if (next !== location.href) history.replaceState(history.state, '', next);
   }
 
   private goToRoom(room: number): void {
@@ -323,6 +339,7 @@ export class RoomScene extends Phaser.Scene {
     this.sim.enterRoom(roomByNumber(room));
     this.setPaused(false);
     this.showStatus();
+    this.clearAddress();
   }
 
   private notifyMissing(room: number): void {

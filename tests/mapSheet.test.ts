@@ -1,23 +1,25 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import { MAP_VIEW } from '../src/config/mapView';
-import { parseShare } from '../src/config/share';
+import { parseShare, withAt, withoutAt } from '../src/config/share';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
 import {
+  addressAt,
   cutLinks,
   formatAt,
   layoutSheet,
   mapIdAt,
   parseAt,
   roomAt,
+  roomOfPicture,
   sheetBounds,
+  spotOf,
   standBody,
   standDistance,
   standSpot,
   toSheet,
   verticalSpan,
-  withAt,
 } from '../src/rooms/mapSheet';
 import { ROOMS, roomByNumber } from '../src/rooms/rooms';
 import type { Point, RoomData } from '../src/rooms/rooms';
@@ -63,28 +65,75 @@ describe('전체 맵의 배치', () => {
 });
 
 describe('주소의 at', () => {
-  it('"x,y"를 미터로 읽고, 숫자 둘이 아니면 버린다', () => {
+  // 등이 달린 방(gi-hall-3)의 오른쪽 끝. 그림의 왼쪽 위는 피그마 (5076, -473)이다
+  const HALL_3_END: Point = { x: m(8400), y: m(738) };
+  // 그림 사이의 빈자리. 어느 그림에도 들지 않는다
+  const GAP: Point = { x: m(4500), y: m(2000) };
+  const PAGE = 'https://example.test/tori/';
+
+  it('"그림:x,y"와 "x,y"를 미터로 읽고, 모양이 맞지 않으면 버린다', () => {
+    expect(parseAt('gi-hall-3:22.16,8.07')).toEqual({ picture: 'gi-hall-3', x: 22.16, y: 8.07 });
     expect(parseAt('12.5,-3.25')).toEqual({ x: 12.5, y: -3.25 });
     expect(parseAt(' -1 , 2 ')).toEqual({ x: -1, y: 2 });
-    for (const bad of [null, '', 'abc', '1', '1,2,3', '1e3,2', 'NaN,1', '1,']) expect(parseAt(bad)).toBeNull();
+    const bad = [null, '', 'abc', '1', '1,2,3', '1e3,2', 'NaN,1', '1,', ':1,2', 'gi hall:1,2', 'a:b:1,2', 'gi-hall-3:', 'gi-hall-3:1'];
+    for (const text of bad) expect(parseAt(text), String(text)).toBeNull();
   });
 
-  it('소수 둘째 자리로 적고, 다른 값은 그대로 두며 쉼표를 그대로 둔다', () => {
+  it('맵 그림 안의 자리는 그 그림의 이름과 왼쪽 위에서 잰 자리로 적고, 그림 밖은 방의 좌표로 적는다', () => {
+    expect(formatAt(addressAt(GI_SECTION, HALL_3_END))).toBe('gi-hall-3:22.16,8.07');
+    // 겹친 자리는 위에 그려진 그림에서 잰다(mapIdAt과 같다)
+    expect(addressAt(GI_SECTION, { x: m(-4820), y: m(1500) }).picture).toBe('gi-village-2');
+    expect(addressAt(GI_SECTION, GAP)).toEqual(GAP);
+    expect(formatAt(addressAt(roomByNumber(4), { x: 3, y: 5 }))).toBe('3.00,5.00');
     expect(formatAt({ x: -0.001, y: 2 })).toBe('0.00,2.00');
-    const href = withAt('https://example.test/tori/?debug=1&cfg=abc&at=1,1', 5, { x: -52.123, y: 11.5 });
-    const url = new URL(href);
-    expect(url.searchParams.get('debug')).toBe('1');
-    expect(url.searchParams.get('cfg')).toBe('abc');
-    expect(url.searchParams.get('room')).toBe('5');
-    expect(url.searchParams.get('at')).toBe('-52.12,11.50');
-    expect(href).toContain('at=-52.12,11.50');
   });
 
-  it('디버그 키가 켜져 있을 때만 at을 받는다', () => {
+  it('그림 이름은 모든 방을 통틀어 하나씩만 있고, 이름으로 방을 찾는다', () => {
+    const files = ROOMS.flatMap((r) => (r.backdrops ?? []).map((b) => b.file));
+    expect(new Set(files).size).toBe(files.length);
+    expect(roomOfPicture(ROOMS, 'gi-hall-3')).toBe(5);
+    expect(roomOfPicture(ROOMS, 'gi-hall-9')).toBeNull();
+  });
+
+  it('적은 자리를 다시 읽으면 같은 방의 같은 자리다', () => {
+    for (const spot of [HALL_3_END, { x: m(-7000), y: m(1813) }, GAP]) {
+      const session = parseShare(new URL(withAt(PAGE, GI_SECTION, spot)).search, true);
+      expect(session.room).toBe(5);
+      const back = spotOf(roomByNumber(session.room), session.at!);
+      expect(Math.abs(back!.x - spot.x)).toBeLessThanOrEqual(0.005 + 1e-9);
+      expect(Math.abs(back!.y - spot.y)).toBeLessThanOrEqual(0.005 + 1e-9);
+    }
+    expect(spotOf(GI_SECTION, { picture: 'gi-hall-9', x: 1, y: 1 })).toBeNull();
+  });
+
+  it('그림을 통째로 옮겨도 그림 안의 같은 자리를 가리킨다', () => {
+    const at = addressAt(GI_SECTION, HALL_3_END);
+    const backdrops = GI_SECTION.backdrops?.map((b) => (b.file === 'gi-hall-3' ? { ...b, x: b.x + 10, y: b.y - 2 } : b));
+    const moved: RoomData = { ...GI_SECTION, backdrops };
+    expect(spotOf(moved, at)).toEqual({ x: expect.closeTo(HALL_3_END.x + 10), y: expect.closeTo(HALL_3_END.y - 2) });
+  });
+
+  it('그림 안의 자리는 room을 지우고 그림 이름으로 적으며, 다른 값과 쉼표, 쌍점은 그대로 둔다', () => {
+    expect(withAt(`${PAGE}?debug=1&room=4&cfg=abc&at=1,1`, GI_SECTION, HALL_3_END)).toBe(`${PAGE}?debug=1&cfg=abc&at=gi-hall-3:22.16,8.07`);
+    expect(withAt(`${PAGE}?debug=1`, roomByNumber(4), { x: 3, y: 5 })).toBe(`${PAGE}?debug=1&room=4&at=3.00,5.00`);
+  });
+
+  it('처음부터, 첫 화면으로, 방 이동에서는 at을 지우고, room은 방 5면 지우고 아니면 지금 방으로 적는다', () => {
+    expect(withoutAt(`${PAGE}?debug=1&cfg=abc&at=gi-hall-3:22.16,8.07`, 5)).toBe(`${PAGE}?debug=1&cfg=abc`);
+    expect(withoutAt(`${PAGE}?debug=1&room=5&at=1.00,2.00`, 5)).toBe(`${PAGE}?debug=1`);
+    expect(withoutAt(`${PAGE}?debug=1&at=gi-hall-3:22.16,8.07`, 4)).toBe(`${PAGE}?debug=1&room=4`);
+    expect(withoutAt(`${PAGE}?scheme=A&room=4`, 4)).toBe(`${PAGE}?scheme=A&room=4`);
+    expect(withoutAt(PAGE, 5)).toBe(PAGE);
+  });
+
+  it('디버그 키가 켜져 있을 때만 at을 받고, 그림 이름이 있으면 그 그림이 놓인 방에서 시작한다', () => {
     expect(parseShare('?room=4&at=3,5', true)).toMatchObject({ room: 4, at: { x: 3, y: 5 } });
     expect(parseShare('?room=4&at=3,5', false).at).toBeUndefined();
     expect(parseShare('?debug=1&at=3,5', false).at).toEqual({ x: 3, y: 5 });
     expect(parseShare('?debug=1&at=oops', false).at).toBeUndefined();
+    expect(parseShare('?debug=1&room=4&at=gi-hall-3:22.16,8.07', false)).toMatchObject({ room: 5, at: { picture: 'gi-hall-3', x: 22.16, y: 8.07 } });
+    // 없는 그림이면 방은 주소의 room을 따르고, 시작할 때 알린다(RoomScene의 startAtAddress)
+    expect(parseShare('?debug=1&room=4&at=gi-hall-9:1,1', false)).toMatchObject({ room: 4, at: { picture: 'gi-hall-9' } });
   });
 });
 

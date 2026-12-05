@@ -1,4 +1,4 @@
-import type { Point, RoomData, SceneCutData, TerrainData } from './rooms';
+import type { BackdropData, Point, RoomData, SceneCutData, TerrainData } from './rooms';
 
 /**
  * 개발자용 전체 맵 보기의 자리 계산(2026-12-05 사용자 요청). 그리기와 마우스는 view/mapScene.ts가 맡고, 여기는 Phaser 없이
@@ -70,12 +70,17 @@ export function roomAt(layout: readonly SheetRoom[], p: Point): { entry: SheetRo
  * 그림 밖이면 방 이름("방 5")을 준다. 이름은 새로 짓지 않고 코드의 식별자를 그대로 쓴다.
  */
 export function mapIdAt(room: RoomData, p: Point): string {
+  return backdropAt(room, p)?.file ?? roomName(room);
+}
+
+/** 방 좌표의 한 점이 들어 있는 맵 그림. 겹친 자리는 위에 그려진(뒤에 적힌) 그림이고, 그림 밖이면 null이다. */
+export function backdropAt(room: RoomData, p: Point): BackdropData | null {
   const backdrops = room.backdrops ?? [];
   for (let i = backdrops.length - 1; i >= 0; i -= 1) {
-    const { file, x, y, width, height } = backdrops[i];
-    if (p.x >= x && p.x <= x + width && p.y >= y && p.y <= y + height) return file;
+    const { x, y, width, height } = backdrops[i];
+    if (p.x >= x && p.x <= x + width && p.y >= y && p.y <= y + height) return backdrops[i];
   }
-  return roomName(room);
+  return null;
 }
 
 export const roomName = (room: RoomData): string => `방 ${room.number}`;
@@ -272,27 +277,54 @@ export function cutLinks(room: RoomData, body: StandBody, probe: number): { link
 
 // ---- 주소의 at ----
 
-const NUMBER = /^-?\d+(\.\d+)?$/;
+/**
+ * 주소의 at(디버그 키가 켜져 있을 때 순간이동한 자리). 주소에 적고 읽는 일은 config/share.ts가 맡는다.
+ * 2026-12-05 사용자 지시로 맵 그림의 이름과 그 그림 안의 자리로 적게 바꿨다. 방 전체의 좌표만 적으면 어느 그림의 어디인지 읽히지 않고,
+ * 디자인 담당이 그림을 통째로 옮기면 그 전에 만든 링크가 엉뚱한 곳을 가리킨다.
+ * picture가 있으면 x, y는 그 그림의 왼쪽 위에서 오른쪽과 아래로 잰 거리(m)이고, 없으면 방의 좌표(m)다.
+ * 그림 밖의 자리(그림 사이의 임시 땅, 그림이 없는 방 4)만 방의 좌표로 적는다.
+ */
+export interface AddressAt {
+  picture?: string;
+  x: number;
+  y: number;
+}
 
-/** 주소의 at 값("x,y", 미터)을 읽는다. 숫자 둘이 아니면 null이다. */
-export function parseAt(text: string | null): Point | null {
-  const parts = text?.split(',').map((part) => part.trim());
-  if (!parts || parts.length !== 2 || !parts.every((part) => NUMBER.test(part))) return null;
+const NUMBER = /^-?\d+(\.\d+)?$/;
+/** 맵 그림의 식별자. src/assets/backdrops/의 파일 이름(확장자 뺌)이다 */
+const PICTURE = /^[\w-]+$/;
+
+/** 주소의 at 값("그림:x,y"나 "x,y", 미터)을 읽는다. 모양이 맞지 않으면 null이다. 그 그림이 있는지는 spotOf가 본다. */
+export function parseAt(text: string | null): AddressAt | null {
+  if (!text) return null;
+  const colon = text.indexOf(':');
+  const picture = colon < 0 ? undefined : text.slice(0, colon).trim();
+  if (picture !== undefined && !PICTURE.test(picture)) return null;
+  const parts = text.slice(colon + 1).split(',').map((part) => part.trim());
+  if (parts.length !== 2 || !parts.every((part) => NUMBER.test(part))) return null;
   const [x, y] = parts.map(Number);
-  return { x, y };
+  return picture === undefined ? { x, y } : { picture, x, y };
 }
 
 /** 소수 둘째 자리까지. -0.00은 0.00으로 쓴다. */
 export const fixed2 = (value: number): string => (Math.abs(value) < 0.005 ? 0 : value).toFixed(2);
 
-export const formatAt = ({ x, y }: Point): string => `${fixed2(x)},${fixed2(y)}`;
+export const formatAt = ({ picture, x, y }: AddressAt): string => `${picture === undefined ? '' : `${picture}:`}${fixed2(x)},${fixed2(y)}`;
 
-/** 지금 주소에 방 번호와 at을 적은 주소. 다른 값(debug, cfg)은 그대로 둔다. */
-export function withAt(href: string, room: number, at: Point): string {
-  const url = new URL(href);
-  url.searchParams.set('room', String(room));
-  url.searchParams.set('at', formatAt(at));
-  // 주소에서 읽기 쉽게 쉼표를 %2C로 바꾸지 않고 둔다
-  url.search = url.search.replaceAll('%2C', ',');
-  return url.toString();
+/** 방의 한 자리를 주소의 at으로 적는다. 자리가 든 맵 그림(겹치면 위에 그려진 그림, mapIdAt과 같다)이 있으면 그 그림에서 잰다. */
+export function addressAt(room: RoomData, spot: Point): AddressAt {
+  const picture = backdropAt(room, spot);
+  return picture ? { picture: picture.file, x: spot.x - picture.x, y: spot.y - picture.y } : { x: spot.x, y: spot.y };
+}
+
+/** 주소의 at이 가리키는 방의 자리. 그 그림이 이 방에 없으면 null이다. */
+export function spotOf(room: RoomData, at: AddressAt): Point | null {
+  if (at.picture === undefined) return { x: at.x, y: at.y };
+  const picture = room.backdrops?.find((backdrop) => backdrop.file === at.picture);
+  return picture ? { x: picture.x + at.x, y: picture.y + at.y } : null;
+}
+
+/** 그 맵 그림이 놓인 방의 번호. 어느 방에도 없으면 null이다. */
+export function roomOfPicture(rooms: readonly RoomData[], picture: string): number | null {
+  return rooms.find((room) => room.backdrops?.some((backdrop) => backdrop.file === picture))?.number ?? null;
 }

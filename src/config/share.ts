@@ -2,9 +2,10 @@ import { getParam, PARAM_META, paramPaths, setParam } from './defaults';
 import type { GameConfig, ParamValue } from './defaults';
 import { DEFAULT_SCHEME, presetConfig, SCHEMES } from './presets';
 import type { Scheme } from './presets';
-import { parseAt } from '../rooms/mapSheet';
-import { hasRoom } from '../rooms/rooms';
-import type { Point } from '../rooms/rooms';
+import { addressAt, formatAt, parseAt, roomOfPicture } from '../rooms/mapSheet';
+import type { AddressAt } from '../rooms/mapSheet';
+import { hasRoom, ROOMS } from '../rooms/rooms';
+import type { Point, RoomData } from '../rooms/rooms';
 
 /** 링크 하나로 전할 수 있는 실행 설정 */
 export interface Session {
@@ -18,10 +19,10 @@ export interface Session {
    */
   debug: boolean;
   /**
-   * 전체 맵 보기에서 순간이동한 자리(방 좌표, 미터). 주소의 at=x,y에서 읽고, 디버그 키가 켜져 있을 때만 있다.
-   * 있으면 타이틀을 건너뛰고 room 방의 그 자리에서 시작한다. 새로고침하면 고친 자리를 바로 다시 보려는 것이다.
+   * 전체 맵 보기에서 순간이동한 자리. 주소의 at(at=gi-hall-3:22.16,8.07처럼 맵 그림의 이름과 그 그림 안의 자리, 그림 밖이면 at=x,y)에서 읽고,
+   * 디버그 키가 켜져 있을 때만 있다. 있으면 타이틀을 건너뛰고 room 방의 그 자리에서 시작한다. 새로고침하면 고친 자리를 바로 다시 보려는 것이다.
    */
-  at?: Point;
+  at?: AddressAt;
 }
 
 /**
@@ -54,6 +55,38 @@ export function buildShareUrl(pageUrl: string, session: Session): string {
   return url.toString();
 }
 
+/** 주소에서 읽기 쉽게 at의 쉼표와 쌍점을 %2C, %3A로 바꾸지 않고 둔다 */
+function readable(url: URL): string {
+  url.search = url.search.replaceAll('%2C', ',').replaceAll('%3A', ':');
+  return url.toString();
+}
+
+/**
+ * 지금 주소에 순간이동한 자리(at)를 적은 주소. 맵 그림 안의 자리는 그림이 방을 정하므로 room을 지우고, 그림 밖이면 room을 함께 적는다.
+ * 다른 값(debug, scheme, cfg)은 그대로 둔다.
+ */
+export function withAt(href: string, room: RoomData, spot: Point): string {
+  const url = new URL(href);
+  const at = addressAt(room, spot);
+  if (at.picture === undefined) url.searchParams.set('room', String(room.number));
+  else url.searchParams.delete('room');
+  url.searchParams.set('at', formatAt(at));
+  return readable(url);
+}
+
+/**
+ * 처음부터, 첫 화면으로, 숫자 키의 방 이동을 고르면 주소에서 순간이동한 자리(at)를 지운다(2026-12-05 사용자 지시).
+ * room은 지금 방이 DEFAULT_ROOM이면 지우고, 아니면 지금 방으로 적는다. 새로고침하면 타이틀을 거쳐 지금 방의 처음 자리에서 시작한다.
+ * 다른 값(debug, scheme, cfg)은 그대로 둔다.
+ */
+export function withoutAt(href: string, room: number): string {
+  const url = new URL(href);
+  url.searchParams.delete('at');
+  if (room === DEFAULT_ROOM) url.searchParams.delete('room');
+  else url.searchParams.set('room', String(room));
+  return readable(url);
+}
+
 /**
  * 주소의 ? 뒤를 읽는다. 모르는 항목과 깨진 값은 무시하고 기본값을 쓴다.
  * debugDefault는 주소에 debug가 없을 때의 값이다. 배포된 빌드(main)는 끄고, 이 PC에서 띄운 빌드는 켠다(main.ts).
@@ -67,9 +100,11 @@ export function parseShare(search: string, debugDefault = true): Session {
   applyDiff(config, decode(params.get('cfg')));
   const debug = flag === '1' ? true : flag === '0' ? false : debugDefault;
   const at = debug ? parseAt(params.get('at')) : null;
+  // at에 맵 그림의 이름이 있으면 그 그림이 놓인 방에서 시작한다. 주소의 room보다 앞선다
+  const pictureRoom = at?.picture === undefined ? null : roomOfPicture(ROOMS, at.picture);
   return {
     scheme,
-    room: Number.isInteger(room) && hasRoom(room) ? room : DEFAULT_ROOM,
+    room: pictureRoom ?? (Number.isInteger(room) && hasRoom(room) ? room : DEFAULT_ROOM),
     config,
     debug,
     ...(at ? { at } : {}),

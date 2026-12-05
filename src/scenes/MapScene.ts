@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { PPM } from '../config/defaults';
 import { MAP_VIEW } from '../config/mapView';
-import { cutLinks, fixed2, layoutSheet, mapIdAt, roomAt, roomName, sheetBounds, sheetRect, standSpot, toSheet } from '../rooms/mapSheet';
+import { addressAt, cutLinks, fixed2, layoutSheet, roomAt, roomName, sheetBounds, sheetRect, standSpot, toSheet } from '../rooms/mapSheet';
 import type { Rect, SheetRoom, StandBody } from '../rooms/mapSheet';
 import { findRoom } from '../rooms/rooms';
 import type { Point, RoomData } from '../rooms/rooms';
@@ -312,7 +312,10 @@ export class MapScene extends Phaser.Scene {
     if (both) head(a, b);
   }
 
-  /** 마우스가 가리키는 자리의 좌표와 맵 식별자, 토리가 놓일 자리의 미리 보기 */
+  /**
+   * 마우스가 가리키는 자리의 맵 식별자와 좌표, 토리가 놓일 자리의 미리 보기.
+   * 좌표는 주소의 at과 같게, 맵 그림 안이면 그 그림의 왼쪽 위에서 재고 그림 밖이면 방의 좌표로 보여 준다(rooms/mapSheet.ts의 addressAt).
+   */
   private drawPointer(): void {
     const g = this.moving.clear();
     if (!this.pointer) {
@@ -325,7 +328,8 @@ export class MapScene extends Phaser.Scene {
       return;
     }
     const { entry, local } = hit;
-    this.readout.setText(`${mapIdAt(entry.room, local)}   x ${fixed2(local.x)} m   y ${fixed2(local.y)} m`);
+    const at = addressAt(entry.room, local);
+    this.readout.setText(`${at.picture ?? roomName(entry.room)}   x ${fixed2(at.x)} m   y ${fixed2(at.y)} m`);
     const spot = standSpot(entry.room, local, this.opened.body);
     if (!spot) return;
     const u = this.unit;
