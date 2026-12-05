@@ -3,7 +3,7 @@ import { DEFAULTS, PPM, VIEW_HEIGHT, VIEW_WIDTH } from '../src/config/defaults';
 import { GI_SECTION } from '../src/rooms/giSection';
 import { bodyFits, standBody, standDistance, surfacesAt } from '../src/rooms/mapSheet';
 import { MAP_VIEW } from '../src/config/mapView';
-import type { AreaData, Point } from '../src/rooms/rooms';
+import type { AreaData, CameraAreaData, Point } from '../src/rooms/rooms';
 import { clampViewX, sideOf } from '../src/rooms/sceneCuts';
 import { confineView, spanThrough, viewAreas } from '../src/rooms/viewAreas';
 import { WALL_WIDTH } from '../src/sim/duel';
@@ -81,6 +81,26 @@ describe('카메라를 가두는 자리', () => {
     expect(confineView(hall, { x: 10, y: 6 }, { x: 12, y: 6 }, HALF).y).toBe(6);
   });
 
+  it('잠금 구역은 토리가 stand 안에 섰을 때만 세고, 그동안은 그 네모 하나로 가둔다', () => {
+    // 아래 방(x 0~30, y 0~8)과, 오른쪽으로 10 어긋나고 위로 1 떨어진 위 방(x 10~40, y -13~-1). 구역은 위 방의 가로 범위와 두 방의 높이다
+    const stacked: CameraAreaData[] = [
+      { x: 0, y: 0, width: 30, height: 8 },
+      { x: 10, y: -13, width: 30, height: 12 },
+      { x: 10, y: -13, width: 30, height: 21, stand: { x: 10, y: -13, width: 20, height: 17 } },
+    ];
+    // 아래 방의 바닥(몸통 y 6)은 구역 밖이다. 화면은 아래 방의 왼쪽 끝까지 가고, 아래 방의 위 끝(0)을 넘지 않는다
+    const below = confineView(stacked, { x: 12, y: 6 }, { x: 3, y: 1 }, HALF);
+    expect(below.x).toBeCloseTo(HALF.x, 9);
+    expect(below.y).toBeCloseTo(HALF.y, 9);
+    // 구역 안(몸통 y 3)에 서면 화면의 왼쪽 끝이 위 방의 왼쪽 끝(10)에서 멈추고, 두 방 사이를 지나 위 방의 위 끝(-13)까지 따라간다
+    const within = confineView(stacked, { x: 12, y: 3 }, { x: 3, y: -4 }, HALF);
+    expect(within.x).toBeCloseTo(10 + HALF.x, 9);
+    expect(within.y).toBe(-4);
+    expect(confineView(stacked, { x: 12, y: 3 }, { x: 3, y: -20 }, HALF).y).toBeCloseTo(-13 + HALF.y, 9);
+    // 구역의 가로 범위 밖(x 5)에서는 같은 높이에 서 있어도 세지 않는다
+    expect(confineView(stacked, { x: 5, y: 3 }, { x: 3, y: 1 }, HALF).y).toBeCloseTo(HALF.y, 9);
+  });
+
   it('토리가 그림 밖에 있거나 그림이 없는 방이면 가두지 않는다', () => {
     expect(confineView(hall, { x: 40, y: 20 }, { x: 45, y: 1 }, HALF)).toEqual({ x: 45, y: 1 });
     expect(confineView([], { x: 1, y: 1 }, { x: 45, y: -9 }, HALF)).toEqual({ x: 45, y: -9 });
@@ -101,8 +121,8 @@ describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다'
   it('화면보다 좁은 세로 통로 두 곳에서는 화면이 통로의 가운데에 선다', () => {
     for (const facing of [1, -1] as const) {
       // 세로 통로(gi-shaft, 폭 1634px)의 사다리 칸과, 등이 달린 방 아래 그림(gi-lower-shaft, 폭 1691px)의 임시 발판
-      expect(restView(standing(6746, -812), facing).x).toBeCloseTo(px((6002 + 7636) / 2), 9);
-      expect(restView(standing(7326, 1624), facing).x).toBeCloseTo(px((6768 + 8459) / 2), 9);
+      expect(restView(standing(6930, -946), facing).x).toBeCloseTo(px((6002 + 7636) / 2), 9);
+      expect(restView(standing(7326, 1579), facing).x).toBeCloseTo(px((6768 + 8459) / 2), 9);
     }
   });
 
@@ -117,11 +137,42 @@ describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다'
     }
   });
 
+  it('큰 방의 바닥에서 뛰어도 화면이 복도 그림 위로 올라가지 않고, 임시 발판에 올라서면 윗부분 그림의 가로 범위 안에서 따라 올라간다', () => {
+    const rungs = [547, 375, 203, 31, -141, -313, -485, -657, -829, -1001].map((y, i) => [i % 2 === 0 ? 2640 : 3210, y] as const);
+    for (const facing of [1, -1] as const) {
+      // 바닥에서 뛰면 두 그림 사이의 검은 띠(-375~-268)가 화면에 들어오지 않는다. 발판 밑(2640)과 발판 옆(2400, 3000)에서 본다
+      for (const x of [2400, 2640, 3000]) {
+        expect(top(restView(standing(x, 719), facing, JUMP)), `바닥 x ${x}`).toBeGreaterThanOrEqual(px(-268) - 1e-9);
+      }
+      for (const [x, y] of rungs) {
+        const torso = standing(x, y);
+        const view = restView(torso, facing);
+        // 화면이 띠를 지나 토리를 따라 올라가고, 윗부분의 왼쪽 바깥(2336보다 왼쪽)과 위쪽 바깥(-2262보다 위)을 비추지 않는다
+        expect(view.y, `발판 ${y}`).toBeCloseTo(torso.y - DEFAULTS.camera.offsetY, 9);
+        expect(left(view), `발판 ${y}`).toBeGreaterThanOrEqual(px(2336) - 1e-9);
+        expect(right(view), `발판 ${y}`).toBeLessThanOrEqual(px(5392) + 1e-9);
+        expect(top(view), `발판 ${y}`).toBeGreaterThanOrEqual(px(-2262) - 1e-9);
+        // 토리는 화면 왼쪽 끝에서 1m 넘게 떨어져 있다
+        expect(torso.x - left(view), `발판 ${y}`).toBeGreaterThan(1);
+      }
+      // 맨 위 발판에서는 화면이 통째로 윗부분 그림(2336~5392, -2262~-375) 안에 든다
+      const summit = restView(standing(3210, -1001), facing);
+      expect(top(summit) + 2 * HALF.y).toBeLessThanOrEqual(px(-375) + 1e-9);
+    }
+  });
+
+  it('등이 달린 방의 임시 계단과 긴 발판은 큰 방의 잠금 구역 밖이라, 화면이 가는 쪽(오른쪽)을 그대로 보여 준다', () => {
+    for (const spot of [standing(4726, 551), standing(5296, 379), standing(5800, 206)]) {
+      const view = restView(spot, 1);
+      expect(view.x).toBeCloseTo(cameraGoalX(spot.x, DEFAULTS.camera.lookAhead, HALF.x, DEFAULTS.camera.anchorX, null), 9);
+    }
+  });
+
   it('길이 이어지는 쪽으로는 그대로 따라간다', () => {
     // 큰 기계가 있는 복도(gi-hall-2)의 오른쪽 끝에서는 그림 사이의 빈자리(임시 땅)와 그 너머가 보인다
     expect(right(restView(standing(4100, 719), 1))).toBeGreaterThan(px(4138) + 3);
     // 폐품 방의 임시 발판을 오를 때는 오른쪽 위의 턱과 계단이 보이게 폐품 방 그림 위로 올라간다
-    expect(top(restView(standing(6536, 2841), 1))).toBeLessThan(px(2682));
+    expect(top(restView(standing(6378, 2866), 1))).toBeLessThan(px(2682));
     // 등이 달린 방의 긴 발판(세로 통로 아래)에서는 사다리가 이어지는 세로 통로 쪽으로 올라간다
     expect(top(restView(standing(6300, 206), 1))).toBeLessThan(px(-473));
     // 위층 복도에서는 좁혀지지 않고 토리를 따라간다
