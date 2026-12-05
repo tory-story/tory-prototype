@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULTS, PPM, VIEW_WIDTH } from '../src/config/defaults';
+import { DEFAULTS, PPM, VIEW_HEIGHT, VIEW_WIDTH } from '../src/config/defaults';
 import { GI_SECTION } from '../src/rooms/giSection';
+import { standDistance } from '../src/rooms/mapSheet';
 import { cameraGoalX } from '../src/view/camera';
 
 // 카메라가 화면 가운데를 둘 x(2026-12-04 사용자 지시). 평상시 토리는 화면 왼쪽에 서고, 결투 중에는 화면이 결투장에 머문다.
@@ -8,6 +9,14 @@ const HALF = VIEW_WIDTH / PPM / 2;
 const { anchorX } = DEFAULTS.camera;
 
 describe('카메라', () => {
+  it('토리가 서 있으면 바닥 선이 화면 아래 끝에서 1.0m(디자인 담당 지정 150px) 위에 온다', () => {
+    // 카메라는 몸통 가운데에서 offsetY만큼 위를 화면 가운데에 둔다(view/camera.ts). 바닥은 몸통 가운데에서 standDistance만큼 아래다.
+    // 화면 높이나 몸의 치수를 바꾸면 offsetY도 다시 셈해야 한다. 2026-12-05까지 1.15m였다(known-issues 69번).
+    const floorAboveBottom = VIEW_HEIGHT / PPM / 2 - DEFAULTS.camera.offsetY - standDistance(DEFAULTS.torso);
+    expect(floorAboveBottom).toBeCloseTo(1.0, 2);
+  });
+
+
   it('평상시에는 토리가 화면 왼쪽 끝에서 화면 폭의 anchorX 자리에 선다', () => {
     expect(anchorX).toBeLessThan(0.5);
     for (const toriX of [-40, 0, 12.5]) {
