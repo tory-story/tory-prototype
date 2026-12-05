@@ -3,7 +3,6 @@ import { ABILITIES, abilitiesFor } from '../src/config/abilities';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import type { Scheme } from '../src/config/presets';
 import { angleDiff, initPhysics } from '../src/physics/world';
-import { roomByNumber } from '../src/rooms/rooms';
 import type { Point, RoomData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import type { InputState } from '../src/sim/inputState';
@@ -11,6 +10,7 @@ import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
 import { CLEAR, eyeOpening, fadeDarkness, wakeTotal } from '../src/state/rewind';
 import { linkCount } from '../src/tori/sections';
+import { RECORDER_COURSE } from './courses';
 import { box, ground, room } from './testRooms';
 
 beforeAll(() => initPhysics());
@@ -203,7 +203,7 @@ describe('회귀', () => {
   });
 
   it('처음부터 하면 꼬리와 상태와 체크포인트가 모두 새 판으로 돌아간다', () => {
-    const run = new Run('A', roomByNumber(3)).seconds(0.5);
+    const run = new Run('A', RECORDER_COURSE).seconds(0.5);
     run.input.moveX = 1;
     run.seconds(2.5).pressE();
     run.sim.cutTail();
@@ -217,10 +217,10 @@ describe('회귀', () => {
   });
 });
 
-describe('방 3과 기록관', () => {
+describe('기록관(예전 방 3의 땅)', () => {
   for (const scheme of ['A', 'B'] as const) {
     it(`${scheme} 방식: 말을 걸어 문을 열고, Q로 자르면 기록관 앞으로 돌아와 같은 대사를 다시 듣는다`, () => {
-      const data = roomByNumber(3);
+      const data = RECORDER_COURSE;
       const [recorder] = data.recorders;
       const run = new Run(scheme, data).seconds(0.5);
 
@@ -272,12 +272,12 @@ describe('방 3과 기록관', () => {
   }
 
   it('다른 방에서 잘라도 마지막으로 말을 건 기록관의 방으로 돌아간다', () => {
-    const run = new Run('A', roomByNumber(3)).seconds(0.5);
+    const run = new Run('A', RECORDER_COURSE).seconds(0.5);
     run.input.moveX = 1;
     run.seconds(2.5);
     run.input.moveX = 0;
     run.pressE().pressE();
-    run.sim.enterRoom(roomByNumber(2));
+    run.sim.enterRoom({ ...FLAT, number: 2 });
     expect(run.sim.state.room).toBe(2);
     run.seconds(0.5);
     run.sim.cutTail();
@@ -349,7 +349,7 @@ describe('회귀 연출: 암전과 눈 뜨기', () => {
   });
 
   it('회귀한 뒤 눈을 다 뜰 때까지 움직이지도 말을 걸지도 못하고, 다 뜨면 기록관의 대사가 뜬다', () => {
-    const run = new Run('B', roomByNumber(3)).seconds(0.5);
+    const run = new Run('B', RECORDER_COURSE).seconds(0.5);
     run.input.moveX = 1;
     run.seconds(2.5);
     run.input.moveX = 0;
@@ -385,7 +385,7 @@ describe('회귀 연출: 암전과 눈 뜨기', () => {
   it('눈을 뜨는 시간을 0으로 두면 회귀하자마자 대사가 뜬다', () => {
     const config = cloneConfig(DEFAULTS);
     Object.assign(config.cut, { darkSeconds: 0, wakeSeconds: 0 });
-    const run = new Run('B', roomByNumber(3), {}, config).seconds(0.5);
+    const run = new Run('B', RECORDER_COURSE, {}, config).seconds(0.5);
     run.input.moveX = 1;
     run.seconds(2.5);
     run.input.moveX = 0;

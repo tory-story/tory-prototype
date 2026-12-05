@@ -93,7 +93,7 @@ export class Simulation {
   /** initial로 새 판의 상태를 바꾼다(예: 남은 꼬리 구간). 방 번호는 roomData를 따른다. lookup은 출구가 가리키는 방을 찾는다. */
   constructor(
     config: GameConfig,
-    roomData: RoomData = roomByNumber(1),
+    roomData: RoomData,
     scheme: Scheme = DEFAULT_SCHEME,
     initial: Partial<GameState> = {},
     lookup: (room: number) => RoomData | undefined = findRoom,

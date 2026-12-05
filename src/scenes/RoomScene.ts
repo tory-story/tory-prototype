@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { DEFAULT_ROOM } from '../config/share';
 import type { Session } from '../config/share';
 import { hasRoom, roomByNumber } from '../rooms/rooms';
 import type { Point } from '../rooms/rooms';
@@ -69,7 +70,7 @@ export class RoomScene extends Phaser.Scene {
   create(): void {
     const { session } = this;
     const missing = hasRoom(session.room) ? null : session.room;
-    if (missing !== null) session.room = 1;
+    if (missing !== null) session.room = DEFAULT_ROOM;
     this.paused = false;
     this.drawnGeneration = -1;
     this.demoWonFor = null;

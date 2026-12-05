@@ -29,7 +29,8 @@ const LETTER_COMMANDS: Record<string, SimpleCommand> = {
   Escape: 'togglePause',
 };
 
-const ROOM_KEYS: Record<string, number> = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5 };
+/** 숫자 키로 가는 방. 방 1~3은 2026-12-05에 지웠고(rooms/rooms.ts), 남은 방의 키만 둔다. */
+const ROOM_KEYS: Record<string, number> = { Digit4: 4, Digit5: 5 };
 
 /** 플레이를 망칠 수 있는 디버그 키(PLAN 7.10). 디버그 키를 끄면 아무 일도 하지 않는다. */
 const DEBUG_CODES = new Set(['KeyQ', 'KeyR', ...Object.keys(ROOM_KEYS)]);

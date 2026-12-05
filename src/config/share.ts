@@ -2,11 +2,12 @@ import { getParam, PARAM_META, paramPaths, setParam } from './defaults';
 import type { GameConfig, ParamValue } from './defaults';
 import { DEFAULT_SCHEME, presetConfig, SCHEMES } from './presets';
 import type { Scheme } from './presets';
+import { hasRoom } from '../rooms/rooms';
 
 /** 링크 하나로 전할 수 있는 실행 설정 */
 export interface Session {
   scheme: Scheme;
-  /** 방 번호 1~5. 아직 없는 방 번호도 링크에는 남는다. */
+  /** 방 번호(4나 5). 없는 방 번호는 주소를 읽을 때 DEFAULT_ROOM으로 바꾼다. */
   room: number;
   config: GameConfig;
   /**
@@ -16,7 +17,6 @@ export interface Session {
   debug: boolean;
 }
 
-export const ROOM_COUNT = 5;
 /**
  * 주소에 방이 없으면 여는 방. 디자인 담당의 맵을 놓은 기 구간(방 5)이다(PLAN 10절 묶음 가-2a).
  * 팀용 주소는 디버그 키가 꺼져 있어 숫자 키로 방을 옮길 수 없으므로, 팀원은 이 방만 본다(known-issues 40번).
@@ -60,7 +60,7 @@ export function parseShare(search: string, debugDefault = true): Session {
   applyDiff(config, decode(params.get('cfg')));
   return {
     scheme,
-    room: Number.isInteger(room) && room >= 1 && room <= ROOM_COUNT ? room : DEFAULT_ROOM,
+    room: Number.isInteger(room) && hasRoom(room) ? room : DEFAULT_ROOM,
     config,
     debug: flag === '1' ? true : flag === '0' ? false : debugDefault,
   };

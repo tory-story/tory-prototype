@@ -259,114 +259,16 @@ function ground(x0: number, x1: number, h0 = 0, h1 = h0, surface: Surface = 'nor
   return { points, surface };
 }
 
-/** 공중에 뜬 발판. h는 윗면의 높이다. */
-function platform(x0: number, x1: number, h: number, thickness: number): TerrainData {
-  return { points: [at(x0, h), at(x1, h), at(x1, h - thickness), at(x0, h - thickness)], surface: 'normal' };
-}
-
-/** 계단. 첫 단의 높이가 h0이고 한 단마다 rise만큼 변한다(음수면 내려간다). */
-function stairs(x0: number, h0: number, count: number, run: number, rise: number): TerrainData[] {
-  return Array.from({ length: count }, (_, i) => ground(x0 + i * run, x0 + (i + 1) * run, h0 + i * rise));
-}
-
 const WALL_HEIGHT = 12;
 
 function wall(x0: number, x1: number): TerrainData {
   return ground(x0, x1, WALL_HEIGHT);
 }
 
-/** 방 1: 이동. 왼쪽부터 평지, 오르막과 내리막, 낮은 턱, 계단, 좁은 발판, 미끄러운 바닥 순서다. */
-const MOVE_ROOM: RoomData = {
-  number: 1,
-  bounds: { left: -0.5, top: -3, right: 57.5, bottom: FLOOR_BOTTOM_Y },
-  spawn: at(2, 0.5),
-  terrain: [
-    wall(-1.5, 0),
-    ground(0, 11),
-    // 오르막 약 17도, 내리막 약 22도
-    ground(11, 15, 0, 1.2),
-    ground(15, 17, 1.2),
-    ground(17, 20, 1.2, 0),
-    ground(20, 23),
-    // 낮은 턱 0.2m
-    ground(23, 25, 0.2),
-    ground(25, 28),
-    // 한 단이 0.2m인 계단. 여섯 단(길이 0.4m)을 오르고 다섯 단(길이 0.48m)을 내려온다
-    ...stairs(28, 0.2, 6, 0.4, 0.2),
-    ground(30.4, 32.4, 1.2),
-    ...stairs(32.4, 1, 5, 0.48, -0.2),
-    ground(34.8, 46),
-    // 좁은 발판. 아래로 지나갈 수 있게 띄워 둔다
-    platform(37, 37.8, 1.1, 0.15),
-    platform(39.2, 39.8, 1.4, 0.15),
-    platform(41.2, 41.7, 1.4, 0.15),
-    platform(43.1, 43.9, 1.1, 0.15),
-    ground(46, 54, 0, 0, 'slippery'),
-    ground(54, 57),
-    wall(57, 58.5),
-  ],
-  boxes: [],
-  branches: [],
-  recorders: [],
-  duels: [],
-  events: [],
-  npcs: [],
-  decor: [],
-};
-
 /** 바닥이나 다른 상자 위에 놓인 상자. h는 아랫면의 높이다. */
 function box(x: number, width: number, height = width, h = 0, grabbable = false): BoxData {
   return { x, y: FLOOR_Y - h - height / 2, width, height, angle: 0, grabbable };
 }
-
-/** 한 층에 세 개씩 어긋나게 쌓은 블록 탑 */
-function tower(x: number, rows: number, width: number, height: number): BoxData[] {
-  return Array.from({ length: rows }, (_, row) => {
-    const shift = row % 2 === 0 ? 0 : width / 2;
-    const count = row % 2 === 0 ? 3 : 2;
-    return Array.from({ length: count }, (_, i) => box(x + shift + i * width, width - 0.01, height, row * height));
-  }).flat();
-}
-
-function branch(x: number, h: number, length = 0.7): BranchData {
-  return { x, y: FLOOR_Y - h, length, thickness: 0.1 };
-}
-
-/** 방 2: 꼬리. 왼쪽부터 크기가 다른 상자와 작은 물건, 높이가 다른 가지 3개(아래는 구덩이), 좁은 틈, 블록 탑 순서다. */
-const TAIL_ROOM: RoomData = {
-  number: 2,
-  bounds: { left: -0.5, top: -3, right: 40.5, bottom: FLOOR_BOTTOM_Y },
-  spawn: at(3, 0.5),
-  terrain: [
-    wall(-1.5, 0),
-    ground(0, 14),
-    // 가지 아래의 구덩이. 떨어져도 뛰어서 나올 수 있다. 가지는 달려가며 뛰었을 때 머리 위를 지나는 높이다
-    ground(14, 23, -0.4),
-    ground(23, 40),
-    // 꼬리가 낄 만한 좁은 틈: 세로 틈 하나와, 벽에 난 가로 틈 하나
-    ground(26, 26.6, 0.8),
-    ground(26.78, 27.4, 0.8),
-    ground(29.4, 30.4, 0.5),
-    platform(29.4, 30.4, 1.3, 0.62),
-    wall(40, 41.5),
-  ],
-  boxes: [
-    box(5.2, 0.3),
-    box(6.4, 0.5),
-    box(7.9, 0.8),
-    box(9.4, 0.18, 0.18, 0, true),
-    box(10.1, 0.22, 0.22, 0, true),
-    box(10.8, 0.14, 0.3, 0, true),
-    box(31.6, 0.18, 0.18, 0, true),
-    ...tower(34.5, 6, 0.4, 0.3),
-  ],
-  branches: [branch(15.4, 2.7), branch(18.2, 2.8), branch(21.2, 2.9)],
-  recorders: [],
-  duels: [],
-  events: [],
-  npcs: [],
-  decor: [],
-};
 
 /**
  * 기록관과 그 앞에 서는 자리. 토리는 기록관의 왼쪽에 오른쪽을 보고 선다.
@@ -392,32 +294,6 @@ function arena(id: string, left: number, right: number, numbers: readonly [strin
   return { id, left, right, floorY: FLOOR_Y, startX: left + 3, opponent: 'opponent-1', opponentX: right - 3, numbers };
 }
 
-/**
- * 방 3: 결투 시험장(PLAN 9절). 왼쪽부터 기록관과 문, 짧은 길, 결투장 순서다.
- * 길에는 짧아진 꼬리로 해 볼 것(작은 물건, 상자, 낮은 가지)을 둔다. 가지는 밑동만 남은 꼬리로도 뛰어서 닿는 높이다.
- */
-const DUEL_ROOM: RoomData = {
-  number: 3,
-  bounds: { left: -0.5, top: -3, right: 33.5, bottom: FLOOR_BOTTOM_Y },
-  spawn: at(2, 0.5),
-  terrain: [
-    wall(-1.5, 0),
-    ground(0, 13),
-    // 가지 아래의 얕은 구덩이. 매달린 모습이 보이게 판다
-    ground(13, 15.6, -0.5),
-    ground(15.6, 33),
-    wall(33, 34.5),
-  ],
-  boxes: [box(9, 0.18, 0.18, 0, true), box(11, 0.5)],
-  branches: [branch(14.3, 2)],
-  recorders: [recorder('duel-1', 5.5, 6.7)],
-  // 결투 1(x 19~32). 상대와 토리는 번호로만 부른다
-  duels: [arena('duel-1', 19, 32, ['번호 1', '번호 2'])],
-  events: [],
-  npcs: [],
-  decor: [],
-};
-
 /** 나무에 매달린 열매. 토리가 untilX를 넘고 delaySeconds 뒤에 떨어진다. h는 아랫면의 높이다. */
 function fruit(x: number, h: number, untilX: number, delaySeconds: number): BoxData {
   return { ...box(x, 0.2, 0.2, h), look: 'fruit', hang: { untilX, delaySeconds } };
@@ -442,7 +318,7 @@ const JUNK_SIZE = 0.7;
  * 열매는 다가가면 머리 위로 떨어져 꼬리로 쳐 보게 하고, 폐품은 꼬리로 끌어 옮기거나 디디고 뛰어 턱에 오르게 한다.
  * 결투 도중 위쪽 인물이 구조물을 떨어뜨린다(대본 사건, PLAN 7.8). 결투 1을 이기면 "체험판 끝" 화면이다(PLAN 7.9).
  * 두 번째 친구 NPC는 기록관 가까이에 두어, 회귀한 뒤 사라진 것이 보이는 자리에 있다. 배치와 치수는 모두 자리값이다.
- * 12월 2일부터는 디버그 키로 가는 시험용 방이다(PLAN 10절 묶음 가-2a). 주소에 방이 없으면 디자인 담당의 맵(방 5)에서 시작하고,
+ * 12월 2일부터는 디버그 키(4)로 가는 시험용 방이다(PLAN 10절 묶음 가-2a). 주소에 방이 없으면 디자인 담당의 맵(방 5)에서 시작하고,
  * 이 방의 내용은 묶음 가-2b에서 방 5의 자리로 옮긴다. 깔았던 마을 그림 2장은 디자인 담당이 피그마에서 지운 예전 그림이라 뺐다.
  */
 const GI_ROOM: RoomData = {
@@ -476,21 +352,22 @@ const GI_ROOM: RoomData = {
 };
 
 /**
- * 방 번호 - 1이 자리다. 주소에 방이 없으면 방 5(기 구간, rooms/giSection.ts)에서 시작한다(config/share.ts의 DEFAULT_ROOM).
- * 방 1~4는 디버그 키로 가는 시험용 방이다.
+ * 게임에 있는 방. 주소에 방이 없으면 방 5(기 구간, rooms/giSection.ts)에서 시작한다(config/share.ts의 DEFAULT_ROOM).
+ * 방 4는 디버그 키로 가는 체험판 방이다. 물리 엔진을 시험하던 방 1~3은 2026-12-05에 사용자가 지우기로 했다.
+ * 그 방에서 돌던 걷기와 회귀 테스트는 tests/courses.ts의 땅으로 옮겼다. 방 번호는 그대로 두어 4와 5다.
  */
-export const ROOMS: readonly RoomData[] = [MOVE_ROOM, TAIL_ROOM, DUEL_ROOM, GI_ROOM, GI_SECTION];
-
-export function hasRoom(room: number): boolean {
-  return ROOMS[room - 1] !== undefined;
-}
+export const ROOMS: readonly RoomData[] = [GI_ROOM, GI_SECTION];
 
 /** 번호의 방. 아직 없는 번호면 undefined다. */
 export function findRoom(room: number): RoomData | undefined {
-  return ROOMS[room - 1];
+  return ROOMS.find(({ number }) => number === room);
 }
 
-/** 아직 없는 번호면 방 1을 준다 */
+export function hasRoom(room: number): boolean {
+  return findRoom(room) !== undefined;
+}
+
+/** 아직 없는 번호면 처음 여는 방(방 5, 기 구간)을 준다 */
 export function roomByNumber(room: number): RoomData {
-  return ROOMS[room - 1] ?? ROOMS[0];
+  return findRoom(room) ?? GI_SECTION;
 }

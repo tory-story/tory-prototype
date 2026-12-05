@@ -2,11 +2,11 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT, PARAM_META, setParam } from '../src/config/defaults';
 import type { GameConfig } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
-import { roomByNumber } from '../src/rooms/rooms';
 import type { RoomData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import type { InputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
+import { MOVE_COURSE } from './courses';
 import { ground, room } from './testRooms';
 
 beforeAll(() => initPhysics());
@@ -231,9 +231,9 @@ describe('점프', () => {
   });
 });
 
-describe('방 1', () => {
+describe('걷기 코스(예전 방 1의 땅)', () => {
   it('오른쪽으로만 걸어도 경사, 턱, 계단을 지나 끝 벽까지 갔다가 되돌아온다', () => {
-    const run = new Run(roomByNumber(1)).seconds(25, 1);
+    const run = new Run(MOVE_COURSE).seconds(25, 1);
     expect(run.x).toBeGreaterThan(55);
     expect(run.maxTilt).toBeLessThan(60);
     run.clear();
@@ -248,7 +248,7 @@ describe('방 1', () => {
         if (value === undefined) continue;
         const config = cloneConfig(DEFAULTS);
         setParam(config, path, value);
-        const run = new Run(roomByNumber(1), config).seconds(1, 1).pressJump().seconds(1.5, -1);
+        const run = new Run(MOVE_COURSE, config).seconds(1, 1).pressJump().seconds(1.5, -1);
         // 토리가 선 왼쪽 평지의 벽과 바닥(x는 0~25, y는 6까지) 사이에 남아 있다
         const { x, y } = run;
         expect(x > 0 && x < 25 && y < 6 && y > -10, `${path} = ${value}: (${x}, ${y})`).toBe(true);

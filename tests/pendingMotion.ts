@@ -44,9 +44,6 @@ const DROP = [
   'tail.test.ts > B 방식 (자동) > K로 가까운 가지에 걸고 매달린다',
   'tail.test.ts > B 방식의 잡을 대상 > 물건이 더 가까이 있어도 뛰어오르면 가지를 노려 건다',
   'tail.test.ts > 돌아서기 > 물건을 들고 돌아서도 놓치거나 튕기지 않는다',
-  ...[3, 2, 1, 0].map((left) => `tail.test.ts > 짧아진 꼬리 > 남은 구간 ${left}: 방 3의 낮은 가지에 밑에서 뛰어도, 달려가며 뛰어도 걸 수 있다`),
-  'tail.test.ts > 방 2 > 가지 세 개에 모두 뛰어서 걸 수 있다',
-  'tail.test.ts > 방 2 > 왼쪽 바닥에서 달려가며 뛰면 첫 가지에 걸린다',
 ];
 
 const PENDING = new Set([...REBUILD, ...DROP]);

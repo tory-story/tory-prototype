@@ -25,7 +25,7 @@ describe('공유 링크', () => {
     const config = cloneConfig(DEFAULTS);
     config.physics.gravity = 3.5;
     config.view.interpolate = false;
-    const session = { scheme: 'B' as const, room: 3, config, debug: true };
+    const session = { scheme: 'B' as const, room: 4, config, debug: true };
     const url = new URL(buildShareUrl(PAGE, session));
     expect(url.origin + url.pathname).toBe('https://example.test/tori/');
     expect(parseShare(url.search, false)).toEqual(session);
@@ -52,6 +52,8 @@ describe('공유 링크', () => {
       expect(parseShare(broken).config).toEqual(DEFAULTS);
     }
     expect(parseShare('?scheme=Z&room=9')).toMatchObject({ scheme: DEFAULT_SCHEME, room: DEFAULT_ROOM });
+    // 지운 방(1~3)의 번호로 열면 처음 여는 방으로 간다
+    for (const room of [1, 2, 3]) expect(parseShare(`?room=${room}`).room).toBe(DEFAULT_ROOM);
   });
 
   it('디버그 키는 주소의 debug가 정하고, 없으면 빌드마다의 기본값을 쓴다(PLAN 7.10)', () => {
@@ -63,8 +65,8 @@ describe('공유 링크', () => {
 
   it('디버그 키를 끄면 도움말에 Q, 숫자 키, R이 나오지 않는다', () => {
     const keys = (debug: boolean): string[] => systemKeys(debug).map(([key]) => key);
-    expect(keys(true)).toEqual(expect.arrayContaining(['Q 1초 누르기', '1 ~ 5', 'R']));
-    expect(keys(false).filter((key) => /Q|R|\d ~/.test(key))).toEqual([]);
+    expect(keys(true)).toEqual(expect.arrayContaining(['Q 1초 누르기', '4, 5', 'R']));
+    expect(keys(false).filter((key) => /Q|R|^\d/.test(key))).toEqual([]);
     expect(keys(false)).toContain('Esc');
   });
 

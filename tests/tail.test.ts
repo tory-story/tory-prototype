@@ -3,7 +3,6 @@ import { cloneConfig, DEFAULTS, DEG, FIXED_DT, PARAM_META, setParam } from '../s
 import type { ParamValue } from '../src/config/defaults';
 import type { Scheme } from '../src/config/presets';
 import { initPhysics } from '../src/physics/world';
-import { roomByNumber } from '../src/rooms/rooms';
 import type { BranchData, Point, RoomData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import type { InputState } from '../src/sim/inputState';
@@ -11,6 +10,7 @@ import { Simulation } from '../src/sim/simulation';
 import type { TailCommand } from '../src/tori/tail';
 import { arcEnd, solveArc } from '../src/tori/tailIk';
 import type { ArcProblem } from '../src/tori/tailIk';
+import { MOVE_COURSE } from './courses';
 import { box, ground, room } from './testRooms';
 
 beforeAll(() => initPhysics());
@@ -109,11 +109,6 @@ function jointGaps({ sim }: Run): number[] {
 /** 관절 벌어짐의 합(m) */
 function jointGap(run: Run): number {
   return jointGaps(run).reduce((sum, gap) => sum + gap, 0);
-}
-
-/** 가장 크게 벌어진 관절 하나의 거리(m) */
-function widestJointGap(run: Run): number {
-  return Math.max(0, ...jointGaps(run));
 }
 
 function subtract(a: Point, b: Point): Point {
@@ -504,36 +499,6 @@ describe('짧아진 꼬리', () => {
       expect(run.maxGap).toBeLessThan(0.05);
     });
 
-    it(`남은 구간 ${sectionsLeft}: 방 3의 낮은 가지에 밑에서 뛰어도, 달려가며 뛰어도 걸 수 있다`, () => {
-      const data = roomByNumber(3);
-      const [branch] = data.branches;
-      for (const scheme of ['A', 'B'] as const) {
-        for (const jumpX of [null, 12.2, 12.5, 12.8]) {
-          const name = `${scheme} ${jumpX ?? '밑에서'}`;
-          const spawn = jumpX === null ? { x: branch.x, y: 6.2 } : { x: 10, y: 5.5 };
-          const run = new Run(scheme, { roomData: { ...data, recorders: [], boxes: [], spawn }, settle: 0.5, sectionsLeft });
-          run.input.pointerActive = true;
-          run.input.pointer = { x: branch.x, y: branch.y };
-          run.input.held.grab = true;
-          run.input.held.pointerGrab = true;
-          let jumped = jumpX === null;
-          run.input.pressed.jump = jumped;
-          let hooked = false;
-          let widest = 0;
-          run.seconds(2.5, () => {
-            if (!jumped && run.center.x >= (jumpX as number)) run.input.pressed.jump = jumped = true;
-            if (jumpX !== null) run.input.moveX = run.center.x < branch.x ? 1 : 0;
-            hooked ||= run.sim.tori.grab.hooked;
-            widest = Math.max(widest, widestJointGap(run));
-          });
-          expect(hooked, name).toBe(true);
-          // 거는 순간에는 꼬리가 잠깐 늘어난다(M2에서 잰 달려가며 걸 때의 합계는 꼬리 길이의 6%).
-          // 이웃한 마디 그림은 굵기만큼 겹치므로, 관절 하나가 끝 굵기의 절반보다 덜 벌어지면 틈이 보이지 않는다.
-          expect(widest, name).toBeLessThan(DEFAULTS.tail.tipThickness / 2);
-        }
-      }
-    }, 60_000);
-
     it(`남은 구간 ${sectionsLeft}: A 방식으로 커서를 앞뒤로 휘둘러도 꼬리가 벌어지지 않는다`, () => {
       const run = new Run('A', { sectionsLeft });
       run.seconds(3, (time) => run.point(Math.cos(time * 6) * 1.2, -0.6 + Math.sin(time * 6) * 0.5));
@@ -544,63 +509,15 @@ describe('짧아진 꼬리', () => {
   }
 });
 
-describe('방 2', () => {
-  it('가지 세 개에 모두 뛰어서 걸 수 있다', () => {
-    const data = roomByNumber(2);
-    for (const { x, y } of data.branches) {
-      for (const scheme of ['A', 'B'] as const) {
-        const run = new Run(scheme, { roomData: { ...data, spawn: { x, y: 6.2 } } });
-        run.input.pointerActive = true;
-        run.input.pointer = { x, y };
-        run.input.held.grab = true;
-        run.input.held.pointerGrab = true;
-        run.seconds(0.5);
-        run.input.pressed.jump = true;
-        let hooked = run.sim.tori.grab.hooked;
-        run.seconds(1.5, () => {
-          hooked ||= run.sim.tori.grab.hooked;
-        });
-        expect(hooked, `${scheme} ${x}`).toBe(true);
-        expect(run.maxGap, `${scheme} ${x}`).toBeLessThan(0.05);
-      }
-    }
-  });
-
-  it('왼쪽 바닥에서 달려가며 뛰면 첫 가지에 걸린다', () => {
-    const data = roomByNumber(2);
-    const [branch] = data.branches;
-    for (const scheme of ['A', 'B'] as const) {
-      for (const jumpX of [12.4, 12.8, 13.2]) {
-        const run = new Run(scheme, { roomData: { ...data, boxes: [], spawn: { x: 10.5, y: 5.4 } } });
-        run.input.pointerActive = true;
-        run.input.pointer = { x: branch.x, y: branch.y };
-        run.input.held.grab = true;
-        run.input.held.pointerGrab = true;
-        let jumped = false;
-        let hooked = false;
-        run.seconds(3, () => {
-          if (!jumped && run.center.x >= jumpX) run.input.pressed.jump = jumped = true;
-          run.input.moveX = run.center.x > branch.x ? 0 : 1;
-          hooked ||= run.sim.tori.grab.hooked;
-        });
-        expect(hooked, `${scheme} ${jumpX}`).toBe(true);
-      }
-    }
-  });
-  it('아무것도 하지 않으면 블록 탑이 서 있다', () => {
-    const run = new Run('A', { roomData: roomByNumber(2), settle: 0 });
-    const before = run.sim.objects.map(({ body }) => ({ ...body.translation() }));
-    run.seconds(4);
-    run.sim.objects.forEach(({ body }, i) => expect(distance(body.translation(), before[i])).toBeLessThan(0.05));
-  });
-
+// 예전 방 2(가지, 블록 탑)에서 돌던 테스트다. 방 2는 2026-12-05에 지웠고, 기획서에 없는 매달리기와 블록 탑의 테스트는 함께 지웠다.
+describe('꼬리 설정값의 범위(예전 방 1의 땅)', () => {
   it('꼬리 설정값을 패널 범위의 양 끝으로 밀어도 몸이 튕겨 나가지 않는다', () => {
     const groups = ['tail', 'mouse', 'auto', 'grab', 'hit'];
     for (const [path, { min, max }] of Object.entries(PARAM_META)) {
       if (!groups.includes(path.split('.')[0])) continue;
       for (const scheme of ['A', 'B'] as const) {
         for (const value of min === undefined ? [true] : [min, max as number]) {
-          const run = new Run(scheme, { roomData: roomByNumber(2), config: { [path]: value }, settle: 0.5 });
+          const run = new Run(scheme, { roomData: MOVE_COURSE, config: { [path]: value }, settle: 0.5 });
           run.input.held.grab = true;
           run.input.held.pointerGrab = true;
           run.seconds(2, (time) => {
