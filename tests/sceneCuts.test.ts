@@ -12,9 +12,14 @@ beforeAll(() => initPhysics());
 // 맵 사이의 장면 전환(PLAN 10절 묶음 차). 좌표는 피그마 px을 150으로 나눈 미터다.
 const m = (px: number): number => px / 150;
 const SETTINGS = DEFAULTS.sceneChange;
-const CUTS = GI_SECTION.sceneCuts ?? [];
-/** 다리 그림의 왼쪽 끝(마을 둘째 그림과 만나는 곳)과 오른쪽 끝(큰 기계가 있는 방과 만나는 곳) */
-const [LEFT, CUT] = CUTS;
+const ALL_CUTS = GI_SECTION.sceneCuts ?? [];
+/**
+ * 다리 그림의 왼쪽 끝(마을 둘째 그림과 만나는 곳)과 오른쪽 끝(큰 기계가 있는 방과 만나는 곳),
+ * 위층 왼쪽 끝 방과 세로 통로 왼쪽 위 방의 경계(2026-12-05)
+ */
+const [LEFT, CUT, WEST] = ALL_CUTS;
+/** 다리의 두 선. 다리 쪽 테스트는 이 둘만 따라간다. */
+const CUTS = [LEFT, CUT];
 /** 게임 화면의 가로 반폭(1920px, PPM 100) */
 const HALF = 9.6;
 /** 다리 복도 바닥의 높이에서 몸통 중심 */
@@ -40,9 +45,15 @@ const straddles = (cut: SceneCutData, center: number, half: number): boolean =>
   center - half < cut.x - 1e-9 && center + half > cut.x + 1e-9;
 
 describe('맵 사이의 장면 전환', () => {
-  it('기 구간의 끊기는 선은 다리 그림의 양쪽 끝이고, 높이 범위는 맞닿은 두 그림의 위와 아래 끝이다', () => {
-    expect(CUTS).toHaveLength(2);
+  it('기 구간의 끊기는 선은 다리 그림의 양쪽 끝과 위층 왼쪽 두 방의 경계이고, 높이 범위는 맞닿은 두 그림의 위와 아래 끝이다', () => {
+    expect(ALL_CUTS).toHaveLength(3);
     const picture = (name: string) => GI_SECTION.backdrops!.find(({ file }) => file === name)!;
+    const [far, near] = [picture('gi-west-2'), picture('gi-west-1')];
+    // 왼쪽 방이 오른쪽 방의 왼쪽 끝 60px을 덮으므로, 보이는 경계는 왼쪽 방의 오른쪽 끝이다
+    expect(WEST.x).toBeCloseTo(far.x + far.width, 6);
+    expect(WEST.x).toBeGreaterThan(near.x);
+    expect(WEST.top).toBeCloseTo(Math.min(far.y, near.y), 6);
+    expect(WEST.bottom).toBeCloseTo(Math.max(far.y + far.height, near.y + near.height), 6);
     const [hall, village] = [picture('gi-hall-1'), picture('gi-village-2')];
     expect(LEFT.x).toBeCloseTo(hall.x, 6);
     expect(LEFT.x).toBeCloseTo(village.x + village.width, 6);
@@ -172,6 +183,47 @@ describe('맵 사이의 장면 전환', () => {
     expect(walk(-1, () => torso().x < CUT.x - 1.5)).toBe(true);
     expect(change.changes).toBe(4);
     expect(change.shown).toEqual([1, -1]);
+  });
+
+  it('위층 왼쪽 끝 방의 바닥에서는 오른쪽 벽까지 걸어도 오른쪽 방이 화면에 들어오지 않고, 지붕 높이의 비탈로 오가면 한 번씩 넘어간다', () => {
+    const cuts = [WEST];
+    const start = (spawn: Point) => {
+      const sim = new Simulation(cloneConfig(DEFAULTS), { ...GI_SECTION, spawn }, 'B');
+      const input = createInputState();
+      const change = new SceneChange();
+      const torso = (): Point => sim.tori.torso.translation();
+      change.reset(cuts, torso());
+      /** dir 쪽으로 걸으며 스텝마다 화면이 선을 걸치지 않는지 본다. 3.84m는 토리를 화면 왼쪽 30%에 둔 화면 가운데다. */
+      const walk = (dir: number, until: () => boolean, seconds = 30): boolean => {
+        input.moveX = dir;
+        for (let i = 0; i < Math.round(seconds / FIXED_DT); i += 1) {
+          sim.step(input);
+          change.update(FIXED_DT, torso(), SETTINGS);
+          const { x, y } = torso();
+          for (const half of [6.4, HALF]) {
+            for (const look of [-0.8, 0, 3.84]) expect(straddles(WEST, clampViewX(cuts, change.shown, y, x + look, half), half)).toBe(false);
+          }
+          if (until()) return true;
+        }
+        return false;
+      };
+      return { change, torso, walk };
+    };
+    // 바닥에서는 오른쪽 방의 건물 밑이 벽으로 막혀 있다. 벽 앞까지 가도 넘어가지 않고, 화면의 오른쪽 끝이 선에서 멈춘다.
+    const floor = start({ x: m(2500), y: m(-2215) - 0.5 });
+    expect(floor.walk(1, () => false, 3)).toBe(false);
+    expect(floor.torso().x).toBeGreaterThan(WEST.x - 1.5);
+    expect(floor.change.changes).toBe(0);
+    expect(floor.change.shown).toEqual([-1]);
+    expect(clampViewX(cuts, floor.change.shown, floor.torso().y, floor.torso().x + 3.84, HALF) + HALF).toBeCloseTo(WEST.x, 6);
+    // 받침대에서 비탈을 올라 오른쪽 방의 지붕으로 넘어가고, 되돌아온다
+    const roof = start({ x: m(2300), y: m(-3160) - 0.5 });
+    expect(roof.walk(1, () => roof.torso().x > WEST.x + 1.5)).toBe(true);
+    expect(roof.change.changes).toBe(1);
+    expect(roof.change.shown).toEqual([1]);
+    expect(roof.walk(-1, () => roof.torso().x < WEST.x - 1.5)).toBe(true);
+    expect(roof.change.changes).toBe(2);
+    expect(roof.change.shown).toEqual([-1]);
   });
 
   it('앞에 그리는 윤곽은 방의 배경 그림 가운데 하나를 가리키고, 점이 모두 그 그림의 네모 안에 있다', () => {
