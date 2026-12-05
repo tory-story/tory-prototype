@@ -218,9 +218,9 @@ describe('기 구간(방 5)', () => {
         const run = new Walker({ ...GI_SECTION, spawn: { x: m(1800), y: m(719) - 0.5 } });
         expect({ lead, release, first: leap(run, GIANT_UP[0], GIANT_UP[0].left - 1.5, 1, release) }).toEqual({ lead, release, first: true });
         runRoute(run, GIANT_UP, lead, release);
-        // 맨 위 칸은 윗부분 그림(위 끝 -2262, 아래 끝 -375) 안이다
-        expect(run.center.y).toBeLessThan(m(-375));
-        expect(run.center.y).toBeGreaterThan(m(-2262));
+        // 맨 위 칸은 윗부분 그림(위 끝 -2058, 아래 끝 -268) 안이다
+        expect(run.center.y).toBeLessThan(m(-268));
+        expect(run.center.y).toBeGreaterThan(m(-2058));
       }
     }
   });

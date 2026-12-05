@@ -137,27 +137,34 @@ describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다'
     }
   });
 
-  it('큰 방의 바닥에서 뛰어도 화면이 복도 그림 위로 올라가지 않고, 임시 발판에 올라서면 윗부분 그림의 가로 범위 안에서 따라 올라간다', () => {
+  it('큰 방의 바닥에서 뛰면 화면이 바로 위에 붙은 윗부분 그림으로 따라 올라가고, 임시 발판에 올라서면 윗부분 그림의 가로 범위와 위 끝 안에서 따라 올라간다', () => {
     const rungs = [547, 375, 203, 31, -141, -313, -485, -657, -829, -1001].map((y, i) => [i % 2 === 0 ? 2640 : 3210, y] as const);
     for (const facing of [1, -1] as const) {
-      // 바닥에서 뛰면 두 그림 사이의 검은 띠(-375~-268)가 화면에 들어오지 않는다. 발판 밑(2640)과 발판 옆(2400, 3000)에서 본다
+      // 윗부분 그림(1426~4482, -2058~-268)은 복도 그림(위 끝 -268) 바로 위에 붙어 있다. 바닥에서 뛰면 화면이 복도 그림의 위 끝을 넘어
+      // 윗부분의 아래쪽을 비춘다. 발판 밑(2640)과 발판 옆(2400, 3000)에서는 화면의 가로가 윗부분 그림 안이라 그림 없는 자리가 들어오지 않는다
       for (const x of [2400, 2640, 3000]) {
-        expect(top(restView(standing(x, 719), facing, JUMP)), `바닥 x ${x}`).toBeGreaterThanOrEqual(px(-268) - 1e-9);
+        const view = restView(standing(x, 719), facing, JUMP);
+        expect(top(view), `바닥 x ${x}`).toBeLessThan(px(-268));
+        expect(left(view), `바닥 x ${x}`).toBeGreaterThanOrEqual(px(1426) - 1e-9);
+        expect(right(view), `바닥 x ${x}`).toBeLessThanOrEqual(px(4482) + 1e-9);
       }
       for (const [x, y] of rungs) {
         const torso = standing(x, y);
         const view = restView(torso, facing);
-        // 화면이 띠를 지나 토리를 따라 올라가고, 윗부분의 왼쪽 바깥(2336보다 왼쪽)과 위쪽 바깥(-2262보다 위)을 비추지 않는다
+        // 화면이 토리를 따라 올라가고, 윗부분의 왼쪽 바깥(1426보다 왼쪽)과 오른쪽 바깥(4482보다 오른쪽)을 비추지 않는다
         expect(view.y, `발판 ${y}`).toBeCloseTo(torso.y - DEFAULTS.camera.offsetY, 9);
-        expect(left(view), `발판 ${y}`).toBeGreaterThanOrEqual(px(2336) - 1e-9);
-        expect(right(view), `발판 ${y}`).toBeLessThanOrEqual(px(5392) + 1e-9);
-        expect(top(view), `발판 ${y}`).toBeGreaterThanOrEqual(px(-2262) - 1e-9);
+        expect(left(view), `발판 ${y}`).toBeGreaterThanOrEqual(px(1426) - 1e-9);
+        expect(right(view), `발판 ${y}`).toBeLessThanOrEqual(px(4482) + 1e-9);
         // 토리는 화면 왼쪽 끝에서 1m 넘게 떨어져 있다
         expect(torso.x - left(view), `발판 ${y}`).toBeGreaterThan(1);
       }
-      // 맨 위 발판에서는 화면이 통째로 윗부분 그림(2336~5392, -2262~-375) 안에 든다
-      const summit = restView(standing(3210, -1001), facing);
-      expect(top(summit) + 2 * HALF.y).toBeLessThanOrEqual(px(-375) + 1e-9);
+      // 오른쪽 줄의 오른쪽 끝(3360)에 서서 오른쪽을 보면 가려던 화면은 4482를 넘지만, 화면의 오른쪽 끝이 윗부분의 오른쪽 끝에서 멈춘다
+      if (facing === 1) expect(right(restView(standing(3360, 375), facing))).toBeCloseTo(px(4482), 9);
+      // 맨 위 발판에서는 화면이 통째로 윗부분 그림 안에 들고, 뛰어도 윗부분의 위 끝(-2058)을 넘지 않아 위층 왼쪽 끝 방의 바닥 밑을 비추지 않는다
+      const summit = standing(3210, -1001);
+      expect(top(restView(summit, facing)) + 2 * HALF.y).toBeLessThanOrEqual(px(-268) + 1e-9);
+      expect(top(restView(summit, facing))).toBeGreaterThan(px(-2058));
+      expect(top(restView(summit, facing, JUMP))).toBeCloseTo(px(-2058), 9);
     }
   });
 
