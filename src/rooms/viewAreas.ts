@@ -1,4 +1,4 @@
-import type { AreaData, Point, RoomData } from './rooms';
+import type { AreaData, CameraAreaData, Point, RoomData } from './rooms';
 
 /**
  * 카메라가 갈 데 없는 쪽을 따라가지 않게 하는 계산(2026-12-05 사용자 지시). Phaser 없이 Node에서 테스트한다(CLAUDE.md 반드시 지킬 것 5번).
@@ -13,6 +13,9 @@ import type { AreaData, Point, RoomData } from './rooms';
  *   그림의 위아래 끝 근처에서 뛸 때마다 가둘 범위가 바뀌어 화면이 좌우로 흔들리지 않게 하려는 것이다.
  * - 위: 화면 폭 안 어디에든 위로 이어진 그림이 있으면 그 끝까지 올라간다. 오르는 길이 그림 밖에 놓인 곳(폐품 방의 임시 발판)에서도
  *   가는 곳이 보이게, 토리가 선 칸만 보지 않고 화면 폭 전체를 본다. 화면 가장자리에 minWidth보다 좁게 걸친 그림은 세지 않는다.
+ * - 잠금 구역(2026-12-05): cameraAreas 가운데 stand가 있는 네모다. 토리가 stand 안에 서 있는 동안에는 위의 두 규칙 대신 그 네모 하나로
+ *   가로와 위를 가둔다. 큰 기계가 있는 복도와 그 윗부분은 가로로 1094px 어긋나 있고 사이에 107px의 검은 띠가 있다. 그림만으로 가두면
+ *   복도 바닥에서 뛸 때마다 띠가 비치거나(띠를 빈자리로 적었을 때), 발판을 오르는 동안 윗부분의 왼쪽 바깥이 화면 폭의 30%(572px)까지 검게 비친다.
  * - 아래: 가두지 않는다. 토리는 바닥 아래로 가지 않고, 바닥 선을 화면 아래 끝에서 1.0m 위에 두는 지정(PLAN 9.1)을 그림 끝보다 앞세운다.
  *   그림이 바닥 선 아래로 1.0m가 안 되는 곳(결투장, 위층 복도)은 그림을 고쳐 받기로 했다(PLAN 9.3).
  */
@@ -25,9 +28,15 @@ export interface Span {
 
 const EPS = 1e-6;
 
+/** 점이 네모 안에 있는지. 테두리도 안으로 센다. */
+function inside({ x, y, width, height }: AreaData, point: Point): boolean {
+  return point.x >= x - EPS && point.x <= x + width + EPS && point.y >= y - EPS && point.y <= y + height + EPS;
+}
+
 /** 카메라가 보여 줄 수 있는 곳. 방의 맵 그림과 cameraAreas다. 그림이 없는 방은 비어 있고, 그때는 카메라를 가두지 않는다. */
-export function viewAreas(room: RoomData): AreaData[] {
-  return [...(room.backdrops ?? []), ...(room.cameraAreas ?? [])].map(({ x, y, width, height }) => ({ x, y, width, height }));
+export function viewAreas(room: RoomData): CameraAreaData[] {
+  const pictures = (room.backdrops ?? []).map(({ x, y, width, height }): CameraAreaData => ({ x, y, width, height }));
+  return [...pictures, ...(room.cameraAreas ?? []).map((area) => ({ ...area }))];
 }
 
 /** [low, high]가 band와 겹치는지. band가 한 점이면 그 점을 품는지 본다. 넓이가 있으면 minWidth보다 넓게 겹쳐야 센다. */
@@ -75,12 +84,16 @@ function fit(center: number, { low, high }: Span, half: number): number {
  * anchor는 토리의 몸통 x와 마지막으로 땅에 섰던 몸통 y다. 가로는 anchor를 지나는 가로줄로, 위는 옮긴 화면의 가로 범위로 잰다.
  * anchor가 보여 줄 수 있는 곳 밖에 있으면 그 축은 그대로 둔다. minWidth(m)보다 좁게 걸친 그림은 위로 따라갈 곳으로 세지 않는다.
  * 가로는 anchor가 든 구간 안에서만 옮기고, 위는 화면의 위 끝이 그 구간의 위 끝보다 위로 가지 않게만 가둔다.
+ * anchor가 잠금 구역(stand가 있는 네모)의 stand 안에 있으면 그 네모 하나로 가로와 위를 가두고, 밖에 있으면 잠금 구역은 세지 않는다.
  */
-export function confineView(areas: readonly AreaData[], anchor: Point, goal: Point, half: Point, minWidth = 0): Point {
+export function confineView(areas: readonly CameraAreaData[], anchor: Point, goal: Point, half: Point, minWidth = 0): Point {
   if (areas.length === 0) return goal;
-  const row = spanThrough(areas, 'x', [anchor.y, anchor.y], anchor.x);
+  const zone = areas.find(({ stand }) => stand !== undefined && inside(stand, anchor));
+  if (zone) return { x: fit(goal.x, { low: zone.x, high: zone.x + zone.width }, half.x), y: Math.max(goal.y, zone.y + half.y) };
+  const open = areas.filter(({ stand }) => stand === undefined);
+  const row = spanThrough(open, 'x', [anchor.y, anchor.y], anchor.x);
   const x = row ? fit(goal.x, row, half.x) : goal.x;
-  const column = spanThrough(areas, 'y', [x - half.x, x + half.x], anchor.y, minWidth);
+  const column = spanThrough(open, 'y', [x - half.x, x + half.x], anchor.y, minWidth);
   const y = column ? Math.max(goal.y, column.low + half.y) : goal.y;
   return { x, y };
 }

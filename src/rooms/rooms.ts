@@ -216,7 +216,7 @@ export interface RoomData {
    * 그림은 없지만 토리가 지나가서 카메라가 보여 줄 수 있는 곳(rooms/viewAreas.ts). 카메라는 맵 그림과 이 네모 밖을 따라가지 않는다.
    * 그림 사이의 빈자리에 임시 땅을 놓은 곳에 적는다. 디자인 담당이 그 자리를 그려 주면 지운다.
    */
-  cameraAreas?: readonly AreaData[];
+  cameraAreas?: readonly CameraAreaData[];
 }
 
 /** 방 좌표의 네모. (x, y)는 왼쪽 위이고 크기와 함께 미터다. */
@@ -225,6 +225,18 @@ export interface AreaData {
   y: number;
   width: number;
   height: number;
+}
+
+/**
+ * 카메라가 보여 줄 수 있는 빈자리. stand가 있으면 카메라 잠금 구역이다. 본보기는 할로우 나이트의 카메라 잠금 구역으로,
+ * 주인공이 구역 안에 있는 동안만 그 구역에 정해 둔 범위로 카메라를 가둔다.
+ * 토리의 몸통 x와 마지막으로 땅에 섰던 몸통 y가 stand 안일 때만 세고, 그동안은 맵 그림과 다른 빈자리를 보지 않고 이 네모 하나로 가둔다.
+ * 화면의 가로를 이 네모의 가로 범위에 맞추고, 화면의 위 끝이 이 네모의 위 끝을 넘지 않게 한다.
+ * 위아래로 놓인 두 그림이 가로로 어긋나 있거나 그 사이가 비어 있을 때 쓴다. 아래 그림의 바닥에서는 구역 밖이라 빈자리가 화면에 들어오지 않고,
+ * 오르는 발판에 올라서면 화면이 위 그림의 가로 범위 안에서 따라 올라간다.
+ */
+export interface CameraAreaData extends AreaData {
+  stand?: AreaData;
 }
 
 /**
