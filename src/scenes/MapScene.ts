@@ -13,11 +13,13 @@ export interface MapSceneData {
   rooms: readonly RoomData[];
   /** 토리가 지금 있는 방과 몸통 중심 */
   current: { room: number; torso: Point };
-  /** 마지막으로 말을 건 기록관(체크포인트). 없으면 null이다. */
-  checkpoint: { room: number; recorder: string | null };
+  /** 회귀하면 서는 방과 장면(체크포인트). 저장 지점을 지나기 전이면 scene이 null이다. */
+  checkpoint: { room: number; scene: number | null };
   body: StandBody;
   /** 땅을 누르면 그 방의 발밑 자리(spot)를 넘긴다. RoomScene이 맵 보기를 닫고 토리를 옮긴다. */
   teleport(room: number, spot: Point): void;
+  /** 장면 번호 이름표를 누르면 그 방의 장면 번호를 넘긴다. RoomScene이 맵 보기를 닫고 그 장면으로 건너뛴다. */
+  skipToScene(room: number, scene: number): void;
   notify(message: string): void;
 }
 
@@ -28,8 +30,8 @@ const textureKey = (file: string): string => `backdrop-${file}`;
 
 /**
  * 개발자용 전체 맵 보기(2026-12-05 사용자 요청). 디버그 키가 켜져 있을 때 M으로 열고, 열려 있는 동안 RoomScene은 멈춘다.
- * 모든 방을 한 장에 놓아(rooms/mapSheet.ts) 맵 그림, 충돌 선, 끊기는 선과 그 이어짐, 토리와 시작 자리와 체크포인트를 보여 주고,
- * 땅을 누르면 그 자리로 토리를 옮긴다. 선, 점, 글자가 배율과 상관없이 같은 크기로 보이도록 카메라는 움직이지 않고,
+ * 모든 방을 한 장에 놓아(rooms/mapSheet.ts) 맵 그림, 충돌 선, 끊기는 선과 그 이어짐, 토리와 시작 자리, 장면의 번호와 입구와 저장 지점을
+ * 보여 주고, 땅을 누르면 그 자리로 토리를 옮긴다. 장면 번호 이름표를 누르면 그 장면으로 건너뛴다(PLAN 10절 묶음 카). 선, 점, 글자가 배율과 상관없이 같은 크기로 보이도록 카메라는 움직이지 않고,
  * 시트 좌표를 화면 좌표로 바꿔 그린다(그림은 자리와 크기만 바꾼다).
  */
 export class MapScene extends Phaser.Scene {
@@ -48,7 +50,8 @@ export class MapScene extends Phaser.Scene {
   /** 720px 캔버스에 대한 배율 */
   private unit = 1;
   private images: { image: Phaser.GameObjects.Image; entry: SheetRoom; rect: Rect }[] = [];
-  private labels: { text: Phaser.GameObjects.Text; at: Point; above: boolean }[] = [];
+  /** line은 그림의 왼쪽 위에서 몇 줄 아래에 놓는지다. scene이 있으면 누를 수 있는 장면 번호 이름표다. */
+  private labels: { text: Phaser.GameObjects.Text; at: Point; above: boolean; line?: number; scene?: { room: number; number: number } }[] = [];
   private still!: Phaser.GameObjects.Graphics;
   private moving!: Phaser.GameObjects.Graphics;
   private readout!: Phaser.GameObjects.Text;
@@ -152,6 +155,13 @@ export class MapScene extends Phaser.Scene {
       for (const backdrop of entry.room.backdrops ?? []) {
         this.labels.push({ text: this.text(backdrop.file, MAP_VIEW.labelSize), at: toSheet(entry, backdrop), above: false });
       }
+      // 장면 번호. 그 장면의 맵 그림마다 파일 이름 밑에 단다. 누르면 그 장면으로 건너뛴다.
+      for (const scene of entry.room.scenes ?? []) {
+        for (const backdrop of (entry.room.backdrops ?? []).filter(({ file }) => scene.pictures.includes(file))) {
+          const text = this.text(`#${scene.number}`, MAP_VIEW.sceneLabelSize, css(scene.save ? C.checkpoint : C.scene));
+          this.labels.push({ text, at: toSheet(entry, backdrop), above: false, line: 1, scene: { room: entry.room.number, number: scene.number } });
+        }
+      }
       for (const exit of entry.room.exits ?? []) {
         const target = findRoom(exit.to);
         if (target) continue;
@@ -164,7 +174,7 @@ export class MapScene extends Phaser.Scene {
 
   private addHint(): void {
     const { width, height } = this.scale;
-    const hint = this.text('휠  확대와 축소       끌기  화면 옮기기       클릭  순간이동       M 또는 Esc  닫기', MAP_VIEW.hintSize);
+    const hint = this.text('휠  확대와 축소     끌기  화면 옮기기     땅 클릭  순간이동     #번호 클릭  장면 건너뛰기     M 또는 Esc  닫기', MAP_VIEW.hintSize);
     hint.setOrigin(0.5, 1).setPosition(width / 2, height - 10 * this.unit).setDepth(30);
   }
 
@@ -178,7 +188,8 @@ export class MapScene extends Phaser.Scene {
       [C.deadEnd, '막힌 끝, 없는 방', 'line'],
       [C.tori, '토리', 'dot'],
       [C.spawn, '시작 자리', 'dot'],
-      [C.checkpoint, '체크포인트(기록관)', 'dot'],
+      [C.scene, '장면 입구', 'dot'],
+      [C.checkpoint, '저장 지점', 'dot'],
     ];
     const u = this.unit;
     const g = this.add.graphics().setDepth(30);
@@ -203,9 +214,9 @@ export class MapScene extends Phaser.Scene {
       const p = this.toScreen({ x: rect.left, y: rect.top });
       image.setPosition(p.x, p.y).setDisplaySize((rect.right - rect.left) * this.zoom, (rect.bottom - rect.top) * this.zoom);
     }
-    for (const { text, at, above } of this.labels) {
+    for (const { text, at, above, line = 0 } of this.labels) {
       const p = this.toScreen(at);
-      text.setOrigin(0, above ? 1 : 0).setPosition(p.x + 4 * this.unit, p.y + (above ? -2 : 4) * this.unit);
+      text.setOrigin(0, above ? 1 : 0).setPosition(p.x + 4 * this.unit, p.y + (above ? -2 : 4 + line * MAP_VIEW.labelSize * 1.4) * this.unit);
     }
     const g = this.still.clear();
     for (const entry of this.layout) this.drawRoom(g, entry);
@@ -267,7 +278,7 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
-  /** 토리, 시작 자리, 체크포인트(기록관 앞에 서는 자리) */
+  /** 토리, 시작 자리, 장면마다 들어서는 자리. 저장 지점은 색이 다르고 저장하는 네모를 함께 그리며, 지금의 회귀 지점은 속을 채운다. */
   private drawMarkers(g: Phaser.GameObjects.Graphics): void {
     const u = this.unit;
     const size = (MAP_VIEW.markerSize / 2) * u;
@@ -275,11 +286,15 @@ export class MapScene extends Phaser.Scene {
       const spawn = this.toScreen(toSheet(entry, entry.room.spawn));
       g.fillStyle(0x000000).fillRect(spawn.x - size - u, spawn.y - size - u, 2 * size + 2 * u, 2 * size + 2 * u);
       g.fillStyle(C.spawn).fillRect(spawn.x - size, spawn.y - size, 2 * size, 2 * size);
-      for (const { id, stand } of entry.room.recorders) {
+      for (const { number, entry: stand, save } of entry.room.scenes ?? []) {
         const p = this.toScreen(toSheet(entry, stand));
-        const current = this.opened.checkpoint.room === entry.room.number && this.opened.checkpoint.recorder === id;
+        const current = this.opened.checkpoint.room === entry.room.number && this.opened.checkpoint.scene === number;
         const diamond = [p.x, p.y - size * 1.3, p.x + size * 1.3, p.y, p.x, p.y + size * 1.3, p.x - size * 1.3, p.y];
-        g.lineStyle(MAP_VIEW.lineWidth * u, C.checkpoint);
+        if (save) {
+          const a = this.toScreen(toSheet(entry, save));
+          g.lineStyle(1 * u, C.checkpoint, 0.7).strokeRect(a.x, a.y, save.width * this.zoom, save.height * this.zoom);
+        }
+        g.lineStyle(MAP_VIEW.lineWidth * u, save ? C.checkpoint : C.scene);
         g.beginPath();
         g.moveTo(diamond[0], diamond[1]);
         for (let i = 2; i < diamond.length; i += 2) g.lineTo(diamond[i], diamond[i + 1]);
@@ -320,6 +335,11 @@ export class MapScene extends Phaser.Scene {
     const g = this.moving.clear();
     if (!this.pointer) {
       this.readout.setText('');
+      return;
+    }
+    const scene = this.sceneLabelAt(this.pointer);
+    if (scene) {
+      this.readout.setText(`#${scene.number}   장면으로 건너뛰기`);
       return;
     }
     const hit = roomAt(this.layout, this.toSheetPoint(this.pointer.x, this.pointer.y));
@@ -380,6 +400,12 @@ export class MapScene extends Phaser.Scene {
     const { press } = this;
     this.press = null;
     if (!press || press.dragging || pointer.button !== 0) return;
+    const scene = this.sceneLabelAt(pointer);
+    if (scene) {
+      this.keepRoom = scene.room;
+      this.opened.skipToScene(scene.room, scene.number);
+      return;
+    }
     const hit = roomAt(this.layout, this.toSheetPoint(pointer.x, pointer.y));
     if (!hit) {
       this.opened.notify('맵 밖은 갈 수 없습니다.');
@@ -392,6 +418,17 @@ export class MapScene extends Phaser.Scene {
     }
     this.keepRoom = hit.entry.room.number;
     this.opened.teleport(hit.entry.room.number, spot);
+  }
+
+  /** 화면의 한 점에 있는 장면 번호 이름표. 누르기 쉽게 글자 둘레를 조금 넓혀 잰다. */
+  private sceneLabelAt({ x, y }: Point): { room: number; number: number } | null {
+    const pad = MAP_VIEW.sceneLabelPad * this.unit;
+    for (const { text, scene } of this.labels) {
+      if (!scene) continue;
+      const b = text.getBounds();
+      if (x >= b.left - pad && x <= b.right + pad && y >= b.top - pad && y <= b.bottom + pad) return scene;
+    }
+    return null;
   }
 
   /**

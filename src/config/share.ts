@@ -5,6 +5,7 @@ import type { Scheme } from './presets';
 import { addressAt, formatAt, parseAt, roomOfPicture } from '../rooms/mapSheet';
 import type { AddressAt } from '../rooms/mapSheet';
 import { hasRoom, ROOMS } from '../rooms/rooms';
+import { findScene } from '../rooms/scenes';
 import type { Point, RoomData } from '../rooms/rooms';
 
 /** 링크 하나로 전할 수 있는 실행 설정 */
@@ -23,6 +24,11 @@ export interface Session {
    * 디버그 키가 켜져 있을 때만 있다. 있으면 타이틀을 건너뛰고 room 방의 그 자리에서 시작한다. 새로고침하면 고친 자리를 바로 다시 보려는 것이다.
    */
   at?: AddressAt;
+  /**
+   * 건너뛸 장면의 번호(PLAN 10절 묶음 카). 주소의 scene(scene=7)에서 읽고, 디버그 키가 켜져 있을 때만 있다. 있으면 타이틀을 건너뛰고
+   * 그 장면의 입구에서, 처음부터 걸어서 왔을 때의 상태로 시작한다. at이 함께 있으면 상태는 장면의 것이고 자리는 at이다.
+   */
+  scene?: number;
 }
 
 /**
@@ -63,7 +69,7 @@ function readable(url: URL): string {
 
 /**
  * 지금 주소에 순간이동한 자리(at)를 적은 주소. 맵 그림 안의 자리는 그림이 방을 정하므로 room을 지우고, 그림 밖이면 room을 함께 적는다.
- * 다른 값(debug, scheme, cfg)은 그대로 둔다.
+ * 다른 값(debug, scheme, cfg, scene)은 그대로 둔다. 장면을 건너뛴 뒤 순간이동했으면 scene이 남아, 새로고침해도 같은 상태로 그 자리에 선다.
  */
 export function withAt(href: string, room: RoomData, spot: Point): string {
   const url = new URL(href);
@@ -74,14 +80,24 @@ export function withAt(href: string, room: RoomData, spot: Point): string {
   return readable(url);
 }
 
+/** 지금 주소에 건너뛴 장면(scene)을 적은 주소. 장면이 방과 자리를 정하므로 room과 at은 지운다. 다른 값(debug, scheme, cfg)은 그대로 둔다. */
+export function withScene(href: string, scene: number): string {
+  const url = new URL(href);
+  url.searchParams.delete('room');
+  url.searchParams.delete('at');
+  url.searchParams.set('scene', String(scene));
+  return readable(url);
+}
+
 /**
- * 처음부터, 첫 화면으로, 숫자 키의 방 이동을 고르면 주소에서 순간이동한 자리(at)를 지운다(2026-12-05 사용자 지시).
+ * 처음부터, 첫 화면으로, 숫자 키의 방 이동을 고르면 주소에서 순간이동한 자리(at)와 건너뛴 장면(scene)을 지운다(2026-12-05 사용자 지시).
  * room은 지금 방이 DEFAULT_ROOM이면 지우고, 아니면 지금 방으로 적는다. 새로고침하면 타이틀을 거쳐 지금 방의 처음 자리에서 시작한다.
  * 다른 값(debug, scheme, cfg)은 그대로 둔다.
  */
 export function withoutAt(href: string, room: number): string {
   const url = new URL(href);
   url.searchParams.delete('at');
+  url.searchParams.delete('scene');
   if (room === DEFAULT_ROOM) url.searchParams.delete('room');
   else url.searchParams.set('room', String(room));
   return readable(url);
@@ -102,12 +118,16 @@ export function parseShare(search: string, debugDefault = true): Session {
   const at = debug ? parseAt(params.get('at')) : null;
   // at에 맵 그림의 이름이 있으면 그 그림이 놓인 방에서 시작한다. 주소의 room보다 앞선다
   const pictureRoom = at?.picture === undefined ? null : roomOfPicture(ROOMS, at.picture);
+  // scene은 그 번호의 장면이 있는 방에서만 받는다. 장면이 있으면 그 방에서 시작하고, at의 그림과 주소의 room보다 앞선다
+  const sceneNumber = debug ? Number(params.get('scene') ?? NaN) : NaN;
+  const sceneRoom = Number.isInteger(sceneNumber) ? ROOMS.find((each) => findScene(each, sceneNumber)) : undefined;
   return {
     scheme,
-    room: pictureRoom ?? (Number.isInteger(room) && hasRoom(room) ? room : DEFAULT_ROOM),
+    room: sceneRoom?.number ?? pictureRoom ?? (Number.isInteger(room) && hasRoom(room) ? room : DEFAULT_ROOM),
     config,
     debug,
     ...(at ? { at } : {}),
+    ...(sceneRoom ? { scene: sceneNumber } : {}),
   };
 }
 

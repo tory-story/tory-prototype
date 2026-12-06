@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { GameConfig } from '../config/defaults';
 import { MAP_VIEW } from '../config/mapView';
-import { DEFAULT_ROOM, withAt, withoutAt } from '../config/share';
+import { DEFAULT_ROOM, withAt, withoutAt, withScene } from '../config/share';
 import type { Session } from '../config/share';
 import { spotOf, standBody, standDistance, standSpot } from '../rooms/mapSheet';
 import type { StandBody } from '../rooms/mapSheet';
@@ -162,7 +162,7 @@ export class RoomScene extends Phaser.Scene {
     if (!this.paused && !ended) this.sim.advance(deltaMs / 1000, this.reader.state);
 
     this.playEvents();
-    // 회귀하면 마지막으로 말을 건 기록관의 방으로 돌아간다
+    // 회귀하면 마지막 저장 지점의 방으로 돌아간다
     if (this.sim.state.room !== this.session.room && hasRoom(this.sim.state.room)) {
       this.session.room = this.sim.state.room;
       this.showStatus();
@@ -256,11 +256,14 @@ export class RoomScene extends Phaser.Scene {
   }
 
   /**
-   * 디버그 모드에서 주소에 at(전체 맵 보기에서 순간이동한 자리)이 있으면 처음 자리 대신 거기서 시작한다. 한 번만 쓴다.
-   * 주소의 값은 발밑 자리라 그 위의 땅을 다시 찾는다. 맵 그림의 이름을 찾지 못하거나 땅이 없으면 처음 자리에서 시작하고 알린다.
+   * 디버그 모드에서 주소에 scene(건너뛸 장면)이나 at(전체 맵 보기에서 순간이동한 자리)이 있으면 처음 자리 대신 거기서 시작한다. 한 번만 쓴다.
+   * scene은 그 장면에 걸어서 왔을 때의 상태로 입구에 세우고, at은 상태를 그대로 둔 채 자리만 옮긴다. 둘 다 있으면 scene을 먼저 한다.
+   * at의 값은 발밑 자리라 그 위의 땅을 다시 찾는다. 맵 그림의 이름을 찾지 못하거나 땅이 없으면 옮기지 않고 알린다.
    */
   private startAtAddress(): void {
-    const { at } = this.session;
+    const { at, scene } = this.session;
+    delete this.session.scene;
+    if (scene !== undefined && !this.sim.skipToScene(scene)) this.hud.notify(`장면 ${scene}은 아직 없습니다.`);
     if (!at) return;
     delete this.session.at;
     const target = spotOf(this.sim.roomData, at);
@@ -290,9 +293,10 @@ export class RoomScene extends Phaser.Scene {
     const data: MapSceneData = {
       rooms: [start, ...ROOMS.filter((room) => room !== start)],
       current: { room: this.sim.roomData.number, torso: { ...this.sim.tori.position } },
-      checkpoint: { room: this.sim.checkpoint.timeline.room, recorder: this.sim.checkpoint.timeline.recorder },
+      checkpoint: { room: this.sim.checkpoint.timeline.room, scene: this.sim.savedScene },
       body: mapStandBody(this.session.config),
       teleport: (room, spot) => this.teleport(room, spot),
+      skipToScene: (room, scene) => this.skipToScene(room, scene),
       notify: (message) => this.hud.notify(message),
     };
     this.scene.launch('Map', data);
@@ -324,7 +328,23 @@ export class RoomScene extends Phaser.Scene {
     history.replaceState(history.state, '', withAt(location.href, data, spot));
   }
 
-  /** 주소에서 순간이동한 자리를 지운다(2026-12-05 사용자 지시, config/share.ts의 withoutAt). 바뀔 것이 없으면 주소를 건드리지 않는다. */
+  /**
+   * 전체 맵 보기에서 장면 번호를 누르면 그 장면으로 건너뛴다(PLAN 10절 묶음 카). 순간이동과 달리 상태를 그 장면에 걸어서 왔을 때의 것으로
+   * 맞춘다(회귀 횟수, 남은 꼬리, 지난 저장 지점, 연 문). 주소에는 scene으로 남겨, 새로고침하면 같은 장면에서 시작한다(config/share.ts의 withScene).
+   */
+  private skipToScene(room: number, scene: number): void {
+    const data = findRoom(room);
+    if (!data) return;
+    this.closeMap();
+    if (this.sim.roomData !== data) this.sim.enterRoom(data);
+    if (!this.sim.skipToScene(scene)) return;
+    this.session.room = room;
+    this.setPaused(false);
+    this.showStatus();
+    history.replaceState(history.state, '', withScene(location.href, scene));
+  }
+
+  /** 주소에서 순간이동한 자리와 건너뛴 장면을 지운다(2026-12-05 사용자 지시, config/share.ts의 withoutAt). 바뀔 것이 없으면 주소를 건드리지 않는다. */
   private clearAddress(): void {
     const next = withoutAt(location.href, this.session.room);
     if (next !== location.href) history.replaceState(history.state, '', next);

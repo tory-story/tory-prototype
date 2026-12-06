@@ -23,6 +23,6 @@ export class BootScene extends Phaser.Scene {
 
   /** 디버그 모드에서 주소에 at(순간이동한 자리)이 있으면 타이틀을 건너뛰고 그 자리에서 바로 시작한다 */
   create(): void {
-    this.scene.start(this.session.at ? 'Room' : 'Start');
+    this.scene.start(this.session.at || this.session.scene !== undefined ? 'Room' : 'Start');
   }
 }

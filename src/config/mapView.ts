@@ -25,6 +25,9 @@ export const MAP_VIEW = {
   toriDot: 12,
   previewDot: 10,
   markerSize: 10,
+  /** 장면 번호 이름표의 글자 크기(px)와, 누를 수 있는 범위를 글자 둘레로 넓히는 폭(px) */
+  sceneLabelSize: 18,
+  sceneLabelPad: 6,
   arrowHead: 8,
   /** 끊기는 선의 양쪽에서 이만큼(m) 떨어진 자리의 땅을 재어 이어진 곳을 찾는다 */
   cutProbe: 1,
@@ -47,6 +50,7 @@ export const MAP_VIEW = {
     tori: 0x5cff7a,
     spawn: 0xffe066,
     checkpoint: 0xff9f43,
+    scene: 0x9fd8ff,
     preview: 0xffffff,
   },
 } as const;
