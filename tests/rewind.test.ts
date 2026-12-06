@@ -1,16 +1,19 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ABILITIES, abilitiesFor } from '../src/config/abilities';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
+import { DIALOGUES, TALKER_NAMES } from '../src/config/dialogue';
 import type { Scheme } from '../src/config/presets';
 import { angleDiff, initPhysics } from '../src/physics/world';
+import { standDistance } from '../src/rooms/mapSheet';
 import type { Point, RoomData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import type { InputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
+import { parseCheckpoint, serializeCheckpoint, takeCheckpoint } from '../src/state/checkpoints';
 import type { GameState } from '../src/state/gameState';
 import { CLEAR, eyeOpening, fadeDarkness, wakeTotal } from '../src/state/rewind';
 import { linkCount } from '../src/tori/sections';
-import { RECORDER_COURSE } from './courses';
+import { NEAR_TALKER, TALKER_COURSE } from './courses';
 import { box, ground, room } from './testRooms';
 
 beforeAll(() => initPhysics());
@@ -37,6 +40,12 @@ class Run {
       each?.(i * FIXED_DT);
       this.sim.step(this.input);
     }
+    return this;
+  }
+
+  /** done이 참이 될 때까지, 길어도 limit초 동안 흘린다 */
+  until(done: () => boolean, limit: number): this {
+    for (let i = 0; i < Math.round(limit / FIXED_DT) && !done(); i += 1) this.sim.step(this.input);
     return this;
   }
 
@@ -157,7 +166,7 @@ describe('꼬리 자르기', () => {
 });
 
 describe('회귀', () => {
-  it('기록관에게 말을 건 적이 없으면 처음 자리로 돌아오고, 꼬리가 짧아진 채로 선다', () => {
+  it('저장 지점을 지나기 전이면 처음 자리로 돌아오고, 꼬리가 짧아진 채로 선다', () => {
     const run = new Run('B').seconds(0.5);
     run.input.moveX = 1;
     run.seconds(2);
@@ -203,80 +212,141 @@ describe('회귀', () => {
   });
 
   it('처음부터 하면 꼬리와 상태와 체크포인트가 모두 새 판으로 돌아간다', () => {
-    const run = new Run('A', RECORDER_COURSE).seconds(0.5);
+    const run = new Run('A', TALKER_COURSE).seconds(0.5);
     run.input.moveX = 1;
-    run.seconds(2.5).pressE();
+    run.seconds(2.5).pressE().pressE().pressE();
+    run.seconds(3);
+    expect(run.sim.savedScene).toBe(3);
     run.sim.cutTail();
     run.seconds(DEFAULTS.cut.rewindSeconds + 0.1);
-    expect(run.sim.state.talkedTo).toEqual(['duel-1']);
+    expect(run.sim.state.talkedTo).toEqual(['gate-1']);
     run.sim.reset();
     expect(run.links).toBe(FULL_LINKS);
-    expect(run.sim.state).toMatchObject({ sectionsLeft: sections, rewinds: 0, recorder: null, talkedTo: [] });
-    expect(run.sim.checkpoint.timeline.recorder).toBeNull();
-    expect(run.sim.recorders[0].doorClosed).toBe(true);
+    expect(run.sim.state).toMatchObject({ sectionsLeft: sections, rewinds: 0, checkpoints: [], talkedTo: [] });
+    expect(run.sim.savedScene).toBeNull();
+    expect(run.sim.talkers[0].doorClosed).toBe(true);
   });
 });
 
-describe('기록관(예전 방 3의 땅)', () => {
+/** 장면의 들어서는 자리(발밑)에 섰을 때의 몸통 중심 */
+const entryTorso = (number: number): Point => {
+  const scene = TALKER_COURSE.scenes?.find((each) => each.number === number);
+  if (!scene) throw new Error(`장면 ${number}이 없다`);
+  return { x: scene.entry.x, y: scene.entry.y - standDistance(DEFAULTS.torso) };
+};
+
+describe('대화하는 인물과 저장 지점(예전 방 3의 땅)', () => {
+  const [talker] = TALKER_COURSE.talkers;
+  const door = talker.door!;
+
   for (const scheme of ['A', 'B'] as const) {
-    it(`${scheme} 방식: 말을 걸어 문을 열고, Q로 자르면 기록관 앞으로 돌아와 같은 대사를 다시 듣는다`, () => {
-      const data = RECORDER_COURSE;
-      const [recorder] = data.recorders;
-      const run = new Run(scheme, data).seconds(0.5);
+    it(`${scheme} 방식: 말을 걸어 문을 열고 저장 지점을 지난 뒤 Q로 자르면, 그 장면의 들어서는 자리로 돌아온다`, () => {
+      const run = new Run(scheme, TALKER_COURSE).seconds(0.5);
 
       // 말을 걸기 전에는 문에 막힌다
       run.input.moveX = 1;
       run.seconds(4);
-      expect(run.x).toBeLessThan(recorder.door!.x - 0.6);
-      expect(run.sim.nearRecorder?.id).toBe('duel-1');
+      expect(run.x).toBeLessThan(door.x - 0.6);
+      expect(run.sim.nearTalker?.id).toBe('gate-1');
 
+      // 말을 걸면 문이 열리고 첫 줄이 뜬다. 말을 걸어도 체크포인트는 생기지 않는다.
       run.input.moveX = 0;
       run.pressE();
-      const line = run.sim.dialogue;
-      expect(line).toMatchObject({ recorder: 'duel-1', speaker: '기록관', text: '기록관 대사 1' });
-      expect(run.sim.recorders[0].doorClosed).toBe(false);
-      expect(run.sim.checkpoint.timeline).toMatchObject({ room: 3, recorder: 'duel-1', talkedTo: ['duel-1'] });
+      expect(run.sim.dialogue).toEqual({ talker: 'gate-1', speaker: '', text: DIALOGUES['scene-2-boss'][0].text });
+      expect(run.sim.talkers[0].doorClosed).toBe(false);
+      expect(run.sim.state.talkedTo).toEqual(['gate-1']);
+      expect(run.sim.checkpoint.timeline).toMatchObject({ room: 3, checkpoints: [], talkedTo: [] });
+      expect(run.sim.savedScene).toBeNull();
 
-      // 대화 중에는 움직이지 않는다
+      // 대화 중에는 움직이지 않는다. E를 누르면 다음 줄로 넘어가고, 마지막 줄에서 누르면 닫힌다.
       const before = run.x;
       run.input.moveX = 1;
       run.seconds(1);
       expect(Math.abs(run.x - before)).toBeLessThan(0.1);
       run.pressE();
+      expect(run.sim.dialogue).toEqual({ talker: 'gate-1', speaker: TALKER_NAMES.boss, text: DIALOGUES['scene-2-boss'][1].text });
+      expect(Math.abs(run.x - before)).toBeLessThan(0.1);
+      run.pressE();
       expect(run.sim.dialogue).toBeNull();
-      run.seconds(3);
-      expect(run.x).toBeGreaterThan(recorder.door!.x + 3);
+
+      // 문을 지나 첫 저장 지점(#2)의 띠에 들어서면 그 순간의 상태가 체크포인트가 된다
+      run.until(() => run.x > 8.5, 3);
+      expect(run.sim.savedScene).toBe(2);
+      expect(run.sim.checkpoint.timeline).toMatchObject({ room: 3, checkpoints: [2], talkedTo: ['gate-1'] });
+      run.until(() => run.x > 9.8, 2);
       run.input.moveX = 0;
+      expect(run.sim.savedScene).toBe(2);
 
       run.holdQ(DEFAULTS.cut.holdSeconds + 0.05);
       expect(run.sim.rewinding).toBe(true);
       expect(run.sim.severed.length).toBe(1);
       run.seconds(DEFAULTS.cut.rewindSeconds);
       expect(run.sim.rewinding).toBe(false);
-      // 깜깜한 채 눈을 뜨는 동안에는 대사가 없고, 다 뜨면 뜬다
       expect(run.sim.waking).toBe(true);
-      expect(run.sim.dialogue).toBeNull();
       run.seconds(wakeTotal(DEFAULTS.cut));
-      expect(run.sim.dialogue).toEqual(line);
-      expect(distance(run.sim.tori.torso.translation(), recorder.stand)).toBeLessThan(0.3);
-      expect(run.sim.state).toMatchObject({ room: 3, sectionsLeft: sections - 1, rewinds: 1, recorder: 'duel-1' });
+      // 눈을 떠도 대사는 뜨지 않는다. 문은 저장하기 전에 열어서 열린 채다.
+      expect(run.sim.dialogue).toBeNull();
+      expect(distance(run.sim.tori.torso.translation(), entryTorso(2))).toBeLessThan(0.3);
+      expect(run.sim.tori.facing).toBe(1);
+      expect(run.sim.state).toMatchObject({ room: 3, sectionsLeft: sections - 1, rewinds: 1, checkpoints: [2] });
       expect(run.links).toBe(FULL_LINKS - FIRST_CUT);
-      expect(run.sim.recorders[0].doorClosed).toBe(false);
+      expect(run.sim.talkers[0].doorClosed).toBe(false);
 
-      // 대사를 닫으면 짧아진 꼬리로 다시 걷는다
-      run.pressE();
+      // 짧아진 꼬리로 다시 걷는다
       run.input.moveX = 1;
-      run.seconds(2);
-      expect(run.x).toBeGreaterThan(recorder.door!.x + 1);
+      run.seconds(1);
+      expect(run.x).toBeGreaterThan(entryTorso(2).x + 1);
     }, 60_000);
   }
 
-  it('다른 방에서 잘라도 마지막으로 말을 건 기록관의 방으로 돌아간다', () => {
-    const run = new Run('A', RECORDER_COURSE).seconds(0.5);
+  it('저장 지점을 지나기 전에 자르면 처음 자리로 돌아오고, 말을 걸어 연 문이 다시 닫힌다', () => {
+    const run = new Run('B', TALKER_COURSE).seconds(0.5);
     run.input.moveX = 1;
     run.seconds(2.5);
     run.input.moveX = 0;
-    run.pressE().pressE();
+    run.pressE().pressE().pressE();
+    expect(run.sim.talkers[0].doorClosed).toBe(false);
+    run.sim.cutTail();
+    run.seconds(REWIND_AND_WAKE + 0.1);
+    expect(Math.abs(run.x - TALKER_COURSE.spawn.x)).toBeLessThan(0.3);
+    expect(run.sim.state).toMatchObject({ rewinds: 1, checkpoints: [], talkedTo: [] });
+    expect(run.sim.talkers[0].doorClosed).toBe(true);
+  });
+
+  it('저장 지점을 차례로 지나면 체크포인트가 그 장면이 되고, 되돌아 지나가도 바뀌지 않는다', () => {
+    const run = new Run('B', TALKER_COURSE, { talkedTo: ['gate-1'] }).seconds(0.2);
+    run.input.moveX = 1;
+    run.until(() => run.x > 8.5, 5);
+    expect(run.sim.savedScene).toBe(2);
+    run.until(() => run.x > 12.5, 5);
+    expect(run.sim.savedScene).toBe(3);
+    expect(run.sim.state.checkpoints).toEqual([2, 3]);
+    const saved = JSON.stringify(run.sim.checkpoint);
+
+    // #2의 띠를 왼쪽으로 지나 문 앞까지 되돌아갔다가 다시 온다
+    run.input.moveX = -1;
+    run.until(() => run.x < 7.5, 5);
+    expect(run.x).toBeLessThan(8);
+    run.input.moveX = 1;
+    run.until(() => run.x > 9, 5);
+    run.input.moveX = 0;
+    expect(run.sim.state.checkpoints).toEqual([2, 3]);
+    expect(JSON.stringify(run.sim.checkpoint)).toBe(saved);
+
+    // 자르면 마지막으로 저장한 #3의 들어서는 자리에, 그 장면이 정한 쪽(왼쪽)을 보고 선다
+    run.sim.cutTail();
+    run.seconds(REWIND_AND_WAKE + 0.1);
+    expect(distance(run.sim.tori.torso.translation(), entryTorso(3))).toBeLessThan(0.3);
+    expect(run.sim.tori.facing).toBe(-1);
+    expect(run.sim.state.checkpoints).toEqual([2, 3]);
+  });
+
+  it('다른 방에서 잘라도 마지막 저장 지점의 방으로 돌아간다', () => {
+    const run = new Run('A', TALKER_COURSE, { talkedTo: ['gate-1'] }).seconds(0.2);
+    run.input.moveX = 1;
+    run.until(() => run.x > 9, 5);
+    run.input.moveX = 0;
+    expect(run.sim.savedScene).toBe(2);
     run.sim.enterRoom({ ...FLAT, number: 2 });
     expect(run.sim.state.room).toBe(2);
     run.seconds(0.5);
@@ -284,7 +354,30 @@ describe('기록관(예전 방 3의 땅)', () => {
     run.seconds(REWIND_AND_WAKE + 0.1);
     expect(run.sim.roomData.number).toBe(3);
     expect(run.sim.state.room).toBe(3);
-    expect(run.sim.dialogue?.recorder).toBe('duel-1');
+    expect(distance(run.sim.tori.torso.translation(), entryTorso(2))).toBeLessThan(0.3);
+  });
+
+  it('장면으로 건너뛰면 걸어서 왔을 때의 상태로 그 입구에 서고, 그 상태를 직렬화했다가 복원하면 같다', () => {
+    const run = new Run('B', TALKER_COURSE).seconds(0.2);
+    expect(run.sim.skipToScene(9)).toBe(false);
+    expect(run.sim.skipToScene(3)).toBe(true);
+    run.seconds(0.2);
+    expect(distance(run.sim.tori.torso.translation(), entryTorso(3))).toBeLessThan(0.3);
+    expect(run.sim.tori.facing).toBe(-1);
+    // #3에는 회귀를 한 번 하고 온다(arrivalRewinds). 이 방에는 맵 그림이 없어 인물이 어느 장면에 있는지 알 수 없으므로
+    // 문은 열지 않는다. 앞 장면의 문이 열리는 것은 방 5로 본다(scenes.test.ts).
+    expect(run.sim.state).toMatchObject({ room: 3, checkpoints: [2, 3], talkedTo: [], rewinds: 1, sectionsLeft: sections - 1 });
+    expect(run.links).toBe(FULL_LINKS - FIRST_CUT);
+    expect(run.sim.savedScene).toBe(3);
+    expect(parseCheckpoint(serializeCheckpoint(run.sim.checkpoint))).toEqual(run.sim.checkpoint);
+    const now = takeCheckpoint(run.sim.state);
+    expect(parseCheckpoint(serializeCheckpoint(now))).toEqual(now);
+    expect(now).toEqual(run.sim.checkpoint);
+
+    // 저장 지점이 아닌 #1로 건너뛰면 회귀 지점은 게임의 시작이다
+    expect(run.sim.skipToScene(1)).toBe(true);
+    expect(run.sim.state).toMatchObject({ checkpoints: [], talkedTo: [], rewinds: 0, sectionsLeft: sections });
+    expect(run.sim.savedScene).toBeNull();
   });
 });
 
@@ -348,15 +441,10 @@ describe('회귀 연출: 암전과 눈 뜨기', () => {
     expect(peaks[1]).toBeCloseTo(timing.peek, 5);
   });
 
-  it('회귀한 뒤 눈을 다 뜰 때까지 움직이지도 말을 걸지도 못하고, 다 뜨면 기록관의 대사가 뜬다', () => {
-    const run = new Run('B', RECORDER_COURSE).seconds(0.5);
-    run.input.moveX = 1;
-    run.seconds(2.5);
-    run.input.moveX = 0;
-    run.pressE();
-    const line = run.sim.dialogue;
-    expect(line?.recorder).toBe('duel-1');
-    run.pressE();
+  it('회귀한 뒤 눈을 다 뜰 때까지 움직이지도 말을 걸지도 못하고, 다 뜨면 다시 말을 걸 수 있다', () => {
+    // 저장 지점을 지나기 전이라 처음 자리로 돌아온다. 처음 자리를 인물 앞에 두어, 눈을 뜨는 동안 누른 E가 먹지 않는지 본다.
+    const run = new Run('B', { ...TALKER_COURSE, spawn: NEAR_TALKER }).seconds(0.5);
+    expect(run.sim.nearTalker?.id).toBe('gate-1');
     run.sim.cutTail();
     run.seconds(timing.rewindSeconds - FIXED_DT);
     expect(run.sim.blackout.darkness).toBeGreaterThan(0.99);
@@ -379,20 +467,18 @@ describe('회귀 연출: 암전과 눈 뜨기', () => {
     run.seconds(0.1 + FIXED_DT);
     expect(run.sim.waking).toBe(false);
     expect(run.sim.blackout).toEqual(CLEAR);
-    expect(run.sim.dialogue).toEqual(line);
+    expect(run.sim.dialogue).toBeNull();
+    run.pressE();
+    expect(run.sim.dialogue?.talker).toBe('gate-1');
   });
 
-  it('눈을 뜨는 시간을 0으로 두면 회귀하자마자 대사가 뜬다', () => {
+  it('눈을 뜨는 시간을 0으로 두면 회귀하자마자 조작이 돌아온다', () => {
     const config = cloneConfig(DEFAULTS);
     Object.assign(config.cut, { darkSeconds: 0, wakeSeconds: 0 });
-    const run = new Run('B', RECORDER_COURSE, {}, config).seconds(0.5);
-    run.input.moveX = 1;
-    run.seconds(2.5);
-    run.input.moveX = 0;
-    run.pressE().pressE();
+    const run = new Run('B', { ...TALKER_COURSE, spawn: NEAR_TALKER }, {}, config).seconds(0.5);
     run.sim.cutTail();
     run.seconds(timing.rewindSeconds);
     expect(run.sim.waking).toBe(false);
-    expect(run.sim.dialogue?.recorder).toBe('duel-1');
+    expect(run.sim.nearTalker?.id).toBe('gate-1');
   });
 });

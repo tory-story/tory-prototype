@@ -1,0 +1,56 @@
+import type { GameState } from '../state/schema';
+import { backdropAt } from './mapSheet';
+import type { Point, RoomData, SceneData } from './rooms';
+
+/**
+ * 장면 목록을 읽는 계산(PLAN 2.8, 10절 묶음 카). 장면은 저장, 배치, 디버그의 단위이고 방 데이터(RoomData.scenes)에 적혀 있다.
+ * Phaser 없이 Node에서 테스트한다(CLAUDE.md 반드시 지킬 것 5번). 길이는 미터이고 y는 아래로 커진다.
+ */
+
+/** 그 번호의 장면. 장면 목록이 없는 방이거나 없는 번호면 undefined다. */
+export function findScene(room: RoomData, number: number): SceneData | undefined {
+  return room.scenes?.find((scene) => scene.number === number);
+}
+
+/** 방 좌표의 한 점이 든 장면. 그 자리의 맵 그림(겹치면 위에 그려진 그림)이 어느 장면의 것인지로 정한다. 길에 들지 않는 그림이나 그림 밖이면 null이다. */
+export function sceneAt(room: RoomData, point: Point): SceneData | null {
+  const picture = backdropAt(room, point);
+  if (!picture) return null;
+  return room.scenes?.find(({ pictures }) => pictures.includes(picture.file)) ?? null;
+}
+
+/** 몸통 중심이 저장 지점의 네모 안에 있는지 */
+export function inSaveArea({ save }: SceneData, { x, y }: Point): boolean {
+  return save !== undefined && x >= save.x && x <= save.x + save.width && y >= save.y && y <= save.y + save.height;
+}
+
+/** 걸어서 장면에 왔을 때의 상태에서 장면 목록이 정하는 부분 */
+export type ArrivalState = Pick<GameState, 'room' | 'checkpoints' | 'talkedTo' | 'rewinds' | 'sectionsLeft'>;
+
+/**
+ * 처음부터 걸어서 그 장면의 입구에 왔을 때의 상태(디버그의 장면 건너뛰기, PLAN 10절 묶음 카). 없는 장면이면 null이다.
+ * 장면 번호가 길을 가는 순서라서, 번호가 그 장면 이하인 저장 지점은 모두 지난 것으로 적고, 앞 장면에서 문을 여는 인물에게는 말을 건 것으로 적는다.
+ * 문이 없는 인물에게 말을 걸었는지는 길을 가는 데 상관이 없어 적지 않는다. 회귀 횟수는 장면의 arrivalRewinds이고, 남은 꼬리 구간은
+ * 처음 구간 수(fullSections)에서 그만큼 뺀 값이다. 대시, 무기, 열쇠처럼 뒤의 묶음이 상태에 더하는 것은 그 묶음이 여기에 채운다.
+ */
+export function arrivalState(room: RoomData, number: number, fullSections: number): ArrivalState | null {
+  const scene = findScene(room, number);
+  if (!scene) return null;
+  const rewinds = Math.min(scene.arrivalRewinds, fullSections);
+  return {
+    room: room.number,
+    checkpoints: (room.scenes ?? []).filter((each) => each.save && each.number <= number).map((each) => each.number),
+    talkedTo: room.talkers.filter((talker) => talker.door && (sceneAt(room, talker)?.number ?? Infinity) < number).map(({ id }) => id),
+    rewinds,
+    sectionsLeft: fullSections - rewinds,
+  };
+}
+
+/**
+ * 장면에 건너뛴 뒤의 회귀 지점에 담을 상태. 그 장면까지 오며 마지막으로 지난 저장 지점에 왔을 때의 상태다.
+ * 저장 지점을 하나도 지나지 않았으면 null이고, 그때는 게임의 시작 상태가 회귀 지점이다.
+ */
+export function savedArrival(room: RoomData, number: number, fullSections: number): ArrivalState | null {
+  const last = arrivalState(room, number, fullSections)?.checkpoints.at(-1);
+  return last === undefined ? null : arrivalState(room, last, fullSections);
+}

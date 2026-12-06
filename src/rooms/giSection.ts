@@ -5,12 +5,14 @@ import type {
   ExitData,
   ForegroundData,
   Point,
-  RecorderData,
   RoomData,
   SceneCutData,
+  SceneData,
   ScriptedEventData,
+  TalkerData,
   TerrainData,
 } from './rooms';
+import { surfacesAt } from './mapSheet';
 
 /**
  * 기 구간(방 5, PLAN 9.1, 10절 묶음 가-1, 가-2a, 가-2b 1부). 디자인 담당이 피그마에 그린 맵이고, 주소에 방이 없으면 여는 방이다.
@@ -24,8 +26,9 @@ import type {
  * y가 아래로 커지므로 부호는 그대로다. 바닥 선은 그림에서 잰 값이다(밝은 배경에서 어두운 땅으로 바뀌는 줄, 어긋남 15px 이하).
  * 세로 통로의 발판은 디자인 담당이 그린 둘(피그마 159:68, 159:67)을 쓰고 그 사이를 더 놓은 발판으로 잇는다(PLAN 9.1).
  * 더 놓은 발판은 디자인 담당의 답이 올 때까지 임시다(PLAN 9.3). 임시 발판은 2026-12-05에 간격을 넓혀 다시 놓았다(PLAN 9.2). 꼬리를 거는 걸이는 기획서에 없어서 두지 않는다.
- * 결투장 앞의 기록관과 문, 결투 1과 대본 사건은 묶음 가-2a에서 붙였다. 친구 NPC, 폐품과 높은 턱, 열매, 자리 번호는
- * 기획 담당의 자리표와 디자인 담당의 답을 받은 뒤 묶음 가-2b에서 붙인다.
+ * 결투장 앞의 문, 결투 1과 대본 사건은 묶음 가-2a에서 붙였다. 2026-12-06에 기획 담당의 장면별 정리에 맞춰 장면 열 개(SCENES),
+ * 저장 지점 셋(#2, #7, #9의 입구), 대화하는 인물 다섯 자리(TALKERS)를 넣었다(PLAN 2.8, 10절 묶음 카). 그 전에는 결투장 앞에
+ * 말을 걸면 저장하는 기록관이 있었다.
  */
 
 /** 피그마 150px이 1m다 */
@@ -347,25 +350,103 @@ const ARENA_RIGHT = 17567;
 /** 결투 1의 결투장 자리. 너비 14m(2100px)이고 바닥 위 4.5m까지 비어 있다. */
 export const GI_ARENA = { left: m(ARENA_LEFT), right: m(ARENA_RIGHT), floorY: m(ARENA_FLOOR) };
 
+/** x에서 near에 가장 가까운 땅 윗면의 자리(발밑 가운데). x와 near는 피그마 px이고, 돌려주는 값은 방 좌표(m)다. */
+function onGround(x: number, near: number): Point {
+  const tops = surfacesAt(TERRAIN, m(x));
+  const y = tops.sort((a, b) => Math.abs(a - m(near)) - Math.abs(b - m(near)))[0];
+  if (y === undefined) throw new Error(`피그마 x ${x}에 땅이 없다`);
+  return { x: m(x), y };
+}
+
+/** 뛰어도 넘지 못하는 문의 폭과 높이(m). 뛰면 머리가 약 2.2m까지 오른다(PLAN 9.2). 체험판(방 4)의 문과 같은 크기다. */
+const DOOR = { width: 0.3, height: 2.8 };
+/** 인물에서 문까지(피그마 px). 1.2m라 문 앞에 선 토리가 인물에게 말을 걸 수 있다(talk.talkRange 1.4m). */
+const DOOR_AHEAD = 180;
+
 /**
- * 결투장 앞의 기록관(PLAN 7.8, 10절 묶음 가-2a). 결투장 윗단에 서서, 결투장 바닥으로 내려서는 길을 문으로 막는다.
- * 자리는 기획 담당의 자리표가 오기 전까지 임시다. 체험판(방 4)의 간격을 그대로 옮겨, 기록관은 결투장 왼쪽 끝에서 450px(3m),
- * 문은 270px(1.8m) 앞에 두고, 토리는 기록관의 165px(1.1m) 왼쪽에 오른쪽을 보고 선다. 문은 윗단의 오른쪽 끝에서 120px 앞이다.
- * 말을 건 순간이 회귀 지점이라, 회귀하면 이 자리로 돌아와 결투장에 다시 내려간다. 글은 모두 자리표시다.
+ * 대화하는 인물 다섯 자리(PLAN 2.1, 2.8의 둘째 표, 10절 묶음 카). 자리는 기획 담당이 맵 화면 위에 얹은 표시에서 어림한 값이라
+ * 오차가 1m쯤이고, 모두 자리값이다. 디자인 담당이 맵 그림을 고치면 다시 놓는다. 인물은 그림이 올 때까지 역할마다 색이 다른 도형이다.
+ * 말을 걸어도 저장하지 않는다. #4와 #10에서는 말을 걸어야 문이 열린다. 이름과 대사는 config/dialogue.ts에 있다.
+ *
+ * #4의 문은 큰 방의 위 끝(-2058)까지 막는다. 문 왼쪽에 큰 방을 오르는 임시 발판(GIANT_ROOM_RUNGS, 꼭대기가 바닥에서 11.5m)이 있어,
+ * 2.8m짜리 문은 발판에서 오른쪽으로 뛰어내리면 넘어간다. 정리의 표시는 3960인데 문이 맵 그림 안(오른쪽 끝 4138)에 보이도록
+ * 인물을 30px 왼쪽에 두었다. 그림의 오른쪽은 그림이 없는 검은 자리라 어두운 문이 보이지 않는다.
+ * #10의 인물과 문은 12월 5일까지 기록관과 문이 있던 자리 그대로다. 결투장 윗단에 서서, 결투장 바닥으로 내려서는 길을 문으로 막는다.
+ * 인물은 결투장 왼쪽 끝에서 450px(3m), 문은 270px(1.8m) 앞이고, 문은 윗단의 오른쪽 끝에서 120px 앞이다.
  */
-const RECORDER_X = ARENA_LEFT - 450;
-const DOOR_X = ARENA_LEFT - 270;
-const RECORDERS: readonly RecorderData[] = [
+const FRIEND_X = -7030;
+const BOSS_2_X = -4330;
+const FAMILY_X = -1100;
+const BOSS_4_X = 3930;
+const HOST_X = ARENA_LEFT - 450;
+const TALKERS: readonly TalkerData[] = [
+  { id: 'scene-1-friend', role: 'friend', ...onGround(FRIEND_X, 1813), lines: 'scene-1-friend', door: null },
+  { id: 'scene-2-boss', role: 'boss', ...onGround(BOSS_2_X, 1600), lines: 'scene-2-boss', door: null },
+  { id: 'scene-3-family', role: 'family', ...onGround(FAMILY_X, 669), lines: 'scene-3-family', door: null },
   {
-    id: 'gi-section-1',
-    ...at(RECORDER_X, UPPER_FLOOR),
-    stand: { x: m(RECORDER_X - 165), y: m(UPPER_FLOOR) - 0.5 },
-    line: '기록관 대사 1',
-    number: '번호 1',
-    time: '시각 1',
-    // 체험판의 문과 같은 크기다. 높이 2.8m는 뛰어도 넘지 못한다(뛰면 머리가 약 2.2m까지 오른다, PLAN 9.2).
-    door: { ...at(DOOR_X, UPPER_FLOOR), width: 0.3, height: 2.8 },
+    id: 'scene-4-boss',
+    role: 'boss',
+    ...onGround(BOSS_4_X, 719),
+    lines: 'scene-4-boss',
+    door: { ...at(BOSS_4_X + DOOR_AHEAD, 719), width: DOOR.width, height: m(719 - FAR_WEST_BOTTOM) },
   },
+  {
+    id: 'scene-10-host',
+    role: 'host',
+    ...at(HOST_X, UPPER_FLOOR),
+    lines: 'scene-10-host',
+    door: { ...at(HOST_X + DOOR_AHEAD, UPPER_FLOOR), ...DOOR },
+  },
+];
+
+/** 저장 지점의 네모. 입구의 땅(floor, 피그마 px)에서 위로 4m, 아래로 0.5m를 덮는 세로 띠다. left와 right도 피그마 px이다. */
+function saveBand(left: number, right: number, floor: number): NonNullable<SceneData['save']> {
+  return { x: m(left), y: m(floor) - 4, width: m(right - left), height: 4.5 };
+}
+
+/**
+ * 장면 열 개(PLAN 2.8, 10절 묶음 카). 기획 담당의 장면별 정리의 #1~#10이고, 장면마다 맵 그림 한두 장에 대응한다.
+ * 들어서는 자리(entry)는 그 장면의 그림에 걸어 들어온 쪽의 끝에서 1~3m 안쪽의 땅이고, 회귀와 디버그의 장면 건너뛰기가 여기에 세운다.
+ * 끊기는 선 앞의 검은 구조물(FOREGROUNDS)에 가리지 않게 선에서 1m 넘게 띄웠다. 자리는 모두 자리값이다.
+ * 저장 지점은 #2, #7, #9의 입구 셋이다(PLAN 2.2). 토리가 그 띠를 처음 지날 때 화면에 알리지 않고 저장한다.
+ * - #2: 마을 둘째 그림의 왼쪽 끝, 이음매의 임시 오르막을 다 오른 자리다. 덫(-3120)과 인물(-4330)보다 왼쪽이다.
+ * - #6: 세로 통로 그림 안의 첫 임시 발판(오른쪽 줄, 위 끝 -617) 위다. 다음 발판이 왼쪽 줄이라 왼쪽을 본다.
+ * - #7: 오른쪽(세로 통로)에서 들어와 왼쪽으로 간다. #8에서 되돌아 나올 때 이 띠를 다시 지나지만 이미 저장한 지점이라 저장하지 않는다.
+ * - #8: 세로 통로 왼쪽 위 방의 지붕에서 임시 비탈을 내려와 들어선다. 끊기는 선(3110)의 왼쪽이다.
+ * - #9: 위층 복도의 입구(7636)에서 3m 안쪽이다. 세로 통로를 올라 #7로 가는 길에 입구 앞 발판(6922~7636)을 디디므로, 그때 저장되지 않게
+ *   띠를 입구에서 2m 안쪽부터 둔다. 열쇠로 여는 문(묶음 파)은 입구와 이 띠 사이에 놓는다. 그래야 문을 연 뒤에 저장한다.
+ * arrivalRewinds는 걸어서 그 장면에 왔을 때의 회귀 횟수다. 정리에서 첫 절단은 #2에서 반드시 겪으므로 #3부터 1이다.
+ * 첫 전투와 보스전에서 자르는 것은 플레이어가 고르므로 세지 않는다.
+ */
+const SCENES: readonly SceneData[] = [
+  { number: 1, pictures: ['gi-village-1'], entry: { ...onGround(-7639, 1813), facing: 1 }, arrivalRewinds: 0 },
+  {
+    number: 2,
+    pictures: ['gi-village-2'],
+    entry: { ...onGround(-4700, 1670), facing: 1 },
+    save: saveBand(-4741, -4441, 1678),
+    arrivalRewinds: 0,
+  },
+  { number: 3, pictures: ['gi-hall-1'], entry: { ...onGround(-1400, 669), facing: 1 }, arrivalRewinds: 1 },
+  { number: 4, pictures: ['gi-hall-2', 'gi-hall-2-upper'], entry: { ...onGround(1400, 719), facing: 1 }, arrivalRewinds: 1 },
+  { number: 5, pictures: ['gi-hall-3'], entry: { ...onGround(5226, 738), facing: 1 }, arrivalRewinds: 1 },
+  { number: 6, pictures: ['gi-shaft'], entry: { ...onGround(6929, -617), facing: -1 }, arrivalRewinds: 1 },
+  {
+    number: 7,
+    pictures: ['gi-west-1'],
+    entry: { ...onGround(5850, WEST_FLOOR), facing: -1 },
+    save: saveBand(5700, 6002, WEST_FLOOR),
+    arrivalRewinds: 1,
+  },
+  { number: 8, pictures: ['gi-west-2'], entry: { ...onGround(2900, -3218), facing: -1 }, arrivalRewinds: 1 },
+  {
+    number: 9,
+    pictures: ['gi-upper-1', 'gi-upper-2'],
+    entry: { ...onGround(8086, UPPER_FLOOR), facing: 1 },
+    save: saveBand(7936, 8236, UPPER_FLOOR),
+    arrivalRewinds: 1,
+  },
+  { number: 10, pictures: ['gi-arena'], entry: { ...onGround(14557, UPPER_FLOOR), facing: 1 }, arrivalRewinds: 1 },
 ];
 
 /**
@@ -496,13 +577,14 @@ export const GI_SECTION: RoomData = {
   terrain: TERRAIN,
   boxes: [],
   branches: [],
-  recorders: RECORDERS,
+  talkers: TALKERS,
   duels: DUELS,
   events: EVENTS,
   npcs: [],
   decor: [],
   backdrops: BACKDROPS,
   exits: EXITS,
+  scenes: SCENES,
   sceneCuts: SCENE_CUTS,
   foregrounds: FOREGROUNDS,
   cameraAreas: CAMERA_AREAS,

@@ -66,7 +66,7 @@ export class Duel {
   /** 쓰러진 것이 대본 사건의 구조물에 깔려서인지 */
   pinned = false;
   /**
-   * 다시 깔렸는데 자르지 않기로 해서(scripted.repinCuts), 기록관 앞으로 돌아가 다시 할 때가 됐는지.
+   * 다시 깔렸는데 자르지 않기로 해서(scripted.repinCuts), 마지막 저장 지점으로 돌아가 다시 할 때가 됐는지.
    * Simulation이 스텝 끝에서 보고 돌려보낸다.
    */
   retryDue = false;
@@ -190,7 +190,7 @@ export class Duel {
 
   /**
    * 심판이 세는지. 쓰러졌으면 늘 세고, 깔렸으면 scripted.pinCount를 따른다. 자를 구간이 없으면 깔려도 센다.
-   * 다시 깔렸는데 자르지 않기로 했으면 세지 않고 기록관 앞으로 돌아간다.
+   * 다시 깔렸는데 자르지 않기로 했으면 세지 않고 마지막 저장 지점으로 돌아간다.
    */
   private get counting(): boolean {
     if (this.phase !== 'downed' || this.retrying) return false;

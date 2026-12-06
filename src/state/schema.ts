@@ -21,9 +21,12 @@ const meta = <T>(initial: T): Field<T, 'meta'> => ({ side: 'meta', initial });
 export const SCHEMA = {
   /** 지금 있는 방 번호 */
   room: timeline<number>(1),
-  /** 마지막으로 말을 건 기록관. 회귀하면 이 기록관 앞에 선다. */
-  recorder: timeline<string | null>(null),
-  /** 말을 건 적이 있는 기록관. 말을 걸어야 지나갈 수 있는 기록관의 문이 이것으로 열린다. */
+  /**
+   * 이 타임라인에서 저장한 장면의 번호(지난 순서, PLAN 2.2). 마지막 것이 회귀하면 서는 장면이고, 비어 있으면 게임의 시작 자리다.
+   * 여기에 있는 저장 지점은 다시 지나가도 저장하지 않는다.
+   */
+  checkpoints: timeline<number[]>([]),
+  /** 말을 건 적이 있는 인물. 말을 걸어야 지나갈 수 있는 인물의 문이 이것으로 열린다. */
   talkedTo: timeline<string[]>([]),
   /** 손 칸에 든 것(3단계) */
   hand: timeline<string | null>(null),

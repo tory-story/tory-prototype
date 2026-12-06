@@ -151,7 +151,7 @@ kbd {
   transform: translateX(-50%);
 }
 
-/* 기록관의 대사. 화면 아래 가운데에 띄우고, 빌드 버전 줄과 알림보다 위에 둔다. */
+/* 인물의 대사. 화면 아래 가운데에 띄우고, 빌드 버전 줄과 알림보다 위에 둔다. */
 .dialogue {
   position: fixed;
   bottom: 84px;

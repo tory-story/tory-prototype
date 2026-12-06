@@ -9,7 +9,7 @@ import type { EventPhase } from '../src/sim/scripted';
 import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
 import { wakeTotal } from '../src/state/rewind';
-import { alternateKeys, Duelist, duelRoom, PASSIVE, RECORDER, shakeMouse } from './duelist';
+import { alternateKeys, Duelist, duelRoom, PASSIVE, shakeMouse, START } from './duelist';
 import { linkCount } from '../src/tori/sections';
 
 beforeAll(() => initPhysics());
@@ -36,7 +36,7 @@ interface FightOptions {
   opponentX?: number;
 }
 
-/** 기록관에게 말을 건 뒤 결투장에 들어가 싸움이 시작될 때까지 */
+/** 인물에게 말을 건 뒤 결투장에 들어가 싸움이 시작될 때까지 */
 function fight(scheme: Scheme, { config = PASSIVE, initial = {}, event = DROP, opponentX }: FightOptions = {}): Duelist {
   const run = new Duelist(scheme, duelRoom({ events: [event], opponentX }), config, initial);
   run.pressE().pressE();
@@ -110,7 +110,7 @@ describe('대본 사건', () => {
   });
 
   for (const scheme of ['A', 'B'] as const) {
-    it(`${scheme} 방식: 깔린 뒤 버둥거려 게이지가 차면 꼬리가 끊기고 기록관 앞으로 회귀한다`, () => {
+    it(`${scheme} 방식: 깔린 뒤 버둥거려 게이지가 차면 꼬리가 끊기고 처음 자리로 회귀한다(저장 지점이 없는 방)`, () => {
       const run = fight(scheme);
       watch(run, resolved, 12);
       expect(run.duel.pinned).toBe(true);
@@ -122,8 +122,8 @@ describe('대본 사건', () => {
       run.seconds(DEFAULTS.cut.rewindSeconds + wakeTotal(DEFAULTS.cut) + 0.1);
       expect(run.events).toContain('rewind');
       expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });
-      expect(Math.abs(run.center.x - RECORDER.stand.x)).toBeLessThan(0.5);
-      expect(run.sim.dialogue?.text).toBe(RECORDER.line);
+      expect(Math.abs(run.center.x - START.x)).toBeLessThan(0.5);
+      expect(run.sim.dialogue).toBeNull();
       expect(run.sim.tori.pinned).toBe(false);
       expect(run.duel.phase).toBe('waiting');
       expect(run.sim.scripted[0].phase).toBe('waiting');
@@ -137,8 +137,8 @@ describe('대본 사건', () => {
     run.input.moveX = 0;
     run.until(() => run.sim.state.rewinds === 1 && !run.sim.rewinding && !run.sim.waking, 8);
     expect(run.sim.scripted[0]).toMatchObject({ phase: 'waiting', first: false });
-    // 회귀하면 같은 대사가 떠 있다. 닫고 다시 들어간다.
-    walkIn(run.pressE());
+    // 회귀하면 말을 걸기 전의 처음 자리라 문이 다시 닫혀 있다. 다시 말을 걸고 대사를 닫은 뒤 들어간다.
+    walkIn(run.pressE().pressE());
     const second = watch(run, resolved, 12);
     expect(second.map(({ phase }) => phase)).toEqual(first.map(({ phase }) => phase));
     expect(second[1].fight).toBeCloseTo(first[1].fight, 6);
@@ -204,7 +204,7 @@ describe('대본 사건', () => {
     expect(run.duel.phase).toBe('fighting');
   });
 
-  it('회귀한 뒤 또 깔렸을 때 자르지 않기로 하면, 버둥거려도 자르지 않고 잠깐 뒤 기록관 앞으로 돌아가 다시 한다', () => {
+  it('회귀한 뒤 또 깔렸을 때 자르지 않기로 하면, 버둥거려도 자르지 않고 잠깐 뒤 처음 자리로 돌아가 다시 한다(저장 지점이 없는 방)', () => {
     const config = { ...PASSIVE, 'scripted.repinCuts': false };
     const run = fight('B', { config, initial: { rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 } });
     const links = run.sim.tori.tail.links.length;
@@ -218,8 +218,8 @@ describe('대본 사건', () => {
     expect(run.events).toContain('rewind');
     expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });
     expect(run.sim.tori.tail.links.length).toBe(links);
-    expect(Math.abs(run.center.x - RECORDER.stand.x)).toBeLessThan(0.5);
-    expect(run.sim.dialogue?.text).toBe(RECORDER.line);
+    expect(Math.abs(run.center.x - START.x)).toBeLessThan(0.5);
+    expect(run.sim.dialogue).toBeNull();
   });
 
   it('깔렸을 때 심판이 세지 않게 하면 카운트가 끝날 시간이 지나도 탈락하지 않는다', () => {

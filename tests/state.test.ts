@@ -10,11 +10,11 @@ import { createGameState } from '../src/state/gameState';
 import { canCut, rewindState, RewindSequence } from '../src/state/rewind';
 import { META_KEYS, SCHEMA, STATE_KEYS, TIMELINE_KEYS } from '../src/state/schema';
 
-/** 기록관에게 말을 건 뒤 이것저것 바뀐 상태 */
+/** 저장 지점을 지나고 인물에게 말을 건 뒤 이것저것 바뀐 상태 */
 function playedState() {
   const state = createGameState({ sectionsLeft: 3 });
   state.room = 3;
-  state.recorder = 'duel-1';
+  state.checkpoints.push(2);
   state.talkedTo.push('duel-1');
   state.npcs.friend = 'met';
   state.habits.tailHits = 4;
@@ -43,7 +43,7 @@ describe('체크포인트와 회귀', () => {
     const checkpoint = takeCheckpoint(state);
     // 체크포인트 뒤에 일어난 일
     state.room = 1;
-    state.recorder = 'other';
+    state.checkpoints.push(7);
     state.talkedTo.push('other');
     state.duelsWon.push('duel-1');
     state.npcs.friend = 'gone';
@@ -51,7 +51,7 @@ describe('체크포인트와 회귀', () => {
 
     rewindState(state, checkpoint);
     expect(state.room).toBe(3);
-    expect(state.recorder).toBe('duel-1');
+    expect(state.checkpoints).toEqual([2]);
     expect(state.talkedTo).toEqual(['duel-1']);
     expect(state.duelsWon).toEqual([]);
     expect(state.npcs).toEqual({ friend: 'met' });
@@ -87,7 +87,7 @@ describe('체크포인트와 회귀', () => {
     const parsed = parseCheckpoint(text)!;
     expect(parsed.timeline.room).toBe(3);
     expect(parsed.timeline.talkedTo).toEqual([]);
-    expect(parsed.timeline.recorder).toBeNull();
+    expect(parsed.timeline.checkpoints).toEqual([]);
     expect('unknown' in parsed.timeline).toBe(false);
   });
 

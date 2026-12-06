@@ -96,19 +96,21 @@ export class Tori {
   private primed = false;
   private looks: { previous: ToriLook; current: ToriLook };
 
-  /** sections는 꼬리에 붙일 구간 수(남은 구간)다 */
+  /** sections는 꼬리에 붙일 구간 수(남은 구간)이고, facing은 처음 보는 쪽(오른쪽 1, 왼쪽 -1)이다 */
   constructor(
     physics: PhysicsWorld,
     config: GameConfig,
     spawn: Point,
     surroundings: Surroundings,
     sections = config.tail.sections,
+    facing: 1 | -1 = 1,
   ) {
     this.config = config;
     this.physics = physics;
     this.world = physics.raw;
     this.surroundings = surroundings;
     this.motion = new Locomotion(config);
+    this.motion.facing = facing;
 
     // 처음 자리 바로 아래에 바닥이 있으면 그 위에 세운다. 방을 다시 만들 때 떨어지며 시작하지 않게 한다.
     const floor = this.floorBeforeFirstStep(spawn.x, spawn.y - 0.1, 1.5);

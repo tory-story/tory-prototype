@@ -3,7 +3,7 @@ import { SCHEMA, TIMELINE_KEYS } from './schema';
 import type { GameState, Timeline, TimelineKey } from './schema';
 
 /**
- * 체크포인트. 기록관에게 말을 건 순간의 timeline을 통째로 복사해 둔다(PLAN 7.4).
+ * 체크포인트. 저장 지점(장면 #2, #7, #9의 입구)을 처음 지나는 순간의 timeline을 통째로 복사해 둔다(PLAN 2.2, 7.4).
  * 회귀 지점은 늘 마지막 체크포인트라서 가장 최근 것 하나만 들고 있는다.
  * 바디의 위치나 속도 같은 물리 상태는 넣지 않는다. 방을 다시 만들면 물건은 방 데이터의 처음 배치로 돌아간다.
  */

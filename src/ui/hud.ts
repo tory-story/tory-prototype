@@ -1,6 +1,6 @@
 import { DEMO, surveyLink } from '../config/demo';
 import type { Scheme } from '../config/presets';
-import type { Dialogue } from '../sim/recorder';
+import type { Dialogue } from '../sim/talker';
 import type { SystemCommands } from '../view/inputReader';
 import { COMMON_KEYS, keyList, SCHEME_GUIDES, systemKeys } from './controlsGuide';
 import { button as makeButton, element } from './dom';
@@ -181,13 +181,14 @@ export class Hud {
     this.demoEnd.hidden = true;
   }
 
-  /** 기록관의 대사를 띄우거나 닫는다. 프레임마다 불러도 바뀔 때만 고친다. */
+  /** 인물의 대사 한 줄을 띄우거나 닫는다. 프레임마다 불러도 바뀔 때만 고친다. 이름이 빈 줄은 이름 칸을 숨긴다. */
   showDialogue(dialogue: Dialogue | null): void {
     if (dialogue === this.shownDialogue) return;
     this.shownDialogue = dialogue;
     this.dialogue.hidden = dialogue === null;
     if (!dialogue) return;
     this.speaker.textContent = dialogue.speaker;
+    this.speaker.hidden = dialogue.speaker === '';
     this.line.textContent = dialogue.text;
   }
 

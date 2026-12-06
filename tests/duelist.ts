@@ -1,7 +1,7 @@
 import { cloneConfig, DEFAULTS, FIXED_DT, setParam } from '../src/config/defaults';
 import type { ParamValue } from '../src/config/defaults';
 import type { Scheme } from '../src/config/presets';
-import type { DuelData, Point, RecorderData, RoomData, ScriptedEventData } from '../src/rooms/rooms';
+import type { DuelData, Point, RoomData, ScriptedEventData, TalkerData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import type { InputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
@@ -13,17 +13,11 @@ import { ground, room } from './testRooms';
 
 const FOE_HALF = DEFAULTS.foe1.width / 2;
 
-/** 결투 시험 방의 기록관. 말을 걸면 회귀 지점이 된다. */
-export const RECORDER: RecorderData = {
-  id: 'test-recorder',
-  x: 3,
-  y: 0,
-  stand: { x: 1.9, y: -0.5 },
-  line: '기록관 대사 1',
-  number: '번호 1',
-  time: '시각 1',
-  door: null,
-};
+/** 결투 시험 방의 대화하는 인물. 문이 없고, 말을 걸어도 저장하지 않는다. */
+export const TALKER: TalkerData = { id: 'test-talker', role: 'friend', x: 3, y: 0, lines: 'scene-1-friend', door: null };
+
+/** 결투 시험 방의 처음 자리(몸통 중심). 장면 목록이 없는 방이라 회귀하면 여기로 돌아온다. */
+export const START: Point = { x: 1.9, y: -0.5 };
 
 export interface DuelRoomOptions {
   opponentX?: number;
@@ -33,8 +27,8 @@ export interface DuelRoomOptions {
   events?: ScriptedEventData[];
 }
 
-/** 결투 시험 방. 바닥 윗면이 y = 0이다. 기록관(x 3) 오른쪽의 결투장(x 8~30)에 들어서면(x 11) 결투가 시작된다. */
-export function duelRoom({ opponentX = 14, startX = 11, spawnX = RECORDER.stand.x, events = [] }: DuelRoomOptions = {}): RoomData {
+/** 결투 시험 방. 바닥 윗면이 y = 0이다. 대화하는 인물(x 3) 오른쪽의 결투장(x 8~30)에 들어서면(x 11) 결투가 시작된다. */
+export function duelRoom({ opponentX = 14, startX = 11, spawnX = START.x, events = [] }: DuelRoomOptions = {}): RoomData {
   const duel: DuelData = {
     id: 'duel-test',
     left: 8,
@@ -45,7 +39,7 @@ export function duelRoom({ opponentX = 14, startX = 11, spawnX = RECORDER.stand.
     opponentX,
     numbers: ['번호 1', '번호 2'],
   };
-  return { ...room([ground(0, 40)], [], [], [RECORDER], [duel], events), spawn: { x: spawnX, y: -0.5 } };
+  return { ...room([ground(0, 40)], [], [], [TALKER], [duel], events), spawn: { x: spawnX, y: -0.5 } };
 }
 
 /** 토리가 결투장 안(x 12)에서 시작하고 상대가 몸 앞 face(m)에 서 있는 방. 결투는 첫 스텝에 시작된다. */

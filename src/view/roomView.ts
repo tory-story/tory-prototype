@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
+import type { TalkerRole } from '../config/dialogue';
 import { toPx } from '../physics/world';
-import type { BoxData, DecorData, DoorData, NpcData, Point, RecorderData, RoomData, Surface } from '../rooms/rooms';
+import type { BoxData, DecorData, DoorData, NpcData, Point, RoomData, Surface, TalkerData } from '../rooms/rooms';
 import type { Simulation } from '../sim/simulation';
 import { drawBackdrops, hasBackdrops, shadeColor, SILHOUETTE } from './backdrops';
 
@@ -14,20 +15,27 @@ const LOOK_COLORS: Record<NonNullable<BoxData['look']>, number> = { fruit: 0xd86
 /** 친구 NPC 자리와 나무 */
 /**
  * 인물의 자리표시 색. 배경 그림의 초록 안개와 어두운 실루엣 어디에서나 구분되게 초록을 피한 밝은 색에 어두운 테를 두른다(PLAN 10절 묶음 바).
- * 토리(초록), 상대(보라), 기록관(모래색), 친구 NPC(산호색)가 서로도 갈린다.
+ * 토리(초록), 상대(보라)와 갈리고, 대화하는 인물끼리도 역할마다 색이 다르다. 인물 그림이 오면 그림으로 바꾼다(PLAN 10절 묶음 더).
  */
 const NPC_COLORS = { body: 0xe0957a, head: 0xeeb096, eye: 0x20262d };
+/** 대화하는 인물의 역할마다의 색. 친구 인물은 산호색, 보스와 같은 인물은 하늘색, 가족 인물은 은회색, 경기 진행자는 모래색이다. */
+const TALKER_COLORS: Record<TalkerRole, { body: number; head: number }> = {
+  friend: { body: 0xe0957a, head: 0xeeb096 },
+  boss: { body: 0x7fa8d8, head: 0xa3c2e6 },
+  family: { body: 0xd5dbe0, head: 0xe8ecf0 },
+  host: { body: 0xd8b07a, head: 0xe6c592 },
+};
+const EYE_COLOR = 0x20262d;
 /** 인물 둘레의 어두운 테(색과 두께 m) */
 const FIGURE_EDGE = { color: 0x14110f, width: 0.03 };
 const TREE_COLORS = { trunk: 0x6b5240, leaves: 0x3f6b4a };
 const BRANCH_COLOR = 0x9a6b42;
-const RECORDER_COLORS = { body: 0xd8b07a, head: 0xe6c592, eye: 0x20262d };
 const DOOR_COLORS = { panel: 0x6b5240, frame: 0x45352a };
 /**
  * 그림에 길이 없어 개발 쪽이 임시로 놓은 땅(TerrainData.look 'temporary')의 무늬. 공사장 가림막처럼 주황 바탕에 밝은 빗금을 넣고
  * 어두운 테를 둘러, 그림이 없는 검은 자리와 배경 그림 위 어디서나 보이고 임시라는 것이 드러나게 한다(2026-12-03 사용자 지시).
  * 처음에는 배경에 맞춘 실루엣 색으로 칠해 검은 자리에서 보이지 않았다(known-issues 53번). 주황은 토리(초록), 상대(보라),
- * 기록관(모래색)과 갈린다. 빗금은 방 좌표에 맞춰 긋기 때문에 이웃한 조각끼리 이어진다. 길이는 m, 테 두께는 px이다.
+ * 대화하는 인물과 갈린다. 빗금은 방 좌표에 맞춰 긋기 때문에 이웃한 조각끼리 이어진다. 길이는 m, 테 두께는 px이다.
  */
 const TEMPORARY = { fill: 0xe8772e, stripe: 0xf7e3c4, edge: 0x3a1c08, stripeWidth: 0.12, period: 0.3, edgeWidth: 2 };
 /** 배경 그림이 깔렸을 때의 색. 땅, 문, 나무를 어두운 실루엣으로 바꾼다(PLAN 10절 묶음 마). */
@@ -35,9 +43,9 @@ const SILHOUETTE_SURFACE: Record<Surface, number> = { normal: SILHOUETTE.ground,
 const SILHOUETTE_DOOR = { panel: SILHOUETTE.panel, frame: SILHOUETTE.frame };
 const BUBBLE_COLOR = 0xe8ecf0;
 
-/** 기록관 자리표시 그림의 치수(m, 자리값) */
-const RECORDER_SIZE = { width: 0.5, height: 1.1, head: 0.2 };
-/** 말풍선이 기록관 머리 위로 떠 있는 높이(m) */
+/** 대화하는 인물의 자리표시 그림의 치수(m, 자리값) */
+const TALKER_SIZE = { width: 0.5, height: 1.1, head: 0.2 };
+/** 말풍선이 인물의 머리 위로 떠 있는 높이(m) */
 const BUBBLE_GAP = 0.25;
 
 /** 움직임을 가늠하게 하는 배경 눈금. 1m마다 가는 선, 5m마다 진한 선이다. */
@@ -45,14 +53,14 @@ const GRID_COLOR = 0x8b97a5;
 const GRID_ALPHA = { minor: 0.08, major: 0.2 };
 const GRID_MAJOR_EVERY = 5;
 
-const DEPTH = { grid: -20, decor: -15, terrain: -10, recorder: -8, door: -6, branch: -5, box: 5, bubble: 45 };
+const DEPTH = { grid: -20, decor: -15, terrain: -10, talker: -8, door: -6, branch: -5, box: 5, bubble: 45 };
 
-/** 지형, 물건, 기록관과 문을 그린다. 방을 다시 만들면 새로 만든다. */
+/** 지형, 물건, 대화하는 인물과 문을 그린다. 방을 다시 만들면 새로 만든다. */
 export class RoomView {
   private readonly sim: Simulation;
   private readonly still: Phaser.GameObjects.Graphics[];
   private readonly boxes: (Phaser.GameObjects.Rectangle | Phaser.GameObjects.Ellipse)[];
-  /** 기록관마다의 문. 문이 없는 기록관은 null이다. */
+  /** 인물마다의 문. 문이 없는 인물은 null이다. */
   private readonly doors: (Phaser.GameObjects.Graphics | null)[];
   private readonly bubble: Phaser.GameObjects.Graphics;
   private readonly backdrops: Phaser.GameObjects.Image[];
@@ -73,7 +81,7 @@ export class RoomView {
       ...(look ? [] : [drawGrid(scene, roomData)]),
       drawTerrain(scene, roomData, look ? SILHOUETTE_SURFACE : SURFACE_COLORS, look),
       drawBranches(scene, roomData),
-      drawRecorders(scene, sim.recorders.map(({ data }) => data)),
+      drawTalkers(scene, sim.talkers.map(({ data }) => data)),
       drawNpcs(scene, sim.npcs),
       drawDecor(scene, roomData.decor, look),
     ];
@@ -86,7 +94,7 @@ export class RoomView {
       if (data.look === 'junk') shape.setStrokeStyle(3, 0x4f5a66);
       return shape.setDepth(DEPTH.box);
     });
-    this.doors = sim.recorders.map(({ data }) => (data.door ? drawDoor(scene, data.door, look ? SILHOUETTE_DOOR : DOOR_COLORS) : null));
+    this.doors = sim.talkers.map(({ data }) => (data.door ? drawDoor(scene, data.door, look ? SILHOUETTE_DOOR : DOOR_COLORS) : null));
     this.bubble = scene.add.graphics().setDepth(DEPTH.bubble);
   }
 
@@ -100,10 +108,10 @@ export class RoomView {
       const { x, y, angle } = this.sim.poseOf(body);
       this.boxes[i].setPosition(toPx(x), toPx(y)).setRotation(angle);
     });
-    this.sim.recorders.forEach(({ doorClosed }, i) => this.doors[i]?.setVisible(doorClosed));
-    // 말을 걸 수 있으면 기록관 머리 위에 빈 말풍선을 띄운다. 글은 쓰지 않는다(PLAN 2.5).
+    this.sim.talkers.forEach(({ doorClosed }, i) => this.doors[i]?.setVisible(doorClosed));
+    // 말을 걸 수 있으면 인물의 머리 위에 빈 말풍선을 띄운다. 글은 쓰지 않는다(PLAN 2.5).
     this.bubble.clear();
-    const near = this.sim.nearRecorder;
+    const near = this.sim.nearTalker;
     if (near) drawBubble(this.bubble, near.data);
   }
 
@@ -198,17 +206,18 @@ function keepSide(points: readonly Point[], sign: 1 | -1, limit: number): Point[
   return kept;
 }
 
-/** 기록관의 자리표시 그림. 몸통과 머리, 토리 쪽(왼쪽)을 보는 눈 */
-function drawRecorders(scene: Phaser.Scene, recorders: readonly RecorderData[]): Phaser.GameObjects.Graphics {
-  const g = scene.add.graphics().setDepth(DEPTH.recorder);
-  const { width, height, head } = RECORDER_SIZE;
-  for (const { x, y } of recorders) {
+/** 대화하는 인물의 자리표시 그림. 몸통과 머리, 토리가 오는 쪽(왼쪽)을 보는 눈. 역할마다 색이 다르다. */
+function drawTalkers(scene: Phaser.Scene, talkers: readonly TalkerData[]): Phaser.GameObjects.Graphics {
+  const g = scene.add.graphics().setDepth(DEPTH.talker);
+  const { width, height, head } = TALKER_SIZE;
+  for (const { x, y, role } of talkers) {
     const [left, top] = [toPx(x - width / 2), toPx(y - height)];
     const headY = y - height - head * 0.8;
+    const colors = TALKER_COLORS[role];
     drawFigureEdge(g, x, y, width, height, headY, head);
-    g.fillStyle(RECORDER_COLORS.body).fillRoundedRect(left, top, toPx(width), toPx(height), toPx(width) / 3);
-    g.fillStyle(RECORDER_COLORS.head).fillCircle(toPx(x), toPx(headY), toPx(head));
-    g.fillStyle(RECORDER_COLORS.eye).fillCircle(toPx(x - head * 0.45), toPx(headY - head * 0.1), toPx(head * 0.14));
+    g.fillStyle(colors.body).fillRoundedRect(left, top, toPx(width), toPx(height), toPx(width) / 3);
+    g.fillStyle(colors.head).fillCircle(toPx(x), toPx(headY), toPx(head));
+    g.fillStyle(EYE_COLOR).fillCircle(toPx(x - head * 0.45), toPx(headY - head * 0.1), toPx(head * 0.14));
   }
   return g;
 }
@@ -221,10 +230,10 @@ function drawFigureEdge(g: Phaser.GameObjects.Graphics, x: number, y: number, w:
   g.fillCircle(toPx(x), toPx(headY), toPx(head + e));
 }
 
-/** 친구 NPC 자리. 기록관과 같은 모양에 색만 다른 자리표시다. 토리가 오는 쪽(왼쪽)을 본다. */
+/** 말을 걸 수 없는 친구 NPC 자리(방 4). 대화하는 인물보다 조금 작은 자리표시다. 토리가 오는 쪽(왼쪽)을 본다. */
 function drawNpcs(scene: Phaser.Scene, npcs: readonly NpcData[]): Phaser.GameObjects.Graphics {
-  const g = scene.add.graphics().setDepth(DEPTH.recorder);
-  const { width, height, head } = RECORDER_SIZE;
+  const g = scene.add.graphics().setDepth(DEPTH.talker);
+  const { width, height, head } = TALKER_SIZE;
   for (const { x, y } of npcs) {
     const [w, h] = [width * 0.85, height * 0.8];
     const headY = y - h - head * 0.8;
@@ -260,14 +269,14 @@ function drawDoor(
   return g;
 }
 
-/** 꼬리가 기록관 쪽으로 붙은 둥근 말풍선과 점 세 개 */
-function drawBubble(g: Phaser.GameObjects.Graphics, { x, y }: RecorderData): void {
-  const { height, head } = RECORDER_SIZE;
+/** 꼬리가 인물 쪽으로 붙은 둥근 말풍선과 점 세 개 */
+function drawBubble(g: Phaser.GameObjects.Graphics, { x, y }: TalkerData): void {
+  const { height, head } = TALKER_SIZE;
   const [width, tall] = [toPx(0.42), toPx(0.26)];
   const bottom = toPx(y - height - head * 1.8 - BUBBLE_GAP);
   const [cx, top] = [toPx(x), bottom - tall];
   g.fillStyle(BUBBLE_COLOR, 0.95).fillRoundedRect(cx - width / 2, top, width, tall, tall / 2);
   g.fillTriangle(cx - 6, bottom - 1, cx + 6, bottom - 1, cx, bottom + 8);
-  g.fillStyle(RECORDER_COLORS.eye);
+  g.fillStyle(EYE_COLOR);
   for (const dx of [-1, 0, 1]) g.fillCircle(cx + dx * width * 0.22, top + tall / 2, 3);
 }

@@ -10,7 +10,7 @@ import type { BoxData, BranchData, NpcData, RoomData, Surface, TerrainData } fro
 import type { GameState } from '../state/gameState';
 import { Duel } from './duel';
 import type { DuelEvent } from './duel';
-import { Recorder } from './recorder';
+import { Talker } from './talker';
 import type { ScriptedEvent } from './scripted';
 
 /** 움직이는 물건. 크기는 미터다. */
@@ -30,7 +30,8 @@ export class Room {
   readonly objects: readonly SimObject[];
   /** 꼬리 끝으로 잡을 수 있는 물건과 가지 */
   readonly grabbables: readonly Grabbable[];
-  readonly recorders: readonly Recorder[];
+  /** 대화하는 인물과 그 문 */
+  readonly talkers: readonly Talker[];
   /** 결투장. 이긴 결투는 만들지 않는다. */
   readonly duels: readonly Duel[];
   /** 대본 사건. 저마다 딸린 결투가 진행한다. 이긴 결투의 사건은 만들지 않는다. */
@@ -43,7 +44,7 @@ export class Room {
   private readonly surfaces = new Map<number, Surface>();
 
   /**
-   * state의 회귀 횟수로 놓을 것을 거르고, 말을 건 기록관의 문은 열어 둔다. 이긴 결투(state.duelsWon)와 그 사건은 만들지 않는다.
+   * state의 회귀 횟수로 놓을 것을 거르고, 말을 건 인물의 문은 열어 둔다. 이긴 결투(state.duelsWon)와 그 사건은 만들지 않는다.
    * abilities는 남은 구간의 능력표 줄이고 결투가 토리의 체력 상한과 넉백에 쓴다. emit은 결투가 알리는 일을 받는다.
    */
   constructor(
@@ -64,9 +65,9 @@ export class Room {
       ...this.objects.filter(({ data: box }) => box.grabbable).map(({ body, collider }) => ({ body, collider, fixed: false })),
       ...data.branches.map((branch) => addBranch(physics, branch)),
     ];
-    this.recorders = data.recorders
-      .filter((recorder) => appears(recorder, state.rewinds))
-      .map((recorder) => new Recorder(physics, recorder, state.talkedTo.includes(recorder.id)));
+    this.talkers = data.talkers
+      .filter((talker) => appears(talker, state.rewinds))
+      .map((talker) => new Talker(physics, talker, state.talkedTo.includes(talker.id)));
     this.duels = data.duels
       .filter((duel) => appears(duel, state.rewinds) && !state.duelsWon.includes(duel.id))
       .map((duel) => new Duel(physics, duel, config, abilities, emit, state.rewinds));
@@ -94,10 +95,6 @@ export class Room {
       if (hold.wait <= 1e-9) body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
       hold.wait -= FIXED_DT;
     }
-  }
-
-  recorder(id: string | null): Recorder | null {
-    return this.recorders.find((recorder) => recorder.id === id) ?? null;
   }
 
   /** 실행 중에 바뀐 설정을 반영한다 */

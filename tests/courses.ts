@@ -1,8 +1,8 @@
-import type { DuelData, Point, RecorderData, RoomData, Surface, TerrainData } from '../src/rooms/rooms';
+import type { DuelData, Point, RoomData, SceneData, Surface, TalkerData, TerrainData } from '../src/rooms/rooms';
 
 /**
  * 예전 시험용 방 1과 3의 땅을 테스트에만 남긴 것. 게임의 방 1~3은 2026-12-05에 사용자가 지우기로 했고(물리 엔진을 시험하던 방),
- * 지금도 쓰는 동작(걷기, 기록관과 회귀)을 그 방에서 검사하던 테스트가 이 땅으로 옮겨 왔다. 좌표는 그 방 그대로라 바닥 윗면이 y = 6이다.
+ * 지금도 쓰는 동작(걷기, 대화하는 인물과 문, 저장 지점과 회귀)을 그 방에서 검사하던 테스트가 이 땅으로 옮겨 왔다. 좌표는 그 방 그대로라 바닥 윗면이 y = 6이다.
  * 가지, 상자, 물건은 기획서에 없는 기능(매달리기, 들기)의 것이라 옮기지 않았다.
  */
 
@@ -26,7 +26,7 @@ function stairs(x0: number, h0: number, count: number, run: number, rise: number
 
 const wall = (x0: number, x1: number): TerrainData => ground(x0, x1, WALL_HEIGHT);
 
-const EMPTY = { boxes: [], branches: [], recorders: [], duels: [], events: [], npcs: [], decor: [] };
+const EMPTY = { boxes: [], branches: [], talkers: [], duels: [], events: [], npcs: [], decor: [] };
 
 /** 예전 방 1: 왼쪽부터 평지, 오르막과 내리막, 낮은 턱, 계단, 좁은 발판, 미끄러운 바닥, 끝 벽 순서다. */
 export const MOVE_COURSE: RoomData = {
@@ -57,16 +57,27 @@ export const MOVE_COURSE: RoomData = {
   ],
 };
 
-/** 예전 방 3의 기록관(id 'duel-1')과 문. 토리는 기록관의 1.1m 왼쪽에 오른쪽을 보고 선다. */
-const RECORDER: RecorderData = {
-  id: 'duel-1',
+/** 예전 방 3의 기록관 자리에 선 대화하는 인물과 문. 말을 걸어야 문이 열리고, 말을 걸어도 저장하지 않는다. 대사는 두 줄짜리(#2의 것)를 빌려 쓴다. */
+const TALKER: TalkerData = {
+  id: 'gate-1',
+  role: 'boss',
   ...at(5.5, 0),
-  stand: at(4.4, 0.5),
-  line: '기록관 대사 1',
-  number: '번호 1',
-  time: '시각 1',
+  lines: 'scene-2-boss',
   door: { ...at(6.7, 0), width: 0.3, height: 2.8 },
 };
+
+/** 인물의 1.1m 왼쪽. 여기에 서면 말을 걸 수 있다(몸통 중심). */
+export const NEAR_TALKER: Point = at(4.4, 0.5);
+
+/**
+ * 장면 셋. #1은 처음 자리이고 저장하지 않는다. #2와 #3은 문 오른쪽의 저장 지점이다. 저장하는 띠는 바닥에서 위로 4m다.
+ * #3은 왼쪽을 보고 서게 해, 회귀한 뒤 보는 쪽이 장면을 따르는지 본다.
+ */
+const SCENES: readonly SceneData[] = [
+  { number: 1, pictures: [], entry: { ...at(2, 0), facing: 1 }, arrivalRewinds: 0 },
+  { number: 2, pictures: [], entry: { ...at(8.75, 0), facing: 1 }, save: { ...at(8, 4), width: 1.5, height: 4.5 }, arrivalRewinds: 0 },
+  { number: 3, pictures: [], entry: { ...at(11.25, 0), facing: -1 }, save: { ...at(10.5, 4), width: 1.5, height: 4.5 }, arrivalRewinds: 1 },
+];
 
 const DUEL: DuelData = {
   id: 'duel-1',
@@ -79,13 +90,14 @@ const DUEL: DuelData = {
   numbers: ['번호 1', '번호 2'],
 };
 
-/** 예전 방 3: 왼쪽부터 기록관과 문, 짧은 길, 결투장 순서다. 방 번호도 그대로 3이다. */
-export const RECORDER_COURSE: RoomData = {
+/** 예전 방 3: 왼쪽부터 대화하는 인물과 문, 저장 지점 둘, 짧은 길, 결투장 순서다. 방 번호도 그대로 3이다. */
+export const TALKER_COURSE: RoomData = {
   ...EMPTY,
   number: 3,
   bounds: { left: -0.5, top: -3, right: 33.5, bottom: FLOOR_BOTTOM_Y },
   spawn: at(2, 0.5),
   terrain: [wall(-1.5, 0), ground(0, 13), ground(13, 15.6, -0.5), ground(15.6, 33), wall(33, 34.5)],
-  recorders: [RECORDER],
+  talkers: [TALKER],
   duels: [DUEL],
+  scenes: SCENES,
 };

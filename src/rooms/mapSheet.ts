@@ -102,7 +102,7 @@ export interface StandBody {
   nudgeStep: number;
   /** 옆으로 옮길 때 같은 땅으로 보는 높이 차(m) */
   sameGround: number;
-  /** 결투장 벽의 두께와 높이(m). 결투가 시작되면 닫히는 벽이라, 열려 있어도 그 자리에는 서지 않는다(기록관의 문도 같다). */
+  /** 결투장 벽의 두께와 높이(m). 결투가 시작되면 닫히는 벽이라, 열려 있어도 그 자리에는 서지 않는다(대화하는 인물의 문도 같다). */
   duelWall: { width: number; height: number };
 }
 
@@ -187,11 +187,11 @@ const box = (left: number, right: number, top: number, bottom: number): TerrainD
 });
 
 /**
- * 땅과, 땅처럼 막는 것. 기록관의 문과 결투장의 양쪽 벽은 열리거나 닫히지만, 열려 있어도 그 자리에는 서지 않는다.
+ * 땅과, 땅처럼 막는 것. 대화하는 인물의 문과 결투장의 양쪽 벽은 열리거나 닫히지만, 열려 있어도 그 자리에는 서지 않는다.
  * 2026-12-05에 방 4의 문 자리를 눌렀더니 토리가 문에 밀려 0.86m 옆에 섰다.
  */
 function solids(room: RoomData, { duelWall }: StandBody): TerrainData[] {
-  const doors = room.recorders.flatMap(({ door }) => (door ? [box(door.x - door.width / 2, door.x + door.width / 2, door.y - door.height, door.y)] : []));
+  const doors = room.talkers.flatMap(({ door }) => (door ? [box(door.x - door.width / 2, door.x + door.width / 2, door.y - door.height, door.y)] : []));
   const walls = room.duels.flatMap(({ left, right, floorY }) =>
     [left, right].map((x) => box(x - duelWall.width / 2, x + duelWall.width / 2, floorY - duelWall.height, floorY)),
   );

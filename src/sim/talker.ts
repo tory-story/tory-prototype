@@ -1,30 +1,30 @@
 import RAPIER from '@dimforge/rapier2d-compat';
+import { dialogueLines, TALKER_NAMES } from '../config/dialogue';
 import type { GameConfig } from '../config/defaults';
 import { collisionGroups } from '../physics/groups';
 import type { PhysicsWorld } from '../physics/world';
-import type { Point, RecorderData } from '../rooms/rooms';
+import type { Point, TalkerData } from '../rooms/rooms';
 
 /** 화면에 띄울 대사 한 줄 */
 export interface Dialogue {
-  /** 말하는 기록관의 id */
-  recorder: string;
+  /** 말을 건 인물의 id */
+  talker: string;
+  /** 이름 칸. 비어 있으면 이름 칸을 띄우지 않는다. */
   speaker: string;
   text: string;
 }
 
-/** 대화 상자의 이름 칸. 기록관은 기획에 있는 역할 이름이다. */
-const SPEAKER = '기록관';
-
 /**
- * 방에 놓인 기록관 하나와 그 문(PLAN 7.8). 문은 지형처럼 몸, 꼬리, 물건을 모두 막는다.
- * 문이 열려 있는지는 상태의 talkedTo가 정하므로, 회귀로 방을 다시 만들면 체크포인트 때의 모습으로 돌아간다.
+ * 방에 놓인 대화하는 인물 하나와 그 문(PLAN 7.8). 문은 지형처럼 몸, 꼬리, 물건을 모두 막는다.
+ * 문이 열려 있는지는 상태의 talkedTo가 정하므로, 회귀로 방을 다시 만들면 저장한 때의 모습으로 돌아간다.
+ * 말을 걸어도 저장하지 않는다. 저장은 장면의 입구가 맡는다(sim/simulation.ts의 passSavePoints).
  */
-export class Recorder {
-  readonly data: RecorderData;
+export class Talker {
+  readonly data: TalkerData;
   private readonly world: RAPIER.World;
   private door: RAPIER.Collider | null = null;
 
-  constructor(physics: PhysicsWorld, data: RecorderData, doorOpen: boolean) {
+  constructor(physics: PhysicsWorld, data: TalkerData, doorOpen: boolean) {
     this.data = data;
     this.world = physics.raw;
     if (data.door && !doorOpen) {
@@ -51,13 +51,18 @@ export class Recorder {
   }
 
   /** 토리의 몸통 중심이 감지 영역 안에 있는지 */
-  hears({ x, y }: Point, { recorder }: GameConfig): boolean {
-    return Math.abs(x - this.data.x) <= recorder.talkRange && Math.abs(y - this.data.y) <= recorder.talkHeight;
+  hears({ x, y }: Point, { talk }: GameConfig): boolean {
+    return Math.abs(x - this.data.x) <= talk.talkRange && Math.abs(y - this.data.y) <= talk.talkHeight;
   }
 
-  /** 번호와 시각을 넣은 대사 */
-  dialogue(): Dialogue {
-    const { id, line, number, time } = this.data;
-    return { recorder: id, speaker: SPEAKER, text: line.replaceAll('{번호}', number).replaceAll('{시각}', time) };
+  /** 이 인물의 대사를 처음 줄부터 차례로. 줄마다 이름 칸이 따로다(config/dialogue.ts). */
+  dialogue(): Dialogue[] {
+    const { id, role, lines } = this.data;
+    const name = TALKER_NAMES[role];
+    return dialogueLines(lines).map((line) => ({
+      talker: id,
+      speaker: line.speaker === undefined ? name : (line.speaker ?? ''),
+      text: line.text,
+    }));
   }
 }

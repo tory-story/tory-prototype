@@ -53,7 +53,7 @@ describe('등록장 길(방 4)', () => {
     expect(DEFAULT_ROOM).toBe(5);
     expect(parseShare('').room).toBe(5);
     expect(parseShare('?room=4').room).toBe(4);
-    expect(GI.recorders[0].door).not.toBeNull();
+    expect(GI.talkers[0].door).not.toBeNull();
   });
 
   it('열매는 토리가 다가가기 전에는 매달려 있고, 지나가면 차례로 떨어진다', () => {
@@ -154,7 +154,7 @@ describe('등록장 길(방 4)', () => {
 });
 
 /**
- * 체험판의 흐름(기록관, 결투 1, 대본 사건, 버둥거려 자르기, 회귀, 재도전, 이기면 "체험판 끝")이 되는 방.
+ * 체험판의 흐름(문을 여는 인물, 결투 1, 대본 사건, 버둥거려 자르기, 회귀, 재도전, 이기면 "체험판 끝")이 되는 방.
  * 방 5는 주소에 방이 없으면 여는 방이고(PLAN 10절 묶음 가-2a), 방 4는 12월 2일 수업에 낸 체험판의 방이다.
  */
 const DEMO_ROOMS = [
@@ -164,15 +164,19 @@ const DEMO_ROOMS = [
 
 describe('체험판의 흐름', () => {
   for (const [name, room] of DEMO_ROOMS) for (const scheme of ['A', 'B'] as const) {
-    it(`${name}, ${scheme} 방식: 기록관에게 말을 걸고 결투 1에 들어가면 구조물에 깔리고, 버둥거리면 기록관 앞으로 돌아와 다시 할 수 있다`, () => {
-      const [recorder] = room.recorders;
-      const run = new Walker(scheme, { ...room, spawn: recorder.stand });
+    it(`${name}, ${scheme} 방식: 인물에게 말을 걸고 결투 1에 들어가면 구조물에 깔리고, 버둥거리면 처음 자리로 돌아와 다시 말을 걸고 들어갈 수 있다`, () => {
+      // 결투장 앞의 인물(방의 마지막 인물) 앞에서 시작한다. 이 자리는 저장 지점(#9의 입구)을 지난 뒤라 회귀하면 처음 자리로 돌아온다.
+      const host = room.talkers[room.talkers.length - 1];
+      const stand = { x: host.x - 1.1, y: host.y - 0.5 };
+      const run = new Walker(scheme, { ...room, spawn: stand });
       const talk = (): void => {
         run.input.pressed.interact = true;
         run.seconds(FIXED_DT);
       };
+      const door = () => run.sim.talkers.find(({ id }) => id === host.id)!;
       talk();
       talk();
+      expect(door().doorClosed).toBe(false);
       run.input.moveX = 1;
       run.seconds(3);
       run.input.moveX = 0;
@@ -185,12 +189,15 @@ describe('체험판의 흐름', () => {
       });
       run.input.moveX = 0;
       run.seconds(DEFAULTS.cut.rewindSeconds + wakeTotal(DEFAULTS.cut) + 0.2);
-      expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1, recorder: recorder.id });
-      expect(Math.abs(run.center.x - recorder.stand.x)).toBeLessThan(0.5);
-      // 방 5에서는 결투장 바닥보다 2.9m 높은 윗단의 기록관 앞이다
-      expect(Math.abs(run.center.y - recorder.stand.y)).toBeLessThan(0.5);
-      expect(run.sim.dialogue?.recorder).toBe(recorder.id);
-      // 문은 열린 채로 남아 있어 대사를 닫고 바로 다시 들어갈 수 있다
+      expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1, checkpoints: [], talkedTo: [] });
+      expect(Math.abs(run.center.x - stand.x)).toBeLessThan(0.5);
+      // 방 5에서는 결투장 바닥보다 2.9m 높은 윗단의 인물 앞이다
+      expect(Math.abs(run.center.y - stand.y)).toBeLessThan(0.5);
+      // 눈을 떠도 대사는 뜨지 않는다. 말을 걸기 전으로 돌아와 문이 다시 닫혀 있고, 다시 말을 걸면 열린다.
+      expect(run.sim.dialogue).toBeNull();
+      expect(door().doorClosed).toBe(true);
+      talk();
+      expect(run.sim.dialogue?.talker).toBe(host.id);
       talk();
       run.input.moveX = 1;
       run.seconds(3);

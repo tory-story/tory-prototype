@@ -188,7 +188,7 @@ export interface GameConfig extends OpponentGroups {
     armature: number;
     friction: number;
   };
-  recorder: {
+  talk: {
     talkRange: number;
     talkHeight: number;
   };
@@ -507,8 +507,8 @@ export const DEFAULTS: GameConfig = {
   cut: {
     holdSeconds: 1, // 디버그 키 Q를 이만큼 누르고 있으면 자른다(PLAN 7.10)
     rewindSeconds: 2, // 잘린 꼬리가 꿈틀거린 뒤 회귀할 때까지(PLAN 7.4)
-    // 회귀 연출(2026-12-04 사용자 요청). 꿈틀거림이 끝나 갈 때 화면이 어두워지고, 깜깜한 동안 기록관 앞으로 돌아간 뒤
-    // 눈을 꿈뻑이며 뜬다. 눈을 다 뜰 때까지 조작을 막고, 기록관의 대사는 눈을 다 뜬 뒤에 띄운다. 시간과 횟수는 자리값이다.
+    // 회귀 연출(2026-12-04 사용자 요청). 꿈틀거림이 끝나 갈 때 화면이 어두워지고, 깜깜한 동안 마지막 저장 지점으로 돌아간 뒤
+    // 눈을 꿈뻑이며 뜬다. 눈을 다 뜰 때까지 조작을 막는다. 시간과 횟수는 자리값이다.
     fadeSeconds: 0.6, // 꿈틀거림이 끝나기 이만큼 전부터 어두워진다
     darkSeconds: 0.5, // 회귀한 뒤 깜깜한 채 있는 시간
     wakeSeconds: 2.2, // 눈을 꿈뻑이기 시작해 다 뜰 때까지
@@ -525,8 +525,8 @@ export const DEFAULTS: GameConfig = {
     armature: 0.02, // kg·m². 마디마다 더하는 회전 관성. 0이면 가벼운 마디들의 모터가 풀리지 않아 구겨진다(known-issues 12번)
     friction: 0.5,
   },
-  recorder: {
-    talkRange: 1.4, // 기록관 발밑에서 토리 몸통 중심까지 가로로 이 안이면 말을 걸 수 있다
+  talk: {
+    talkRange: 1.4, // 인물의 발밑에서 토리 몸통 중심까지 가로로 이 안이면 말을 걸 수 있다
     talkHeight: 1.5, // 세로로 이 안이면 말을 걸 수 있다. 발판 위아래에 있으면 걸지 못한다
   },
   duel: {
@@ -564,8 +564,8 @@ export const DEFAULTS: GameConfig = {
     forceFirst: true, // 회귀 0번에는 반드시 깔린다. 예고와 낙하 동안 토리보다 두 배 빠르게 따라가고, 사건 전에는 두 참가자의 체력이 1 밑으로 내려가지 않는다(PLAN 7.8)
     foeBacksOff: true, // 예고하고 떨어지는 동안 상대가 공격을 멈추고 물러난다. 벽과 상대 사이에 몰려 있어도 비킬 자리가 생긴다
     pinCount: true, // 깔려 있는 동안 심판이 센다. 끄면 자를 구간이 있는 한 세지 않는다
-    repinCuts: true, // 회귀한 뒤 또 깔리면 처음처럼 버둥거려 자른다. 끄면 자르지 않고 기록관 앞으로 돌아가 다시 한다(11.1의 4번)
-    retrySeconds: 1.5, // repinCuts를 끈 때, 다시 깔린 뒤 기록관 앞으로 돌아갈 때까지
+    repinCuts: true, // 회귀한 뒤 또 깔리면 처음처럼 버둥거려 자른다. 끄면 자르지 않고 마지막 저장 지점으로 돌아가 다시 한다(11.1의 4번)
+    retrySeconds: 1.5, // repinCuts를 끈 때, 다시 깔린 뒤 마지막 저장 지점으로 돌아갈 때까지
     pinSeconds: 0.15, // 깔린 몸이 구조물 밑으로 끌려 들어가는 시간
     lingerSeconds: 1, // 빗나간 구조물이 바닥에 남아 있다가 사라질 때까지
   },
@@ -850,8 +850,8 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'cut.linkMass': { label: '잘린 마디 질량 (kg)', min: 0.02, max: 0.4, step: 0.01 },
   'cut.armature': { label: '잘린 마디 회전 관성', min: 0.003, max: 0.1, step: 0.001 },
   'cut.friction': { label: '잘린 꼬리 마찰', min: 0, max: 2, step: 0.01 },
-  'recorder.talkRange': { label: '말 거는 가로 거리 (m)', min: 0.3, max: 4, step: 0.05 },
-  'recorder.talkHeight': { label: '말 거는 세로 거리 (m)', min: 0.3, max: 4, step: 0.05 },
+  'talk.talkRange': { label: '말 거는 가로 거리 (m)', min: 0.3, max: 4, step: 0.05 },
+  'talk.talkHeight': { label: '말 거는 세로 거리 (m)', min: 0.3, max: 4, step: 0.05 },
   'duel.toriHealth': { label: '토리 체력', min: 1, max: 500, step: 1, rebuild: true },
   'duel.regenPerSecond': { label: '체력 회복 (1초에)', min: 0, max: 20, step: 0.5 },
   'duel.startSeconds': { label: '싸움 시작까지 (초)', min: 0, max: 5, step: 0.1 },
@@ -976,7 +976,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   grab: '잡기와 걸기',
   hit: '휘둘러 치기',
   cut: '꼬리 자르기와 회귀',
-  recorder: '기록관',
+  talk: '대화하는 인물',
   duel: '결투',
   ...OPPONENT_LABELS,
   scripted: '대본 사건',

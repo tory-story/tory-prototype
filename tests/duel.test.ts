@@ -8,7 +8,7 @@ import { Simulation } from '../src/sim/simulation';
 import { tailOverlaps } from '../src/sim/strike';
 import type { GameState } from '../src/state/gameState';
 import { wakeTotal } from '../src/state/rewind';
-import { alternateKeys, Duelist, duelRoom, faceToFace, PASSIVE, RECORDER } from './duelist';
+import { alternateKeys, Duelist, duelRoom, faceToFace, PASSIVE, START } from './duelist';
 import { ground, room } from './testRooms';
 import { linkCount } from '../src/tori/sections';
 
@@ -81,7 +81,7 @@ describe('꼬리 타격 피해', () => {
 });
 
 describe('쓰러짐, 심판 카운트, 버둥거림', () => {
-  /** 기록관에게 말을 건 뒤 결투장으로 걸어가 한 번 맞고 쓰러진다(토리 체력 1) */
+  /** 인물에게 말을 건 뒤 결투장으로 걸어가 한 번 맞고 쓰러진다(토리 체력 1) */
   function knockedDown(scheme: Scheme, initial: Partial<GameState> = {}): Duelist {
     const run = new Duelist(scheme, duelRoom(), { 'duel.toriHealth': 1 }, initial);
     run.pressE().pressE();
@@ -95,7 +95,7 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
   }
 
   for (const scheme of ['A', 'B'] as const) {
-    it(`${scheme} 방식: 버둥거림 게이지가 차면 꼬리가 끊기고 마지막 기록관 앞으로 회귀한다`, () => {
+    it(`${scheme} 방식: 버둥거림 게이지가 차면 꼬리가 끊기고 처음 자리로 회귀한다(저장 지점이 없는 방)`, () => {
       const run = knockedDown(scheme);
       run.seconds(1, alternateKeys(run));
       expect(run.duel.gauge.value).toBeGreaterThan(0.5);
@@ -107,8 +107,8 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
       run.seconds(DEFAULTS.cut.rewindSeconds + wakeTotal(DEFAULTS.cut) + 0.1);
       expect(run.events).toContain('rewind');
       expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });
-      expect(Math.abs(run.center.x - RECORDER.stand.x)).toBeLessThan(0.5);
-      expect(run.sim.dialogue?.text).toBe(RECORDER.line);
+      expect(Math.abs(run.center.x - START.x)).toBeLessThan(0.5);
+      expect(run.sim.dialogue).toBeNull();
       expect(run.sim.tori.downed).toBe(false);
       expect(run.duel.phase).toBe('waiting');
       expect(run.foe.health).toBe(run.foe.maxHealth);

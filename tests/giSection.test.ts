@@ -13,6 +13,9 @@ beforeAll(() => initPhysics());
 // 기 구간(방 5, PLAN 10절 묶음 가-1과 가-2a). 좌표는 피그마 px을 150으로 나눈 미터다.
 const m = (px: number): number => px / 150;
 
+/** #4의 인물에게 말을 걸어 문을 연 상태. 문 왼쪽에서 시작해 길만 보는 테스트가 문에 막히지 않게 한다. */
+const DOOR_OPEN: Partial<GameState> = { talkedTo: ['scene-4-boss'] };
+
 /** 결투장 윗단의 오른쪽 끝. 여기서 결투장 바닥으로 2.9m 내려선다. */
 const STEP_EDGE = m(15317);
 
@@ -24,7 +27,7 @@ class Walker {
     this.sim = new Simulation(cloneConfig(DEFAULTS), roomData, 'B', initial);
   }
 
-  /** E를 한 번 누른다. 기록관 앞이면 말을 걸고, 대사가 떠 있으면 닫는다. */
+  /** E를 한 번 누른다. 인물 앞이면 말을 걸고, 대사가 떠 있으면 다음 줄로 넘기거나 닫는다. */
   talk(): void {
     this.input.pressed.interact = true;
     this.sim.step(this.input);
@@ -96,6 +99,16 @@ describe('기 구간(방 5)', () => {
     }
   });
 
+  it('장면 열 개가 모두 들어서는 자리를 갖고, 그 자리가 땅 위 0.1m 안이다', () => {
+    const scenes = GI_SECTION.scenes ?? [];
+    expect(scenes.length).toBe(10);
+    for (const { number, entry } of scenes) {
+      // 들어서는 자리는 발밑이다. 0.5m 위에서 아래로 쏜다.
+      const off = Math.abs(rayToTerrain(colliders(), { x: entry.x, y: entry.y - 0.5 }, down, 2) - 0.5);
+      expect({ number, onGround: off <= 0.1 }).toEqual({ number, onGround: true });
+    }
+  });
+
   it('방의 테두리에 빠져나갈 구멍이 없다', () => {
     const { bounds } = GI_SECTION;
     // 위에서 아래로 쏘면 어느 자리든 방의 아래 경계 전에 땅에 닿는다
@@ -137,7 +150,7 @@ describe('기 구간(방 5)', () => {
   });
 
   it('정해 둔 입력으로 가운데 복도 셋을 지나 등이 달린 방 바닥의 구멍 앞에 닿는다', () => {
-    const run = new Walker({ ...GI_SECTION, spawn: { x: m(-1554), y: m(669) - 0.5 } });
+    const run = new Walker({ ...GI_SECTION, spawn: { x: m(-1554), y: m(669) - 0.5 } }, DOOR_OPEN);
     expect(run.walk(1, 30, () => run.center.x >= m(7050))).toBe(true);
     expect(run.center.y).toBeLessThan(m(738));
     expect(run.center.y).toBeGreaterThan(m(738) - 1);
@@ -180,7 +193,7 @@ describe('기 구간(방 5)', () => {
   it('임시 계단 둘을 뛰어 긴 발판에 오른다: 방향 키를 누른 채 발판 끝 가까이에서 뛰기만 한다', () => {
     for (const lead of LEADS) {
       for (const release of [true, false]) {
-        const run = new Walker({ ...GI_SECTION, spawn: { x: m(3900), y: m(719) - 0.5 } });
+        const run = new Walker({ ...GI_SECTION, spawn: { x: m(3900), y: m(719) - 0.5 } }, DOOR_OPEN);
         expect({ lead, release, first: leap(run, SHAFT_ROUTE[0], SHAFT_ROUTE[0].left - 1.5, 1, release) }).toEqual({ lead, release, first: true });
         runRoute(run, SHAFT_ROUTE.slice(0, 3), lead, release);
       }
@@ -380,41 +393,67 @@ describe('기 구간(방 5)', () => {
     }
   });
 
-  it('기록관과 문이 결투장 윗단의 땅 위 0.1m 안에 있고, 회귀하면 서는 자리는 땅에서 0.5m 위다', () => {
-    const [recorder] = GI_SECTION.recorders;
-    const { door } = recorder;
-    if (!door) throw new Error('결투장 앞 기록관에 문이 없다');
+  it('대화하는 인물 다섯과 문 둘이 땅 위 0.1m 안에 있고, 결투장 앞의 문은 윗단의 끝보다 왼쪽이다', () => {
     // (x, y)에서 땅까지의 높이. 0.5m 위에서 아래로 쏜다.
     const height = (x: number, y: number): number => rayToTerrain(colliders(), { x, y: y - 0.5 }, down, 2) - 0.5;
-    expect(Math.abs(height(recorder.x, recorder.y))).toBeLessThanOrEqual(0.1);
-    expect(Math.abs(height(door.x, door.y))).toBeLessThanOrEqual(0.1);
-    expect(Math.abs(height(recorder.stand.x, recorder.stand.y) - 0.5)).toBeLessThanOrEqual(0.1);
-    // 토리, 기록관, 문, 내려서는 곳, 결투장 순서다
-    expect(recorder.stand.x).toBeLessThan(recorder.x);
-    expect(recorder.x).toBeLessThan(door.x);
-    expect(door.x + door.width / 2).toBeLessThan(STEP_EDGE);
+    expect(GI_SECTION.talkers.map(({ id }) => id)).toEqual(['scene-1-friend', 'scene-2-boss', 'scene-3-family', 'scene-4-boss', 'scene-10-host']);
+    for (const { id, x, y, door } of GI_SECTION.talkers) {
+      expect({ id, off: Math.abs(height(x, y)) <= 0.1 }).toEqual({ id, off: true });
+      if (door) {
+        expect({ id, off: Math.abs(height(door.x, door.y)) <= 0.1 }).toEqual({ id, off: true });
+        // 토리, 인물, 문 순서다
+        expect(x).toBeLessThan(door.x);
+      }
+    }
+    expect(GI_SECTION.talkers.filter(({ door }) => door).map(({ id }) => id)).toEqual(['scene-4-boss', 'scene-10-host']);
+    // 인물, 문, 내려서는 곳, 결투장 순서다
+    const host = GI_SECTION.talkers[4];
+    expect(host.door!.x + host.door!.width / 2).toBeLessThan(STEP_EDGE);
     expect(STEP_EDGE).toBeLessThan(GI_ARENA.left);
     const [duel] = GI_SECTION.duels;
     expect(duel).toMatchObject({ ...GI_ARENA, endsDemo: true });
     expect(GI_SECTION.events.map(({ duel: id }) => id)).toEqual([duel.id]);
   });
 
-  it('정해 둔 입력으로 시작 자리에서 기록관을 지나 결투장에 들어선다', () => {
+  it('#4의 문은 큰 방의 위 끝까지 막아, 임시 발판에서 뛰어도 넘지 못한다', () => {
+    const { door } = GI_SECTION.talkers[3];
+    const upper = GI_SECTION.backdrops?.find(({ file }) => file === 'gi-hall-2-upper');
+    if (!door || !upper) throw new Error('#4의 문이나 큰 방 윗부분의 그림이 없다');
+    expect(door.y - door.height).toBeLessThanOrEqual(upper.y + 1e-9);
+    // 문 바로 왼쪽의 임시 발판 꼭대기(바닥에서 11.5m 위)에서 오른쪽으로 뛰어도 문을 넘지 못한다
+    const run = new Walker({ ...GI_SECTION, spawn: { x: door.x - 1.5, y: door.y - 12 } });
+    run.input.pressed.jump = true;
+    expect(run.walk(1, 6, () => run.center.x > door.x)).toBe(false);
+  });
+
+  it('정해 둔 입력으로 시작 자리에서 #4의 인물과 결투장 앞의 인물을 지나 결투장에 들어선다', () => {
     const run = new Walker(GI_SECTION);
-    const [recorder] = GI_SECTION.recorders;
-    const doorX = recorder.door?.x ?? Infinity;
-    // 마을과 가운데 복도 둘을 지나 큰 기계가 있는 복도의 끝까지 걷고, 임시 계단과 긴 발판, 세로 통로를 올라 위층 복도 입구에 선다
-    expect(run.walk(1, 60, () => run.center.x >= m(4200))).toBe(true);
+    const [, , , boss, host] = GI_SECTION.talkers;
+    // 마을과 가운데 복도를 걸어 #4의 인물 앞에 닿는다. #2의 입구를 지나며 저장된다. 말을 걸기 전에는 문에 막힌다.
+    expect(run.walk(1, 60, () => run.sim.nearTalker?.id === boss.id)).toBe(true);
+    expect(run.sim.state.checkpoints).toEqual([2]);
+    expect(run.walk(1, 3, () => run.center.x > boss.door!.x)).toBe(false);
+    run.input.moveX = 0;
+    run.talk();
+    expect(run.sim.dialogue).toMatchObject({ talker: boss.id, speaker: '나루' });
+    expect(run.sim.savedScene).toBe(2);
+    expect(run.sim.checkpoint.timeline.talkedTo).toEqual([]);
+    run.talk();
+    expect(run.sim.dialogue).toBeNull();
+    // 큰 기계가 있는 복도의 끝까지 걷고, 임시 계단과 긴 발판, 세로 통로를 올라 위층 복도 입구에 선다
+    expect(run.walk(1, 20, () => run.center.x >= m(4200))).toBe(true);
     climbShaft(run);
-    // 위층 복도를 걸어 기록관 앞에 닿는다. 말을 걸기 전에는 문에 막혀 결투장으로 내려서지 못하고 윗단 위에 남는다.
-    expect(run.walk(1, 40, () => run.sim.nearRecorder?.id === recorder.id)).toBe(true);
-    expect(run.walk(1, 2, () => run.center.x > doorX)).toBe(false);
+    // 위층 복도를 걸어 결투장 앞의 인물에게 닿는다. 말을 걸기 전에는 문에 막혀 결투장으로 내려서지 못하고 윗단 위에 남는다.
+    expect(run.walk(1, 40, () => run.sim.nearTalker?.id === host.id)).toBe(true);
+    expect(run.walk(1, 2, () => run.center.x > host.door!.x)).toBe(false);
     expect(run.center.y).toBeLessThan(m(-1889));
     // 말을 걸면 문이 열리고 대사가 뜬다. 한 번 더 누르면 대사가 닫힌다.
     run.input.moveX = 0;
     run.talk();
-    expect(run.sim.dialogue?.recorder).toBe(recorder.id);
-    expect(run.sim.state).toMatchObject({ room: 5, recorder: recorder.id, talkedTo: [recorder.id] });
+    expect(run.sim.dialogue).toMatchObject({ talker: host.id, speaker: '경기 staff' });
+    // 열쇠 문(묶음 파)이 없는 지금은 #7을 들르지 않고 #9의 입구를 지난다
+    expect(run.sim.state).toMatchObject({ room: 5, checkpoints: [2, 9], talkedTo: [boss.id, host.id] });
+    expect(run.sim.checkpoint.timeline).toMatchObject({ checkpoints: [2, 9], talkedTo: [boss.id] });
     run.talk();
     expect(run.sim.dialogue).toBeNull();
     // 윗단에서 결투장 바닥으로 내려서 걸어 들어가면 결투가 시작된다
@@ -424,12 +463,12 @@ describe('기 구간(방 5)', () => {
   });
 
   it('결투 1을 이긴 뒤에는 위층 복도를 지나 결투장에 내려가고, 구간 끝의 출구에 닿는다', () => {
-    // 기록관에게 말을 걸어 문이 열려 있고, 결투 1을 이겨 상대가 없다. 지금은 결투 1을 이기면 체험판이 끝나 출구까지 오지 않는다.
-    const [recorder] = GI_SECTION.recorders;
+    // 결투장 앞의 인물에게 말을 걸어 문이 열려 있고, 결투 1을 이겨 상대가 없다. 지금은 결투 1을 이기면 체험판이 끝나 출구까지 오지 않는다.
+    const host = GI_SECTION.talkers[4];
     const [duel] = GI_SECTION.duels;
     const run = new Walker(
       { ...GI_SECTION, spawn: { x: m(7400), y: m(-1889) - 0.5 } },
-      { recorder: recorder.id, talkedTo: [recorder.id], duelsWon: [duel.id] },
+      { talkedTo: [host.id], duelsWon: [duel.id] },
     );
     expect(run.sim.duels).toEqual([]);
     expect(run.walk(1, 40, () => run.center.x >= GI_ARENA.left && run.center.y > GI_ARENA.floorY - 1)).toBe(true);
@@ -590,7 +629,7 @@ function leap(run: Walker, to: Box, jumpAt: number, dir: number, release = true)
 function jumpWindow(start: Point, to: Box, dir: number, from: number, until: number): number {
   let count = 0;
   for (let x = from; (until - x) * dir >= 0; x += dir * 0.05) {
-    const run = new Walker({ ...GI_SECTION, spawn: start });
+    const run = new Walker({ ...GI_SECTION, spawn: start }, DOOR_OPEN);
     run.walk(0, 40 * FIXED_DT, () => false);
     if (leap(run, to, x, dir)) count += 1;
   }

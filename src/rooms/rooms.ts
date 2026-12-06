@@ -1,3 +1,4 @@
+import type { DialogueKey, TalkerRole } from '../config/dialogue';
 import type { OpponentKind } from '../config/opponents';
 import { GI_SECTION } from './giSection';
 
@@ -106,22 +107,42 @@ export interface DoorData {
 }
 
 /**
- * 기록관(PLAN 7.8). 감지 영역에 들어가 E를 누르면 말을 건다. 말을 건 순간이 회귀 지점이 된다는 것은 화면에 알리지 않는다.
- * 대사에 {번호}와 {시각}을 적으면 number와 time으로 바뀐다. 글은 모두 자리표시다.
+ * 대화하는 인물(PLAN 2.1, 7.8). 감지 영역에 들어가 E를 누르면 말을 걸고, E를 누를 때마다 다음 줄로 넘어간다.
+ * 말을 걸어도 저장하지 않는다. 회귀 지점은 장면의 입구다(SceneData). 2026-12-06 전에는 말을 걸 때 저장하는 기록관이었다.
+ * 이름과 대사는 config/dialogue.ts에 있고, 기획 담당의 글 그대로다.
  */
-export interface RecorderData extends Appearance {
-  /** 상태에 이 이름으로 적힌다. 방이 달라도 겹치면 안 된다. */
+export interface TalkerData extends Appearance {
+  /** 상태(talkedTo)에 이 이름으로 적힌다. 방이 달라도 겹치면 안 된다. */
   id: string;
+  /** 역할. 대화 상자의 이름과 자리표시 도형의 색을 정한다. */
+  role: TalkerRole;
   /** 발밑 가운데 */
   x: number;
   y: number;
-  /** 회귀하면 토리가 서는 자리(몸통 중심) */
-  stand: Point;
-  line: string;
-  number: string;
-  time: string;
-  /** 말을 걸어야 지나갈 수 있는 기록관이면 앞길을 막는 문 */
+  /** 대사 목록의 이름(config/dialogue.ts의 DIALOGUES) */
+  lines: DialogueKey;
+  /** 말을 걸어야 지나갈 수 있는 인물이면 앞길을 막는 문 */
   door: DoorData | null;
+}
+
+/**
+ * 장면(PLAN 2.8, 10절 묶음 카). 기획 담당의 장면별 정리의 #1~#10이고, 저장과 배치와 디버그의 단위다.
+ * 방 데이터는 장면마다 쪼개지 않는다. 장면은 맵 그림 한두 장에 대응하고, 화면이 끊기는 자리는 sceneCuts가 따로 정한다.
+ */
+export interface SceneData {
+  /** 장면 번호. 길을 가는 순서와 같다(#8 뒤에 #7을 되돌아 나와 #9로 간다). */
+  number: number;
+  /** 이 장면의 맵 그림(backdrops의 file) */
+  pictures: readonly string[];
+  /** 들어서는 자리. (x, y)는 발밑 가운데(땅 윗면)이고, facing은 보는 쪽(오른쪽 1, 왼쪽 -1)이다. 회귀와 장면 건너뛰기가 여기에 세운다. */
+  entry: { x: number; y: number; facing: 1 | -1 };
+  /**
+   * 저장 지점이면 그 네모. 토리의 몸통 중심이 이 안에 처음 들어설 때 저장하고 화면에는 알리지 않는다(PLAN 2.2).
+   * 한 타임라인에서 한 번만 저장하므로, 되돌아 지나가도 회귀 지점이 뒤로 가지 않는다.
+   */
+  save?: AreaData;
+  /** 걸어서 이 장면에 왔을 때의 회귀 횟수. 디버그의 장면 건너뛰기가 이 값으로 상태를 맞춘다(rooms/scenes.ts). */
+  arrivalRewinds: number;
 }
 
 /** 꼬리를 걸고 매달리는 가지. 몸이나 물건과는 부딪히지 않는다. */
@@ -199,7 +220,8 @@ export interface RoomData {
   terrain: readonly TerrainData[];
   boxes: readonly BoxData[];
   branches: readonly BranchData[];
-  recorders: readonly RecorderData[];
+  /** 대화하는 인물 */
+  talkers: readonly TalkerData[];
   duels: readonly DuelData[];
   events: readonly ScriptedEventData[];
   npcs: readonly NpcData[];
@@ -208,6 +230,8 @@ export interface RoomData {
   backdrops?: readonly BackdropData[];
   /** 다음 방으로 가는 출구 */
   exits?: readonly ExitData[];
+  /** 장면 목록(PLAN 2.8). 없으면 저장 지점이 없는 방이고, 회귀하면 처음 자리로 돌아간다. */
+  scenes?: readonly SceneData[];
   /** 장면이 끊기는 선(PLAN 10절 묶음 차). 방 데이터는 나누지 않고, 화면만 선에서 끊는다. */
   sceneCuts?: readonly SceneCutData[];
   /** 배경 그림 가운데 토리 앞에 한 번 더 그리는 부분(맵 끝의 검은 구조물) */
@@ -292,17 +316,15 @@ function box(x: number, width: number, height = width, h = 0, grabbable = false)
 }
 
 /**
- * 기록관과 그 앞에 서는 자리. 토리는 기록관의 왼쪽에 오른쪽을 보고 선다.
- * gateX를 주면 그 자리에 문을 세워, 말을 걸기 전까지 지나가지 못한다.
+ * 대화하는 인물. gateX를 주면 그 자리에 문을 세워, 말을 걸기 전까지 지나가지 못한다.
+ * 방 4는 장면이 없는 시험용 방이라 인물과 대사는 방 5의 경기 진행자 것을 빌려 쓴다.
  */
-function recorder(id: string, x: number, gateX: number | null, line = '기록관 대사 1'): RecorderData {
+function talker(id: string, x: number, gateX: number | null): TalkerData {
   return {
     id,
+    role: 'host',
     ...at(x, 0),
-    stand: at(x - 1.1, 0.5),
-    line,
-    number: '번호 1',
-    time: '시각 1',
+    lines: 'scene-10-host',
     // 높이 2.8m는 뛰어도 넘지 못한다(점프로 몸통 위가 바닥에서 약 2.1m까지 오른다)
     door: gateX === null ? null : { ...at(gateX, 0), width: 0.3, height: 2.8 },
   };
@@ -335,10 +357,11 @@ const JUNK_SIZE = 0.7;
 
 /**
  * 방 4: 기 구간의 앞부분인 등록장 길(12월 2일 수업에 낸 체험판, PLAN 9절과 10절의 2단계). 왼쪽부터 친구 NPC 자리, 열매가 떨어지는 나무,
- * 폐품과 높은 턱, 친구 NPC 자리, 기록관과 문, 결투 1의 결투장 순서다. 글로 가르치지 않고 배치로 해 보게 한다(PLAN 2.5).
+ * 폐품과 높은 턱, 친구 NPC 자리, 대화하는 인물과 문, 결투 1의 결투장 순서다. 글로 가르치지 않고 배치로 해 보게 한다(PLAN 2.5).
  * 열매는 다가가면 머리 위로 떨어져 꼬리로 쳐 보게 하고, 폐품은 꼬리로 끌어 옮기거나 디디고 뛰어 턱에 오르게 한다.
  * 결투 도중 위쪽 인물이 구조물을 떨어뜨린다(대본 사건, PLAN 7.8). 결투 1을 이기면 "체험판 끝" 화면이다(PLAN 7.9).
- * 두 번째 친구 NPC는 기록관 가까이에 두어, 회귀한 뒤 사라진 것이 보이는 자리에 있다. 배치와 치수는 모두 자리값이다.
+ * 두 번째 친구 NPC는 문 앞의 인물 가까이에 있다. 장면 목록이 없는 방이라 저장 지점이 없고, 회귀하면 처음 자리로 돌아간다(2026-12-06).
+ * 배치와 치수는 모두 자리값이다.
  * 12월 2일부터는 디버그 키(4)로 가는 시험용 방이다(PLAN 10절 묶음 가-2a). 주소에 방이 없으면 디자인 담당의 맵(방 5)에서 시작하고,
  * 이 방의 내용은 묶음 가-2b에서 방 5의 자리로 옮긴다. 깔았던 마을 그림 2장은 디자인 담당이 피그마에서 지운 예전 그림이라 뺐다.
  */
@@ -351,11 +374,11 @@ const GI_ROOM: RoomData = {
     fruit(8.3, 2.5, 6.8, 0),
     fruit(9.1, 2.7, 6.8, 0.45),
     fruit(9.9, 2.45, 6.8, 0.9),
-    // 가벼우면(밀도 1.5, 4) 밀면서 뛸 때 몸에 쳐 올려져 턱 위로 튀거나 기록관까지 딸려 갔다. 6이면 바닥에 남고 꼬리로 끌 수 있다.
+    // 가벼우면(밀도 1.5, 4) 밀면서 뛸 때 몸에 쳐 올려져 턱 위로 튀거나 문 앞의 인물까지 딸려 갔다. 6이면 바닥에 남고 꼬리로 끌 수 있다.
     { ...box(13.4, JUNK_SIZE, JUNK_SIZE, 0, true), look: 'junk', density: 6 },
   ],
   branches: [],
-  recorders: [recorder('gi-1', 24.5, 25.7)],
+  talkers: [talker('gi-1', 24.5, 25.7)],
   duels: [{ ...arena('gi-duel-1', 27.5, 41.5, ['번호 1', '번호 2']), endsDemo: true }],
   events: [
     {

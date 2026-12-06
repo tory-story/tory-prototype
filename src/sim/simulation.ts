@@ -8,8 +8,10 @@ import type { Scheme } from '../config/presets';
 import { groundProbeGroups } from '../physics/groups';
 import { FixedStepper, PhysicsWorld } from '../physics/world';
 import type { Pose } from '../physics/world';
+import { standDistance } from '../rooms/mapSheet';
 import { findRoom, roomByNumber } from '../rooms/rooms';
-import type { ExitData, NpcData, Point, RoomData } from '../rooms/rooms';
+import type { ExitData, NpcData, Point, RoomData, SceneData } from '../rooms/rooms';
+import { arrivalState, findScene, inSaveArea, savedArrival } from '../rooms/scenes';
 import { restoreCheckpoint, takeCheckpoint } from '../state/checkpoints';
 import type { Checkpoint } from '../state/checkpoints';
 import { createGameState } from '../state/gameState';
@@ -25,7 +27,7 @@ import type { SeveredTail } from '../tori/tail';
 import type { Duel, DuelEvent } from './duel';
 import { clearMomentary, createInputState } from './inputState';
 import type { InputState } from './inputState';
-import type { Dialogue, Recorder } from './recorder';
+import type { Dialogue, Talker } from './talker';
 import { Room } from './roomBuilder';
 import type { SimObject } from './roomBuilder';
 import type { ScriptedEvent } from './scripted';
@@ -46,10 +48,12 @@ export class Simulation {
   roomData: RoomData;
   /** 게임 상태(state/schema.ts). 처음부터 하기(R)만 새로 만든다. */
   state: GameState;
-  /** 마지막 체크포인트. 기록관에게 한 번도 말을 걸지 않았으면 처음 상태다. */
+  /** 마지막 체크포인트. 저장 지점(장면 #2, #7, #9의 입구)을 한 번도 지나지 않았으면 처음 상태다. */
   checkpoint: Checkpoint;
-  /** 화면에 띄운 기록관의 대사. 대화 중에는 이동과 꼬리 입력을 막는다. */
+  /** 화면에 띄운 인물의 대사 한 줄. 대화 중에는 이동과 꼬리 입력을 막는다. */
   dialogue: Dialogue | null = null;
+  /** 지금 줄 뒤에 남은 대사. E를 누를 때마다 한 줄씩 꺼낸다. */
+  private dialogueRest: Dialogue[] = [];
   /** 떼어 내 꿈틀거리는 꼬리. 방을 다시 만들 때 사라진다. */
   severed: SeveredTail[] = [];
   tori!: Tori;
@@ -75,8 +79,6 @@ export class Simulation {
   private readonly sequence = new RewindSequence();
   /** 회귀한 뒤 눈을 뜨는 동안 지난 시간(초). 눈을 다 떴으면 null이다. */
   private wakeElapsed: number | null = null;
-  /** 눈을 다 뜨면 띄울 기록관의 대사 */
-  private wakeDialogue: Dialogue | null = null;
   private readonly events: SimEvent[] = [];
   /** 회귀로 돌아갈 수 있게 들어가 본 방을 번호로 기억한다. 테스트용 방은 ROOMS에 없다. */
   private readonly knownRooms = new Map<number, RoomData>();
@@ -113,8 +115,14 @@ export class Simulation {
     return this.room.objects;
   }
 
-  get recorders(): readonly Recorder[] {
-    return this.room.recorders;
+  /** 대화하는 인물 */
+  get talkers(): readonly Talker[] {
+    return this.room.talkers;
+  }
+
+  /** 회귀하면 서는 장면의 번호. 저장 지점을 지나기 전이면 null이고, 그때는 게임의 시작 자리로 돌아간다. */
+  get savedScene(): number | null {
+    return this.checkpoint.timeline.checkpoints.at(-1) ?? null;
   }
 
   get duels(): readonly Duel[] {
@@ -169,11 +177,11 @@ export class Simulation {
     return CLEAR;
   }
 
-  /** 말을 걸 수 있는 기록관. 대화 중이거나 회귀 연출 중이면 없다. */
-  get nearRecorder(): Recorder | null {
+  /** 말을 걸 수 있는 인물. 대화 중이거나 회귀 연출 중이면 없다. */
+  get nearTalker(): Talker | null {
     if (this.dialogue || this.sequence.active || this.waking) return null;
     const center = this.tori.position;
-    return this.room.recorders.find((recorder) => recorder.hears(center, this.config)) ?? null;
+    return this.room.talkers.find((talker) => talker.hears(center, this.config)) ?? null;
   }
 
   /** 디버그 키 Q를 누른 정도(0~1). 자를 수 없으면 0이다. */
@@ -199,6 +207,24 @@ export class Simulation {
     this.state.room = roomData.number;
     this.stepper.reset();
     this.rebuildWorld(at);
+  }
+
+  /**
+   * 디버그의 장면 건너뛰기(PLAN 10절 묶음 카). 지금 방의 그 장면 입구에, 처음부터 걸어서 왔을 때의 상태로 선다(rooms/scenes.ts의 arrivalState).
+   * 회귀 지점은 그 장면까지 오며 마지막으로 지난 저장 지점이다. 없는 장면이면 아무 일도 하지 않고 false를 준다.
+   */
+  skipToScene(number: number): boolean {
+    const scene = findScene(this.roomData, number);
+    const arrival = arrivalState(this.roomData, number, this.config.tail.sections);
+    if (!scene || !arrival) return false;
+    this.sequence.stop();
+    this.fullSections = this.config.tail.sections;
+    this.state = createGameState(arrival);
+    const saved = savedArrival(this.roomData, number, this.fullSections);
+    this.checkpoint = takeCheckpoint(createGameState(saved ?? { room: this.roomData.number }));
+    this.stepper.reset();
+    this.rebuildWorld(this.entryOf(scene), scene.entry.facing);
+    return true;
   }
 
   free(): void {
@@ -241,6 +267,7 @@ export class Simulation {
     if (!piece) return false;
     this.severed.push(piece);
     this.dialogue = null;
+    this.dialogueRest = [];
     this.sequence.start();
     for (const duel of this.room.duels) duel.markCut();
     this.events.push('cut');
@@ -282,6 +309,7 @@ export class Simulation {
       this.frozen = Math.round(config.auto.hitStopSeconds / FIXED_DT);
     }
     for (const duel of this.room.duels) duel.afterStep(tori, this.state);
+    this.passSavePoints();
     this.advanceWake();
     // 방을 다시 만들면 지금 월드를 지우므로 스텝의 맨 끝에서 한다
     if (this.sequence.advance(FIXED_DT, config.cut.rewindSeconds)) this.finishRewind();
@@ -315,28 +343,51 @@ export class Simulation {
     return hit ? y + hit.timeOfImpact : null;
   }
 
-  // ---- 기록관 ----
+  // ---- 대화하는 인물 ----
 
-  /** E를 누르면 가까운 기록관에게 말을 걸고, 대화 중이면 대사를 닫는다 */
+  /** E를 누르면 가까운 인물에게 말을 걸고, 대화 중이면 다음 줄로 넘긴다. 마지막 줄에서 누르면 대사를 닫는다. */
   private handleTalk(input: InputState): void {
     if (!input.pressed.interact || this.sequence.active || this.waking) return;
     if (this.dialogue) {
-      this.dialogue = null;
+      this.dialogue = this.dialogueRest.shift() ?? null;
       return;
     }
-    const recorder = this.nearRecorder;
-    if (recorder) this.talk(recorder, input);
+    const talker = this.nearTalker;
+    if (talker) this.talk(talker, input);
   }
 
-  /** 말을 건다. 문을 열고 그 순간의 timeline을 체크포인트로 남긴다. 체크포인트가 생긴 것은 알리지 않는다. */
-  private talk(recorder: Recorder, input: InputState): void {
+  /** 말을 건다. 문이 있으면 열고 첫 줄을 띄운다. 저장하지 않는다(저장은 passSavePoints가 맡는다). */
+  private talk(talker: Talker, input: InputState): void {
     const { state } = this;
-    state.recorder = recorder.id;
-    if (!state.talkedTo.includes(recorder.id)) state.talkedTo.push(recorder.id);
-    recorder.openDoor();
-    this.checkpoint = takeCheckpoint(state);
-    this.dialogue = recorder.dialogue();
+    if (!state.talkedTo.includes(talker.id)) state.talkedTo.push(talker.id);
+    talker.openDoor();
+    const [first, ...rest] = talker.dialogue();
+    this.dialogue = first ?? null;
+    this.dialogueRest = rest;
     this.keptGrab = { grab: input.held.grab, pointerGrab: input.held.pointerGrab };
+  }
+
+  // ---- 저장 지점 ----
+
+  /**
+   * 장면 입구의 저장(PLAN 2.2). 토리의 몸통 중심이 아직 저장하지 않은 저장 지점의 네모에 들어서면 그 순간의 timeline을 체크포인트로 남긴다.
+   * 화면에는 알리지 않는다. 한 타임라인에서 지점마다 한 번만 저장하므로, #8에서 #7을 되돌아 나와도 회귀 지점이 뒤로 가지 않는다.
+   * 꼬리가 잘려 회귀를 기다리는 동안에는 저장하지 않는다.
+   */
+  private passSavePoints(): void {
+    if (this.sequence.active) return;
+    const { state } = this;
+    const center = this.tori.position;
+    for (const scene of this.roomData.scenes ?? []) {
+      if (state.checkpoints.includes(scene.number) || !inSaveArea(scene, center)) continue;
+      state.checkpoints.push(scene.number);
+      this.checkpoint = takeCheckpoint(state);
+    }
+  }
+
+  /** 장면의 들어서는 자리(발밑)에 섰을 때의 몸통 중심 */
+  private entryOf({ entry }: SceneData): Point {
+    return { x: entry.x, y: entry.y - standDistance(this.config.torso) };
   }
 
   // ---- 결투 ----
@@ -375,54 +426,46 @@ export class Simulation {
     this.cutTail();
   }
 
-  /** 꿈틀거림이 끝나면 meta를 고치고 timeline을 되돌린 뒤 방을 다시 만들고, 그 기록관의 같은 대사를 띄운다(PLAN 7.4) */
+  /** 꿈틀거림이 끝나면 meta를 고치고 timeline을 되돌린 뒤 방을 다시 만들어 마지막 저장 지점에 선다(PLAN 7.4) */
   private finishRewind(): void {
     this.sequence.stop();
     rewindState(this.state, this.checkpoint);
-    this.backToRecorder();
+    this.backToCheckpoint();
   }
 
   /**
-   * 회귀한 뒤 또 깔렸는데 자르지 않기로 했을 때(scripted.repinCuts). 꼬리를 자르지 않고 기록관 앞으로 돌아가 다시 한다.
+   * 회귀한 뒤 또 깔렸는데 자르지 않기로 했을 때(scripted.repinCuts). 꼬리를 자르지 않고 마지막 저장 지점으로 돌아가 다시 한다.
    * timeline만 체크포인트로 되돌리고 meta(남은 구간, 회귀 횟수)는 그대로 둔다.
    */
   private retry(): void {
     restoreCheckpoint(this.state, this.checkpoint);
-    this.backToRecorder();
+    this.backToCheckpoint();
   }
 
-  /** 마지막으로 말을 건 기록관의 방을 다시 만들어 그 앞에 서고, 눈을 다 뜨면 같은 대사를 띄운다 */
-  private backToRecorder(): void {
+  /**
+   * 체크포인트의 방을 다시 만들어, 마지막으로 저장한 장면의 들어서는 자리에 그 장면이 정한 쪽을 보고 선다.
+   * 저장 지점을 지나기 전이면(장면 목록이 없는 방도) 그 방의 처음 자리다.
+   */
+  private backToCheckpoint(): void {
     const roomData = this.knownRooms.get(this.state.room) ?? roomByNumber(this.state.room);
     this.roomData = roomData;
     this.state.room = roomData.number;
-    const stand = roomData.recorders.find(({ id }) => id === this.state.recorder)?.stand;
+    const saved = this.state.checkpoints.at(-1);
+    const scene = saved === undefined ? undefined : findScene(roomData, saved);
     // 스텝 안이므로 stepper는 비우지 않는다(known-issues 17번)
-    this.rebuildWorld(stand ?? roomData.spawn);
-    // 회귀 횟수로 걸러 기록관이 나타나지 않으면 대사도 없다
-    const recorder = this.room.recorder(this.state.recorder);
-    this.startWake(recorder ? recorder.dialogue() : null);
+    if (scene) this.rebuildWorld(this.entryOf(scene), scene.entry.facing);
+    else this.rebuildWorld(roomData.spawn);
+    // 깜깜한 채 눈을 뜨기 시작한다. 눈을 뜨는 시간이 0이면 바로 조작을 돌려준다.
+    if (wakeTotal(this.config.cut) > 1e-9) this.wakeElapsed = 0;
     this.events.push('rewind');
   }
 
-  /** 깜깜한 채 눈을 뜨기 시작한다. 눈을 뜨는 시간이 0이면 바로 대사를 띄운다. */
-  private startWake(dialogue: Dialogue | null): void {
-    if (wakeTotal(this.config.cut) <= 1e-9) {
-      this.dialogue = dialogue;
-      return;
-    }
-    this.wakeElapsed = 0;
-    this.wakeDialogue = dialogue;
-  }
-
-  /** 눈을 다 뜨면 조작을 돌려주고 기록관의 대사를 띄운다 */
+  /** 눈을 다 뜨면 조작을 돌려준다 */
   private advanceWake(): void {
     if (this.wakeElapsed === null) return;
     this.wakeElapsed += FIXED_DT;
     if (this.wakeElapsed + 1e-9 < wakeTotal(this.config.cut)) return;
     this.wakeElapsed = null;
-    this.dialogue = this.wakeDialogue;
-    this.wakeDialogue = null;
   }
 
   // ---- 출구 ----
@@ -470,30 +513,30 @@ export class Simulation {
 
   // ---- 만들기 ----
 
-  private rebuildWorld(spawn: Point): void {
+  private rebuildWorld(spawn: Point, facing: 1 | -1 = 1): void {
     this.tori.free();
     this.physics.free();
     this.stepCount = 0;
     this.generation += 1;
-    this.build(spawn);
+    this.build(spawn, facing);
   }
 
-  private build(spawn: Point): void {
+  private build(spawn: Point, facing: 1 | -1 = 1): void {
     const { config, state } = this;
     this.physics = new PhysicsWorld(config);
     // 남은 구간이 바뀌면 방을 다시 만들므로, 능력표도 여기서 다시 읽는다
     this.abilities = abilitiesFor(state.sectionsLeft);
     this.room = new Room(this.physics, this.roomData, config, state, this.abilities, (event) => this.events.push(event));
     const surroundings = { surfaceOf: (c: RAPIER.Collider) => this.room.surfaceOf(c), grabbables: this.room.grabbables };
-    this.tori = new Tori(this.physics, config, spawn, surroundings, state.sectionsLeft);
+    this.tori = new Tori(this.physics, config, spawn, surroundings, state.sectionsLeft, facing);
     this.tori.applyAbilities(this.abilities);
     this.strikes = new Strikes();
     this.controller = createController(this.scheme);
     this.severed = [];
     this.dialogue = null;
+    this.dialogueRest = [];
     // 다시 만들면 눈을 뜨던 것도 그친다. 회귀는 다시 만든 뒤에 눈을 뜨기 시작한다.
     this.wakeElapsed = null;
-    this.wakeDialogue = null;
     this.keptGrab = { grab: false, pointerGrab: false };
     this.cutHold = 0;
     this.atExit = null;

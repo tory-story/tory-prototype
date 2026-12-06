@@ -225,9 +225,9 @@ describe('순간이동', () => {
 });
 
 describe('문과 결투장 벽', () => {
-  it('기록관의 문 자리를 누르면 문 옆으로 비켜 선다', () => {
+  it('인물의 문 자리를 누르면 문 옆으로 비켜 선다', () => {
     const data = roomByNumber(4);
-    const { door } = data.recorders[0];
+    const { door } = data.talkers[0];
     const spot = standSpot(data, { x: door!.x, y: door!.y - 1 }, BODY)!;
     expect(Math.abs(spot.x - door!.x)).toBeGreaterThanOrEqual(door!.width / 2 + BODY.width / 2 - 1e-9);
   });
