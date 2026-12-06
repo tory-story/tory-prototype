@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import type { Abilities } from '../config/abilities';
 import { DEG, FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
-import { collisionGroups, Group, groundProbeGroups } from '../physics/groups';
+import { collisionGroups, ghostGroups, Group, groundProbeGroups } from '../physics/groups';
 import type { PhysicsWorld } from '../physics/world';
 import type { Point, Surface } from '../rooms/rooms';
 import type { InputState } from '../sim/inputState';
@@ -73,6 +73,11 @@ export class Tori {
   pinned = false;
   /** 대시가 열렸는지(PLAN 2.7). 회귀 횟수가 dash.unlockRewinds 이상이면 Simulation이 켠다. 꺼져 있으면 대시 입력은 아무 일도 하지 않는다. */
   canDash = false;
+  /**
+   * 결투 상대를 지나가는 중인지(PLAN 2.7, 10절 묶음 파). dash.passFoes가 켜져 있으면 대시하는 동안, 그리고 대시가 끝났는데 아직 상대와
+   * 겹쳐 있는 동안 켜진다. 켜져 있으면 몸이 상대와 부딪히지 않고 상대의 공격에도 맞지 않는다(sim/duel.ts).
+   */
+  ghost = false;
 
   private readonly config: GameConfig;
   private readonly physics: PhysicsWorld;
@@ -309,6 +314,7 @@ export class Tori {
         if (attack.push > 0) this.motion.push(attack.side, attack.push, 0);
       }
       desired = this.motion.plan({ moveX, jump: input.pressed.jump, dash: this.canDash && input.pressed.dash }, this.surface, dt);
+      this.updateGhost();
       this.keepHeadClear(desired, dt);
     }
 
@@ -338,13 +344,36 @@ export class Tori {
 
   // ---- 이동 ----
 
+  /** 몸이 막히는 것을 재는 질의의 충돌 그룹. 상대를 지나가는 동안(ghost)은 결투 상대를 빼고 잰다. */
+  private solidGroups(mask: number): number {
+    return ((Group.Body << 16) | mask | (this.ghost ? 0 : Group.Enemy)) >>> 0;
+  }
+
+  /**
+   * 대시하는 동안 상대를 지나가게 한다(dash.passFoes). 대시가 끝나도 상대와 겹쳐 있으면 빠져나올 때까지 지나가는 채로 둔다.
+   * 판정 상자의 충돌 그룹에서 상대를 빼야 상대(물리 상자)도 토리에 막히지 않고 제 길을 간다.
+   */
+  private updateGhost(): void {
+    const ghost = this.config.dash.passFoes && (this.motion.dashing || (this.ghost && this.insideFoe()));
+    if (ghost === this.ghost) return;
+    this.ghost = ghost;
+    this.moveCollider.setCollisionGroups(ghost ? ghostGroups() : collisionGroups('Body'));
+  }
+
+  /** 판정 상자가 결투 상대와 겹쳐 있는지 */
+  private insideFoe(): boolean {
+    const filter = ((Group.Body << 16) | Group.Enemy) >>> 0;
+    const at = this.moveCollider.translation();
+    return this.world.intersectionWithShape(at, this.moveCollider.rotation(), this.moveCollider.shape, undefined, filter, this.moveCollider) !== null;
+  }
+
   private moveBody(desired: Point): Point {
     // 방을 만든 뒤 첫 스텝에는 아직 지형이 질의에 잡히지 않는다(물리 스텝이 한 번 돌아야 한다). 그 스텝은 움직이지 않는다.
     if (!this.primed) {
       this.primed = true;
       return { x: 0, y: 0 };
     }
-    const groups = ((Group.Body << 16) | Group.Terrain | Group.Prop | Group.Enemy) >>> 0;
+    const groups = this.solidGroups(Group.Terrain | Group.Prop);
     this.controller.computeColliderMovement(this.moveCollider, desired, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups);
     const { x, y } = this.controller.computedMovement();
     return { x, y };
@@ -365,7 +394,7 @@ export class Tori {
     const at = { x: now.x + moved.x, y: now.y + moved.y };
     const raise = height + SKIN;
     const flags = RAPIER.QueryFilterFlags.EXCLUDE_SENSORS | RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC;
-    const groups = ((Group.Body << 16) | Group.Terrain | Group.Prop | Group.Enemy) >>> 0;
+    const groups = this.solidGroups(Group.Terrain | Group.Prop);
     const free = (point: Point): boolean => this.world.intersectionWithShape(point, rotation, shape, flags, groups, this.moveCollider) === null;
     const up = { x: at.x, y: at.y - raise };
     const ahead = { x: up.x + direction * STEP_PROBE, y: up.y };
@@ -417,7 +446,7 @@ export class Tori {
     if (reach <= 0) return;
     const from = { x: this.at.x, y: this.at.y - head.neckY - head.up };
     const ahead = Math.max(0, desired.x * facing);
-    const groups = ((Group.Body << 16) | Group.Terrain | Group.Enemy) >>> 0;
+    const groups = this.solidGroups(Group.Terrain);
     const hit = this.world.castRay(new RAPIER.Ray(from, { x: facing, y: 0 }), reach + ahead, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups);
     if (!hit) return;
     const allowed = Math.max(hit.timeOfImpact - reach, -HEAD_BACKOFF_SPEED * dt);

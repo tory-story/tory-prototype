@@ -39,6 +39,11 @@ export function collisionGroups(name: GroupName): number {
   return ((Group[name] << 16) | COLLIDES_WITH[name]) >>> 0;
 }
 
+/** 대시로 결투 상대를 지나가는 토리의 몸(PLAN 2.7). 몸과 같지만 상대와 부딪히지 않는다. */
+export function ghostGroups(): number {
+  return ((Group.Body << 16) | (COLLIDES_WITH.Body & ~Group.Enemy)) >>> 0;
+}
+
 /** 토리가 디딜 바닥을 찾는 레이캐스트용. 몸, 꼬리, 감지 영역은 맞지 않는다. */
 export function groundProbeGroups(): number {
   return ((Group.Body << 16) | Group.Terrain | Group.Prop) >>> 0;

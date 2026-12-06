@@ -158,7 +158,7 @@ describe('대본 사건', () => {
   });
 
   it('회귀한 뒤에는 벽과 상대 사이에 몰려 있어도, 예고를 보고 상대 쪽으로 비키면 상대가 물러나 피한다', () => {
-    // 싸움이 시작되면 왼쪽 벽(x 8)까지 물러난다. 상대는 돌진 없이 밀치기 거리(간격 1m 안)까지 다가와 선다.
+    // 싸움이 시작되면 왼쪽 벽(x 8)까지 물러난다. 상대는 돌진 없이 베기 거리(foe1Shove.maxRange 안)까지 다가와 선다.
     const closeIn = { ...PASSIVE, 'foe1Dash.minRange': 50, 'foe1Dash.maxRange': 60 };
     const cornered = (initial: Partial<GameState>): { phase: EventPhase; gap: number; wall: number } => {
       const run = fight('B', { initial, config: closeIn });
@@ -174,7 +174,7 @@ describe('대본 사건', () => {
       return { phase: event.phase, gap, wall };
     };
     const retry = cornered({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });
-    expect(retry.gap).toBeLessThan(1.1);
+    expect(retry.gap).toBeLessThan(DEFAULTS.foe1Shove.maxRange);
     expect(retry.wall).toBeLessThan(2.5);
     expect(retry.phase).toBe('landed');
     expect(cornered({}).phase).toBe('pinned');

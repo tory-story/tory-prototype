@@ -53,6 +53,7 @@ export interface GameConfig extends OpponentGroups {
     jumpRiseSeconds: number;
     stretch: number;
     tiltDeg: number;
+    passFoes: boolean;
   };
   pose: {
     slopeFollow: number;
@@ -393,6 +394,9 @@ export const DEFAULTS: GameConfig = {
     jumpRiseSeconds: 0.65, // 대시 점프의 꼭대기까지 걸리는 시간. 보통 점프(0.45초)와 같은 무게로 보이게 높이의 제곱근에 맞췄다
     stretch: 0.12, // 대시하는 동안 그림을 앞뒤로 늘이는 비율. 대시 그림이 올 때까지의 자리표시다
     tiltDeg: 8, // 대시하는 동안 그림을 앞으로 숙이는 각(도). 자리표시다
+    // 켜면 대시하는 동안 결투 상대의 공격에 맞지 않고 상대의 몸을 지나간다(PLAN 2.7의 [제안], 11.5). 곧장 달려드는 돌진을 피해
+    // 상대가 토리 뒤의 벽에 부딪히게 하려는 것이다. 팀이 정할 때까지 켠 채 둔다. 땅의 덫은 대시로 지나가도 걸린다.
+    passFoes: true,
   },
   // 보이는 몸통과 머리의 자세(src/tori/pose.ts). 값마다 목표를 2차 추종(Hz, 감쇠비, 처음 반응)으로 따라간다(PLAN 7.2).
   pose: {
@@ -803,6 +807,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'dash.jumpRiseSeconds': { label: '대시 점프 꼭대기까지 (초)', min: 0.2, max: 1.2, step: 0.01 },
   'dash.stretch': { label: '대시 그림 늘이기', min: 0, max: 0.5, step: 0.01 },
   'dash.tiltDeg': { label: '대시 그림 숙이기 (도)', min: 0, max: 30, step: 1 },
+  'dash.passFoes': { label: '대시로 상대 지나가기' },
   'pose.slopeFollow': { label: '경사 따라 눕기', min: 0, max: 1, step: 0.05 },
   'pose.slopeSmoothSeconds': { label: '경사 고르기 (초)', min: 0, max: 0.5, step: 0.01 },
   'pose.maxSlopeDeg': { label: '오르는 경사 한계 (도)', min: 10, max: 70, step: 1 },

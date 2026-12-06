@@ -3,15 +3,16 @@ import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
 import { readOpponent } from '../config/opponents';
 import type { Attack, OpponentData, OpponentKind } from '../config/opponents';
-import { collisionGroups } from '../physics/groups';
+import { collisionGroups, Group } from '../physics/groups';
 import type { PhysicsWorld } from '../physics/world';
 import { seededRandom } from './random';
 
 /**
  * 결투 상대의 단계(PLAN 7.7). 서 있기(결투 전) → 거리 재기 → 예고 → 공격 → 빈틈 → 거리 재기로 돈다.
- * 맞으면 경직됐다가 거리 재기로 돌아온다. 토리가 쓰러지면 물러나고, 체력이 0이 되면 쓰러진다.
+ * 여러 번 치는 공격(세 번 베기)은 공격이 끝날 때마다 예고로 돌아가 다시 친다. 돌진이 토리를 맞히지 못한 채 벽에 부딪히면
+ * 빈틈 대신 굳음(stunned)으로 간다(PLAN 2.1의 첫 전투). 맞으면 경직됐다가 거리 재기로 돌아온다. 토리가 쓰러지면 물러나고, 체력이 0이 되면 쓰러진다.
  */
-export type FoePhase = 'idle' | 'measure' | 'windup' | 'attack' | 'recover' | 'stagger' | 'retreat' | 'defeated';
+export type FoePhase = 'idle' | 'measure' | 'windup' | 'attack' | 'recover' | 'stunned' | 'stagger' | 'retreat' | 'defeated';
 
 /** 결투가 상대에게 시키는 일. wait는 결투 전과 시작할 때, retreat는 토리가 쓰러졌을 때와 대본 사건이 예고하고 떨어지는 동안이다. */
 export type FoeOrder = 'wait' | 'fight' | 'retreat';
@@ -42,6 +43,8 @@ const LUNGE_RISE = 0.1;
 const TOPPLE_SPIN = 2.5;
 /** 쓰러진 몸이 미끄러지지 않고 모서리로 넘어가게 하는 마찰 */
 const FALLEN_FRICTION = 0.8;
+/** 몸 앞쪽 끝에서 이만큼 안에 지형이 있으면 벽에 닿은 것으로 본다(m) */
+const WALL_PROBE = 0.15;
 
 /**
  * 결투 상대 하나. 회전을 잠근 상자 바디(충돌 그룹 Enemy)에 상대 전용 이동과 공격을 붙였다(PLAN 7.7의 가).
@@ -63,12 +66,15 @@ export class Opponent {
   elapsed = 0;
   /** 예고하거나 치거나 빈틈을 보이는 공격. 다른 단계에서는 null이다. */
   attack: Attack | null = null;
-  /** 이번 공격으로 토리를 맞혔는지 */
+  /** 이번 타로 토리를 맞혔는지. 여러 번 치는 공격은 타마다 다시 맞힐 수 있다. */
   landed = false;
+  /** 이번 공격에서 몇 번째 타인지(0부터) */
+  strike = 0;
   /** 체력이 이 밑으로 내려가지 않는다. 처음 한 번의 대본 사건이 일어나기 전에 1이 된다(PLAN 7.8). */
   minHealth = 0;
 
   private readonly config: GameConfig;
+  private readonly world: RAPIER.World;
   private readonly random: () => number;
   private measureFor = 0;
   /** 다시 경직될 수 있을 때까지 남은 시간 */
@@ -86,6 +92,7 @@ export class Opponent {
     this.random = seededRandom(body.seed);
 
     const world = physics.raw;
+    this.world = world;
     const desc = RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(x, floorY - body.height / 2)
       .lockRotations()
@@ -112,9 +119,15 @@ export class Opponent {
     return this.phase === 'defeated';
   }
 
-  /** 공격 뒤의 빈틈이나 경직 중. 이때 말고는 방어구가 피해를 줄인다(guardDamage). */
+  /** 공격 뒤의 빈틈, 벽에 부딪혀 굳음, 경직 중. 이때 말고는 방어구가 피해를 줄인다(guardDamage). */
   get opening(): boolean {
-    return this.phase === 'recover' || this.phase === 'stagger';
+    return this.phase === 'recover' || this.phase === 'stunned' || this.phase === 'stagger';
+  }
+
+  /** 지금 예고의 길이. 여러 번 치는 공격은 둘째 타부터 strikeWindupSeconds다. */
+  get windupSeconds(): number {
+    if (!this.attack) return 0;
+    return this.strike === 0 ? this.attack.windupSeconds : this.attack.strikeWindupSeconds;
   }
 
   /** 공격 판정 범위. 공격 중에만 있다. */
@@ -162,6 +175,7 @@ export class Opponent {
         this.drive(choices.length === 0 ? toward * body.walkSpeed : 0, body.accel);
         if (choices.length > 0 && this.elapsed >= this.measureFor) {
           this.attack = choices[Math.floor(this.random() * choices.length)];
+          this.strike = 0;
           this.enter('windup');
         }
         break;
@@ -169,7 +183,7 @@ export class Opponent {
       case 'windup':
         this.drive(0, body.accel);
         // 공격 단계로 넘어가는 곳은 여기 하나다
-        if (this.attack && this.elapsed + 1e-9 >= this.attack.windupSeconds) this.startAttack();
+        if (this.attack && this.elapsed + 1e-9 >= this.windupSeconds) this.startAttack();
         break;
       case 'attack':
         this.lunge();
@@ -177,6 +191,10 @@ export class Opponent {
       case 'recover':
         this.drive(0, body.accel);
         if (this.elapsed + 1e-9 >= (this.attack?.recoverSeconds ?? 0)) this.enterMeasure();
+        break;
+      case 'stunned':
+        this.drive(0, body.slideDecel);
+        if (this.elapsed + 1e-9 >= (this.attack?.wallStunSeconds ?? 0)) this.enterMeasure();
         break;
       case 'stagger':
         this.drive(0, body.slideDecel);
@@ -199,7 +217,8 @@ export class Opponent {
   hurt(damage: number, push: number, fromX: number): number {
     if (this.phase === 'defeated') return 0;
     const { body } = this.data;
-    const dealt = Math.max(0, Math.min(this.health - this.minHealth, damage * (this.opening ? 1 : body.guardDamage)));
+    const scale = this.phase === 'stunned' ? body.stunDamage : this.opening ? 1 : body.guardDamage;
+    const dealt = Math.max(0, Math.min(this.health - this.minHealth, damage * scale));
     this.health -= dealt;
     const away = Math.sign(this.x - fromX) || -this.facing;
     const speed = push * body.knockbackTaken;
@@ -213,14 +232,15 @@ export class Opponent {
 
   private canStagger(): boolean {
     const { armor } = this.data.body;
-    if (this.phase === 'stagger' || this.staggerWait > 0) return false;
+    // 벽에 부딪혀 굳은 동안은 맞아도 굳음이 풀리지 않는다
+    if (this.phase === 'stagger' || this.phase === 'stunned' || this.staggerWait > 0) return false;
     return !(armor && (this.phase === 'windup' || this.phase === 'attack'));
   }
 
   private enter(phase: FoePhase): void {
     this.phase = phase;
     this.elapsed = 0;
-    if (phase !== 'windup' && phase !== 'attack' && phase !== 'recover') this.attack = null;
+    if (phase !== 'windup' && phase !== 'attack' && phase !== 'recover' && phase !== 'stunned') this.attack = null;
   }
 
   private enterMeasure(seconds?: number): void {
@@ -235,15 +255,32 @@ export class Opponent {
     this.enter('attack');
   }
 
-  /** 공격하는 동안 앞으로 나간다. 시간이 다 되거나, 맞히고 멈추는 공격이 맞혔거나, 막히면 빈틈으로 넘어간다. */
+  /**
+   * 공격하는 동안 앞으로 나간다. 시간이 다 되거나, 맞히고 멈추는 공격이 맞혔거나, 막히면 이 타가 끝난다.
+   * 칠 타가 남았으면 다시 예고하고, 아니면 빈틈으로 간다. 토리를 맞히지 못한 채 벽에 막혔고 굳는 공격이면 굳는다.
+   */
   private lunge(): void {
     const attack = this.attack as Attack;
     const speed = attack.lungeSpeed;
     this.drive(this.facing * speed, speed / LUNGE_RISE);
     const blocked = speed > 0 && this.elapsed > BLOCKED_AFTER && this.facing * this.body.linvel().x < speed * BLOCKED_RATIO;
-    if (this.elapsed + 1e-9 >= attack.activeSeconds || (attack.stopOnHit && this.landed) || blocked) {
+    if (this.elapsed + 1e-9 < attack.activeSeconds && !(attack.stopOnHit && this.landed) && !blocked) return;
+    if (blocked && !this.landed && attack.wallStunSeconds > 0 && this.againstWall()) {
+      this.enter('stunned');
+    } else if (this.strike + 1 < attack.strikes) {
+      this.strike += 1;
+      this.enter('windup');
+    } else {
       this.enter('recover');
     }
+  }
+
+  /** 바라보는 쪽 몸 앞쪽 끝 가까이에 지형(방의 벽, 결투장 벽)이 있는지 */
+  private againstWall(): boolean {
+    const { x, y } = this.body.translation();
+    const filter = ((Group.Enemy << 16) | Group.Terrain) >>> 0;
+    const ray = new RAPIER.Ray({ x, y }, { x: this.facing, y: 0 });
+    return this.world.castRay(ray, this.width / 2 + WALL_PROBE, true, undefined, filter) !== null;
   }
 
   /** 체력이 0이 되면 토리 반대쪽으로 넘어진다. 바닥에만 닿아서 토리가 넘어 지나갈 수 있다. */

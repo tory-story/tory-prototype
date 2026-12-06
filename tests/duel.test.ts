@@ -182,11 +182,11 @@ describe('결투 1 상대', () => {
     it(`${scheme} 방식으로 다가가 치고 물러나고 뛰어도, 상대는 예고 동작 없이 공격하지 않는다`, () => {
       // 둘 다 쓰러지지 않게 체력을 크게 두고, 결투장 안에서 시작한다
       const run = new Duelist(scheme, duelRoom({ spawnX: 12 }), { 'duel.toriHealth': 10000, 'foe1.maxHealth': 10000 });
-      const steps: { phase: FoePhase; attack: string | null; elapsed: number }[] = [];
+      const steps: { phase: FoePhase; attack: string | null; elapsed: number; strike: number }[] = [];
       let hurt = 0;
       run.seconds(40, (time) => {
         spar(run, scheme, time);
-        steps.push({ phase: run.foe.phase, attack: run.foe.attack?.group ?? null, elapsed: run.foe.elapsed });
+        steps.push({ phase: run.foe.phase, attack: run.foe.attack?.group ?? null, elapsed: run.foe.elapsed, strike: run.foe.strike });
         // 앞 스텝에서 토리가 맞았으면 그때 상대는 공격 단계였다
         if (run.events.includes('tori-hurt')) {
           hurt += 1;
@@ -202,7 +202,10 @@ describe('결투 1 상대', () => {
         attacks += 1;
         expect(before.phase).toBe('windup');
         expect(before.attack).toBe(now.attack);
-        const windup = DEFAULTS[now.attack as 'foe1Dash' | 'foe1Shove'].windupSeconds;
+        // 세 번 베기(묶음 파)는 둘째 타부터 예고가 strikeWindupSeconds다. 그래도 예고 없이 치지는 않는다.
+        const attack = DEFAULTS[now.attack as 'foe1Dash' | 'foe1Shove'];
+        const windup = now.strike === 0 ? attack.windupSeconds : attack.strikeWindupSeconds;
+        expect(windup).toBeGreaterThan(0);
         expect(before.elapsed + FIXED_DT + 1e-9).toBeGreaterThanOrEqual(windup);
       }
       expect(attacks).toBeGreaterThan(10);

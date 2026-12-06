@@ -35,6 +35,8 @@ export interface FoeConfig {
   retreatGap: number;
   /** 난수 씨앗. 같은 입력이면 같은 결투가 나온다(PLAN 7.7). */
   seed: number;
+  /** 돌진하다 벽에 부딪혀 굳은 동안 받는 피해 배율(PLAN 2.1의 첫 전투, 자리값 2) */
+  stunDamage: number;
 }
 
 /**
@@ -63,6 +65,18 @@ export interface AttackConfig {
   recoverSeconds: number;
   /** 맞히면 공격 동작을 바로 멈추는지. 돌진은 부딪히면 멈춘다. */
   stopOnHit: boolean;
+  /**
+   * 한 번 공격에 치는 횟수. 2 이상이면 공격 동작이 끝날 때마다 다시 예고(strikeWindupSeconds)하고 친다.
+   * 첫 전투의 세 번 베기가 3이다(PLAN 2.1). 베기마다 예고가 보이게 둘째부터의 예고도 0이면 데이터를 읽을 때 오류다.
+   */
+  strikes: number;
+  /** 둘째 타부터의 예고(초) */
+  strikeWindupSeconds: number;
+  /**
+   * 토리를 맞히지 못한 채 벽(지형)에 부딪히면 굳는 시간(초). 0이면 굳지 않고 보통 빈틈으로 간다.
+   * 첫 전투의 돌진이 이렇다(PLAN 2.1). 굳은 동안은 받는 피해에 stunDamage를 곱한다.
+   */
+  wallStunSeconds: number;
 }
 
 /** 설정에 들어가는 상대 묶음. 상대를 더하면 여기와 OPPONENTS에 함께 적는다. */
@@ -75,7 +89,10 @@ export interface OpponentGroups {
 export type FoeGroup = 'foe1';
 export type AttackGroup = Exclude<keyof OpponentGroups, FoeGroup>;
 
-/** 결투 1 상대(PLAN 2.1). 덩치가 크고 방어구를 둘렀다. 정면으로 돌진하고 밀친다. 넉백을 덜 받는다. */
+/**
+ * 결투 1 상대, 곧 첫 전투(#8)의 상대(PLAN 2.1). 덩치가 크고 방어구를 둘렀다. 돌진하고 세 번 벤다. 넉백을 덜 받는다.
+ * 세 번 베기의 묶음 이름은 예전 밀치기의 이름(foe1Shove)을 그대로 쓴다. 공유 링크의 cfg가 깨지지 않게 하려는 것이다.
+ */
 export const OPPONENT_DEFAULTS: OpponentGroups = {
   foe1: {
     maxHealth: 100,
@@ -94,14 +111,17 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     measureMaxSeconds: 1.2,
     retreatGap: 3.5,
     seed: 1,
+    stunDamage: 2, // 자리값. 벽에 부딪혀 굳은 동안 받는 피해 배율(PLAN 10절 묶음 파)
   },
-  // 멀리서 정면으로 달려와 부딪힌다. 뛰면 넘을 수 있다(점프로 몸통 아래가 바닥에서 약 1.7m까지 오른다).
+  // 돌진(PLAN 2.1의 첫 전투). 예고 뒤 빠르게 곧장 달려 토리를 맞히거나 벽에 닿을 때까지 간다. 토리를 맞히지 못한 채 벽에 닿으면
+  // 길게 굳는다. 곧장 달려드는 돌진은 물러나서는 피하기 어렵고, 대시로 상대를 지나가면(dash.passFoes) 상대가 토리 뒤의 벽까지 간다.
+  // 뛰어 넘어도 된다. 값은 모두 자리값이다(묶음 파). 결투장 폭 14.4m를 1.6초 안에 건넌다.
   foe1Dash: {
     minRange: 2.5,
     maxRange: 9,
     windupSeconds: 0.6,
-    activeSeconds: 0.8,
-    lungeSpeed: 7,
+    activeSeconds: 2,
+    lungeSpeed: 9,
     reach: 0.15,
     hitBottom: 0,
     hitTop: 1.6,
@@ -110,22 +130,29 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     lift: 3,
     recoverSeconds: 1,
     stopOnHit: true,
+    strikes: 1,
+    strikeWindupSeconds: 0.6,
+    wallStunSeconds: 1.5,
   },
-  // 가까이에서 밀어낸다
+  // 세 번 연달아 베기(PLAN 2.1의 첫 전투). 12월 6일 전에는 한 번 밀치기였다. 베기마다 예고(주황 깜빡임)가 다시 보인다.
+  // 한 번 베고 다음 예고까지 0.45초라, 물러나거나 대시로 지나가 피할 수 있다. 값은 모두 자리값이다(묶음 파).
   foe1Shove: {
     minRange: 0,
-    maxRange: 1,
+    maxRange: 1.2,
     windupSeconds: 0.45,
-    activeSeconds: 0.18,
+    activeSeconds: 0.15,
     lungeSpeed: 2,
-    reach: 0.6,
+    reach: 0.7,
     hitBottom: 0.15,
     hitTop: 1.3,
-    damage: 12,
-    knockback: 5.5,
-    lift: 2.5,
-    recoverSeconds: 0.6,
+    damage: 9,
+    knockback: 3.5,
+    lift: 1.5,
+    recoverSeconds: 0.8,
     stopOnHit: false,
+    strikes: 3,
+    strikeWindupSeconds: 0.3,
+    wallStunSeconds: 0,
   },
 };
 
@@ -155,6 +182,9 @@ export function readOpponent(config: OpponentGroups, kind: OpponentKind): Oppone
   const read = attacks.map((group) => ({ group, ...config[group] }));
   for (const attack of read) {
     if (!(attack.windupSeconds > 0)) throw new Error(`${kind}의 ${attack.group}: 예고 시간이 0이다. 예고 없는 공격은 만들지 않는다`);
+    if (attack.strikes > 1 && !(attack.strikeWindupSeconds > 0)) {
+      throw new Error(`${kind}의 ${attack.group}: 둘째 타부터의 예고 시간이 0이다. 베기마다 예고가 보여야 한다`);
+    }
   }
   return { body: config[body], attacks: read };
 }
@@ -173,6 +203,9 @@ const ATTACK_META: Record<keyof AttackConfig, ParamMeta> = {
   lift: { label: '띄우기 (m/s)', min: 0, max: 10, step: 0.1 },
   recoverSeconds: { label: '빈틈 (초)', min: 0, max: 3, step: 0.01 },
   stopOnHit: { label: '맞히면 멈추기' },
+  strikes: { label: '치는 횟수', min: 1, max: 5, step: 1 },
+  strikeWindupSeconds: { label: '둘째 타부터 예고 (초)', min: 0.1, max: 2, step: 0.01 },
+  wallStunSeconds: { label: '벽에 부딪혀 굳기 (초)', min: 0, max: 4, step: 0.05 },
 };
 
 const FOE_META: Record<keyof FoeConfig, ParamMeta> = {
@@ -192,6 +225,7 @@ const FOE_META: Record<keyof FoeConfig, ParamMeta> = {
   measureMaxSeconds: { label: '거리 재기 최대 (초)', min: 0, max: 3, step: 0.05 },
   retreatGap: { label: '토리가 쓰러지면 물러날 간격 (m)', min: 0, max: 10, step: 0.1 },
   seed: { label: '난수 씨앗', min: 1, max: 9999, step: 1, rebuild: true },
+  stunDamage: { label: '굳은 동안 받는 피해 배율', min: 1, max: 5, step: 0.1 },
 };
 
 const prefixed = (group: string, meta: Record<string, ParamMeta>): Record<string, ParamMeta> =>
@@ -208,5 +242,5 @@ export const OPPONENT_META: Record<string, ParamMeta> = {
 export const OPPONENT_LABELS: Record<keyof OpponentGroups, string> = {
   foe1: '결투 1 상대',
   foe1Dash: '결투 1 상대: 돌진',
-  foe1Shove: '결투 1 상대: 밀치기',
+  foe1Shove: '결투 1 상대: 세 번 베기',
 };

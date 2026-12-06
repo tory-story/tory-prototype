@@ -111,7 +111,7 @@ export class DuelView {
     const { facing, phase, attack, elapsed } = foe;
     switch (phase) {
       case 'windup': {
-        const t = smooth(elapsed / Math.max(attack?.windupSeconds ?? 1, 1e-3));
+        const t = smooth(elapsed / Math.max(attack ? foe.windupSeconds : 1, 1e-3));
         const on = Math.floor(elapsed * WARN_HZ * 2) % 2 === 0;
         return { lean: -facing * POSE.windupLean * t, crouch: POSE.windupCrouch * t, color: on ? FOE_COLORS.warn : FOE_COLORS.body };
       }
@@ -121,6 +121,9 @@ export class DuelView {
         return { lean: facing * POSE.attackLean * 0.3, crouch: POSE.recoverCrouch, color: FOE_COLORS.open };
       case 'stagger':
         return { lean: -facing * POSE.staggerLean, crouch: 0, color: FOE_COLORS.open };
+      // 벽에 부딪혀 굳었다. 머리를 벽 쪽에서 뒤로 젖히고 웅크린 채 흐린 색이다(빈틈과 같은 색)
+      case 'stunned':
+        return { lean: -facing * POSE.staggerLean * 1.5, crouch: POSE.recoverCrouch * 1.5, color: FOE_COLORS.open };
       case 'defeated':
         return { lean: 0, crouch: 0, color: FOE_COLORS.fallen };
       default:
