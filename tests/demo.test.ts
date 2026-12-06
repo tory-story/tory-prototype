@@ -162,8 +162,13 @@ const DEMO_ROOMS = [
   ['기 구간(방 5)', GI_SECTION],
 ] as const;
 
+/**
+ * 결투장의 구조물 사건이 남은 방. 기 구간(방 5)의 사건은 묶음 타에서 지웠고, 첫 절단은 #2의 덫과 바위로 옮겼다(tests/hazards.test.ts).
+ */
+const DROP_ROOMS = DEMO_ROOMS.filter(([, room]) => room.events.length > 0);
+
 describe('체험판의 흐름', () => {
-  for (const [name, room] of DEMO_ROOMS) for (const scheme of ['A', 'B'] as const) {
+  for (const [name, room] of DROP_ROOMS) for (const scheme of ['A', 'B'] as const) {
     it(`${name}, ${scheme} 방식: 인물에게 말을 걸고 결투 1에 들어가면 구조물에 깔리고, 버둥거리면 처음 자리로 돌아와 다시 말을 걸고 들어갈 수 있다`, () => {
       // 결투장 앞의 인물(방의 마지막 인물) 앞에서 시작한다. 이 자리는 저장 지점(#9의 입구)을 지난 뒤라 회귀하면 처음 자리로 돌아온다.
       const host = room.talkers[room.talkers.length - 1];

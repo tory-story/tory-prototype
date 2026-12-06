@@ -11,6 +11,8 @@ import type { GameState } from '../state/gameState';
 import { Duel } from './duel';
 import type { DuelEvent } from './duel';
 import { Talker } from './talker';
+import { Hazards } from './hazards';
+import type { HazardEvent } from './hazards';
 import type { ScriptedEvent } from './scripted';
 
 /** 움직이는 물건. 크기는 미터다. */
@@ -38,6 +40,8 @@ export class Room {
   readonly events: readonly ScriptedEvent[];
   /** 친구 NPC 자리. 회귀 횟수로 거른다. */
   readonly npcs: readonly NpcData[];
+  /** 덩굴 덫과 구르는 바위(PLAN 2.3). 회귀 횟수로 거른다. */
+  readonly hazards: Hazards;
   /** 매달린 물건과, 떨어질 때까지 남은 시간. 토리가 지나가기 전에는 null이다. */
   private readonly hanging: { object: SimObject; wait: number | null }[];
   private readonly terrain: readonly RAPIER.Collider[];
@@ -53,7 +57,7 @@ export class Room {
     config: GameConfig,
     state: GameState,
     abilities: Abilities,
-    emit: (event: DuelEvent) => void,
+    emit: (event: DuelEvent | HazardEvent) => void,
   ) {
     this.data = data;
     const ground = physics.raw.createRigidBody(RAPIER.RigidBodyDesc.fixed());
@@ -78,6 +82,7 @@ export class Room {
         const duel = this.duels.find(({ data: { id } }) => id === event.duel);
         return duel ? [duel.addEvent(event)] : [];
       });
+    this.hazards = new Hazards(data.traps ?? [], data.boulders ?? [], data.terrain, config, state.rewinds, emit);
     this.applyMaterials(config);
   }
 

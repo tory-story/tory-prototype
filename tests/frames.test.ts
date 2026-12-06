@@ -297,8 +297,12 @@ describe('프레임을 땅에 붙이기', () => {
   });
 
   it('마을 오르막을 오르내릴 때 꺾은선의 꼭짓점에서 그림이 한 스텝에 2도 넘게 돌지 않는다', () => {
-    // 마을 첫째 장의 오른쪽 끝(피그마 -5400)에서 오르막을 지나 복도(-1400)까지 갔다가 돌아온다
-    const sim = new Simulation(cloneConfig(DEFAULTS), { ...GI_SECTION, spawn: { x: -5400 / 150, y: 1813 / 150 - 0.5 } }, 'B');
+    // 마을 첫째 장의 오른쪽 끝(피그마 -5400)에서 오르막을 지나 복도(-1400)까지 갔다가 돌아온다. 길만 보므로 #2의 덫과 바위는 뺀다(known-issues 72번).
+    const sim = new Simulation(
+      cloneConfig(DEFAULTS),
+      { ...GI_SECTION, traps: [], boulders: [], spawn: { x: -5400 / 150, y: 1813 / 150 - 0.5 } },
+      'B',
+    );
     let turn = 0;
     let where = '';
     let previous: FramePlace | null = null;

@@ -27,6 +27,7 @@ import type { SeveredTail } from '../tori/tail';
 import type { Duel, DuelEvent } from './duel';
 import { clearMomentary, createInputState } from './inputState';
 import type { InputState } from './inputState';
+import type { Hazards, HazardEvent } from './hazards';
 import type { Dialogue, Talker } from './talker';
 import { Room } from './roomBuilder';
 import type { SimObject } from './roomBuilder';
@@ -37,7 +38,7 @@ import { Strikes } from './strike';
  * 그리기 쪽이 연출을 붙일 일. 체크포인트가 생긴 것은 화면에 알리지 않으므로 없다(PLAN 7.8).
  * 'no-room'은 아직 없는 방으로 가는 출구에 들어선 것이다(방 번호는 missingRoom).
  */
-export type SimEvent = 'cut' | 'rewind' | 'no-room' | DuelEvent;
+export type SimEvent = 'cut' | 'rewind' | 'no-room' | 'back-to-entry' | DuelEvent | HazardEvent;
 
 /**
  * 월드, 방, 토리, 게임 상태를 묶어 한 스텝씩 진행한다. 화면 없이도 돈다.
@@ -84,6 +85,10 @@ export class Simulation {
   private readonly knownRooms = new Map<number, RoomData>();
   /** 막은 입력. 대화를 시작할 때 잡고 있던 것만 이어서 잡는다. */
   private readonly blockedInput = createInputState();
+  /** 덫에 묶인 동안의 입력. 꼬리 공격만 받는다(PLAN 2.3). */
+  private readonly boundInput = createInputState();
+  /** 바위에 맞아 장면 입구로 돌아간 뒤 화면이 밝아지는 동안 지난 시간. 밝아졌으면 null이다. */
+  private brighten: number | null = null;
   private keptGrab = { grab: false, pointerGrab: false };
   /** 상태를 만들 때의 tail.sections. 패널에서 구간 수를 바꾸면 자른 횟수를 그대로 두고 맞춘다. */
   private fullSections: number;
@@ -134,6 +139,11 @@ export class Simulation {
     return this.room.events;
   }
 
+  /** 덩굴 덫과 구르는 바위(PLAN 2.3) */
+  get hazards(): Hazards {
+    return this.room.hazards;
+  }
+
   /** 친구 NPC 자리 */
   get npcs(): readonly NpcData[] {
     return this.room.npcs;
@@ -149,9 +159,9 @@ export class Simulation {
     return this.room.duels.find((duel) => duel.active || duel.phase === 'cut' || duel.phase === 'lost') ?? null;
   }
 
-  /** 결투에서 져서 탈락했는지. 배드엔딩 화면을 띄운다(PLAN 7.6). */
+  /** 결투에서 지거나, #2에서 깔린 채 심판이 다 셀 때까지 자르지 않아(hazard.firstCutCounted) 탈락했는지. 배드엔딩 화면을 띄운다(PLAN 7.6). */
   get eliminated(): boolean {
-    return this.room.duels.some((duel) => duel.phase === 'lost');
+    return this.room.duels.some((duel) => duel.phase === 'lost') || this.room.hazards.lost;
   }
 
   /** 디버그 그리기용 Rapier 월드 */
@@ -174,6 +184,11 @@ export class Simulation {
     const { cut } = this.config;
     if (this.sequence.active) return { darkness: fadeDarkness(this.sequence.seconds, cut), eyes: 1 };
     if (this.wakeElapsed !== null) return { darkness: 0, eyes: eyeOpening(this.wakeElapsed, cut) };
+    // 바위에 맞아 장면 입구로 돌아가는 동안 어두워졌다가, 돌아간 뒤 밝아진다. 회귀가 아니라서 눈을 뜨는 연출은 없다.
+    const { hazard } = this.config;
+    const back = this.room.hazards;
+    if (back.returnScene !== null) return { darkness: Math.min(1, back.returnElapsed / Math.max(hazard.returnSeconds, FIXED_DT)), eyes: 1 };
+    if (this.brighten !== null) return { darkness: Math.max(0, 1 - this.brighten / Math.max(hazard.returnFadeSeconds, FIXED_DT)), eyes: 1 };
     return CLEAR;
   }
 
@@ -182,6 +197,11 @@ export class Simulation {
     if (this.dialogue || this.sequence.active || this.waking) return null;
     const center = this.tori.position;
     return this.room.talkers.find((talker) => talker.hears(center, this.config)) ?? null;
+  }
+
+  /** 대시가 열렸는지(PLAN 2.2, 2.7). 회귀 횟수가 dash.unlockRewinds 이상이면 열린다. 도움말의 대시 키 안내도 이것을 본다. */
+  get dashUnlocked(): boolean {
+    return this.state.rewinds >= this.config.dash.unlockRewinds;
   }
 
   /** 디버그 키 Q를 누른 정도(0~1). 자를 수 없으면 0이다. */
@@ -270,6 +290,7 @@ export class Simulation {
     this.dialogueRest = [];
     this.sequence.start();
     for (const duel of this.room.duels) duel.markCut();
+    this.room.hazards.markCut();
     this.events.push('cut');
     return true;
   }
@@ -294,9 +315,11 @@ export class Simulation {
     this.holdCutKey(input);
     this.handleTalk(input);
     this.stepDuels(input);
+    if (this.room.hazards.beforeStep(this.tori, input, canCut(this.state))) this.cutTail();
     this.room.releaseHanging(this.tori.position.x);
     const live = this.liveInput(input);
     const { tori, config } = this;
+    tori.canDash = this.dashUnlocked;
     const command = this.controller.update(live, { tori, config, grabbables: this.room.grabbables });
     tori.step(live, command);
     for (const piece of this.severed) piece.drive();
@@ -309,11 +332,14 @@ export class Simulation {
       this.frozen = Math.round(config.auto.hitStopSeconds / FIXED_DT);
     }
     for (const duel of this.room.duels) duel.afterStep(tori, this.state);
+    if (!this.sequence.active) this.room.hazards.afterStep(tori);
     this.passSavePoints();
     this.advanceWake();
+    this.advanceBrighten();
     // 방을 다시 만들면 지금 월드를 지우므로 스텝의 맨 끝에서 한다
     if (this.sequence.advance(FIXED_DT, config.cut.rewindSeconds)) this.finishRewind();
     else if (this.room.duels.some((duel) => duel.retryDue)) this.retry();
+    else if (this.room.hazards.returnDue) this.backToEntry(this.room.hazards.returnScene);
     else this.passExit();
     // 한 프레임에 여러 스텝이 돌아도 누른 순간은 한 번만 쓴다. 스텝이 돌지 않은 프레임의 입력은 다음까지 남는다.
     clearMomentary(input);
@@ -348,6 +374,7 @@ export class Simulation {
   /** E를 누르면 가까운 인물에게 말을 걸고, 대화 중이면 다음 줄로 넘긴다. 마지막 줄에서 누르면 대사를 닫는다. */
   private handleTalk(input: InputState): void {
     if (!input.pressed.interact || this.sequence.active || this.waking) return;
+    if (this.room.hazards.bound || this.room.hazards.holdsTori) return;
     if (this.dialogue) {
       this.dialogue = this.dialogueRest.shift() ?? null;
       return;
@@ -399,9 +426,17 @@ export class Simulation {
     }
   }
 
-  /** 대화 중, 회귀 연출 중(눈을 다 뜰 때까지), 결투에서 맞아 경직됐거나 쓰러져 있을 때는 이동과 꼬리 입력을 막는다 */
+  /**
+   * 대화 중, 회귀 연출 중(눈을 다 뜰 때까지), 결투에서 맞아 경직됐거나 쓰러져 있을 때, 바위에 깔렸거나 맞아 입구로 돌아갈 때는
+   * 이동과 꼬리 입력을 막는다. 덫에 묶여 있으면 꼬리 공격만 받는다(PLAN 2.3).
+   */
   private liveInput(input: InputState): InputState {
-    const held = this.room.duels.some((duel) => duel.holdsTori);
+    const held = this.room.duels.some((duel) => duel.holdsTori) || this.room.hazards.holdsTori;
+    if (!this.dialogue && !this.sequence.active && !this.waking && !held && this.room.hazards.bound) {
+      this.boundInput.held.attack = input.held.attack;
+      this.boundInput.pressed.attack = input.pressed.attack;
+      return this.boundInput;
+    }
     if (!this.dialogue && !this.sequence.active && !this.waking && !held) return input;
     const talking = this.dialogue !== null;
     this.blockedInput.held.grab = talking && this.keptGrab.grab;
@@ -458,6 +493,26 @@ export class Simulation {
     // 깜깜한 채 눈을 뜨기 시작한다. 눈을 뜨는 시간이 0이면 바로 조작을 돌려준다.
     if (wakeTotal(this.config.cut) > 1e-9) this.wakeElapsed = 0;
     this.events.push('rewind');
+  }
+
+  /**
+   * 바위에 맞아 장면 입구로 돌려보낸다(PLAN 2.2). 회귀가 아니라 상태는 그대로 두고 방만 다시 만들어, 덫과 바위가 처음 자리로 돌아간다.
+   * 그 장면이 없으면 방의 처음 자리다.
+   */
+  private backToEntry(sceneNumber: number | null): void {
+    const scene = sceneNumber === null ? undefined : findScene(this.roomData, sceneNumber);
+    // 스텝 안이므로 stepper는 비우지 않는다(known-issues 17번)
+    if (scene) this.rebuildWorld(this.entryOf(scene), scene.entry.facing);
+    else this.rebuildWorld(this.roomData.spawn);
+    this.brighten = 0;
+    this.events.push('back-to-entry');
+  }
+
+  /** 입구로 돌아간 뒤 화면을 밝힌다 */
+  private advanceBrighten(): void {
+    if (this.brighten === null) return;
+    this.brighten += FIXED_DT;
+    if (this.brighten + 1e-9 >= this.config.hazard.returnFadeSeconds) this.brighten = null;
   }
 
   /** 눈을 다 뜨면 조작을 돌려준다 */
@@ -537,6 +592,7 @@ export class Simulation {
     this.dialogueRest = [];
     // 다시 만들면 눈을 뜨던 것도 그친다. 회귀는 다시 만든 뒤에 눈을 뜨기 시작한다.
     this.wakeElapsed = null;
+    this.brighten = null;
     this.keptGrab = { grab: false, pointerGrab: false };
     this.cutHold = 0;
     this.atExit = null;

@@ -19,6 +19,7 @@ import { FollowCamera } from '../view/camera';
 import { DebugDraw } from '../view/debugDraw';
 import { DuelView } from '../view/duelView';
 import { EventView } from '../view/eventView';
+import { HazardView } from '../view/hazardView';
 import { InputReader } from '../view/inputReader';
 import { PixelFilter } from '../view/pixelFilter';
 import type { SystemCommands } from '../view/inputReader';
@@ -65,6 +66,9 @@ export class RoomScene extends Phaser.Scene {
   private toriView?: ToriView;
   private duelView?: DuelView;
   private eventView?: EventView;
+  private hazardView?: HazardView;
+  /** 도움말에 대시 키를 넣었는지 */
+  private shownDash = false;
   private overlay?: TailOverlay;
   private drawnGeneration = -1;
   /** 그린 때의 배경 그림 설정. 튜닝 패널에서 바꾸면 그림을 다시 그린다. */
@@ -167,6 +171,8 @@ export class RoomScene extends Phaser.Scene {
       this.session.room = this.sim.state.room;
       this.showStatus();
     }
+    // 첫 회귀로 대시가 열리면 도움말에 대시 키를 넣는다
+    if (this.sim.dashUnlocked !== this.shownDash) this.showStatus();
     const { view } = this.session.config;
     if (this.drawnGeneration !== this.sim.generation || this.drawnBackdrop !== view.backdrop) this.rebuildViews();
     this.hud.showDialogue(this.sim.dialogue);
@@ -175,6 +181,7 @@ export class RoomScene extends Phaser.Scene {
     this.roomView?.update(view.backdropShade);
     this.duelView?.update(this.paused ? 0 : dt);
     this.eventView?.update(this.paused ? 0 : dt);
+    this.hazardView?.update(this.paused ? 0 : dt);
     this.toriView?.update(this.paused ? 0 : dt);
     this.overlay?.update(this.usesRelativeCursor());
     const { torso, head } = this.sim.toriLook();
@@ -216,7 +223,7 @@ export class RoomScene extends Phaser.Scene {
     const camera = this.cameras.main;
     for (const event of this.sim.drainEvents()) {
       if (event === 'cut') camera.shake(CUT_SHAKE.ms, CUT_SHAKE.intensity);
-      else if (event === 'tori-hurt') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
+      else if (event === 'tori-hurt' || event === 'boulder-hit') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
       else if (event === 'down') camera.shake(DOWN_SHAKE.ms, DOWN_SHAKE.intensity);
       else if (event === 'pinned' || event === 'event-land') camera.shake(DROP_SHAKE.ms, DROP_SHAKE.intensity);
       else if (event === 'no-room' && this.sim.missingRoom !== null) this.notifyMissing(this.sim.missingRoom);
@@ -233,7 +240,7 @@ export class RoomScene extends Phaser.Scene {
         }
       : null;
     this.hud.showScoreboard(board);
-    this.hud.showCount(duel?.count ?? null);
+    this.hud.showCount(duel?.count ?? this.sim.hazards.count);
     this.hud.showEnding(eliminated);
   }
 
@@ -378,6 +385,7 @@ export class RoomScene extends Phaser.Scene {
     this.roomView?.destroy();
     this.duelView?.destroy();
     this.eventView?.destroy();
+    this.hazardView?.destroy();
     this.toriView?.destroy();
     this.overlay?.destroy();
     const { backdrop } = this.session.config.view;
@@ -385,6 +393,7 @@ export class RoomScene extends Phaser.Scene {
     this.roomView = new RoomView(this, this.sim, backdrop);
     this.duelView = new DuelView(this, this.sim, this.roomView.silhouette);
     this.eventView = new EventView(this, this.sim, this.session.config, this.roomView.silhouette);
+    this.hazardView = new HazardView(this, this.sim, this.session.config);
     // 배경 그림이 없는 자리는 검게 둔다(PLAN 9.1). 그림이 없는 방은 게임의 기본 배경색 그대로다.
     this.cameras.main.setBackgroundColor(this.roomView.silhouette ? '#000000' : 'rgba(0,0,0,0)');
     this.toriView = new ToriView(this, this.sim, this.session.config);
@@ -415,7 +424,8 @@ export class RoomScene extends Phaser.Scene {
 
   private showStatus(): void {
     const { scheme, room } = this.session;
-    this.hud.setStatus(__BUILD_VERSION__, scheme, room);
+    this.shownDash = this.sim.dashUnlocked;
+    this.hud.setStatus(__BUILD_VERSION__, scheme, room, this.shownDash);
   }
 
   /** 첫 화면으로 나갈 때. Phaser 물체는 씬이 스스로 지운다. */
@@ -429,6 +439,7 @@ export class RoomScene extends Phaser.Scene {
     this.roomView = undefined;
     this.duelView = undefined;
     this.eventView = undefined;
+    this.hazardView = undefined;
     this.toriView = undefined;
     this.overlay = undefined;
   }

@@ -210,6 +210,53 @@ export interface ScriptedEventData extends Appearance {
   ledge: { left: number; right: number; y: number };
 }
 
+/**
+ * 덩굴 덫(PLAN 2.3, 10절 묶음 타). 땅에 깔린 덩굴이고, 토리가 땅에 디딘 채 그 위에 오면 묶여 움직이지 못한다.
+ * 대시로 지나가도 걸리고, 뛰어넘으면 걸리지 않는다. 묶이는 시간과 공격으로 줄어드는 시간은 config의 hazard에 있다. 자리와 폭은 자리값이다.
+ */
+export interface TrapData extends Appearance {
+  /** 방이 달라도 겹치면 안 된다. 바위의 계기(BoulderTrigger.trap)가 이 이름을 가리킨다. */
+  id: string;
+  /** 가운데의 x와 그 자리 땅 윗면의 y */
+  x: number;
+  y: number;
+  /** 가로 폭(m) */
+  width: number;
+  /** 회귀를 이만큼 한 뒤부터 밟기 전에도 보인다. 그 전에는 숨어 있다가 걸리면 보인다(#2의 덫은 1). 없으면 늘 보인다. */
+  visibleFrom?: number;
+}
+
+/** 구르는 바위가 굴러오기 시작하는 계기. 적은 것 가운데 하나라도 맞으면 온다. */
+export interface BoulderTrigger {
+  /** 이 덫에 토리가 걸리면(TrapData.id) */
+  trap?: string;
+  /** 토리의 몸통 중심이 이 x를 넘으면(왼쪽에서 오른쪽으로) */
+  pastX?: number;
+}
+
+/**
+ * 구르는 바위(PLAN 2.3, 10절 묶음 타). 물리로 굴리지 않고 코드가 땅의 윗면을 따라 옮긴다(CLAUDE.md 반드시 지킬 것 4번).
+ * 계기가 오기 전에는 나오는 자리에 멈춰 있다. 토리가 맞으면 밀려나 scene 장면의 들어서는 자리로 돌아간다.
+ * #2에 처음 들어섰을 때(회귀 0번)만은 토리를 깔고 꼬리를 자르게 한다(PLAN 2.2, config의 hazard.firstCutForced).
+ * 자리, 지름, 빠르기는 자리값이다. 지름은 대시 점프로 넘을 수 있게 1.6m 이하로 둔다(PLAN 2.7).
+ */
+export interface BoulderData extends Appearance {
+  id: string;
+  /** 처음 자리의 가운데 x. 그 자리의 땅 위에 놓인다. y는 땅을 찾을 높이(그 근처의 땅 윗면)다. */
+  x: number;
+  y: number;
+  /** 굴러가는 쪽. 왼쪽 -1, 오른쪽 1 */
+  direction: 1 | -1;
+  /** 여기까지 굴러가면 사라진다. 첫 절단에서는 토리를 깔 때까지 멈추지 않는다. */
+  endX: number;
+  diameter: number;
+  /** 가로로 가는 빠르기(m/s) */
+  speed: number;
+  trigger: BoulderTrigger;
+  /** 맞은 토리를 돌려보낼 장면(SceneData.number) */
+  scene: number;
+}
+
 export interface RoomData {
   /** 방 번호. 숫자 키와 주소의 ?room=, 상태의 room이 이 번호를 쓴다. 테스트용 방은 0이다. */
   number: number;
@@ -224,6 +271,10 @@ export interface RoomData {
   talkers: readonly TalkerData[];
   duels: readonly DuelData[];
   events: readonly ScriptedEventData[];
+  /** 덩굴 덫. 없으면 덫이 없는 방이다. */
+  traps?: readonly TrapData[];
+  /** 구르는 바위. 없으면 바위가 없는 방이다. */
+  boulders?: readonly BoulderData[];
   npcs: readonly NpcData[];
   decor: readonly DecorData[];
   /** 뒤에 까는 그림(PLAN 9.1). 없거나 그림 파일이 없으면 도형만 그린다. */

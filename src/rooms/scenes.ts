@@ -31,7 +31,8 @@ export type ArrivalState = Pick<GameState, 'room' | 'checkpoints' | 'talkedTo' |
  * 처음부터 걸어서 그 장면의 입구에 왔을 때의 상태(디버그의 장면 건너뛰기, PLAN 10절 묶음 카). 없는 장면이면 null이다.
  * 장면 번호가 길을 가는 순서라서, 번호가 그 장면 이하인 저장 지점은 모두 지난 것으로 적고, 앞 장면에서 문을 여는 인물에게는 말을 건 것으로 적는다.
  * 문이 없는 인물에게 말을 걸었는지는 길을 가는 데 상관이 없어 적지 않는다. 회귀 횟수는 장면의 arrivalRewinds이고, 남은 꼬리 구간은
- * 처음 구간 수(fullSections)에서 그만큼 뺀 값이다. 대시, 무기, 열쇠처럼 뒤의 묶음이 상태에 더하는 것은 그 묶음이 여기에 채운다.
+ * 처음 구간 수(fullSections)에서 그만큼 뺀 값이다. 대시가 열렸는지는 회귀 횟수에서 읽으므로(묶음 타) 따로 채우지 않는다.
+ * 무기, 열쇠처럼 뒤의 묶음이 상태에 더하는 것은 그 묶음이 여기에 채운다.
  */
 export function arrivalState(room: RoomData, number: number, fullSections: number): ArrivalState | null {
   const scene = findScene(room, number);

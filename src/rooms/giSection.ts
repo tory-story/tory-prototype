@@ -8,9 +8,10 @@ import type {
   RoomData,
   SceneCutData,
   SceneData,
-  ScriptedEventData,
   TalkerData,
   TerrainData,
+  TrapData,
+  BoulderData,
 } from './rooms';
 import { surfacesAt } from './mapSheet';
 
@@ -26,7 +27,8 @@ import { surfacesAt } from './mapSheet';
  * y가 아래로 커지므로 부호는 그대로다. 바닥 선은 그림에서 잰 값이다(밝은 배경에서 어두운 땅으로 바뀌는 줄, 어긋남 15px 이하).
  * 세로 통로의 발판은 디자인 담당이 그린 둘(피그마 159:68, 159:67)을 쓰고 그 사이를 더 놓은 발판으로 잇는다(PLAN 9.1).
  * 더 놓은 발판은 디자인 담당의 답이 올 때까지 임시다(PLAN 9.3). 임시 발판은 2026-12-05에 간격을 넓혀 다시 놓았다(PLAN 9.2). 꼬리를 거는 걸이는 기획서에 없어서 두지 않는다.
- * 결투장 앞의 문, 결투 1과 대본 사건은 묶음 가-2a에서 붙였다. 2026-12-06에 기획 담당의 장면별 정리에 맞춰 장면 열 개(SCENES),
+ * 결투장 앞의 문과 결투 1은 묶음 가-2a에서 붙였다. 함께 붙인 결투 1의 대본 사건(구조물)은 묶음 타에서 지웠고, 첫 절단은 #2의 덫과
+ * 바위(TRAPS, BOULDERS)가 맡는다. 2026-12-06에 기획 담당의 장면별 정리에 맞춰 장면 열 개(SCENES),
  * 저장 지점 셋(#2, #7, #9의 입구), 대화하는 인물 다섯 자리(TALKERS)를 넣었다(PLAN 2.8, 10절 묶음 카). 그 전에는 결투장 앞에
  * 말을 걸면 저장하는 기록관이 있었다.
  */
@@ -358,8 +360,11 @@ function onGround(x: number, near: number): Point {
   return { x: m(x), y };
 }
 
-/** 뛰어도 넘지 못하는 문의 폭과 높이(m). 뛰면 머리가 약 2.2m까지 오른다(PLAN 9.2). 체험판(방 4)의 문과 같은 크기다. */
-const DOOR = { width: 0.3, height: 2.8 };
+/**
+ * 뛰어도 넘지 못하는 문의 폭과 높이(m). 보통 점프로는 머리가 약 2.2m까지 오르고(PLAN 9.2), 대시 점프(2.4m)로는 약 3.3m까지 오른다.
+ * 그래서 묶음 타에서 2.8m를 4.2m로 올렸다(tests/hazards.test.ts). 체험판(방 4)의 문은 대시 점프가 없던 때의 2.8m 그대로다.
+ */
+const DOOR = { width: 0.3, height: 4.2 };
 /** 인물에서 문까지(피그마 px). 1.2m라 문 앞에 선 토리가 인물에게 말을 걸 수 있다(talk.talkRange 1.4m). */
 const DOOR_AHEAD = 180;
 
@@ -466,18 +471,41 @@ const DUELS: readonly DuelData[] = [
   },
 ];
 
+/** #2의 덩굴 덫이 놓인 자리(피그마 x). 기획 담당이 맵 위에 짚은 오르막 가운데다(PLAN 2.8의 셋째 표, 54%). */
+const TRAP_2_X = -3120;
 /**
- * 결투 1 도중 위쪽 인물이 구조물을 떨어뜨리는 대본 사건(PLAN 7.8). 체험판(방 4)의 사건과 계기, 높이, 크기가 같다.
- * 싸움을 시작하고 8초 뒤나 토리의 체력이 절반 밑으로 내려가면 온다. 인물이 서는 발판은 결투장 바닥 위 3.9m에 그리기만 하고,
- * 구조물은 결투장 가운데의 바닥 위 3.2m에 매달려 있다.
+ * #2 덫의 폭(m, 495px). 그 자리의 오르막(21도)에서 보통 점프로는 넘지 못하고 대시 점프로는 넘는 값이라야 한다(PLAN 2.7).
+ * 2026-12-06에 재니 그 오르막에서 보통 점프는 2.6m, 대시 점프는 4.2m를 갔다. 둘 사이에서 고른 자리값이다. tests/hazards.test.ts가 두 쪽을 다 잰다.
  */
-const EVENTS: readonly ScriptedEventData[] = [
+const TRAP_2_WIDTH = 3.3;
+
+/**
+ * 길의 덩굴 덫(PLAN 2.3, 10절 묶음 타). #2의 덫은 처음(회귀 0번)에는 숨어 있다가 밟으면 보이고, 회귀한 뒤에는 처음부터 보인다.
+ * #7과 보스전의 덫은 묶음 너와 하에서 더한다. 덫은 그림이 올 때까지 코드로 그린 덩굴이다.
+ */
+const TRAPS: readonly TrapData[] = [
+  { id: 'scene-2-trap', ...onGround(TRAP_2_X, 1329), width: TRAP_2_WIDTH, visibleFrom: 1 },
+];
+
+/**
+ * 구르는 바위(PLAN 2.3, 10절 묶음 타). #2의 바위는 오른쪽 위에서 나와 오르막을 따라 왼쪽으로 굴러 내려온다.
+ * 처음에는 토리가 덫에 묶이면 오고, 회귀한 뒤에는 토리가 덫의 오른쪽 끝을 지나면(걸리든 넘든) 온다(PLAN 10절 묶음 타).
+ * 회귀한 뒤에는 #2의 저장 띠 오른쪽 끝(-4441)에서 사라진다. 자리, 지름, 빠르기는 모두 자리값이다.
+ * 2026-12-06에 재니 21도 오르막에서는 앞으로 뛰는 만큼 땅이 올라와, 대시 점프(2.4m)로도 지름 1.6m 바위는 넘지 못했다.
+ * 그래서 지름을 1.2m(180px)로 줄였다. 나오는 자리도 기획 담당이 짚은 84%(-2160)에서 1.4m 위(-1950)로 옮겨, 덫을 넘어 내려선 토리와
+ * 바위 사이에 4.8m가 남게 했다. 그래도 내려서고 0.2초(12스텝) 안에 대시 점프를 해야 넘는다(tests/hazards.test.ts).
+ * #9의 바위 둘은 묶음 너에서 더한다.
+ */
+const BOULDERS: readonly BoulderData[] = [
   {
-    id: 'gi-section-drop-1',
-    duel: 'gi-section-duel-1',
-    trigger: { fightSeconds: 8, toriHealthBelow: 0.5 },
-    drop: { x: (GI_ARENA.left + GI_ARENA.right) / 2, y: GI_ARENA.floorY - 3.2, width: 1.4, height: 0.4 },
-    ledge: { left: GI_ARENA.left, right: GI_ARENA.right, y: GI_ARENA.floorY - 3.9 },
+    id: 'scene-2-boulder',
+    ...onGround(-1950, 880),
+    direction: -1,
+    endX: m(-4441),
+    diameter: 1.2,
+    speed: 3.5,
+    trigger: { trap: 'scene-2-trap', pastX: m(TRAP_2_X) + TRAP_2_WIDTH / 2 },
+    scene: 2,
   },
 ];
 
@@ -579,7 +607,9 @@ export const GI_SECTION: RoomData = {
   branches: [],
   talkers: TALKERS,
   duels: DUELS,
-  events: EVENTS,
+  events: [],
+  traps: TRAPS,
+  boulders: BOULDERS,
   npcs: [],
   decor: [],
   backdrops: BACKDROPS,

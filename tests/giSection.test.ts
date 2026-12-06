@@ -16,6 +16,12 @@ const m = (px: number): number => px / 150;
 /** #4의 인물에게 말을 걸어 문을 연 상태. 문 왼쪽에서 시작해 길만 보는 테스트가 문에 막히지 않게 한다. */
 const DOOR_OPEN: Partial<GameState> = { talkedTo: ['scene-4-boss'] };
 
+/**
+ * #2의 덫과 바위를 뺀 기 구간. #2를 지나는 경로 테스트는 길만 보므로 이것을 쓴다(known-issues 72번).
+ * 덫과 바위를 겪으며 처음부터 #4까지 가는 경로는 tests/hazards.test.ts가 본다.
+ */
+const PATH_ONLY: RoomData = { ...GI_SECTION, traps: [], boulders: [] };
+
 /** 결투장 윗단의 오른쪽 끝. 여기서 결투장 바닥으로 2.9m 내려선다. */
 const STEP_EDGE = m(15317);
 
@@ -143,7 +149,7 @@ describe('기 구간(방 5)', () => {
   });
 
   it('정해 둔 입력으로 마을을 지나 다리 복도의 들머리에 닿는다', () => {
-    const run = new Walker(GI_SECTION);
+    const run = new Walker(PATH_ONLY);
     expect(run.walk(1, 30, () => run.center.x >= m(-1600))).toBe(true);
     // 오르막 끝(피그마 690)과 다리 복도 바닥(669) 높이에 서 있다
     expect(run.center.y).toBeLessThan(m(690));
@@ -412,7 +418,8 @@ describe('기 구간(방 5)', () => {
     expect(STEP_EDGE).toBeLessThan(GI_ARENA.left);
     const [duel] = GI_SECTION.duels;
     expect(duel).toMatchObject({ ...GI_ARENA, endsDemo: true });
-    expect(GI_SECTION.events.map(({ duel: id }) => id)).toEqual([duel.id]);
+    // 결투장의 구조물 사건은 묶음 타에서 지웠다. 첫 절단은 #2의 덫과 바위가 맡는다.
+    expect(GI_SECTION.events).toEqual([]);
   });
 
   it('#4의 문은 큰 방의 위 끝까지 막아, 임시 발판에서 뛰어도 넘지 못한다', () => {
@@ -427,7 +434,7 @@ describe('기 구간(방 5)', () => {
   });
 
   it('정해 둔 입력으로 시작 자리에서 #4의 인물과 결투장 앞의 인물을 지나 결투장에 들어선다', () => {
-    const run = new Walker(GI_SECTION);
+    const run = new Walker(PATH_ONLY);
     const [, , , boss, host] = GI_SECTION.talkers;
     // 마을과 가운데 복도를 걸어 #4의 인물 앞에 닿는다. #2의 입구를 지나며 저장된다. 말을 걸기 전에는 문에 막힌다.
     expect(run.walk(1, 60, () => run.sim.nearTalker?.id === boss.id)).toBe(true);
