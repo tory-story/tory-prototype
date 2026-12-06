@@ -20,6 +20,7 @@ import { DebugDraw } from '../view/debugDraw';
 import { DuelView } from '../view/duelView';
 import { EventView } from '../view/eventView';
 import { HazardView } from '../view/hazardView';
+import { GuardView } from '../view/guardView';
 import { InputReader } from '../view/inputReader';
 import { PixelFilter } from '../view/pixelFilter';
 import type { SystemCommands } from '../view/inputReader';
@@ -67,6 +68,7 @@ export class RoomScene extends Phaser.Scene {
   private duelView?: DuelView;
   private eventView?: EventView;
   private hazardView?: HazardView;
+  private guardView?: GuardView;
   /** 도움말에 대시 키를 넣었는지 */
   private shownDash = false;
   private overlay?: TailOverlay;
@@ -182,6 +184,7 @@ export class RoomScene extends Phaser.Scene {
     this.duelView?.update(this.paused ? 0 : dt);
     this.eventView?.update(this.paused ? 0 : dt);
     this.hazardView?.update(this.paused ? 0 : dt);
+    this.guardView?.update(this.paused ? 0 : dt);
     this.toriView?.update(this.paused ? 0 : dt);
     this.overlay?.update(this.usesRelativeCursor());
     const { torso, head } = this.sim.toriLook();
@@ -225,7 +228,7 @@ export class RoomScene extends Phaser.Scene {
       if (event === 'cut') camera.shake(CUT_SHAKE.ms, CUT_SHAKE.intensity);
       else if (event === 'tori-hurt' || event === 'boulder-hit') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
       else if (event === 'down') camera.shake(DOWN_SHAKE.ms, DOWN_SHAKE.intensity);
-      else if (event === 'pinned' || event === 'event-land') camera.shake(DROP_SHAKE.ms, DROP_SHAKE.intensity);
+      else if (event === 'pinned' || event === 'event-land' || event === 'guard-down') camera.shake(DROP_SHAKE.ms, DROP_SHAKE.intensity);
       else if (event === 'no-room' && this.sim.missingRoom !== null) this.notifyMissing(this.sim.missingRoom);
     }
   }
@@ -390,6 +393,7 @@ export class RoomScene extends Phaser.Scene {
     this.duelView?.destroy();
     this.eventView?.destroy();
     this.hazardView?.destroy();
+    this.guardView?.destroy();
     this.toriView?.destroy();
     this.overlay?.destroy();
     const { backdrop } = this.session.config.view;
@@ -398,6 +402,7 @@ export class RoomScene extends Phaser.Scene {
     this.duelView = new DuelView(this, this.sim, this.roomView.silhouette);
     this.eventView = new EventView(this, this.sim, this.session.config, this.roomView.silhouette);
     this.hazardView = new HazardView(this, this.sim, this.session.config);
+    this.guardView = new GuardView(this, this.sim, this.session.config);
     // 배경 그림이 없는 자리는 검게 둔다(PLAN 9.1). 그림이 없는 방은 게임의 기본 배경색 그대로다.
     this.cameras.main.setBackgroundColor(this.roomView.silhouette ? '#000000' : 'rgba(0,0,0,0)');
     this.toriView = new ToriView(this, this.sim, this.session.config);
@@ -444,6 +449,7 @@ export class RoomScene extends Phaser.Scene {
     this.duelView = undefined;
     this.eventView = undefined;
     this.hazardView = undefined;
+    this.guardView = undefined;
     this.toriView = undefined;
     this.overlay = undefined;
   }
