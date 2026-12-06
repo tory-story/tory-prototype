@@ -11,12 +11,22 @@ import type { Simulation } from '../sim/simulation';
  * 방을 다시 만들면 새로 만든다.
  */
 
-/** 덫은 토리 뒤에 깔리고, 묶을 때 감아 오르는 덩굴과 바위는 토리 앞에 온다. 연타 표시는 결투의 게이지와 같은 높이다. */
+/**
+ * 덫의 줄기는 대부분 토리 뒤에 서고 셋에 하나는 토리 앞에 서서, 토리가 덤불 속에 든 것처럼 가린다. 묶을 때 감아 오르는 덩굴과 바위는
+ * 토리 앞에 온다. 연타 표시는 결투의 게이지와 같은 높이다.
+ */
 const DEPTH = { trap: 10, wrap: 22, boulder: 24, mash: 48 };
 /** 덩굴 색. 바탕 그림의 초록 안개 위에서 보이게 어두운 테를 두르고 위쪽에 밝은 줄을 얹는다. */
 const VINE = { edge: 0x141a0c, body: 0x34501f, light: 0x7f9d43, thorn: 0xc9b98a };
 /** 덩굴 굵기(m). 테, 몸, 밝은 줄 */
 const VINE_WIDTH = { edge: 0.11, body: 0.07, light: 0.025 };
+/**
+ * 덫의 줄기(m). 땅에 깔린 덩굴 대신 위로 자라 끝이 고사리 순처럼 말린 식물로 그린다(2026-12-06 사용자 지시). 양 끝이 낮고 가운데가
+ * 높아서, 덫 앞에서 뛴 대시 점프가 줄기 끝을 스치지 않는다. 숨어 있던 덫은 드러날 때 grow초 동안 솟아오른다.
+ */
+const PLANT = { low: 0.22, high: 0.85, spacing: 0.4, grow: 0.25 };
+/** 줄기에서 말린 끝 앞까지의 점 수 */
+const STEM_POINTS = 8;
 /** 바위 색. 어두운 그늘에서 밝은 윗면으로 옮겨 가는 두 끝과 금, 테 */
 const ROCK = { dark: 0x3b332c, light: 0xa39079, crack: 0x221c17, edge: 0x15110e, shadow: 0x000000 };
 /** 바위의 둥근 면을 낼 때 겹치는 원의 수 */
@@ -39,6 +49,8 @@ export class HazardView {
   private time = 0;
   private pulse = 0;
   private pulses = 0;
+  /** 덫이 드러난 뒤 솟아오른 정도(0~1) */
+  private readonly grown = new Map<Trap, number>();
 
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig) {
     this.sim = sim;
@@ -53,7 +65,7 @@ export class HazardView {
     this.time += dt;
     for (const g of [this.trap, this.wrap, this.rock, this.mash]) g.clear();
     const { hazards } = this.sim;
-    for (const trap of hazards.traps) this.drawTrap(trap);
+    for (const trap of hazards.traps) this.drawTrap(trap, dt);
     for (const boulder of hazards.boulders) this.drawBoulder(boulder);
     this.drawMash(dt);
   }
@@ -64,22 +76,31 @@ export class HazardView {
 
   // ---- 덫 ----
 
-  private drawTrap(trap: Trap): void {
+  private drawTrap(trap: Trap, dt: number): void {
     if (!trap.revealed) return;
+    const grown = Math.min(1, (this.grown.get(trap) ?? 0) + dt / Math.max(PLANT.grow, 1e-3));
+    this.grown.set(trap, grown);
+    const rise = grown * grown * (3 - 2 * grown);
     const spent = trap.phase === 'spent';
     const alpha = spent ? 0.55 : 1;
-    const ground = trap.ground.map(({ x, y }) => ({ x, y: y - 0.03 }));
-    vine(this.trap, ground, alpha);
-    // 땅 위로 말려 오른 고리. 덫의 폭에 고르게 놓고, 묶지 않을 때는 숨 쉬듯 조금 흔들린다.
-    const loops = Math.max(2, Math.round(trap.data.width / 0.55));
-    for (let i = 0; i < loops; i += 1) {
-      const t = (i + 0.5) / loops;
+    // 줄기들의 밑동을 잇는 땅 위의 뿌리
+    vine(this.trap, trap.ground.map(({ x, y }) => ({ x, y: y - 0.02 })), alpha, 0.7);
+    const stalks = Math.max(3, Math.round(trap.data.width / PLANT.spacing));
+    for (let i = 0; i < stalks; i += 1) {
+      const t = (i + 0.5) / stalks;
       const base = along(trap.ground, t);
-      const sway = spent ? 0 : 0.02 * Math.sin(this.time * 2.2 + i * 1.7);
-      const radius = 0.11 + 0.05 * ((i * 37) % 3) * 0.5;
-      const coil = arc({ x: base.x + sway, y: base.y - radius * 0.9 }, radius, i % 2 === 0 ? 1 : -1);
-      vine(this.trap, coil, alpha);
-      thorns(this.trap, coil, alpha);
+      // 가운데가 높고 양 끝이 낮다. 줄기마다 조금씩 다른 높이를 준다.
+      const jitter = ((i * 37) % 5) / 4;
+      const shape = PLANT.low + (PLANT.high - PLANT.low) * Math.sin(Math.PI * t) * (0.85 + 0.15 * jitter);
+      const height = rise * shape * (spent ? 0.75 : 1);
+      if (height < 0.05) continue;
+      // 바깥쪽으로 조금 벌어지고, 묶지 않을 때는 숨 쉬듯 흔들린다
+      const sway = spent ? 0 : 0.05 * Math.sin(this.time * 1.9 + i * 1.3);
+      const stem = fiddlehead(base, height, (t - 0.5) * 0.3 + sway, i % 2 === 0 ? 1 : -1);
+      const g = i % 3 === 1 ? this.wrap : this.trap;
+      if (height > 0.3) leaves(g, stem, alpha, i);
+      vine(g, stem, alpha, 0.75);
+      thorns(g, stem.slice(0, STEM_POINTS), alpha);
     }
     if (trap.phase === 'holding') this.drawWrap();
   }
@@ -226,19 +247,75 @@ function strokeLine(g: Phaser.GameObjects.Graphics, points: readonly Point[]): v
   g.strokePath();
 }
 
-/** 덩굴 한 줄기. 어두운 테 위에 몸을 칠하고 위쪽에 밝은 줄을 얹는다. */
-function vine(g: Phaser.GameObjects.Graphics, points: readonly Point[], alpha: number): void {
+/** 덩굴 한 줄기. 어두운 테 위에 몸을 칠하고, 빛이 오는 왼쪽 위에 밝은 줄을 얹는다. scale은 굵기의 배수다. */
+function vine(g: Phaser.GameObjects.Graphics, points: readonly Point[], alpha: number, scale = 1): void {
   if (points.length < 2) return;
   const screen = points.map(px);
-  g.lineStyle(toPx(VINE_WIDTH.edge), VINE.edge, alpha);
+  g.lineStyle(toPx(VINE_WIDTH.edge * scale), VINE.edge, alpha);
   strokeLine(g, screen);
-  g.lineStyle(toPx(VINE_WIDTH.body), VINE.body, alpha);
+  g.lineStyle(toPx(VINE_WIDTH.body * scale), VINE.body, alpha);
   strokeLine(g, screen);
-  g.lineStyle(toPx(VINE_WIDTH.light), VINE.light, alpha * 0.9);
+  g.lineStyle(toPx(VINE_WIDTH.light * scale), VINE.light, alpha * 0.9);
+  const shift = VINE_WIDTH.body * scale * 0.18;
   strokeLine(
     g,
-    points.map(({ x, y }) => px({ x, y: y - VINE_WIDTH.body * 0.25 })),
+    points.map(({ x, y }) => px({ x: x - shift, y: y - shift })),
   );
+}
+
+/**
+ * 땅에서 올라가 끝이 고사리 순처럼 안으로 말린 줄기. lean은 꼭대기가 옆으로 비킨 정도(높이에 대한 비)이고, curl은 말리는 쪽이다
+ * (1이면 오른쪽으로 넘어가며 말린다). 앞의 STEM_POINTS개가 줄기이고 나머지가 말린 끝이다.
+ */
+function fiddlehead(base: Point, height: number, lean: number, curl: 1 | -1): Point[] {
+  const points: Point[] = [];
+  for (let i = 0; i < STEM_POINTS; i += 1) {
+    const s = i / (STEM_POINTS - 1);
+    points.push({ x: base.x + lean * height * s * s, y: base.y - height * s });
+  }
+  const top = points[points.length - 1];
+  const radius = Math.max(0.035, 0.15 * Math.min(1, height / PLANT.high));
+  const center = { x: top.x + curl * radius, y: top.y };
+  const start = curl > 0 ? Math.PI : 0;
+  const turns = 1.35 * Math.PI * 2;
+  const steps = 16;
+  for (let i = 1; i <= steps; i += 1) {
+    const a = start + curl * (i / steps) * turns;
+    const r = radius * (1 - 0.72 * (i / steps));
+    points.push({ x: center.x + Math.cos(a) * r, y: center.y + Math.sin(a) * r });
+  }
+  return points;
+}
+
+/** 줄기의 아래쪽에 난 잎 둘. 양쪽으로 비스듬히 오르고, 위쪽 반은 빛을 받아 밝다. */
+function leaves(g: Phaser.GameObjects.Graphics, stem: readonly Point[], alpha: number, seed: number): void {
+  const flip = seed % 2 === 0 ? 1 : -1;
+  for (const [k, side] of [
+    [2, 1],
+    [4, -1],
+  ] as const) {
+    const p = stem[k];
+    const dir = side * flip;
+    const length = 0.17;
+    const tip = { x: p.x + dir * length * 0.88, y: p.y - length * 0.48 };
+    const [dx, dy] = [tip.x - p.x, tip.y - p.y];
+    const norm = Math.hypot(dx, dy) || 1;
+    // 잎의 가운데에서 위아래로 부푼 자리
+    const mid = { x: p.x + dx * 0.45, y: p.y + dy * 0.45 };
+    const bulge = 0.045;
+    const up = { x: mid.x + (dy / norm) * bulge * dir, y: mid.y - (dx / norm) * bulge * dir };
+    const down = { x: mid.x - (dy / norm) * bulge * dir, y: mid.y + (dx / norm) * bulge * dir };
+    const [a, b, c, d] = [px(p), px(up), px(tip), px(down)];
+    g.fillStyle(VINE.edge, alpha);
+    g.fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
+    g.fillTriangle(a.x, a.y, d.x, d.y, c.x, c.y);
+    const inset = (q: Point): Point => ({ x: q.x + (mid.x - q.x) * 0.25, y: q.y + (mid.y - q.y) * 0.25 });
+    const [bi, ci, di] = [px(inset(up)), px(inset(tip)), px(inset(down))];
+    g.fillStyle(VINE.body, alpha);
+    g.fillTriangle(a.x, a.y, di.x, di.y, ci.x, ci.y);
+    g.fillStyle(mix(VINE.body, VINE.light, 0.55), alpha);
+    g.fillTriangle(a.x, a.y, bi.x, bi.y, ci.x, ci.y);
+  }
 }
 
 /** 덩굴의 가시. 마디마다 바깥쪽으로 작은 세모를 세운다. */
@@ -262,16 +339,6 @@ function thorns(g: Phaser.GameObjects.Graphics, points: readonly Point[], alpha:
       toPx(p.y + ny * side * tip),
     );
   }
-}
-
-/** 땅 위에 말려 오른 고리 하나. 가운데와 반지름, 감는 쪽(1이면 시계 방향) */
-function arc(center: Point, radius: number, turn: number): Point[] {
-  const points: Point[] = [];
-  for (let i = 0; i <= 12; i += 1) {
-    const a = Math.PI / 2 + turn * (i / 12) * Math.PI * 1.7;
-    points.push({ x: center.x + Math.cos(a) * radius, y: center.y + Math.sin(a) * radius * 0.85 });
-  }
-  return points;
 }
 
 /** 꺾은선 위의 자리(0~1) */
