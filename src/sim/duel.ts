@@ -277,6 +277,8 @@ export class Duel {
     }
     for (const vine of this.vines) vine.fly(bossVine);
     this.vineBind = Math.max(0, this.vineBind - FIXED_DT);
+    // 날아온 덩굴에 묶여도 덩굴을 끊는 무기로는 꼬리 공격 한 번에 풀린다
+    if (input.pressed.attack && tori.weapon.cutsVines) this.vineBind = 0;
 
     const { x, y } = tori.position;
     const foot = y + tori.standDistance;
@@ -294,7 +296,8 @@ export class Duel {
         } else if (snare.age >= bossSnare.lifeSeconds) snare.gone = true;
       } else if (trap.phase === 'holding') {
         trap.remaining -= FIXED_DT;
-        if (input.pressed.attack) trap.remaining -= hazard.trapAttackCut;
+        // 덩굴을 끊는 무기를 달았으면 꼬리 공격 한 번에 풀린다(PLAN 2.4, 10절 묶음 거)
+        if (input.pressed.attack) trap.remaining -= tori.weapon.cutsVines ? trap.remaining : hazard.trapAttackCut;
         if (trap.remaining <= 1e-9) {
           trap.phase = 'spent';
           snare.gone = true;

@@ -1,5 +1,6 @@
 import type { DialogueKey, TalkerRole } from '../config/dialogue';
 import type { OpponentKind } from '../config/opponents';
+import type { WeaponId } from '../config/weapons';
 import { GI_SECTION } from './giSection';
 
 /**
@@ -218,6 +219,37 @@ export interface KeyDoorData extends DoorData {
 }
 
 /**
+ * 땅에 놓인 무기(PLAN 2.4, 10절 묶음 거). 무기 앞에서 E를 누르면 꼬리 끝에 달고, 달고 있던 것은 그 자리에 놓인다.
+ * 무기는 종류마다 하나뿐이라 종류(kind)가 이름이다. (x, y)는 처음 놓인 자리의 발밑 가운데(땅 윗면)이고 자리값이다.
+ */
+export interface WeaponData {
+  kind: WeaponId;
+  x: number;
+  y: number;
+}
+
+/**
+ * 경비 몬스터(PLAN 2.1, 2.3, 10절 묶음 거). 제자리에 서서 길을 막고 돌아다니지 않는다. 토리가 앞에 오면 예고 뒤 밀쳐 낸다(피해 없음).
+ * 몸 앞뒤로 높이 blockHeight의 벽이 서서 대시와 대시 점프로도 지나가지 못한다. 꼬리로 쳐서 체력을 다 깎으면 쓰러지고 벽이 사라진다.
+ * 쓰러뜨린 것은 상태의 guardsDown(timeline)에 id로 적힌다. 행동의 값은 config의 guard에 있고, 여기 값은 모두 자리값이다.
+ */
+export interface GuardData {
+  id: string;
+  /** 몸의 가운데 x와 발밑(땅 윗면)의 y */
+  x: number;
+  y: number;
+  /** 몸의 폭과 키(m). 몸의 폭이 길을 막는 폭이다. */
+  width: number;
+  height: number;
+  /** 발밑에서 위로 막는 높이(m). 그 자리의 가장 높은 발판에서 대시 점프로 뛰어도 넘지 못하는 값이다. */
+  blockHeight: number;
+  /** 체력. 맨꼬리의 한 번이 1이고, 무기를 달면 무기의 피해 배율만큼 깎인다(config/weapons.ts). */
+  health: number;
+  /** 보는 쪽. 토리가 오는 쪽이다. */
+  facing: 1 | -1;
+}
+
+/**
  * 대본 사건의 계기(PLAN 7.8). 적은 것 가운데 하나라도 맞으면 온다.
  * 시간과 체력 비율은 사건이 딸린 결투가 싸움 중일 때만 본다.
  */
@@ -319,6 +351,10 @@ export interface RoomData {
   keys?: readonly KeyData[];
   /** 열쇠가 있어야 열리는 문 */
   keyDoors?: readonly KeyDoorData[];
+  /** 땅에 놓인 무기(PLAN 2.4). 없으면 무기가 없는 방이다. */
+  weapons?: readonly WeaponData[];
+  /** 길을 막는 경비 몬스터(PLAN 2.1). 없으면 몬스터가 없는 방이다. */
+  guards?: readonly GuardData[];
   npcs: readonly NpcData[];
   decor: readonly DecorData[];
   /** 뒤에 까는 그림(PLAN 9.1). 없거나 그림 파일이 없으면 도형만 그린다. */

@@ -30,8 +30,18 @@ export const SCHEMA = {
   talkedTo: timeline<string[]>([]),
   /** 손 칸에 든 것(3단계) */
   hand: timeline<string | null>(null),
-  /** 꼬리 칸에 든 것(3단계) */
-  tailSlot: timeline<string | null>(null),
+  /**
+   * 꼬리 끝에 단 무기의 종류(PLAN 2.4, 묶음 거. config/weapons.ts의 WeaponId). 없으면 맨꼬리다. 회귀하면 저장한 때의 무기로 돌아간다(PLAN 2.2).
+   * 3단계의 꼬리 칸(tailSlot) 자리였는데, 꼬리 칸 장비는 정리에 없어(PLAN 3.2) 무기 하나를 다는 자리로 바꿨다.
+   */
+  weapon: timeline<string | null>(null),
+  /**
+   * 처음 자리에서 옮겨진 무기의 자리. 무기를 바꿔 달면 달고 있던 것이 집은 무기의 자리에 놓인다. 여기에 없고 달고 있지도 않은 무기는
+   * 방 데이터의 처음 자리에 있다. 회귀하면 저장한 때로 돌아가므로, 저장한 뒤에 얻은 무기는 원래 자리에 다시 놓인다.
+   */
+  weaponSpots: timeline<Record<string, { room: number; x: number; y: number }>>({}),
+  /** 쓰러뜨린 경비 몬스터(PLAN 2.3, 묶음 거). 저장한 뒤에 쓰러뜨렸으면 회귀하면 되돌아온다. */
+  guardsDown: timeline<string[]>([]),
   /** NPC마다의 상태(2단계) */
   npcs: timeline<Record<string, string>>({}),
   /** 갈림길에서 고른 길(3단계) */

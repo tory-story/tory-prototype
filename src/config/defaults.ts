@@ -1,5 +1,7 @@
 import { OPPONENT_DEFAULTS, OPPONENT_LABELS, OPPONENT_META } from './opponents';
 import type { OpponentGroups } from './opponents';
+import { WEAPON_DEFAULTS, WEAPON_LABELS, WEAPON_META } from './weapons';
+import type { WeaponGroups } from './weapons';
 
 /**
  * 모든 수치의 기본값. 기획이 정하지 않은 값은 전부 자리값이다.
@@ -20,8 +22,8 @@ export const DEG = Math.PI / 180;
 
 // ---- 튜닝 패널에서 바꾸는 값 ----
 
-/** 결투 상대의 묶음(foe1 등)은 config/opponents.ts에 있다 */
-export interface GameConfig extends OpponentGroups {
+/** 결투 상대의 묶음(foe1 등)은 config/opponents.ts에, 무기의 묶음(weapon 등)은 config/weapons.ts에 있다 */
+export interface GameConfig extends OpponentGroups, WeaponGroups {
   move: {
     maxSpeed: number;
     instant: boolean;
@@ -266,6 +268,15 @@ export interface GameConfig extends OpponentGroups {
     pickupRange: number;
     pickupHeight: number;
     openRange: number;
+  };
+  guard: {
+    noticeRange: number;
+    windupSeconds: number;
+    shoveReach: number;
+    shovePush: number;
+    shoveLift: number;
+    recoverSeconds: number;
+    flashSeconds: number;
   };
   ground: {
     friction: number;
@@ -660,6 +671,20 @@ export const DEFAULTS: GameConfig = {
     pickupHeight: 1.2, // m. 몸통 중심과 열쇠의 발밑 사이의 높이가 이 안이어야 얻는다
     openRange: 1.5, // m. 열쇠를 지닌 토리의 몸통 중심이 문에서 가로로 이 안에 오면 문이 열린다
   },
+  // 경비 몬스터(PLAN 2.3, 10절 묶음 거). 자리, 몸의 크기, 체력, 막는 높이는 방 데이터(rooms.ts의 guards)에 있다. 모두 자리값이다.
+  // 피해는 없고 밀어내기만 한다. 토리가 앞에 오면 예고하고, 예고가 끝날 때 아직 가까이 있으면 밀쳐 낸다. 밀친 뒤에는 잠깐 쉰다.
+  guard: {
+    noticeRange: 1.6, // m. 토리의 몸통 중심이 몬스터의 앞면에서 이 안에 오면 밀칠 예고를 시작한다
+    windupSeconds: 0.6, // 밀치기 예고. 주황색으로 깜빡이며 뒤로 젖힌다
+    shoveReach: 1.9, // m. 예고가 끝날 때 토리의 몸통 중심이 앞면에서 이 안에 있으면 밀려난다
+    // m/s. 밀려나는 가로 속도. 2.5와 1.5면 서 있던 토리가 약 1.1m 밀려난다. 1(#5)의 앞은 긴 발판 끝까지 2.1m라, 5와 2.5(약 2.7m)로는 떨어졌다
+    shovePush: 2.5,
+    shoveLift: 1.5, // m/s. 밀려나며 튀어 오르는 속도
+    recoverSeconds: 1.2, // 밀친 뒤 다시 예고할 수 있을 때까지. 이때 다가가 치면 된다
+    flashSeconds: 0.15, // 맞았을 때 하얗게 번쩍이는 시간
+  },
+  // 튜닝 패널에서 경비 몬스터 뒤에 나오도록 여기에 둔다
+  ...WEAPON_DEFAULTS,
   ground: {
     friction: 0.8, // 물건과 꼬리가 바닥에 닿을 때의 마찰. 토리의 이동에는 쓰지 않는다
     slipperyAccel: 0.2, // PLAN 7.2. 미끄러운 바닥에서 가속에 곱한다
@@ -997,6 +1022,14 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'key.pickupRange': { label: '열쇠를 얻는 거리 (m)', min: 0.2, max: 3, step: 0.05 },
   'key.pickupHeight': { label: '열쇠를 얻는 높이 (m)', min: 0.2, max: 3, step: 0.05 },
   'key.openRange': { label: '문이 열리는 거리 (m)', min: 0.3, max: 5, step: 0.1 },
+  'guard.noticeRange': { label: '예고를 시작하는 거리 (m)', min: 0.3, max: 5, step: 0.05 },
+  'guard.windupSeconds': { label: '밀치기 예고 (초)', min: 0.1, max: 3, step: 0.05 },
+  'guard.shoveReach': { label: '밀려나는 거리 (m)', min: 0.3, max: 5, step: 0.05 },
+  'guard.shovePush': { label: '밀려나는 속도 (m/s)', min: 0, max: 15, step: 0.5 },
+  'guard.shoveLift': { label: '튀어 오르는 속도 (m/s)', min: 0, max: 10, step: 0.5 },
+  'guard.recoverSeconds': { label: '밀친 뒤 쉬는 시간 (초)', min: 0, max: 5, step: 0.05 },
+  'guard.flashSeconds': { label: '맞았을 때 번쩍임 (초)', min: 0, max: 1, step: 0.01 },
+  ...WEAPON_META,
   'hazard.trapSeconds': { label: '덫에 묶이는 시간 (초)', min: 0.2, max: 6, step: 0.1 },
   'hazard.trapAttackCut': { label: '공격 한 번에 줄기 (초)', min: 0, max: 2, step: 0.05 },
   'hazard.trapReach': { label: '덫에 걸리는 높이 (m)', min: 0.05, max: 2, step: 0.05 },
@@ -1106,6 +1139,8 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   scripted: '대본 사건',
   hazard: '덫과 바위',
   key: '열쇠와 열쇠 문',
+  guard: '경비 몬스터',
+  ...WEAPON_LABELS,
   ground: '바닥',
   props: '물건',
   camera: '카메라',

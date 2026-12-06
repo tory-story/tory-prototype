@@ -3,6 +3,7 @@ import type {
   CameraAreaData,
   DuelData,
   ExitData,
+  GuardData,
   KeyData,
   KeyDoorData,
   ForegroundData,
@@ -14,6 +15,7 @@ import type {
   TerrainData,
   TrapData,
   BoulderData,
+  WeaponData,
 } from './rooms';
 import { surfacesAt } from './mapSheet';
 
@@ -300,7 +302,7 @@ const TERRAIN: readonly TerrainData[] = [
   // 큰 기계가 있는 복도와 등이 달린 방 사이는 그림이 없어 검다
   ...floor([[4138, 719], [5076, 738]], 1000, 'added'),
   // 등이 달린 방. 오른쪽 바닥의 구멍(7226~7956)은 아래로 내려가는 그림으로 이어진다(묶음 가-2b 1부에서 열었다).
-  // 바닥을 그냥 걸어가면 구멍으로 떨어져 구멍 안의 임시 발판을 디디고 아래 그림의 계단에 내려선다. 구멍 오른쪽의 바닥(7956~8459)으로 가는 길은 지금 없다.
+  // 바닥을 그냥 걸어가면 구멍으로 떨어져 구멍 안의 임시 발판을 디디고 아래 그림의 계단에 내려선다. 구멍 오른쪽의 바닥(7956~8459)에는 대시 점프로 건너가 무기를 얻는다(묶음 거).
   ...floor([[5076, 738], [7226, 738]], 1000, 'picture'),
   ...floor([[7956, 738], [8459, 738]], 1000, 'picture'),
   // 등이 달린 방의 긴 발판(그림)과 거기로 오르는 임시 계단
@@ -512,6 +514,44 @@ const DUELS: readonly DuelData[] = [
   },
 ];
 
+/**
+ * 무기 넷(PLAN 2.4, 2.8, 10절 묶음 거). 자리는 기획 담당이 맵 화면 위에 얹은 표시에서 어림한 값이고 모두 자리값이다.
+ * - 숨은 무기(#4): 큰 방을 오르는 임시 발판(GIANT_ROOM_RUNGS)의 맨 위 칸 가운데다. 정리의 표시(2460~3390, y -1001 근처)가 이 칸이다.
+ * - 근접 강타 무기(#5): 등이 달린 방 바닥의 구멍(7226~7956) 건너편 바닥(7956~8459)의 가운데쯤이다. 구멍(4.9m)을 대시 점프로 건너 얻고, 대시 점프로 돌아온다.
+ * - 빠른 무기(#7): 세로 통로 왼쪽 위 방의 지붕, 그림의 22%(3700)다.
+ * - 덩굴을 끊는 무기(#9): 위층 복도 둘째 그림의 85%(13900)다.
+ */
+const TOP_RUNG = GIANT_ROOM_RUNGS[GIANT_ROOM_RUNGS.length - 1];
+const WEAPONS: readonly WeaponData[] = [
+  { kind: 'hidden', ...at((TOP_RUNG[0] + TOP_RUNG[1]) / 2, TOP_RUNG[2]) },
+  { kind: 'heavy', ...onGround(8200, 738) },
+  { kind: 'quick', ...onGround(3700, -3238) },
+  { kind: 'cutter', ...onGround(13900, UPPER_FLOOR) },
+];
+
+/**
+ * 경비 몬스터 둘(PLAN 2.1, 2.8, 10절 묶음 거). 덩치가 커서 몸이 1.18m × 1.8m다. 체력은 맨꼬리로 1은 6번, 2는 3번 맞으면 쓰러지는 값이다(11.5의 5번).
+ * 정수(6, 3)로 두면 근접 강타 무기(1.4배)로도 2를 3번 쳐야 해서(3 ÷ 1.4 = 2.1) 무기를 단 맛이 없다. 그래서 끝을 조금 깎아 맨꼬리로는
+ * 6번째와 3번째에 쓰러지고, 근접 강타 무기로는 4번과 2번, 숨은 무기(1.6배)로도 4번과 2번, 빠른 무기(0.8배)로는 7번과 4번에 쓰러지게 했다.
+ * - 1(#5): 정리의 표시는 긴 발판의 오른쪽, 사다리 앞(6750~6926)인데, 거기에 서면 사다리 첫 칸(바로 위 1.1m) 밑에 들고, 몬스터 왼쪽에서
+ *   대시 점프로 사다리의 왼쪽 줄(6179~6539, 긴 발판에서 2.2m 위)에 올라 몬스터를 건너뛴다. 그래서 세로 통로의 왼쪽 벽(6002)이 긴 발판에
+ *   닿는 자리에 세워, 몬스터의 벽이 통로 왼쪽 벽과 이어져 사다리 전체를 막게 했다. 몸의 오른쪽 끝이 사다리 왼쪽 줄의 왼쪽 끝(6179)보다 안쪽이다.
+ *   막는 높이는 긴 발판에서 등이 달린 방 그림의 위 끝(-473)까지다. 몬스터 앞(긴 발판의 왼쪽 끝까지)은 2.1m라 밀치기를 세게 하면 떨어진다.
+ * - 2(#7): 세로 통로 왼쪽 위 방의 아래층, 그림의 70%(5120)다. 오른쪽에서 오는 토리를 본다. 막는 높이는 문과 같은 4.2m다.
+ */
+const GUARD_SIZE = { width: 1.18, height: 1.8 };
+const GUARDS: readonly GuardData[] = [
+  {
+    id: 'scene-5-guard',
+    ...at(6002 + (GUARD_SIZE.width * FIGMA_PER_M) / 2, LONG_PLATFORM.top),
+    ...GUARD_SIZE,
+    blockHeight: m(LONG_PLATFORM.top + 473),
+    health: 5.5,
+    facing: -1,
+  },
+  { id: 'scene-7-guard', ...onGround(5120, WEST_FLOOR), ...GUARD_SIZE, blockHeight: DOOR.height, health: 2.7, facing: 1 },
+];
+
 /** #8의 첫 전투를 이기면 나오는 열쇠. 기획 담당이 짚은 gi-west-2의 73%(2050), 바닥 위다(PLAN 2.8). 자리값이다. */
 const KEYS: readonly KeyData[] = [{ id: 'scene-8-key', ...onGround(2050, FAR_WEST_FLOOR), duel: DUEL_8 }];
 
@@ -672,6 +712,8 @@ export const GI_SECTION: RoomData = {
   boulders: BOULDERS,
   keys: KEYS,
   keyDoors: KEY_DOORS,
+  weapons: WEAPONS,
+  guards: GUARDS,
   npcs: [],
   decor: [],
   backdrops: BACKDROPS,

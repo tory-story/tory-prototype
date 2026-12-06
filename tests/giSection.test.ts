@@ -17,16 +17,17 @@ const m = (px: number): number => px / 150;
 const DOOR_OPEN: Partial<GameState> = { talkedTo: ['scene-4-boss'] };
 
 /**
- * #2의 덫과 바위를 뺀 기 구간. #2를 지나는 경로 테스트는 길만 보므로 이것을 쓴다(known-issues 72번).
- * 덫과 바위를 겪으며 처음부터 #4까지 가는 경로는 tests/hazards.test.ts가 본다.
+ * #2의 덫과 바위, #5와 #7의 경비 몬스터를 뺀 기 구간. 그 자리를 지나는 경로 테스트는 길만 보므로 이것을 쓴다(known-issues 72번).
+ * 덫과 바위를 겪으며 처음부터 #4까지 가는 경로는 tests/hazards.test.ts가, 경비 몬스터를 쓰러뜨리고 지나가는 경로는 tests/guards.test.ts가 본다.
  */
-const PATH_ONLY: RoomData = { ...GI_SECTION, traps: [], boulders: [] };
+const PATH_ONLY: RoomData = { ...GI_SECTION, traps: [], boulders: [], guards: [] };
 
 /**
  * #8의 첫 전투와 #9 입구의 열쇠 문을 뺀 기 구간(묶음 파). 위층 왼쪽 끝 방과 위층 복도에서 길만 보는 테스트가 이것을 쓴다(known-issues 72번).
  * 결투가 시작되면 #8의 임시 발판이 사라지고, 열쇠 문은 열쇠 없이는 막혀 있어서다. 싸움과 문을 겪으며 가는 경로는 아래 "첫 전투와 열쇠"가 본다.
+ * 경비 몬스터도 뺀다(묶음 거).
  */
-const WAY: RoomData = { ...GI_SECTION, duels: [], keyDoors: [] };
+const WAY: RoomData = { ...GI_SECTION, duels: [], keyDoors: [], guards: [] };
 
 /** 결투장 윗단의 오른쪽 끝. 여기서 결투장 바닥으로 2.9m 내려선다. */
 const STEP_EDGE = m(15317);

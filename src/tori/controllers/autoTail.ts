@@ -3,6 +3,7 @@ import type { Point } from '../../rooms/rooms';
 import type { InputState } from '../../sim/inputState';
 import { TailGrab } from '../grab';
 import type { Grabbable } from '../grab';
+import { WEAPON_MOVES } from '../../config/moves';
 import { MovePlayer } from '../moves';
 import type { TailCommand } from '../tail';
 import { aimPose, restCommand } from './aim';
@@ -39,11 +40,12 @@ export class AutoTail implements TailController {
     if (tori.grab.hooked) this.player = null;
     else if (input.pressed.attack) {
       if (this.player) this.player.press();
-      else this.player = new MovePlayer('spinLash', tori.facing, tori.turn);
+      // 무기마다 시작하는 동작을 따로 가리킬 수 있다(config/moves.ts의 WEAPON_MOVES). 지금은 넷이 같다.
+      else this.player = new MovePlayer(WEAPON_MOVES[tori.weapon.id ?? 'bare'], tori.facing, tori.turn);
     }
     this.chosen = input.held.grab ? this.choose(context) : null;
 
-    const frame = this.player?.step(FIXED_DT, config) ?? null;
+    const frame = this.player?.step(FIXED_DT, config, tori.weapon.speed) ?? null;
     if (!frame) this.player = null;
     this.striking = frame?.striking ?? false;
     if (frame) {

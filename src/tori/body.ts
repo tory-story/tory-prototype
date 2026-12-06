@@ -2,6 +2,8 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import type { Abilities } from '../config/abilities';
 import { DEG, FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
+import { BARE } from '../config/weapons';
+import type { WeaponStats } from '../config/weapons';
 import { collisionGroups, ghostGroups, Group, groundProbeGroups } from '../physics/groups';
 import type { PhysicsWorld } from '../physics/world';
 import type { Point, Surface } from '../rooms/rooms';
@@ -73,6 +75,8 @@ export class Tori {
   pinned = false;
   /** 대시가 열렸는지(PLAN 2.7). 회귀 횟수가 dash.unlockRewinds 이상이면 Simulation이 켠다. 꺼져 있으면 대시 입력은 아무 일도 하지 않는다. */
   canDash = false;
+  /** 꼬리 끝에 단 무기의 값(PLAN 2.4). Simulation이 상태의 weapon을 보고 스텝마다 맞춘다. 타격 판정과 공격 동작의 빠르기가 읽는다. */
+  weapon: WeaponStats = { ...BARE, id: null };
   /**
    * 결투 상대를 지나가는 중인지(PLAN 2.7, 10절 묶음 파). dash.passFoes가 켜져 있으면 대시하는 동안, 그리고 대시가 끝났는데 아직 상대와
    * 겹쳐 있는 동안 켜진다. 켜져 있으면 몸이 상대와 부딪히지 않고 상대의 공격에도 맞지 않는다(sim/duel.ts).

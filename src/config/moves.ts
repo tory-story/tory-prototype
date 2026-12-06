@@ -32,6 +32,18 @@ export interface Move {
 
 export type MoveName = 'spinLash' | 'rearChop';
 
+/**
+ * 무기마다 공격 키를 눌렀을 때 시작하는 동작(PLAN 2.4, 7.9). 키는 무기의 종류(config/weapons.ts의 WeaponId)이고 bare는 맨꼬리다.
+ * 지금은 넷이 모두 같은 동작을 가리킨다(2026-12-06 사용자 승인). 무기마다 동작을 따로 만들면 MOVES에 더하고 여기만 바꾼다.
+ */
+export const WEAPON_MOVES: Record<'bare' | 'hidden' | 'heavy' | 'quick' | 'cutter', MoveName> = {
+  bare: 'spinLash',
+  hidden: 'spinLash',
+  heavy: 'spinLash',
+  quick: 'spinLash',
+  cutter: 'spinLash',
+};
+
 /** 쉬는 자세의 값. 동작의 첫 키와 끝 키에 쓴다. */
 export const REST_KEY: Required<Omit<MoveKey, 'at' | 'push'>> = { face: 1, dy: 0, pitch: 0, arch: 0, head: 0, root: -18, curl: 2 };
 

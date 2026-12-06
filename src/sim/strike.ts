@@ -126,6 +126,11 @@ export class Strikes {
     });
   }
 
+  /** 꼬리가 물건이나 상대 밖의 것(경비 몬스터)을 맞혔다. 타격 자국과 히트스톱이 이것을 본다. */
+  mark(strike: Strike): void {
+    this.remember(strike);
+  }
+
   /**
    * 꼬리를 휘둘러 방 좌표의 사각형에 닿았는지. 보스의 덩굴을 끊는 판정이다(PLAN 2.1의 보스전). 물건을 칠 때처럼 마디가 몸통에 대해
    * 기준 속도(hit.minSpeed)를 넘어야 하고, 꼬리가 쉬고 있으면(active가 거짓) 닿지 않는다. before를 이번 스텝에 부른 뒤에 쓴다.
@@ -165,11 +170,17 @@ export interface HitSegment {
 /**
  * 꼬리 마디마다 판정 선분(joints는 몸 쪽부터의 관절, radii는 마디마다 굵기).
  * 꼬리 전체가 minLength보다 짧으면 맨 끝 마디를 그 마디 방향으로 모자란 만큼 늘인다. 가장 짧은 꼬리로도 1타가 코끝 앞까지 닿게 하는
- * 하한이다(hit.minTailLength, PLAN 3.1). 그림의 꼬리는 늘이지 않는다.
+ * 하한이다(hit.minTailLength, PLAN 3.1). 그림의 꼬리는 늘이지 않는다. reach는 꼬리 끝에 단 무기가 더 닿는 거리(m)로, 그 뒤에 더 늘인다(PLAN 7.9).
  */
-export function hitSegments(joints: readonly Point[], radii: readonly number[], linkLength: number, minLength: number): HitSegment[] {
+export function hitSegments(
+  joints: readonly Point[],
+  radii: readonly number[],
+  linkLength: number,
+  minLength: number,
+  reach = 0,
+): HitSegment[] {
   const segments = radii.map((radius, i) => ({ from: joints[i], to: joints[i + 1], radius }));
-  const extra = minLength - radii.length * linkLength;
+  const extra = Math.max(0, minLength - radii.length * linkLength) + reach;
   const last = segments[segments.length - 1];
   if (!last || extra <= 0) return segments;
   const [dx, dy] = [last.to.x - last.from.x, last.to.y - last.from.y];
@@ -180,16 +191,17 @@ export function hitSegments(joints: readonly Point[], radii: readonly number[], 
   return segments;
 }
 
-/** 꼬리 마디마다 판정 캡슐. 굵기는 그림의 꼬리 굵기다. stretch를 끄면 그림의 꼬리 길이 그대로 잰다. */
+/** 꼬리 마디마다 판정 캡슐. 굵기는 그림의 꼬리 굵기다. stretch를 끄면 그림의 꼬리 길이 그대로 잰다(무기도 빼고 잰다). */
 function linkShapes(tori: Tori, config: GameConfig, stretch = true): LinkShape[] {
   const radii = tori.tail.links.map(({ radius }) => radius);
   const minLength = stretch ? config.hit.minTailLength : 0;
+  const reach = stretch ? tori.weapon.reach : 0;
   const { joints, previousJoints } = tori.tail;
-  const now = hitSegments(joints, radii, config.tail.linkLength, minLength);
+  const now = hitSegments(joints, radii, config.tail.linkLength, minLength, reach);
   // 속도는 같은 판정 선분을 한 스텝 앞의 관절로 다시 만들어 가운데가 움직인 거리로 잰다. 늘이지 않은 마디는
   // 마디 가운데의 속도(tail.velocityOf)와 같고, 늘인 맨 끝 마디는 마디 끝에 붙은 막대처럼 더 빨리 돈다.
   // 마디의 속도로 재면 늘인 판정이 상대에 닿는 순간 기준 속도에 못 미쳐 자른 꼬리의 1타가 맞지 않았다(known-issues 59번)
-  const before = hitSegments(joints.map((p, i) => previousJoints[i] ?? p), radii, config.tail.linkLength, minLength);
+  const before = hitSegments(joints.map((p, i) => previousJoints[i] ?? p), radii, config.tail.linkLength, minLength, reach);
   return now.map(({ from, to, radius }, i) => {
     const half = Math.hypot(to.x - from.x, to.y - from.y) / 2;
     const last = before[i];

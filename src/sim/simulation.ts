@@ -29,6 +29,10 @@ import { clearMomentary, createInputState } from './inputState';
 import type { InputState } from './inputState';
 import type { Hazards, HazardEvent } from './hazards';
 import type { Keys, KeyEvent } from './keys';
+import type { Guards, GuardEvent } from './guards';
+import { reachableWeapon, takeWeapon } from './weapons';
+import type { GroundWeapon } from './weapons';
+import { weaponStats } from '../config/weapons';
 import { spokenLines } from './talker';
 import type { Dialogue, Talker } from './talker';
 import type { EndingSide } from '../config/dialogue';
@@ -36,6 +40,7 @@ import { Room } from './roomBuilder';
 import type { SimObject } from './roomBuilder';
 import type { ScriptedEvent } from './scripted';
 import { Strikes } from './strike';
+import type { Box } from './opponent';
 
 /** 엔딩이 갈리는 결투를 이긴 뒤 이긴 뒤 대사를 띄울 때까지(초). 상대가 쓰러지는 것을 보여 준다. 자리값이다. */
 const OUTRO_DELAY_SECONDS = 1;
@@ -44,7 +49,7 @@ const OUTRO_DELAY_SECONDS = 1;
  * 그리기 쪽이 연출을 붙일 일. 체크포인트가 생긴 것은 화면에 알리지 않으므로 없다(PLAN 7.8).
  * 'no-room'은 아직 없는 방으로 가는 출구에 들어선 것이다(방 번호는 missingRoom).
  */
-export type SimEvent = 'cut' | 'rewind' | 'no-room' | 'back-to-entry' | DuelEvent | HazardEvent | KeyEvent;
+export type SimEvent = 'cut' | 'rewind' | 'no-room' | 'back-to-entry' | 'weapon-taken' | DuelEvent | HazardEvent | KeyEvent | GuardEvent;
 
 /**
  * 월드, 방, 토리, 게임 상태를 묶어 한 스텝씩 진행한다. 화면 없이도 돈다.
@@ -153,6 +158,17 @@ export class Simulation {
   /** 열쇠와 열쇠 문(PLAN 2.4) */
   get keys(): Keys {
     return this.room.keys;
+  }
+
+  /** 길을 막는 경비 몬스터(PLAN 2.1) */
+  get guards(): Guards {
+    return this.room.guards;
+  }
+
+  /** E를 누르면 주울 무기. 말을 걸 인물이 있거나, 대화 중이거나, 회귀 연출 중이면 없다(PLAN 2.4). */
+  get nearWeapon(): GroundWeapon | null {
+    if (this.dialogue || this.sequence.active || this.waking || this.nearTalker) return null;
+    return reachableWeapon(this.roomData, this.state, this.tori.position, this.config);
   }
 
   /** 친구 NPC 자리 */
@@ -334,11 +350,13 @@ export class Simulation {
     this.holdCutKey(input);
     this.handleTalk(input);
     this.stepDuels(input);
+    if (!this.sequence.active && !this.waking) this.room.guards.act(this.tori, this.config);
     if (this.room.hazards.beforeStep(this.tori, input, canCut(this.state))) this.cutTail();
     this.room.releaseHanging(this.tori.position.x);
     const live = this.liveInput(input);
     const { tori, config } = this;
     tori.canDash = this.dashUnlocked;
+    tori.weapon = weaponStats(config, this.state.weapon);
     const command = this.controller.update(live, { tori, config, grabbables: this.room.grabbables });
     tori.step(live, command);
     for (const piece of this.severed) piece.drive();
@@ -347,9 +365,15 @@ export class Simulation {
     this.physics.step();
     this.stepCount += 1;
     const swinging = command.strike ?? !command.idle;
-    this.strikes.after(this.world, tori, this.objects, config, this.stepCount, foes, this.abilities.whipPower, swinging);
+    // 꼬리 공격의 피해에는 능력표의 whipPower와 단 무기의 피해 배율을 곱한다(PLAN 7.5, 7.9)
+    const power = this.abilities.whipPower * tori.weapon.damage;
+    this.strikes.after(this.world, tori, this.objects, config, this.stepCount, foes, power, swinging);
+    const touches = (box: Box): boolean => this.strikes.touches(tori, config, box, swinging);
     // 보스의 덩굴은 꼬리를 휘둘러 닿으면 끊어진다(PLAN 2.1의 보스전)
-    for (const duel of this.room.duels) duel.cutVines((box) => this.strikes.touches(tori, config, box, swinging));
+    for (const duel of this.room.duels) duel.cutVines(touches);
+    // 경비 몬스터는 한 번 휘두를 때 한 번 맞는다. 맨꼬리의 한 번이 1이다(PLAN 2.3)
+    const step = this.stepCount;
+    this.room.guards.strike(touches, swinging, power, this.state, config, (at) => this.strikes.mark({ ...at, speed: config.hit.minSpeed, step, damage: power }));
     if (this.strikes.recent.some((strike) => strike.step === this.stepCount && strike.damage > 0)) {
       this.frozen = Math.round(config.auto.hitStopSeconds / FIXED_DT);
     }
@@ -404,7 +428,16 @@ export class Simulation {
       return;
     }
     const talker = this.nearTalker;
-    if (talker) this.talk(talker, input);
+    if (talker) {
+      this.talk(talker, input);
+      return;
+    }
+    // 말을 걸 인물이 없으면 무기를 줍는다. 달고 있던 것은 그 자리에 놓인다(PLAN 2.4)
+    const weapon = this.nearWeapon;
+    if (!weapon) return;
+    takeWeapon(this.roomData, this.state, weapon);
+    this.tori.weapon = weaponStats(this.config, this.state.weapon);
+    this.events.push('weapon-taken');
   }
 
   /** 말을 건다. 문이 있으면 열고 첫 줄을 띄운다. 저장하지 않는다(저장은 passSavePoints가 맡는다). */
@@ -636,6 +669,7 @@ export class Simulation {
     const surroundings = { surfaceOf: (c: RAPIER.Collider) => this.room.surfaceOf(c), grabbables: this.room.grabbables };
     this.tori = new Tori(this.physics, config, spawn, surroundings, state.sectionsLeft, facing);
     this.tori.applyAbilities(this.abilities);
+    this.tori.weapon = weaponStats(config, state.weapon);
     this.strikes = new Strikes();
     this.controller = createController(this.scheme);
     this.severed = [];

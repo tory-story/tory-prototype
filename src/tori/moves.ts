@@ -78,9 +78,9 @@ export class MovePlayer {
     if (chain && this.time >= chain.from && this.time <= chain.to) this.queued = true;
   }
 
-  /** 스텝 하나를 진행한다. 동작이 끝났으면 null이다. */
-  step(dt: number, config: GameConfig): MoveFrame | null {
-    const speed = Math.max(config.auto.attackSpeed, 0.05);
+  /** 스텝 하나를 진행한다. rate는 단 무기의 빠르기 배율이다(config/weapons.ts). 동작이 끝났으면 null이다. */
+  step(dt: number, config: GameConfig, rate = 1): MoveFrame | null {
+    const speed = Math.max(config.auto.attackSpeed * rate, 0.05);
     this.time += dt * speed;
     const { chain } = this.move;
     if (this.queued && chain && this.time >= chain.at) {
