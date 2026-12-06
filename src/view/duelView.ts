@@ -21,6 +21,11 @@ const FOE_COLORS = {
   eye: 0x20262d,
   edge: 0x14110f,
 };
+/**
+ * 보스는 대화할 때의 인물 그림(view/roomView.ts의 하늘색)에 맞춘 색이다. 같은 인물이라는 것을 글 없이 알린다(PLAN 2.1).
+ * 그림이 올 때까지의 자리표시다.
+ */
+const BOSS_COLORS = { ...FOE_COLORS, body: 0x7fa8d8, armor: 0x4d6f99, open: 0xc5d8ee, fallen: 0x4a5a70 };
 /** 상대 둘레의 어두운 테 두께(m) */
 const FOE_EDGE = 0.03;
 const WALL_COLORS = { panel: 0x6b5240, frame: 0x45352a };
@@ -86,29 +91,31 @@ export class DuelView {
     flash.health = foe.health;
     this.flash.set(duel, flash);
 
-    const { lean, crouch, color } = this.look(foe);
+    const colors = foe.kind === 'boss' ? BOSS_COLORS : FOE_COLORS;
+    const { lean, crouch, color } = this.look(foe, colors);
     const place = posePlacer(this.sim.poseOf(foe.body), foe, lean, crouch);
     const g = this.foes;
     const { width: w, height: h, facing } = foe;
     const [ew, eh] = [w / 2 + FOE_EDGE, h / 2 + FOE_EDGE];
-    g.fillStyle(FOE_COLORS.edge);
+    g.fillStyle(colors.edge);
     fillPolygon(g, [place(-ew, eh), place(ew, eh), place(ew, -eh), place(-ew, -eh)]);
-    g.fillStyle(flash.left > 0 ? FOE_COLORS.hurt : color);
+    g.fillStyle(flash.left > 0 ? colors.hurt : color);
     fillPolygon(g, [place(-w / 2, h / 2), place(w / 2, h / 2), place(w / 2, -h / 2), place(-w / 2, -h / 2)]);
     // 방어구를 두른 가슴
     if (!foe.defeated) {
-      g.fillStyle(FOE_COLORS.armor);
+      g.fillStyle(colors.armor);
       fillPolygon(g, [place(-w / 2, -h * 0.05), place(w / 2, -h * 0.05), place(w / 2, -h * 0.3), place(-w / 2, -h * 0.3)]);
     }
     // 바라보는 쪽의 눈
     const eye = place(facing * w * 0.28, -h / 2 + 0.2);
-    g.fillStyle(FOE_COLORS.eye).fillCircle(eye.x, eye.y, toPx(0.05));
+    g.fillStyle(colors.eye).fillCircle(eye.x, eye.y, toPx(0.05));
     this.drawArm(foe, place);
   }
 
   /** 단계마다의 자세와 색. 예고 동안 색이 깜빡이고, 끝으로 갈수록 더 웅크리고 젖힌다. */
-  private look(foe: Opponent): { lean: number; crouch: number; color: number } {
+  private look(foe: Opponent, colors: typeof FOE_COLORS): { lean: number; crouch: number; color: number } {
     const { facing, phase, attack, elapsed } = foe;
+    const FOE_COLORS = colors;
     switch (phase) {
       case 'windup': {
         const t = smooth(elapsed / Math.max(attack ? foe.windupSeconds : 1, 1e-3));
@@ -126,8 +133,9 @@ export class DuelView {
         return { lean: -facing * POSE.staggerLean * 1.5, crouch: POSE.recoverCrouch * 1.5, color: FOE_COLORS.open };
       case 'defeated':
         return { lean: 0, crouch: 0, color: FOE_COLORS.fallen };
+      // 거리를 벌리는 보스가 벽에 몰려 물러나지 못하면 빈틈과 같은 흐린 색이다
       default:
-        return { lean: 0, crouch: 0, color: FOE_COLORS.body };
+        return { lean: 0, crouch: 0, color: foe.cornered ? FOE_COLORS.open : FOE_COLORS.body };
     }
   }
 

@@ -1,4 +1,6 @@
 import { DEMO, surveyLink } from '../config/demo';
+import { endingsFor, TALKER_NAMES } from '../config/dialogue';
+import type { EndingData, EndingSide } from '../config/dialogue';
 import type { Scheme } from '../config/presets';
 import type { Dialogue } from '../sim/talker';
 import type { SystemCommands } from '../view/inputReader';
@@ -46,7 +48,10 @@ export class Hud {
   private readonly boardBars = [element('div', 'score-bar'), element('div', 'score-bar')] as const;
   private readonly count = element('div', 'referee-count');
   private readonly ending = element('div', 'bad-ending');
-  private readonly demoEnd = element('div', 'bad-ending demo-end');
+  private readonly finale = element('div', 'bad-ending finale');
+  private readonly commands: SystemCommands;
+  /** 띄운 엔딩 화면의 쪽. 고른 뒤에도 같은 쪽이면 다시 그리지 않는다. */
+  private shownFinale: EndingSide | null = null;
   private shownDialogue: Dialogue | null = null;
   private shownBoard = '';
   private shownCount: number | null = null;
@@ -56,6 +61,7 @@ export class Hud {
   constructor(root: HTMLElement, commands: SystemCommands, debug: boolean) {
     this.root = root;
     this.debug = debug;
+    this.commands = commands;
     const bar = element('div', 'hud-bar');
     for (const { name, command, label, key, tooltip } of BUTTONS) {
       const button = element('button', 'hud-button');
@@ -110,7 +116,8 @@ export class Hud {
     this.count.setAttribute('aria-live', 'assertive');
     this.ending.append(element('p', '', BAD_ENDING_TEXT), makeButton('처음부터', 'hud-button', () => commands.restartRoom()));
     this.ending.hidden = true;
-    this.buildDemoEnd(commands);
+    this.finale.hidden = true;
+    this.finale.setAttribute('aria-live', 'polite');
 
     root.replaceChildren(
       bar,
@@ -119,7 +126,7 @@ export class Hud {
       this.help,
       this.dialogue,
       this.ending,
-      this.demoEnd,
+      this.finale,
       this.pausePanel,
       this.toast,
       this.copyBox,
@@ -160,18 +167,37 @@ export class Hud {
     this.ending.hidden = !shown;
   }
 
-  /** 체험판의 마지막 결투를 이겼을 때의 "체험판 끝" 화면(PLAN 7.9) */
-  showDemoEnd(shown: boolean): void {
-    if (this.demoEnd.hidden !== shown) return;
-    this.demoEnd.hidden = !shown;
+  /**
+   * 엔딩 화면(PLAN 2.1의 #11, 10절 묶음 하). side가 있으면 그 쪽 엔딩 둘의 선택지 단추를 띄우고, 고르면 그 엔딩의 글을 띄운다.
+   * null이면 닫는다. 프레임마다 불러도 쪽이 바뀔 때만 다시 그린다.
+   */
+  showFinale(side: EndingSide | null): void {
+    if (side === this.shownFinale) return;
+    this.shownFinale = side;
+    this.finale.hidden = side === null;
+    if (!side) {
+      this.finale.replaceChildren();
+      return;
+    }
+    // 선택지는 플레이어가 고르는 토리의 말이다. 기획 담당의 글을 그대로 단추에 띄운다(CLAUDE.md의 반드시 지킬 것 1번).
+    const choices = endingsFor(side).map((ending) =>
+      makeButton(ending.choice, 'hud-button ending-choice', () => this.showEndingText(ending)),
+    );
+    const list = element('div', 'ending-choices');
+    list.append(...choices);
+    this.finale.replaceChildren(list);
+    choices[0]?.focus();
   }
 
   /**
-   * "체험판 끝" 화면. 설문 주소(config/demo.ts)가 있으면 설문 단추를 둔다. 설문은 새 탭에서 열리므로 단추에 바깥 화살표를 달고,
-   * 누르기 전에 열릴 주소를 단추 밑에 보여 준다(PLAN 7.9).
+   * 고른 엔딩의 글. 제목, 보스의 반응, 정리에 적힌 연출의 글 순서다. 그 뒤에 설문 단추와 "첫 화면으로"를 둔다.
+   * 설문은 새 탭에서 열리므로 단추에 바깥 화살표를 달고, 누르기 전에 열릴 주소를 단추 밑에 보여 준다(PLAN 7.9).
+   * 설문 주소(config/demo.ts)가 없거나 http, https가 아니면 설문 단추를 숨긴다.
    */
-  private buildDemoEnd(commands: SystemCommands): void {
-    this.demoEnd.append(element('p', '', '체험판 끝'));
+  private showEndingText(ending: EndingData): void {
+    const reply = element('div', 'ending-reply');
+    reply.append(element('p', 'ending-speaker', TALKER_NAMES.boss), element('p', '', ending.reply));
+    const parts: HTMLElement[] = [element('h2', 'ending-title', ending.title), reply, element('p', 'ending-scene', ending.scene)];
     const survey = surveyLink(DEMO.surveyUrl);
     if (survey) {
       const link = element('a', 'hud-button survey-link');
@@ -181,10 +207,10 @@ export class Hud {
       link.title = survey.href;
       link.setAttribute('aria-label', '설문 열기, 새 탭');
       link.append('설문 열기', element('span', 'external', '↗'));
-      this.demoEnd.append(link, element('p', 'survey-url', survey.shown));
+      parts.push(link, element('p', 'survey-url', survey.shown));
     }
-    this.demoEnd.append(makeButton('첫 화면으로', 'hud-button', () => commands.toStart()));
-    this.demoEnd.hidden = true;
+    parts.push(makeButton('첫 화면으로', 'hud-button', () => this.commands.toStart()));
+    this.finale.replaceChildren(...parts);
   }
 
   /** 인물의 대사 한 줄을 띄우거나 닫는다. 프레임마다 불러도 바뀔 때만 고친다. 이름이 빈 줄은 이름 칸을 숨긴다. */

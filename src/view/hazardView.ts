@@ -2,7 +2,9 @@ import type Phaser from 'phaser';
 import type { GameConfig } from '../config/defaults';
 import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
+import type { Duel } from '../sim/duel';
 import type { Boulder, Trap } from '../sim/hazards';
+import type { Vine } from '../sim/vines';
 import type { Simulation } from '../sim/simulation';
 
 /**
@@ -38,6 +40,11 @@ const KEY = { size: 0.26, gap: 0.08, lift: 0.95, depth: 0.05, top: 0xe9e3d6, sid
 const KEY_HZ = 4;
 /** 버둥거릴 때 고리가 커졌다 돌아오는 시간(초) */
 const PULSE_SECONDS = 0.15;
+/**
+ * 보스의 예고 표시(묶음 하). 상대의 예고 깜빡임과 같은 주황이다. 덫 깔기는 땅에 깜빡이는 띠와 위로 솟는 가시를, 덩굴 쏘기는
+ * 덩굴이 날아갈 높이에 점선을 띄운다. 끝으로 갈수록 진해진다. dash와 gap은 점선 한 칸과 빈칸(m), reach는 점선의 길이(m)다.
+ */
+const WARN = { color: 0xff8a3d, hz: 8, band: 0.07, spike: 0.22, dash: 0.3, gap: 0.2, reach: 4.5, line: 0.035 };
 
 export class HazardView {
   private readonly sim: Simulation;
@@ -67,7 +74,59 @@ export class HazardView {
     const { hazards } = this.sim;
     for (const trap of hazards.traps) this.drawTrap(trap, dt);
     for (const boulder of hazards.boulders) this.drawBoulder(boulder);
+    for (const duel of this.sim.duels) this.drawBossVines(duel, dt);
     this.drawMash(dt);
+  }
+
+  // ---- 보스의 덩굴과 덫(묶음 하) ----
+
+  /** 보스가 깐 덫은 #2의 덫과 같게 그린다. 날아가는 덩굴과 두 예고 표시를 더한다. */
+  private drawBossVines(duel: Duel, dt: number): void {
+    for (const snare of duel.snares) this.drawTrap(snare.trap, dt);
+    for (const flying of duel.vines) this.drawVine(flying);
+    const on = Math.floor(this.time * WARN.hz * 2) % 2 === 0;
+    const snare = duel.snareWarning;
+    if (snare) {
+      const alpha = (0.35 + 0.55 * Math.min(1, snare.progress)) * (on ? 1 : 0.55);
+      const y = duel.data.floorY;
+      const left = snare.x - snare.width / 2;
+      this.trap.fillStyle(WARN.color, alpha);
+      this.trap.fillRect(toPx(left), toPx(y - WARN.band), toPx(snare.width), toPx(WARN.band));
+      const spikes = Math.max(3, Math.round(snare.width / 0.3));
+      const height = WARN.spike * Math.min(1, snare.progress);
+      this.trap.lineStyle(toPx(WARN.line), WARN.color, alpha);
+      for (let i = 0; i < spikes; i += 1) {
+        const x = left + ((i + 0.5) / spikes) * snare.width;
+        strokeLine(this.trap, [px({ x, y }), px({ x, y: y - height })]);
+      }
+    }
+    const shot = duel.shotWarning;
+    if (shot) {
+      const alpha = (0.3 + 0.6 * Math.min(1, shot.progress)) * (on ? 1 : 0.5);
+      this.wrap.lineStyle(toPx(WARN.line), WARN.color, alpha);
+      for (let d = 0; d < WARN.reach; d += WARN.dash + WARN.gap) {
+        const from = shot.x + shot.direction * d;
+        const to = shot.x + shot.direction * Math.min(WARN.reach, d + WARN.dash);
+        strokeLine(this.wrap, [px({ x: from, y: shot.y }), px({ x: to, y: shot.y })]);
+      }
+    }
+  }
+
+  /** 날아가는 덩굴. 꼬리에서 끝까지 살짝 물결치고, 끝은 뾰족한 가시다. 토리 앞에 그린다. */
+  private drawVine(flying: Vine): void {
+    const box = flying.box(this.config.bossVine);
+    const { direction } = flying;
+    const tail = direction > 0 ? box.left : box.right;
+    const length = box.right - box.left;
+    if (length < 0.05) return;
+    const points: Point[] = [];
+    for (let i = 0; i <= 8; i += 1) {
+      const t = i / 8;
+      const x = tail + direction * length * t;
+      points.push({ x, y: flying.y + 0.04 * Math.sin(t * Math.PI * 2 + this.time * 14) * (1 - t) });
+    }
+    vine(this.wrap, points, 1, 1.4);
+    thorns(this.wrap, points, 1);
   }
 
   destroy(): void {

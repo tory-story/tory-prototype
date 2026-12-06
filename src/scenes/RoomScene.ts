@@ -36,8 +36,8 @@ const CUT_SHAKE = { ms: 150, intensity: 0.004 };
 /** 결투 연출의 자리표시: 토리가 맞으면 짧게, 쓰러지면 길게 흔들린다(ms, 세기) */
 const HURT_SHAKE = { ms: 120, intensity: 0.006 };
 const DOWN_SHAKE = { ms: 300, intensity: 0.01 };
-/** 결투 1을 이긴 뒤 상대가 쓰러지는 것을 보여 주고 "체험판 끝" 화면을 띄울 때까지(ms) */
-const DEMO_END_DELAY_MS = 1500;
+/** 엔딩이 정해진 뒤(이긴 뒤 대사를 닫거나, 쓰러진 채 카운트가 끝난 뒤) 엔딩의 선택지를 띄울 때까지(ms) */
+const FINALE_DELAY_MS = 1200;
 /** 대본 사건의 구조물이 바닥이나 토리에 떨어질 때 흔들린다(ms, 세기) */
 const DROP_SHAKE = { ms: 250, intensity: 0.012 };
 /** 장면 전환에서 화면을 덮는 검은 판. 디버그 그림(1000)보다도 앞이다. */
@@ -76,8 +76,8 @@ export class RoomScene extends Phaser.Scene {
   private paused = false;
   /** 개발자용 전체 맵 보기(MapScene)가 열려 있는지. 열려 있는 동안 이 장면은 멈춘다. */
   private mapOpen = false;
-  /** 체험판의 마지막 결투를 이긴 뒤 지난 시간(ms). 이기기 전에는 null이다. */
-  private demoWonFor: number | null = null;
+  /** 엔딩이 정해진 뒤 지난 시간(ms). 정해지기 전에는 null이다. */
+  private finaleFor: number | null = null;
 
   constructor(session: Session) {
     super('Room');
@@ -91,7 +91,7 @@ export class RoomScene extends Phaser.Scene {
     this.paused = false;
     this.mapOpen = false;
     this.drawnGeneration = -1;
-    this.demoWonFor = null;
+    this.finaleFor = null;
     this.sim = new Simulation(session.config, roomByNumber(session.room), session.scheme);
     this.follow = new FollowCamera(this.cameras.main);
     this.pixels = new PixelFilter(this.cameras.main);
@@ -161,8 +161,8 @@ export class RoomScene extends Phaser.Scene {
   override update(_time: number, deltaMs: number): void {
     const dt = Math.min(deltaMs / 1000, MAX_VIEW_SECONDS);
     this.reader.poll(this.cameras.main);
-    // "체험판 끝" 화면이 뜨면 게임을 멈춘다
-    const ended = this.updateDemoEnd(deltaMs);
+    // 엔딩 화면이 뜨면 게임을 멈춘다
+    const ended = this.updateFinale(deltaMs);
     if (!this.paused && !ended) this.sim.advance(deltaMs / 1000, this.reader.state);
 
     this.playEvents();
@@ -247,15 +247,16 @@ export class RoomScene extends Phaser.Scene {
     this.hud.showEnding(eliminated);
   }
 
-  /** 체험판의 마지막 결투를 이기고 잠깐 뒤에 "체험판 끝" 화면을 띄운다. 화면이 떠 있으면 true를 준다. */
-  private updateDemoEnd(deltaMs: number): boolean {
-    if (!this.sim.demoOver) {
-      this.demoWonFor = null;
+  /** 엔딩이 정해지고 잠깐 뒤에 엔딩의 선택지를 띄운다(PLAN 10절 묶음 하). 화면이 떠 있으면 true를 준다. */
+  private updateFinale(deltaMs: number): boolean {
+    const side = this.sim.ending;
+    if (!side) {
+      this.finaleFor = null;
     } else if (!this.paused) {
-      this.demoWonFor = (this.demoWonFor ?? 0) + deltaMs;
+      this.finaleFor = (this.finaleFor ?? 0) + deltaMs;
     }
-    const ended = this.demoWonFor !== null && this.demoWonFor >= DEMO_END_DELAY_MS;
-    this.hud.showDemoEnd(ended);
+    const ended = side !== null && this.finaleFor !== null && this.finaleFor >= FINALE_DELAY_MS;
+    this.hud.showFinale(ended ? side : null);
     return ended;
   }
 

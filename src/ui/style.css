@@ -376,16 +376,63 @@ kbd {
   font-size: 15px;
 }
 
-/* "체험판 끝" 화면. 배드엔딩 화면과 같은 틀에 설문 단추와 열릴 주소를 더한다. */
-.demo-end .survey-link {
+/* 엔딩 화면(묶음 하). 배드엔딩 화면과 같은 틀에 선택지 단추 둘, 고른 엔딩의 글, 설문 단추와 열릴 주소를 둔다.
+   선택지와 글은 기획 담당의 긴 문장이라 줄 폭을 36em으로 묶는다. */
+.finale {
+  overflow-y: auto;
+}
+
+.ending-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(100%, 36em);
+}
+
+.bad-ending .ending-choice {
+  padding: 14px 18px;
+  font-size: 17px;
+  line-height: 1.6;
+  text-align: left;
+}
+
+.ending-title {
+  margin: 0;
+  font-size: 26px;
+}
+
+.ending-reply,
+.bad-ending .ending-scene {
+  width: min(100%, 36em);
+  text-align: left;
+}
+
+.bad-ending .ending-reply p {
+  font-size: 18px;
+  line-height: 1.7;
+}
+
+.bad-ending .ending-reply .ending-speaker {
+  margin-bottom: 4px;
+  color: #f2c14e;
+  font-size: 15px;
+}
+
+.bad-ending .ending-scene {
+  color: #c9d1d9;
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+.finale .survey-link {
   text-decoration: none;
 }
 
-.demo-end .external {
+.finale .external {
   margin-left: 2px;
 }
 
-.demo-end .survey-url {
+.finale .survey-url {
   margin-top: -10px;
   color: #a3adb8;
   font-size: 13px;
