@@ -25,6 +25,8 @@ const TRAP_RIGHT = TRAP.x + TRAP.width / 2;
 const SCENE_2_END = m(-1700);
 /** 첫 회귀를 마친 상태. #2의 입구를 지나 저장했고 가시가 둘이다. */
 const AFTER_FIRST_CUT: Partial<GameState> = { rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1, checkpoints: [2] };
+/** 굴러오는 바위와 이만큼(m, 가운데 사이) 가까워지면 대시 점프한다. 사람이 바위를 보고 뛰는 거리다. */
+const BOULDER_JUMP_DISTANCE = 4;
 /** 자르고 회귀해 눈을 다 뜰 때까지 */
 const REWIND_SECONDS = DEFAULTS.cut.rewindSeconds + wakeTotal(DEFAULTS.cut) + 0.2;
 
@@ -99,9 +101,11 @@ class Run {
     return this.until(3, () => this.sim.tori.grounded);
   }
 
-  /** 내려선 자리에서 곧바로 대시 점프한다 */
-  dashJumpNow(): boolean {
+  /** 오른쪽을 누른 채 굴러오는 바위가 distance(m) 안에 오면 대시 점프한다. 내려설 때까지 기다린다. */
+  dashJumpOverBoulder(distance = BOULDER_JUMP_DISTANCE): boolean {
     this.input.moveX = 1;
+    const boulder = this.sim.hazards.boulders[0];
+    if (!this.until(3, () => boulder.phase === 'rolling' && boulder.x - this.x <= distance)) return false;
     this.input.pressed.dash = true;
     this.step();
     this.input.pressed.jump = true;
@@ -191,15 +195,25 @@ describe('회귀한 뒤의 #2(회귀 1번)', () => {
   it('대시 점프 두 번으로 덫과 바위를 넘어 #2의 끝에 닿는다', () => {
     const run = Run.afterCut();
     expect(run.dashJump(TRAP_LEFT - 1.5, TRAP_LEFT - 0.6)).toBe(true);
-    // 덫의 오른쪽 끝을 넘으면 바위가 굴러온다. 내려선 자리에서 곧바로 대시 점프로 넘는다.
+    // 덫의 오른쪽 끝을 넘으면 바위가 굴러온다. 가까워지면 대시 점프로 넘는다.
     expect(run.x).toBeGreaterThan(TRAP_RIGHT);
     expect(run.sim.hazards.boulders[0].phase).toBe('rolling');
-    expect(run.dashJumpNow()).toBe(true);
+    expect(run.dashJumpOverBoulder()).toBe(true);
     expect(run.until(10, () => run.x >= SCENE_2_END)).toBe(true);
     expect(run.events).toContain('boulder-roll');
     expect(run.events).not.toContain('trap-caught');
     expect(run.events).not.toContain('boulder-hit');
     expect(run.sim.state.sectionsLeft).toBe(DEFAULTS.tail.sections - 1);
+  });
+
+  it('굴러오는 바위가 3.5~5m 안에 왔을 때 대시 점프하면 넘는다(사람이 뛸 때를 맞출 여유, 오른쪽을 누른 채로 약 0.3초)', () => {
+    const cleared = [3, 3.5, 4, 4.5, 5].filter((distance) => {
+      const run = Run.afterCut();
+      run.dashJump(TRAP_LEFT - 1.5, TRAP_LEFT - 0.6);
+      return run.dashJumpOverBoulder(distance) && run.until(10, () => run.x >= SCENE_2_END) && !run.events.includes('boulder-hit');
+    });
+    // 3m까지 기다리면 늦는다
+    expect(cleared).toEqual([3.5, 4, 4.5, 5]);
   });
 
   it('덫에 걸리면 꼬리 구간은 그대로이고, 굴러온 바위에 맞아 #2의 입구로 돌아간다', () => {
@@ -221,7 +235,7 @@ describe('회귀한 뒤의 #2(회귀 1번)', () => {
     expect(run.sim.hazards.traps[0].phase).toBe('armed');
     expect(run.sim.hazards.boulders[0].phase).toBe('waiting');
     expect(run.dashJump(TRAP_LEFT - 1.5, TRAP_LEFT - 0.6)).toBe(true);
-    expect(run.dashJumpNow()).toBe(true);
+    expect(run.dashJumpOverBoulder()).toBe(true);
     expect(run.until(10, () => run.x >= SCENE_2_END)).toBe(true);
   });
 
@@ -260,6 +274,37 @@ describe('회귀한 뒤의 #2(회귀 1번)', () => {
     const cleared = takeoffs.filter((at) => !caughtAfterJump(at, true));
     // 대시 점프로 넘는 뜀 자리가 0.5m 넘게 넓다
     expect(cleared.length).toBeGreaterThan(5);
+  });
+});
+
+describe('등이 달린 방 바닥의 구멍(7226~7956, 4.87m)', () => {
+  const [left, right, floor] = [m(7226), m(7956), m(738)];
+  /** 구멍 왼쪽 바닥에서 오른쪽으로 걷다 뛴다. 내려선 자리를 준다. */
+  const leap = (jumpAt: number, dash: boolean): Point => {
+    const run = new Run({ ...PATH_ONLY, spawn: { x: m(6800), y: floor - 0.5 } }, { rewinds: 1, sectionsLeft: 2 });
+    run.wait(0.2);
+    if (dash) run.dashJump(jumpAt - 1.2, jumpAt);
+    else {
+      run.input.moveX = 1;
+      run.until(10, () => run.x >= jumpAt);
+      run.input.pressed.jump = true;
+      run.step();
+      run.until(3, () => run.sim.tori.grounded);
+    }
+    return { ...run.sim.tori.position };
+  };
+  /** 구멍 오른쪽 바닥(바닥 높이)에 내려섰는지 */
+  const across = ({ x, y }: Point): boolean => x > right && Math.abs(y + DEFAULTS.torso.thickness / 2 + DEFAULTS.torso.clearance - floor) < 0.3;
+
+  it('보통 점프로는 어디서 뛰어도 건너지 못한다', () => {
+    const takeoffs = Array.from({ length: 16 }, (_, i) => left - 0.05 - i * 0.1);
+    expect(takeoffs.filter((at) => across(leap(at, false)))).toEqual([]);
+  });
+
+  it('대시 점프로는 구멍 끝에서 뛰면 0.5m 넘게 남기고 건넌다', () => {
+    const landed = leap(left - 0.15, true);
+    expect(across(landed)).toBe(true);
+    expect(landed.x - right).toBeGreaterThan(0.5);
   });
 });
 
@@ -349,7 +394,7 @@ describe('처음부터 #4까지', () => {
     expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });
     expect(run.near(SCENE_2.entry)).toBe(true);
     expect(run.dashJump(TRAP_LEFT - 1.5, TRAP_LEFT - 0.6)).toBe(true);
-    expect(run.dashJumpNow()).toBe(true);
+    expect(run.dashJumpOverBoulder()).toBe(true);
     const boss = GI_SECTION.talkers.find(({ id }) => id === 'scene-4-boss')!;
     run.input.moveX = 1;
     expect(run.until(40, () => run.sim.nearTalker?.id === boss.id)).toBe(true);
