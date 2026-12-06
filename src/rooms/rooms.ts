@@ -183,8 +183,17 @@ export interface DuelData extends Appearance {
    * 받침대 위를 지날 때 시작하지 않게 한다.
    */
   startAbove?: number;
-  /** 이기면 "체험판 끝" 화면을 띄우는 결투(PLAN 7.9). 12월 2일 체험판(방 4)의 결투 1이다. */
-  endsDemo?: boolean;
+  /**
+   * 엔딩이 갈리는 결투(PLAN 2.1의 #11, 10절 묶음 하). 이기면 이긴 쪽 엔딩의 선택지가, 쓰러진 채 카운트가 끝나면 진 쪽 엔딩의 선택지가 뜬다.
+   * 방 5의 보스전과 12월 2일 체험판(방 4)의 결투 1이다. 아니면 지는 것은 배드엔딩 자리표시 글 뒤에 처음부터다.
+   */
+  finale?: true;
+  /** 결투장에 들어서면 싸움이 시작되기 전에 띄우는 대사(config/dialogue.ts). 닫으면 싸움이 시작된다. */
+  intro?: DialogueKey;
+  /** 이기면 엔딩의 선택지가 뜨기 전에 띄우는 대사 */
+  outro?: DialogueKey;
+  /** intro와 outro의 이름 칸에 쓰는 역할 */
+  speaker?: TalkerRole;
 }
 
 /**
@@ -310,11 +319,6 @@ export interface RoomData {
   keys?: readonly KeyData[];
   /** 열쇠가 있어야 열리는 문 */
   keyDoors?: readonly KeyDoorData[];
-  /**
-   * 토리의 몸통 중심이 이 네모에 들어서면 "체험판 끝" 화면을 띄운다(PLAN 7.9, 10절 묶음 파). 방 5의 결투장 바닥이다.
-   * 묶음 하에서 보스전과 엔딩으로 바꾼다.
-   */
-  demoEnd?: AreaData;
   npcs: readonly NpcData[];
   decor: readonly DecorData[];
   /** 뒤에 까는 그림(PLAN 9.1). 없거나 그림 파일이 없으면 도형만 그린다. */
@@ -470,7 +474,7 @@ const GI_ROOM: RoomData = {
   ],
   branches: [],
   talkers: [talker('gi-1', 24.5, 25.7)],
-  duels: [{ ...arena('gi-duel-1', 27.5, 41.5, ['번호 1', '번호 2']), endsDemo: true }],
+  duels: [{ ...arena('gi-duel-1', 27.5, 41.5, ['번호 1', '번호 2']), finale: true }],
   events: [
     {
       id: 'gi-drop-1',

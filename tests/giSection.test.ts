@@ -422,10 +422,11 @@ describe('기 구간(방 5)', () => {
     const host = GI_SECTION.talkers[4];
     expect(host.door!.x + host.door!.width / 2).toBeLessThan(STEP_EDGE);
     expect(STEP_EDGE).toBeLessThan(GI_ARENA.left);
-    // 결투 1은 묶음 파에서 #8로 옮겨, 결투장(#10)에는 결투가 없고 내려서면 "체험판 끝"이다
-    expect(GI_SECTION.duels.map(({ id }) => id)).toEqual(['scene-8-duel']);
-    expect(GI_SECTION.demoEnd!.x).toBeCloseTo(STEP_EDGE);
-    expect(GI_SECTION.demoEnd!.y + GI_SECTION.demoEnd!.height).toBeCloseTo(GI_ARENA.floorY);
+    // 결투 1은 묶음 파에서 #8로 옮겼고, 결투장(#10)에는 묶음 하에서 보스전을 놓았다. 시작 자리는 윗단 끝보다 오른쪽의 결투장 바닥이다.
+    expect(GI_SECTION.duels.map(({ id }) => id)).toEqual(['scene-8-duel', 'scene-10-boss']);
+    const boss = GI_SECTION.duels[1];
+    expect(boss).toMatchObject({ left: GI_ARENA.left, right: GI_ARENA.right, floorY: GI_ARENA.floorY, opponent: 'boss', finale: true });
+    expect(boss.startX).toBeGreaterThan(GI_ARENA.left + 1);
     // 결투장의 구조물 사건은 묶음 타에서 지웠다. 첫 절단은 #2의 덫과 바위가 맡는다.
     expect(GI_SECTION.events).toEqual([]);
   });
@@ -441,7 +442,7 @@ describe('기 구간(방 5)', () => {
     expect(run.walk(1, 6, () => run.center.x > door.x)).toBe(false);
   });
 
-  it('정해 둔 입력으로 시작 자리에서 #4의 인물과 결투장 앞의 인물을 지나 결투장에 내려서면 "체험판 끝"이다', () => {
+  it('정해 둔 입력으로 시작 자리에서 #4의 인물과 결투장 앞의 인물을 지나 결투장에 내려서면 보스의 대사가 뜨고, 닫으면 보스전이 시작된다', () => {
     // 열쇠를 지닌 채 시작해 #7과 #8을 들르지 않는다. #8의 싸움과 열쇠 문은 아래 "첫 전투와 열쇠"의 경로 테스트가 본다.
     const run = new Walker(PATH_ONLY, { keys: ['scene-8-key'] });
     const [, , , boss, host] = GI_SECTION.talkers;
@@ -475,19 +476,26 @@ describe('기 구간(방 5)', () => {
     expect(run.sim.checkpoint.timeline).toMatchObject({ checkpoints: [2, 9], talkedTo: [boss.id] });
     run.talk();
     expect(run.sim.dialogue).toBeNull();
-    // 윗단에서 결투장 바닥으로 내려서면 "체험판 끝"이다(묶음 하에서 보스전으로 바꾼다)
-    expect(run.sim.demoOver).toBe(false);
-    expect(run.walk(1, 10, () => run.sim.demoOver)).toBe(true);
+    // 윗단에서 결투장 바닥으로 내려서 걸어가면 보스의 대사가 뜬다. 대사를 닫으면 벽이 서고 보스전이 시작된다(묶음 하)
+    const fight = run.sim.duels.find(({ data }) => data.id === 'scene-10-boss')!;
+    expect(run.walk(1, 10, () => run.sim.dialogue !== null)).toBe(true);
+    expect(run.sim.dialogue).toMatchObject({ talker: 'scene-10-boss', speaker: '나루' });
     expect(run.center.x).toBeGreaterThan(STEP_EDGE);
+    expect(fight.phase).toBe('waiting');
+    run.input.moveX = 0;
+    run.talk();
+    expect(run.sim.dialogue).toBeNull();
+    run.walk(0, 0.1, () => false);
+    expect(fight.phase).toBe('starting');
+    expect(fight.closed).toBe(true);
   });
 
-  it('결투장에는 결투가 없어 바닥을 끝까지 걸어 구간 끝의 출구에 닿는다', () => {
-    // 결투장 앞의 인물에게 말을 걸어 문이 열려 있다. 지금은 결투장에 내려서면 체험판이 끝나 사람은 출구까지 오지 않는다.
+  it('결투를 뺀 방에서 결투장 바닥을 끝까지 걸어 구간 끝의 출구에 닿는다', () => {
+    // 결투장 앞의 인물에게 말을 걸어 문이 열려 있다. 사람은 보스전이 엔딩으로 끝나 출구까지 오지 않는다.
     const host = GI_SECTION.talkers[4];
     const run = new Walker({ ...WAY, spawn: { x: m(7400), y: m(-1889) - 0.5 } }, { talkedTo: [host.id] });
     expect(run.sim.duels).toEqual([]);
     expect(run.walk(1, 40, () => run.center.x >= GI_ARENA.left && run.center.y > GI_ARENA.floorY - 1)).toBe(true);
-    expect(run.sim.demoOver).toBe(true);
     // 다음 구간(승, 방 6)은 아직 없어서 옮기지 않고 알리기만 한다
     expect(run.walk(1, 20, () => run.sim.missingRoom !== null)).toBe(true);
     expect(run.sim.missingRoom).toBe(6);

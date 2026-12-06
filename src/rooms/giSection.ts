@@ -1,7 +1,6 @@
 import type {
   BackdropData,
   CameraAreaData,
-  AreaData,
   DuelData,
   ExitData,
   KeyData,
@@ -473,6 +472,15 @@ const SCENES: readonly SceneData[] = [
  */
 const ARENA_8_LEFT = 895;
 const START_8 = 1550;
+/**
+ * 보스전(#10, PLAN 2.1과 2.8, 10절 묶음 하). 경기 진행자에게 말을 걸어 문을 열고 윗단에서 결투장 바닥으로 내려서서, 몸통 중심이
+ * 결투장 왼쪽 끝에서 2m 안쪽(START_10)을 넘으면 보스의 대사가 뜨고, 닫으면 양 끝에 벽이 서고 싸움이 시작된다. 왼쪽 벽은 윗단 끝에서
+ * 1m 오른쪽이라 내려선 토리가 벽에 걸리지 않는다. 보스는 기획 담당이 짚은 79%(17070)에 선다. 이기거나 지면 엔딩의 선택지가 뜬다.
+ * 전광판 번호의 셋은 자리표시다. 자리는 모두 자리값이다.
+ */
+const DUEL_10 = 'scene-10-boss';
+const START_10 = ARENA_LEFT + 300;
+const BOSS_10_X = 17070;
 const DUELS: readonly DuelData[] = [
   {
     id: DUEL_8,
@@ -485,6 +493,22 @@ const DUELS: readonly DuelData[] = [
     opponent: 'opponent-1',
     opponentX: m(2840),
     numbers: ['번호 1', '번호 2'],
+  },
+  {
+    id: DUEL_10,
+    left: m(ARENA_LEFT),
+    right: m(ARENA_RIGHT),
+    floorY: m(ARENA_FLOOR),
+    startX: m(START_10),
+    // 윗단(바닥에서 2.9m)을 지날 때는 시작하지 않는다
+    startAbove: 2,
+    opponent: 'boss',
+    opponentX: m(BOSS_10_X),
+    numbers: ['번호 1', '번호 3'],
+    finale: true,
+    intro: 'scene-10-boss-before',
+    outro: 'scene-10-boss-won',
+    speaker: 'boss',
   },
 ];
 
@@ -504,12 +528,6 @@ const KEY_DOORS: readonly KeyDoorData[] = [
   { id: 'scene-9-door', key: 'scene-8-key', ...at(KEY_DOOR_X, UPPER_FLOOR), width: DOOR.width, height: m(UPPER_FLOOR - -3225) },
 ];
 
-/**
- * 결투장(#10) 바닥. 경기 진행자에게 말을 걸어 문을 열고 윗단(오른쪽 끝 15317)에서 내려서면 "체험판 끝" 화면이다(PLAN 7.9, 10절 묶음 파).
- * 결투 1을 이기면 뜨던 것을 옮겼다. 처음부터 엔딩까지 늘 끝이 있는 상태를 지키려는 것이고, 묶음 하에서 보스전과 엔딩으로 바꾼다.
- * 윗단 위의 토리는 들지 않게 위 끝을 결투장 바닥 위 2m에 둔다.
- */
-const DEMO_END: AreaData = { x: m(15317), y: m(ARENA_FLOOR) - 2, width: m(17779 - 15317), height: 2 };
 
 /** #2의 덩굴 덫이 놓인 자리(피그마 x). 기획 담당이 맵 위에 짚은 오르막 가운데다(PLAN 2.8의 셋째 표, 54%). */
 const TRAP_2_X = -3120;
@@ -654,7 +672,6 @@ export const GI_SECTION: RoomData = {
   boulders: BOULDERS,
   keys: KEYS,
   keyDoors: KEY_DOORS,
-  demoEnd: DEMO_END,
   npcs: [],
   decor: [],
   backdrops: BACKDROPS,

@@ -37,7 +37,20 @@ export interface FoeConfig {
   seed: number;
   /** 돌진하다 벽에 부딪혀 굳은 동안 받는 피해 배율(PLAN 2.1의 첫 전투, 자리값 2) */
   stunDamage: number;
+  /**
+   * 거리를 벌리는 간격(m). 토리가 이보다 가까이 오면 공격하지 않고 뒤로 물러난다. 등 뒤가 벽이라 물러나지 못하면(몰림) 빈틈으로 보고
+   * 받는 피해를 줄이지 않는다(PLAN 10절 묶음 하의 보스). 0이면 물러나지 않는다(첫 전투 상대).
+   */
+  keepAwayGap: number;
+  /** 물러나는 속도(m/s). 토리의 걷는 속도(4m/s)보다 느려야 따라잡힌다. */
+  backSpeed: number;
 }
+
+/**
+ * 공격의 종류. body는 몸으로 치는 공격(돌진, 베기)이라 몸 앞에 판정 범위가 생긴다. shot은 예고 뒤 덩굴을 곧게 쏘고(bossVine),
+ * trap은 예고 동안 토리가 있던 자리의 땅에 표시를 띄운 뒤 거기에 덩굴 덫을 깐다(bossSnare). 보스의 1페이즈 공격이다(PLAN 2.1).
+ */
+export type AttackKind = 'body' | 'shot' | 'trap';
 
 /**
  * 공격 하나. 거리는 상대의 몸 앞쪽 끝에서 토리 몸통 끝까지의 간격(m)이다.
@@ -79,15 +92,55 @@ export interface AttackConfig {
   wallStunSeconds: number;
 }
 
+/** 보스가 쏘는 덩굴(PLAN 2.1의 보스전). 코드가 곧게 옮긴다. 꼬리 공격이 닿으면 끊어지고, 대시하는 동안에는 지나간다. */
+export interface VineConfig {
+  /** 날아가는 속도(m/s) */
+  speed: number;
+  /** 덩굴의 길이와 굵기(m) */
+  length: number;
+  thickness: number;
+  /** 바닥에서 덩굴 가운데까지의 높이(m). 토리의 몸통 높이에 맞춰 두어 뛰면 넘는다. */
+  height: number;
+  /** 쏜 뒤 이 거리를 가면 사라진다(m) */
+  range: number;
+  damage: number;
+  /** 맞으면 묶이는 시간(초). 묶인 동안은 꼬리 공격만 된다. */
+  bindSeconds: number;
+}
+
+/** 보스가 까는 덩굴 덫(PLAN 2.1의 보스전). #2의 덫(hazard)처럼 밟으면 묶이고, 꼬리 공격을 누를 때마다 빨리 풀린다. 피해가 있다. */
+export interface SnareConfig {
+  /** 덫의 폭(m). 예고 동안 토리가 있던 자리를 가운데로 깐다. */
+  width: number;
+  /** 깔린 뒤 사라질 때까지(초). 그동안 밟으면 묶인다. */
+  lifeSeconds: number;
+  damage: number;
+  /** 묶이는 시간(초) */
+  bindSeconds: number;
+}
+
 /** 설정에 들어가는 상대 묶음. 상대를 더하면 여기와 OPPONENTS에 함께 적는다. */
 export interface OpponentGroups {
   foe1: FoeConfig;
   foe1Dash: AttackConfig;
   foe1Shove: AttackConfig;
+  boss: FoeConfig;
+  bossShot: AttackConfig;
+  bossTrap: AttackConfig;
+  bossVine: VineConfig;
+  bossSnare: SnareConfig;
 }
 
-export type FoeGroup = 'foe1';
-export type AttackGroup = Exclude<keyof OpponentGroups, FoeGroup>;
+export type FoeGroup = 'foe1' | 'boss';
+export type AttackGroup = 'foe1Dash' | 'foe1Shove' | 'bossShot' | 'bossTrap';
+
+/** 공격 묶음마다의 종류 */
+export const ATTACK_KINDS: Record<AttackGroup, AttackKind> = {
+  foe1Dash: 'body',
+  foe1Shove: 'body',
+  bossShot: 'shot',
+  bossTrap: 'trap',
+};
 
 /**
  * 결투 1 상대, 곧 첫 전투(#8)의 상대(PLAN 2.1). 덩치가 크고 방어구를 둘렀다. 돌진하고 세 번 벤다. 넉백을 덜 받는다.
@@ -112,6 +165,8 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     retreatGap: 3.5,
     seed: 1,
     stunDamage: 2, // 자리값. 벽에 부딪혀 굳은 동안 받는 피해 배율(PLAN 10절 묶음 파)
+    keepAwayGap: 0, // 첫 전투 상대는 물러나지 않는다
+    backSpeed: 0,
   },
   // 돌진(PLAN 2.1의 첫 전투). 예고 뒤 빠르게 곧장 달려 토리를 맞히거나 벽에 닿을 때까지 간다. 토리를 맞히지 못한 채 벽에 닿으면
   // 길게 굳는다. 곧장 달려드는 돌진은 물러나서는 피하기 어렵고, 대시로 상대를 지나가면(dash.passFoes) 상대가 토리 뒤의 벽까지 간다.
@@ -154,11 +209,88 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     strikeWindupSeconds: 0.3,
     wallStunSeconds: 0,
   },
+  // 보스(PLAN 2.1의 보스전 1페이즈, 10절 묶음 하). 멀리서 덩굴을 쏘고 토리 둘레에 덫을 깐다. 토리가 가까이 오면 물러나고,
+  // 벽에 몰려 물러나지 못할 때만 피해를 다 받는다(guardDamage는 그 밖의 때). 몸으로 치는 공격은 없다. 값은 모두 자리값이다.
+  boss: {
+    maxHealth: 100,
+    width: 0.8,
+    height: 1.7,
+    mass: 10,
+    walkSpeed: 1.6,
+    accel: 14,
+    slideDecel: 5,
+    knockbackTaken: 0.6,
+    staggerSeconds: 0.3,
+    staggerCooldownSeconds: 0.8,
+    armor: false,
+    guardDamage: 0.25,
+    measureMinSeconds: 0.6,
+    measureMaxSeconds: 1.2,
+    retreatGap: 3.5,
+    seed: 7,
+    stunDamage: 1,
+    keepAwayGap: 3.5,
+    backSpeed: 2.6,
+  },
+  // 덩굴 쏘기. 예고(주황 깜빡임과 날아갈 줄의 표시) 뒤 덩굴 하나를 토리 쪽으로 곧게 쏜다. 공격 동작의 값은 쏘는 몸짓의 시간만 쓴다.
+  bossShot: {
+    minRange: 0,
+    maxRange: 20,
+    windupSeconds: 0.75,
+    activeSeconds: 0.2,
+    lungeSpeed: 0,
+    reach: 0,
+    hitBottom: 0,
+    hitTop: 0,
+    damage: 0,
+    knockback: 0,
+    lift: 0,
+    recoverSeconds: 0.7,
+    stopOnHit: false,
+    strikes: 1,
+    strikeWindupSeconds: 0.75,
+    wallStunSeconds: 0,
+  },
+  // 덫 깔기. 예고 동안 토리가 있던 자리의 땅에 표시가 깜빡이고, 예고가 끝나면 거기에 덩굴 덫이 생긴다.
+  bossTrap: {
+    minRange: 0,
+    maxRange: 20,
+    windupSeconds: 1,
+    activeSeconds: 0.2,
+    lungeSpeed: 0,
+    reach: 0,
+    hitBottom: 0,
+    hitTop: 0,
+    damage: 0,
+    knockback: 0,
+    lift: 0,
+    recoverSeconds: 0.9,
+    stopOnHit: false,
+    strikes: 1,
+    strikeWindupSeconds: 1,
+    wallStunSeconds: 0,
+  },
+  bossVine: {
+    speed: 7,
+    length: 1.1,
+    thickness: 0.14,
+    height: 0.4, // 토리의 몸통 가운데 높이쯤이다. 보통 점프로 넘는다
+    range: 16,
+    damage: 10,
+    bindSeconds: 0.6,
+  },
+  bossSnare: {
+    width: 1.8,
+    lifeSeconds: 4,
+    damage: 8,
+    bindSeconds: 1.5,
+  },
 };
 
 /** 상대 종류마다 설정에서 읽을 묶음. 공격 목록은 적은 순서대로 본다. */
 export const OPPONENTS = {
   'opponent-1': { body: 'foe1', attacks: ['foe1Dash', 'foe1Shove'] },
+  boss: { body: 'boss', attacks: ['bossShot', 'bossTrap'] },
 } as const satisfies Record<string, { body: FoeGroup; attacks: readonly AttackGroup[] }>;
 
 export type OpponentKind = keyof typeof OPPONENTS;
@@ -166,6 +298,7 @@ export type OpponentKind = keyof typeof OPPONENTS;
 /** 읽어 낸 공격 하나. group은 설정의 묶음 이름이다. */
 export interface Attack extends AttackConfig {
   group: AttackGroup;
+  kind: AttackKind;
 }
 
 export interface OpponentData {
@@ -179,7 +312,7 @@ export interface OpponentData {
  */
 export function readOpponent(config: OpponentGroups, kind: OpponentKind): OpponentData {
   const { body, attacks } = OPPONENTS[kind];
-  const read = attacks.map((group) => ({ group, ...config[group] }));
+  const read = attacks.map((group: AttackGroup) => ({ group, kind: ATTACK_KINDS[group], ...config[group] }));
   for (const attack of read) {
     if (!(attack.windupSeconds > 0)) throw new Error(`${kind}의 ${attack.group}: 예고 시간이 0이다. 예고 없는 공격은 만들지 않는다`);
     if (attack.strikes > 1 && !(attack.strikeWindupSeconds > 0)) {
@@ -190,8 +323,8 @@ export function readOpponent(config: OpponentGroups, kind: OpponentKind): Oppone
 }
 
 const ATTACK_META: Record<keyof AttackConfig, ParamMeta> = {
-  minRange: { label: '쓰는 간격 최소 (m)', min: 0, max: 12, step: 0.05 },
-  maxRange: { label: '쓰는 간격 최대 (m)', min: 0, max: 12, step: 0.05 },
+  minRange: { label: '쓰는 간격 최소 (m)', min: 0, max: 25, step: 0.05 },
+  maxRange: { label: '쓰는 간격 최대 (m)', min: 0, max: 25, step: 0.05 },
   windupSeconds: { label: '예고 (초)', min: 0.1, max: 2, step: 0.01 },
   activeSeconds: { label: '공격 동작 (초)', min: 0.02, max: 2, step: 0.01 },
   lungeSpeed: { label: '나가는 속도 (m/s)', min: 0, max: 15, step: 0.1 },
@@ -226,6 +359,25 @@ const FOE_META: Record<keyof FoeConfig, ParamMeta> = {
   retreatGap: { label: '토리가 쓰러지면 물러날 간격 (m)', min: 0, max: 10, step: 0.1 },
   seed: { label: '난수 씨앗', min: 1, max: 9999, step: 1, rebuild: true },
   stunDamage: { label: '굳은 동안 받는 피해 배율', min: 1, max: 5, step: 0.1 },
+  keepAwayGap: { label: '물러나는 간격 (m)', min: 0, max: 10, step: 0.1 },
+  backSpeed: { label: '물러나는 속도 (m/s)', min: 0, max: 6, step: 0.1 },
+};
+
+const VINE_META: Record<keyof VineConfig, ParamMeta> = {
+  speed: { label: '날아가는 속도 (m/s)', min: 1, max: 20, step: 0.1 },
+  length: { label: '길이 (m)', min: 0.2, max: 3, step: 0.05 },
+  thickness: { label: '굵기 (m)', min: 0.04, max: 0.5, step: 0.01 },
+  height: { label: '바닥에서 높이 (m)', min: 0.1, max: 2, step: 0.05 },
+  range: { label: '날아가는 거리 (m)', min: 2, max: 30, step: 0.5 },
+  damage: { label: '피해', min: 0, max: 100, step: 1 },
+  bindSeconds: { label: '묶이는 시간 (초)', min: 0, max: 3, step: 0.05 },
+};
+
+const SNARE_META: Record<keyof SnareConfig, ParamMeta> = {
+  width: { label: '폭 (m)', min: 0.4, max: 5, step: 0.05 },
+  lifeSeconds: { label: '남는 시간 (초)', min: 0.5, max: 15, step: 0.1 },
+  damage: { label: '피해', min: 0, max: 100, step: 1 },
+  bindSeconds: { label: '묶이는 시간 (초)', min: 0.1, max: 6, step: 0.1 },
 };
 
 const prefixed = (group: string, meta: Record<string, ParamMeta>): Record<string, ParamMeta> =>
@@ -236,6 +388,11 @@ export const OPPONENT_META: Record<string, ParamMeta> = {
   ...prefixed('foe1', FOE_META),
   ...prefixed('foe1Dash', ATTACK_META),
   ...prefixed('foe1Shove', ATTACK_META),
+  ...prefixed('boss', FOE_META),
+  ...prefixed('bossShot', ATTACK_META),
+  ...prefixed('bossTrap', ATTACK_META),
+  ...prefixed('bossVine', VINE_META),
+  ...prefixed('bossSnare', SNARE_META),
 };
 
 /** 튜닝 패널의 묶음 이름. 상대는 번호로만 부른다(CLAUDE.md의 반드시 지킬 것 1번). */
@@ -243,4 +400,9 @@ export const OPPONENT_LABELS: Record<keyof OpponentGroups, string> = {
   foe1: '결투 1 상대',
   foe1Dash: '결투 1 상대: 돌진',
   foe1Shove: '결투 1 상대: 세 번 베기',
+  boss: '보스',
+  bossShot: '보스: 덩굴 쏘기',
+  bossTrap: '보스: 덫 깔기',
+  bossVine: '보스: 날아가는 덩굴',
+  bossSnare: '보스: 까는 덫',
 };

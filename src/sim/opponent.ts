@@ -72,6 +72,15 @@ export class Opponent {
   strike = 0;
   /** 체력이 이 밑으로 내려가지 않는다. 처음 한 번의 대본 사건이 일어나기 전에 1이 된다(PLAN 7.8). */
   minHealth = 0;
+  /** 덫 깔기(trap)의 예고가 시작될 때 토리가 있던 x. 예고 동안 이 자리의 땅에 표시가 뜨고, 예고가 끝나면 여기에 덫이 생긴다. */
+  aimX = 0;
+  /**
+   * 거리를 벌리는 상대(keepAwayGap)가 토리에게 가까이 붙었는데 등 뒤가 벽이라 물러나지 못하는지. 이때는 빈틈으로 보고 피해를 다 받는다
+   * (PLAN 10절 묶음 하의 보스).
+   */
+  cornered = false;
+  /** 이번 스텝에 시작한 쏘기나 덫 깔기. 결투(sim/duel.ts)가 takeFired로 꺼내 덩굴이나 덫을 만든다. */
+  private fired: Attack | null = null;
 
   private readonly config: GameConfig;
   private readonly world: RAPIER.World;
@@ -121,7 +130,14 @@ export class Opponent {
 
   /** 공격 뒤의 빈틈, 벽에 부딪혀 굳음, 경직 중. 이때 말고는 방어구가 피해를 줄인다(guardDamage). */
   get opening(): boolean {
-    return this.phase === 'recover' || this.phase === 'stunned' || this.phase === 'stagger';
+    return this.phase === 'recover' || this.phase === 'stunned' || this.phase === 'stagger' || this.cornered;
+  }
+
+  /** 이번 스텝에 시작한 쏘기나 덫 깔기를 꺼낸다. 한 번만 준다. */
+  takeFired(): Attack | null {
+    const fired = this.fired;
+    this.fired = null;
+    return fired;
   }
 
   /** 지금 예고의 길이. 여러 번 치는 공격은 둘째 타부터 strikeWindupSeconds다. */
@@ -132,7 +148,8 @@ export class Opponent {
 
   /** 공격 판정 범위. 공격 중에만 있다. */
   get hitBox(): Box | null {
-    if (this.phase !== 'attack' || !this.attack) return null;
+    // 덩굴 쏘기와 덫 깔기는 몸에 판정이 없다. 덩굴과 덫이 따로 판정한다.
+    if (this.phase !== 'attack' || !this.attack || this.attack.kind !== 'body') return null;
     const { x, y } = this.body.translation();
     const front = x + (this.facing * this.width) / 2;
     const inner = front - this.facing * HIT_INSET;
@@ -160,6 +177,9 @@ export class Opponent {
     const toward = Math.sign(toriX - this.x) || this.facing;
 
     if (this.phase === 'defeated') return;
+    const away = -toward;
+    const crowded = order === 'fight' && body.keepAwayGap > 0 && gap < body.keepAwayGap;
+    this.cornered = crowded && this.wallAt(away);
     if (order === 'retreat' && this.phase !== 'stagger' && this.phase !== 'retreat') this.enter('retreat');
     if (order === 'fight' && (this.phase === 'idle' || this.phase === 'retreat')) this.enterMeasure();
 
@@ -170,12 +190,18 @@ export class Opponent {
         break;
       case 'measure': {
         this.face(toward);
+        // 거리를 벌리는 상대는 토리가 가까이 오면 공격하지 않고 뒤로 물러난다. 등 뒤가 벽이면 그 자리에서 공격한다.
+        if (crowded && !this.cornered) {
+          this.drive(away * body.backSpeed, body.accel);
+          break;
+        }
         const choices = attacks.filter(({ minRange, maxRange }) => gap >= minRange && gap <= maxRange);
         // 어느 공격의 거리도 아니면 다가간다
         this.drive(choices.length === 0 ? toward * body.walkSpeed : 0, body.accel);
         if (choices.length > 0 && this.elapsed >= this.measureFor) {
           this.attack = choices[Math.floor(this.random() * choices.length)];
           this.strike = 0;
+          this.aimX = toriX;
           this.enter('windup');
         }
         break;
@@ -253,6 +279,7 @@ export class Opponent {
   private startAttack(): void {
     this.landed = false;
     this.enter('attack');
+    if (this.attack && this.attack.kind !== 'body') this.fired = this.attack;
   }
 
   /**
@@ -277,9 +304,14 @@ export class Opponent {
 
   /** 바라보는 쪽 몸 앞쪽 끝 가까이에 지형(방의 벽, 결투장 벽)이 있는지 */
   private againstWall(): boolean {
+    return this.wallAt(this.facing);
+  }
+
+  /** direction 쪽(1 오른쪽, -1 왼쪽) 몸 끝 가까이에 지형이 있는지 */
+  private wallAt(direction: number): boolean {
     const { x, y } = this.body.translation();
     const filter = ((Group.Enemy << 16) | Group.Terrain) >>> 0;
-    const ray = new RAPIER.Ray({ x, y }, { x: this.facing, y: 0 });
+    const ray = new RAPIER.Ray({ x, y }, { x: direction, y: 0 });
     return this.world.castRay(ray, this.width / 2 + WALL_PROBE, true, undefined, filter) !== null;
   }
 

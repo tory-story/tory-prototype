@@ -29,11 +29,16 @@ import { clearMomentary, createInputState } from './inputState';
 import type { InputState } from './inputState';
 import type { Hazards, HazardEvent } from './hazards';
 import type { Keys, KeyEvent } from './keys';
+import { spokenLines } from './talker';
 import type { Dialogue, Talker } from './talker';
+import type { EndingSide } from '../config/dialogue';
 import { Room } from './roomBuilder';
 import type { SimObject } from './roomBuilder';
 import type { ScriptedEvent } from './scripted';
 import { Strikes } from './strike';
+
+/** 엔딩이 갈리는 결투를 이긴 뒤 이긴 뒤 대사를 띄울 때까지(초). 상대가 쓰러지는 것을 보여 준다. 자리값이다. */
+const OUTRO_DELAY_SECONDS = 1;
 
 /**
  * 그리기 쪽이 연출을 붙일 일. 체크포인트가 생긴 것은 화면에 알리지 않으므로 없다(PLAN 7.8).
@@ -97,8 +102,6 @@ export class Simulation {
   private cutLatched = false;
   private physics!: PhysicsWorld;
   private room!: Room;
-  /** 토리가 결투장 바닥(roomData.demoEnd)에 내려섰는지. 방을 다시 만들면 지운다. */
-  private reachedDemoEnd = false;
 
   /** initial로 새 판의 상태를 바꾼다(예: 남은 꼬리 구간). 방 번호는 roomData를 따른다. lookup은 출구가 가리키는 방을 찾는다. */
   constructor(
@@ -158,11 +161,16 @@ export class Simulation {
   }
 
   /**
-   * "체험판 끝" 화면을 띄울지(PLAN 7.9). 방 5에서는 결투장 바닥(demoEnd)에 내려섰으면, 방 4에서는 endsDemo인 결투를 이겼으면 참이다.
-   * 묶음 하에서 보스전과 엔딩으로 바꾼다.
+   * 엔딩의 선택지를 띄울 쪽(PLAN 2.1의 #11, 10절 묶음 하). 엔딩이 갈리는 결투(DuelData.finale)를 이기고 이긴 뒤 대사를 닫았으면 won,
+   * 쓰러진 채 카운트가 끝났으면 lost다. 쓰러졌는데 자를 가시가 없으면 자르지 못하므로 카운트가 끝나 lost가 된다.
    */
-  get demoOver(): boolean {
-    return this.reachedDemoEnd || this.roomData.duels.some(({ id, endsDemo }) => endsDemo && this.state.duelsWon.includes(id));
+  get ending(): EndingSide | null {
+    for (const duel of this.room.duels) {
+      if (!duel.data.finale) continue;
+      if (duel.phase === 'lost') return 'lost';
+      if (duel.phase === 'won' && !this.dialogue && (!duel.data.outro || duel.outroShown)) return 'won';
+    }
+    return null;
   }
 
   /** 지금 화면에 보여 줄 결투. 결투 밖이거나 이긴 뒤면 없다. */
@@ -172,7 +180,7 @@ export class Simulation {
 
   /** 결투에서 지거나, #2에서 깔린 채 심판이 다 셀 때까지 자르지 않아(hazard.firstCutCounted) 탈락했는지. 배드엔딩 화면을 띄운다(PLAN 7.6). */
   get eliminated(): boolean {
-    return this.room.duels.some((duel) => duel.phase === 'lost') || this.room.hazards.lost;
+    return this.room.duels.some((duel) => duel.phase === 'lost' && !duel.data.finale) || this.room.hazards.lost;
   }
 
   /** 디버그 그리기용 Rapier 월드 */
@@ -338,15 +346,18 @@ export class Simulation {
     this.strikes.before(tori, this.objects, foes);
     this.physics.step();
     this.stepCount += 1;
-    this.strikes.after(this.world, tori, this.objects, config, this.stepCount, foes, this.abilities.whipPower, command.strike ?? !command.idle);
+    const swinging = command.strike ?? !command.idle;
+    this.strikes.after(this.world, tori, this.objects, config, this.stepCount, foes, this.abilities.whipPower, swinging);
+    // 보스의 덩굴은 꼬리를 휘둘러 닿으면 끊어진다(PLAN 2.1의 보스전)
+    for (const duel of this.room.duels) duel.cutVines((box) => this.strikes.touches(tori, config, box, swinging));
     if (this.strikes.recent.some((strike) => strike.step === this.stepCount && strike.damage > 0)) {
       this.frozen = Math.round(config.auto.hitStopSeconds / FIXED_DT);
     }
     for (const duel of this.room.duels) duel.afterStep(tori, this.state);
+    this.duelLines();
     if (!this.sequence.active) this.room.hazards.afterStep(tori);
     if (!this.sequence.active) this.room.keys.step(tori.position, this.state, config);
     this.passSavePoints();
-    this.passDemoEnd();
     this.advanceWake();
     this.advanceBrighten();
     // 방을 다시 만들면 지금 월드를 지우므로 스텝의 맨 끝에서 한다
@@ -387,7 +398,7 @@ export class Simulation {
   /** E를 누르면 가까운 인물에게 말을 걸고, 대화 중이면 다음 줄로 넘긴다. 마지막 줄에서 누르면 대사를 닫는다. */
   private handleTalk(input: InputState): void {
     if (!input.pressed.interact || this.sequence.active || this.waking) return;
-    if (this.room.hazards.bound || this.room.hazards.holdsTori) return;
+    if (this.room.hazards.bound || this.room.hazards.holdsTori || this.room.duels.some((duel) => duel.bound)) return;
     if (this.dialogue) {
       this.dialogue = this.dialogueRest.shift() ?? null;
       return;
@@ -425,13 +436,6 @@ export class Simulation {
     }
   }
 
-  /** 토리의 몸통 중심이 결투장 바닥(demoEnd)에 들어서면 "체험판 끝"을 띄운다 */
-  private passDemoEnd(): void {
-    const area = this.roomData.demoEnd;
-    if (!area || this.reachedDemoEnd) return;
-    const { x, y } = this.tori.position;
-    this.reachedDemoEnd = x >= area.x && x <= area.x + area.width && y >= area.y && y <= area.y + area.height;
-  }
 
   /** 장면의 들어서는 자리(발밑)에 섰을 때의 몸통 중심 */
   private entryOf({ entry }: SceneData): Point {
@@ -443,8 +447,33 @@ export class Simulation {
   /** 결투를 한 스텝 진행한다. 쓰러져 버둥거린 게이지가 다 차면 꼬리를 자른다(PLAN 7.6의 자르기 계기). */
   private stepDuels(input: InputState): void {
     for (const duel of this.room.duels) {
-      if (duel.beforeStep(this.tori, input, canCut(this.state))) this.cutTail();
+      // 싸움 전 대사가 있는 결투는 토리가 시작 자리를 넘으면 대사부터 띄운다. 대사를 닫으면 결투가 시작된다.
+      const { intro } = duel.data;
+      if (intro && duel.phase === 'waiting' && !duel.introShown && !this.dialogue && duel.reached(this.tori)) {
+        duel.introShown = true;
+        this.say(intro, duel, input);
+      }
+      if (duel.beforeStep(this.tori, input, canCut(this.state), this.dialogue !== null)) this.cutTail();
     }
+  }
+
+  /** 이긴 결투에 이긴 뒤 대사가 있으면 띄운다 */
+  private duelLines(): void {
+    for (const duel of this.room.duels) {
+      const { outro } = duel.data;
+      // 상대가 쓰러지는 것을 잠깐 보여 준 뒤에 띄운다
+      if (!outro || duel.phase !== 'won' || duel.outroShown || duel.elapsed + 1e-9 < OUTRO_DELAY_SECONDS) continue;
+      duel.outroShown = true;
+      this.say(outro, duel, null);
+    }
+  }
+
+  /** 결투에 딸린 대사를 띄운다. 이름 칸은 결투에 적힌 역할(DuelData.speaker)의 이름이다. */
+  private say(key: NonNullable<Duel['data']['intro']>, duel: Duel, input: InputState | null): void {
+    const [first, ...rest] = spokenLines(key, duel.data.speaker ?? 'boss', duel.data.id);
+    this.dialogue = first ?? null;
+    this.dialogueRest = rest;
+    this.keptGrab = { grab: input?.held.grab ?? false, pointerGrab: input?.held.pointerGrab ?? false };
   }
 
   /**
@@ -453,7 +482,8 @@ export class Simulation {
    */
   private liveInput(input: InputState): InputState {
     const held = this.room.duels.some((duel) => duel.holdsTori) || this.room.hazards.holdsTori;
-    if (!this.dialogue && !this.sequence.active && !this.waking && !held && this.room.hazards.bound) {
+    const bound = this.room.hazards.bound || this.room.duels.some((duel) => duel.bound);
+    if (!this.dialogue && !this.sequence.active && !this.waking && !held && bound) {
       this.boundInput.held.attack = input.held.attack;
       this.boundInput.pressed.attack = input.pressed.attack;
       return this.boundInput;
@@ -617,7 +647,6 @@ export class Simulation {
     this.keptGrab = { grab: false, pointerGrab: false };
     this.cutHold = 0;
     this.atExit = null;
-    this.reachedDemoEnd = false;
   }
 }
 

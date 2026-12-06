@@ -211,25 +211,25 @@ describe('체험판의 흐름', () => {
     });
   }
 
-  for (const [name, room] of DEMO_ROOMS.filter(([, each]) => each.duels[0]?.endsDemo)) {
-    it(`${name}: 결투 1을 이기면 "체험판 끝"이다`, () => {
+  for (const [name, room] of DEMO_ROOMS.filter(([, each]) => each.duels[0]?.finale)) {
+    it(`${name}: 결투 1을 이기면 이긴 쪽 엔딩의 선택지가 뜬다`, () => {
       const arena = room.duels[0];
       const spawn = { x: arena.startX + 0.5, y: arena.floorY - 0.5 };
       const run = new Walker('B', { ...room, spawn }, { rewinds: 1, sectionsLeft: 2 });
       run.seconds(DEFAULTS.duel.startSeconds + 0.2);
       const [duel] = run.sim.duels;
       expect(duel.phase).toBe('fighting');
-      expect(run.sim.demoOver).toBe(false);
+      expect(run.sim.ending).toBeNull();
       duel.opponent.hurt(1000, 0, run.center.x);
       run.seconds(FIXED_DT * 2);
       expect(duel.phase).toBe('won');
-      expect(run.sim.demoOver).toBe(true);
+      expect(run.sim.ending).toBe('won');
     });
   }
 });
 
-describe('기 구간(방 5)의 체험판 끝', () => {
-  it('#8의 첫 전투를 이겨도 끝나지 않고, 결투장 바닥에 내려서면 "체험판 끝"이다', () => {
+describe('기 구간(방 5)의 엔딩', () => {
+  it('#8의 첫 전투를 이겨도 엔딩이 아니다(엔딩은 보스전에서 갈린다)', () => {
     const arena = GI_SECTION.duels[0];
     const spawn = { x: arena.startX + 0.5, y: arena.floorY - 0.5 };
     const run = new Walker('B', { ...GI_SECTION, spawn }, { rewinds: 1, sectionsLeft: 2 });
@@ -239,16 +239,13 @@ describe('기 구간(방 5)의 체험판 끝', () => {
     duel.opponent.hurt(1000, 0, run.center.x);
     run.seconds(FIXED_DT * 2);
     expect(duel.phase).toBe('won');
-    expect(run.sim.demoOver).toBe(false);
-    // 결투장(#10) 바닥 위로 옮겨 내려서게 한다
-    const end = GI_SECTION.demoEnd!;
-    const there = new Walker('B', { ...GI_SECTION, duels: [], spawn: { x: end.x + end.width / 2, y: end.y + end.height - 0.5 } });
-    there.seconds(0.5);
-    expect(there.sim.demoOver).toBe(true);
+    run.seconds(2);
+    expect(run.sim.ending).toBeNull();
+    expect(run.sim.eliminated).toBe(false);
   });
 });
 
-describe('체험판 끝 화면의 설문 링크', () => {
+describe('엔딩 화면의 설문 링크', () => {
   it('주소가 비었거나 http, https가 아니면 단추를 숨긴다', () => {
     expect(surveyLink('')).toBeNull();
     expect(surveyLink('   ')).toBeNull();

@@ -4,7 +4,7 @@ import type { GameConfig } from '../config/defaults';
 import { collisionGroups } from '../physics/groups';
 import type { Point } from '../rooms/rooms';
 import type { Tori } from '../tori/body';
-import type { Opponent } from './opponent';
+import type { Box, Opponent } from './opponent';
 import type { SimObject } from './roomBuilder';
 
 /** 내려치는 방향이 이 배수의 역수(30도)를 넘으면 완전히 바깥쪽으로 돌린다 */
@@ -123,6 +123,20 @@ export class Strikes {
       const dealt = foe.hurt(damage, push, tori.position.x);
       this.cooldown.set(foe, duel.strikeCooldownSeconds);
       this.remember({ ...links[link].center, speed, step, damage: dealt });
+    });
+  }
+
+  /**
+   * 꼬리를 휘둘러 방 좌표의 사각형에 닿았는지. 보스의 덩굴을 끊는 판정이다(PLAN 2.1의 보스전). 물건을 칠 때처럼 마디가 몸통에 대해
+   * 기준 속도(hit.minSpeed)를 넘어야 하고, 꼬리가 쉬고 있으면(active가 거짓) 닿지 않는다. before를 이번 스텝에 부른 뒤에 쓴다.
+   */
+  touches(tori: Tori, config: GameConfig, { left, right, top, bottom }: Box, active: boolean): boolean {
+    if (!active) return false;
+    const box = new RAPIER.Cuboid((right - left) / 2, (bottom - top) / 2);
+    const center = { x: (left + right) / 2, y: (top + bottom) / 2 };
+    return linkShapes(tori, config).some(({ shape, center: at, angle, velocity }) => {
+      const swing = Math.hypot(velocity.x - this.torsoVelocity.x, velocity.y - this.torsoVelocity.y);
+      return swing >= config.hit.minSpeed && box.intersectsShape(center, 0, shape, at, angle);
     });
   }
 

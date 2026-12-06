@@ -13,6 +13,7 @@ import type { Box, FoeOrder } from './opponent';
 import { ScriptedEvent } from './scripted';
 import type { EventContext, EventSignal } from './scripted';
 import { StruggleGauge } from './struggle';
+import { Snare, Vine } from './vines';
 
 /**
  * 결투의 단계(PLAN 7.6). 결투 밖(waiting) → 시작(starting) → 싸움(fighting) → 끝.
@@ -22,7 +23,18 @@ import { StruggleGauge } from './struggle';
 export type DuelPhase = 'waiting' | 'starting' | 'fighting' | 'downed' | 'won' | 'cut' | 'lost';
 
 /** 그리기 쪽이 연출을 붙일 일. pinned는 대본 사건의 구조물에 깔린 것이다. */
-export type DuelEvent = 'duel-start' | 'tori-hurt' | 'down' | 'pinned' | 'struggle' | 'won' | 'lost' | EventSignal;
+export type DuelEvent =
+  | 'duel-start'
+  | 'tori-hurt'
+  | 'down'
+  | 'pinned'
+  | 'struggle'
+  | 'won'
+  | 'lost'
+  | 'vine-shot'
+  | 'vine-cut'
+  | 'snare-laid'
+  | EventSignal;
 
 /** 결투장 벽의 두께(m, 자리값) */
 /** 결투장 벽의 두께(m). 전체 맵 보기의 설 자리 찾기(rooms/mapSheet.ts)도 이 값으로 벽 옆을 비킨다. */
@@ -70,6 +82,16 @@ export class Duel {
    * Simulation이 스텝 끝에서 보고 돌려보낸다.
    */
   retryDue = false;
+  /** 보스가 쏜 덩굴(PLAN 2.1의 보스전). 싸우는 동안에만 있다. */
+  vines: Vine[] = [];
+  /** 보스가 깐 덩굴 덫 */
+  snares: Snare[] = [];
+  /** 덩굴에 맞아 묶인 남은 시간 */
+  vineBind = 0;
+  /** 싸움 전 대사(DuelData.intro)를 띄웠는지. Simulation이 띄우고 적는다. 띄우기 전에는 결투가 시작되지 않는다. */
+  introShown = false;
+  /** 이긴 뒤 대사(DuelData.outro)를 띄웠는지 */
+  outroShown = false;
 
   private readonly world: RAPIER.World;
   private readonly config: GameConfig;
@@ -84,6 +106,8 @@ export class Duel {
   private retrying = false;
   /** 이번 스텝에 자를 구간이 남았는지 */
   private canCut = true;
+  /** 깐 덫에 붙이는 번호 */
+  private snareCount = 0;
 
   /** 토리의 체력 상한에는 능력표의 maxHealth를 곱한다(PLAN 7.5). rewinds는 방을 만들 때의 회귀 횟수다. */
   constructor(
@@ -157,11 +181,53 @@ export class Duel {
     return this.stagger > 0 || this.phase === 'downed' || this.phase === 'lost';
   }
 
+  /** 보스의 덩굴이나 덫에 묶여 있는지. 묶인 동안은 꼬리 공격만 된다(PLAN 2.3). */
+  get bound(): boolean {
+    return this.vineBind > 0 || this.snares.some(({ trap }) => trap.phase === 'holding');
+  }
+
+  /** 덫 깔기를 예고하는 동안 땅에 띄울 표시의 자리(가운데 x와 폭). 예고 중이 아니면 없다. */
+  get snareWarning(): { x: number; width: number; progress: number } | null {
+    const { opponent } = this;
+    if (opponent.phase !== 'windup' || opponent.attack?.kind !== 'trap') return null;
+    return { x: opponent.aimX, width: this.config.bossSnare.width, progress: opponent.elapsed / Math.max(opponent.windupSeconds, 1e-3) };
+  }
+
+  /** 덩굴 쏘기를 예고하는 동안 덩굴이 날아갈 줄(시작 x, 쪽, 높이). 예고 중이 아니면 없다. */
+  get shotWarning(): { x: number; y: number; direction: 1 | -1; progress: number } | null {
+    const { opponent } = this;
+    if (opponent.phase !== 'windup' || opponent.attack?.kind !== 'shot') return null;
+    return { ...this.muzzle, progress: opponent.elapsed / Math.max(opponent.windupSeconds, 1e-3) };
+  }
+
+  /** 덩굴이 나가는 자리. 상대 몸의 앞쪽 끝, 바닥에서 bossVine.height 위다. */
+  private get muzzle(): { x: number; y: number; direction: 1 | -1 } {
+    const { opponent } = this;
+    return {
+      x: opponent.x + (opponent.facing * opponent.width) / 2,
+      y: this.data.floorY - this.config.bossVine.height,
+      direction: opponent.facing,
+    };
+  }
+
+  /**
+   * 꼬리가 덩굴을 끊는다. touches는 꼬리를 휘둘러 그 사각형에 닿았는지를 본다(sim/strike.ts의 Strikes.touches).
+   * Simulation이 꼬리 타격을 본 뒤 부른다.
+   */
+  cutVines(touches: (box: Box) => boolean): void {
+    for (const vine of this.vines) {
+      if (vine.gone || !touches(vine.box(this.config.bossVine))) continue;
+      vine.gone = true;
+      this.emit('vine-cut');
+    }
+    this.vines = this.vines.filter(({ gone }) => !gone);
+  }
+
   /**
    * 물리 스텝 직전. input은 막기 전의 입력이다(쓰러져 있어도 버둥거림은 읽는다).
    * canCut은 자를 구간이 남았는지다. 버둥거림 게이지가 다 찬 스텝에 true를 준다. 그때 자르는 것은 Simulation이 한다.
    */
-  beforeStep(tori: Tori, input: InputState, canCut: boolean): boolean {
+  beforeStep(tori: Tori, input: InputState, canCut: boolean, talking = false): boolean {
     const { duel } = this.config;
     this.canCut = canCut;
     this.elapsed += FIXED_DT;
@@ -171,7 +237,8 @@ export class Duel {
 
     switch (this.phase) {
       case 'waiting':
-        if (this.entered(tori)) this.begin();
+        // 싸움 전 대사가 있으면 그 대사를 띄우고 닫은 뒤에 시작한다
+        if (this.reached(tori) && (!this.data.intro || this.introShown) && !talking) this.begin();
         break;
       case 'starting':
         if (this.elapsed + 1e-9 >= duel.startSeconds) this.enter('fighting');
@@ -190,7 +257,79 @@ export class Duel {
     if (this.phase !== 'won') {
       this.opponent.step(this.order, tori.torso.translation().x, this.config.torso.length / 2);
     }
+    if (this.phase === 'fighting') this.stepVines(tori, input);
+    else this.clearVines();
     return full;
+  }
+
+  /** 보스가 이번 스텝에 쏘거나 깐 것을 만들고, 덩굴을 날리고, 덫을 진행한다 */
+  private stepVines(tori: Tori, input: InputState): void {
+    const { bossVine, bossSnare, hazard } = this.config;
+    const fired = this.opponent.takeFired();
+    if (fired?.kind === 'shot') {
+      const { x, y, direction } = this.muzzle;
+      this.vines.push(new Vine(x, y, direction));
+      this.emit('vine-shot');
+    } else if (fired?.kind === 'trap') {
+      this.snareCount += 1;
+      this.snares.push(new Snare(`${this.data.id}-snare-${this.snareCount}`, this.opponent.aimX, this.data.floorY, bossSnare));
+      this.emit('snare-laid');
+    }
+    for (const vine of this.vines) vine.fly(bossVine);
+    this.vineBind = Math.max(0, this.vineBind - FIXED_DT);
+
+    const { x, y } = tori.position;
+    const foot = y + tori.standDistance;
+    for (const snare of this.snares) {
+      const { trap } = snare;
+      snare.age += FIXED_DT;
+      if (trap.phase === 'armed') {
+        // #2의 덫처럼 땅에 디딘 채 덫 위에 오면 걸린다(sim/hazards.ts). 걸리면 피해를 받는다.
+        if (tori.grounded && !tori.downed && snare.covers(x) && Math.abs(foot - trap.data.y) <= hazard.trapReach) {
+          trap.phase = 'holding';
+          trap.remaining = bossSnare.bindSeconds;
+          tori.motion.stopDash();
+          this.toriHealth = Math.max(0, this.toriHealth - bossSnare.damage);
+          this.emit('tori-hurt');
+        } else if (snare.age >= bossSnare.lifeSeconds) snare.gone = true;
+      } else if (trap.phase === 'holding') {
+        trap.remaining -= FIXED_DT;
+        if (input.pressed.attack) trap.remaining -= hazard.trapAttackCut;
+        if (trap.remaining <= 1e-9) {
+          trap.phase = 'spent';
+          snare.gone = true;
+        }
+      }
+    }
+    this.vines = this.vines.filter(({ gone }) => !gone);
+    this.snares = this.snares.filter(({ gone }) => !gone);
+  }
+
+  /** 싸움이 끝나거나 쓰러지면 날아가던 덩굴과 깔린 덫을 치운다 */
+  private clearVines(): void {
+    this.vines = [];
+    this.snares = [];
+    this.vineBind = 0;
+  }
+
+  /**
+   * 날아가는 덩굴이 토리의 몸통이나 머리에 닿으면 피해를 받고 짧게 묶인다. 대시하는 동안(상대를 지나가는 동안도)과
+   * 맞은 뒤 다시 맞지 않는 동안에는 지나간다(PLAN 2.1의 보스전).
+   */
+  private hitVines(tori: Tori): void {
+    const { bossVine, duel } = this.config;
+    for (const vine of this.vines) {
+      if (vine.gone || tori.dashing || tori.ghost || this.invulnerable > 0) continue;
+      const box = vine.box(bossVine);
+      if (!tori.colliders.some((collider) => boxOverlaps(collider, box))) continue;
+      vine.gone = true;
+      this.toriHealth = Math.max(0, this.toriHealth - bossVine.damage);
+      this.vineBind = Math.max(this.vineBind, bossVine.bindSeconds);
+      this.invulnerable = duel.hurtInvulnSeconds;
+      tori.motion.stopDash();
+      this.emit('tori-hurt');
+    }
+    this.vines = this.vines.filter(({ gone }) => !gone);
   }
 
   /**
@@ -275,7 +414,9 @@ export class Duel {
       return;
     }
     this.hitTori(tori);
+    this.hitVines(tori);
     if (this.toriHealth > 0) return;
+    this.clearVines();
     this.enter('downed');
     this.gauge.reset();
     tori.knockDown(Math.sign(tori.torso.translation().x - this.opponent.x) || this.opponent.facing);
@@ -290,7 +431,7 @@ export class Duel {
   /**
    * 토리의 몸통 중심이 시작 자리를 넘었는지. startAbove가 있으면 바닥에서 그 높이 안에 있어야 한다(#8은 발판으로 바닥에 내려선 뒤 시작한다).
    */
-  private entered(tori: Tori): boolean {
+  reached(tori: Tori): boolean {
     const { x, y } = tori.torso.translation();
     const { startX, right, floorY, startAbove } = this.data;
     return x >= startX && x <= right && (startAbove === undefined || y >= floorY - startAbove);
@@ -332,6 +473,7 @@ export class Duel {
   }
 
   private win(state: GameState): void {
+    this.clearVines();
     this.enter('won');
     this.openWalls();
     for (const collider of this.vanishing) collider.setEnabled(true);
