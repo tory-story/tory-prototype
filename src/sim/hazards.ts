@@ -64,6 +64,8 @@ export class Boulder {
   angle = 0;
   /** 첫 절단의 바위인지. 끝까지 멈추지 않고, 맞으면 반드시 깐다. */
   readonly first: boolean;
+  /** 토리가 계기 선(trigger.pastX)의 왼쪽에 있은 적이 있는지 */
+  seenLeft = false;
 
   private readonly terrain: readonly TerrainData[];
   /** 지금 굴러가는 땅 윗면의 y */
@@ -129,8 +131,6 @@ export class Hazards {
   returnScene: number | null = null;
   /** 바위에 맞은 뒤 지난 시간 */
   returnElapsed = 0;
-  /** 지난 스텝의 토리 x. 바위의 계기가 선을 넘었는지 볼 때 쓴다. 방을 만든 뒤 첫 스텝에는 없다. */
-  private lastX: number | null = null;
 
   private readonly config: GameConfig;
   private readonly emit: (event: HazardEvent) => void;
@@ -181,10 +181,8 @@ export class Hazards {
     let full = false;
     if (this.pinnedBy && !this.cut) full = this.struggle(tori, input, canCut);
     this.stepTraps(tori, input);
-    const lastX = this.lastX ?? tori.position.x;
-    this.lastX = tori.position.x;
     for (const boulder of this.boulders) {
-      if (boulder.phase === 'waiting' && this.triggered(boulder, lastX, tori.position.x)) {
+      if (boulder.phase === 'waiting' && this.triggered(boulder, tori)) {
         boulder.phase = 'rolling';
         this.emit('boulder-roll');
       }
@@ -251,10 +249,16 @@ export class Hazards {
   // ---- 바위 ----
 
   /** 계기 가운데 하나라도 맞는지. 덫은 지금 묶고 있으면 맞는다. */
-  private triggered({ data: { trigger } }: Boulder, lastX: number, x: number): boolean {
+  private triggered(boulder: Boulder, tori: Tori): boolean {
+    const { trigger } = boulder.data;
     if (trigger.trap && this.traps.some(({ data, phase }) => data.id === trigger.trap && phase === 'holding')) return true;
+    if (trigger.pastX === undefined) return false;
+    const { x } = tori.position;
     // 왼쪽에서 넘어올 때만이다. 다음 장면에서 거꾸로 걸어 들어오면 처음부터 선의 오른쪽이라 굴러오지 않는다.
-    return trigger.pastX !== undefined && lastX <= trigger.pastX && x > trigger.pastX;
+    if (x <= trigger.pastX) boulder.seenLeft = true;
+    // 뛰어서 선을 넘는 동안에는 기다리고, 땅에 내려선 뒤에 굴러온다. 덫을 넘어 내려서기도 전에 바위가 굴러와
+    // 내려서자마자 다시 뛰어야 했다(2026-12-06 사용자 지적, known-issues 75번)
+    return boulder.seenLeft && x > trigger.pastX && tori.grounded;
   }
 
   /**

@@ -101,6 +101,28 @@ class Run {
     return this.until(3, () => this.sim.tori.grounded);
   }
 
+  /**
+   * 오른쪽을 누른 채 x가 jumpAt을 넘으면 점프하고, after 스텝 뒤에 대시한다. 점프를 먼저 누르는 사람의 순서이고,
+   * dash.jumpFirstSeconds 안이면 대시 점프로 바뀐다. 내려설 때까지 기다린다.
+   */
+  jumpThenDash(jumpAt: number, after: number): boolean {
+    this.input.moveX = 1;
+    if (!this.until(10, () => this.x >= jumpAt)) return false;
+    this.press('jump', 'dash', after);
+    return this.until(3, () => this.sim.tori.grounded);
+  }
+
+  /** first를 누르고 after 스텝 뒤에 second를 누른다. after가 0이면 같은 스텝이다. */
+  press(first: 'dash' | 'jump', second: 'dash' | 'jump', after: number): void {
+    this.input.pressed[first] = true;
+    if (after === 0) this.input.pressed[second] = true;
+    this.step();
+    if (after === 0) return;
+    this.wait((after - 1) * FIXED_DT);
+    this.input.pressed[second] = true;
+    this.step();
+  }
+
   /** 오른쪽을 누른 채 굴러오는 바위가 distance(m) 안에 오면 대시 점프한다. 내려설 때까지 기다린다. */
   dashJumpOverBoulder(distance = BOULDER_JUMP_DISTANCE): boolean {
     this.input.moveX = 1;
@@ -195,9 +217,9 @@ describe('회귀한 뒤의 #2(회귀 1번)', () => {
   it('대시 점프 두 번으로 덫과 바위를 넘어 #2의 끝에 닿는다', () => {
     const run = Run.afterCut();
     expect(run.dashJump(TRAP_LEFT - 1.5, TRAP_LEFT - 0.6)).toBe(true);
-    // 덫의 오른쪽 끝을 넘으면 바위가 굴러온다. 가까워지면 대시 점프로 넘는다.
+    // 덫을 넘어 내려서면 바위가 굴러온다. 가까워지면 대시 점프로 넘는다.
     expect(run.x).toBeGreaterThan(TRAP_RIGHT);
-    expect(run.sim.hazards.boulders[0].phase).toBe('rolling');
+    expect(run.until(0.1, () => run.sim.hazards.boulders[0].phase === 'rolling')).toBe(true);
     expect(run.dashJumpOverBoulder()).toBe(true);
     expect(run.until(10, () => run.x >= SCENE_2_END)).toBe(true);
     expect(run.events).toContain('boulder-roll');
@@ -206,14 +228,37 @@ describe('회귀한 뒤의 #2(회귀 1번)', () => {
     expect(run.sim.state.sectionsLeft).toBe(DEFAULTS.tail.sections - 1);
   });
 
-  it('굴러오는 바위가 3.5~5m 안에 왔을 때 대시 점프하면 넘는다(사람이 뛸 때를 맞출 여유, 오른쪽을 누른 채로 약 0.3초)', () => {
-    const cleared = [3, 3.5, 4, 4.5, 5].filter((distance) => {
+  it('덫을 넘는 동안에는 바위가 기다리고, 덫 너머에 내려서면 굴러온다', () => {
+    const run = Run.afterCut();
+    run.input.moveX = 1;
+    run.until(10, () => run.x >= TRAP_LEFT - 0.6);
+    run.press('dash', 'jump', 2);
+    expect(run.until(2, () => run.x > TRAP_RIGHT && !run.sim.tori.grounded)).toBe(true);
+    expect(run.sim.hazards.boulders[0].phase).toBe('waiting');
+    expect(run.until(2, () => run.sim.tori.grounded)).toBe(true);
+    expect(run.until(0.1, () => run.sim.hazards.boulders[0].phase === 'rolling')).toBe(true);
+  });
+
+  it('덫 너머에 내려선 뒤 바위를 넘을 여유가 넉넉하다(어느 키를 먼저 눌러도 오른쪽을 누른 채 0.5초, 멈춰 서서 0.9초 넘게)', () => {
+    // 내려선 뒤 wait초에 first를 누르고 after 스텝 뒤에 다른 키를 누른다. 사람의 두 키 사이는 대시 먼저 50ms, 점프 먼저 100ms로 잡는다.
+    // 2026-12-06에 지름 1.2m 바위는 대시 먼저 50ms로 누르면 넘는 때가 0.1초 안팎이라, 키를 알고도 넘지 못했다(known-issues 75번).
+    const overBoulder = (hold: boolean, wait: number, first: 'dash' | 'jump', after: number): boolean => {
       const run = Run.afterCut();
-      run.dashJump(TRAP_LEFT - 1.5, TRAP_LEFT - 0.6);
-      return run.dashJumpOverBoulder(distance) && run.until(10, () => run.x >= SCENE_2_END) && !run.events.includes('boulder-hit');
-    });
-    // 3m까지 기다리면 늦는다
-    expect(cleared).toEqual([3.5, 4, 4.5, 5]);
+      if (!run.dashJump(TRAP_LEFT - 1.5, TRAP_LEFT - 0.6)) return false;
+      const boulder = run.sim.hazards.boulders[0];
+      run.input.moveX = hold ? 1 : 0;
+      run.wait(wait);
+      run.press(first, first === 'dash' ? 'jump' : 'dash', after);
+      run.until(3, () => run.sim.tori.grounded && boulder.x < run.x - boulder.radius);
+      return !run.events.includes('boulder-hit') && boulder.x < run.x;
+    };
+    const waits = Array.from({ length: 21 }, (_, i) => i * 0.1);
+    const window = (hold: boolean, first: 'dash' | 'jump', after: number): number =>
+      waits.filter((wait) => overBoulder(hold, wait, first, after)).length * 0.1;
+    expect(window(true, 'dash', 3)).toBeGreaterThanOrEqual(0.5);
+    expect(window(true, 'jump', 6)).toBeGreaterThanOrEqual(0.5);
+    expect(window(false, 'dash', 3)).toBeGreaterThanOrEqual(0.9);
+    expect(window(false, 'jump', 6)).toBeGreaterThanOrEqual(0.9);
   });
 
   it('덫에 걸리면 꼬리 구간은 그대로이고, 굴러온 바위에 맞아 #2의 입구로 돌아간다', () => {
@@ -274,6 +319,14 @@ describe('회귀한 뒤의 #2(회귀 1번)', () => {
     const cleared = takeoffs.filter((at) => !caughtAfterJump(at, true));
     // 대시 점프로 넘는 뜀 자리가 0.5m 넘게 넓다
     expect(cleared.length).toBeGreaterThan(5);
+    // 점프를 먼저 누르고 0.1초 뒤에 대시해도 넘는다
+    const jumpFirst = takeoffs.filter((at) => {
+      const run = Run.afterCut(noBoulder);
+      run.jumpThenDash(at, 6);
+      run.wait(0.2);
+      return !run.events.includes('trap-caught');
+    });
+    expect(jumpFirst.length).toBeGreaterThan(5);
   });
 });
 
@@ -306,6 +359,15 @@ describe('등이 달린 방 바닥의 구멍(7226~7956, 4.87m)', () => {
     expect(across(landed)).toBe(true);
     expect(landed.x - right).toBeGreaterThan(0.5);
   });
+
+  it('구멍 끝에서 점프를 먼저 누르고 0.1초나 0.3초 뒤에 대시해도 건넌다', () => {
+    for (const after of [6, 18]) {
+      const run = new Run({ ...PATH_ONLY, spawn: { x: m(6800), y: floor - 0.5 } }, { rewinds: 1, sectionsLeft: 2 });
+      run.wait(0.2);
+      run.jumpThenDash(left - 0.15, after);
+      expect({ after, across: across(run.sim.tori.position) }).toEqual({ after, across: true });
+    }
+  });
 });
 
 describe('대시 점프로 넘지 말아야 할 것', () => {
@@ -322,6 +384,12 @@ describe('대시 점프로 넘지 말아야 할 것', () => {
         run.input.pressed.jump = true;
         run.until(3, () => false);
         expect({ id, lead, past: run.x > door.x }).toEqual({ id, lead, past: false });
+        // 점프를 먼저 누르고 꼭대기 바로 앞(0.43초)에서 대시하면 가장 멀리 간다. 꼭대기 높이는 같다.
+        const late = new Run({ ...GI_SECTION, spawn: { x: door.x - 3, y: door.y - height } }, { rewinds: 1, sectionsLeft: 2 });
+        late.wait(0.3);
+        late.jumpThenDash(door.x - lead - 1.5, 26);
+        late.until(3, () => false);
+        expect({ id, lead, jumpFirst: late.x > door.x }).toEqual({ id, lead, jumpFirst: false });
       }
     }
   });
@@ -342,6 +410,13 @@ describe('대시 점프로 넘지 말아야 할 것', () => {
       run.wait(2.5);
       expect(run.x).toBeGreaterThan(bounds.left);
       expect(run.x).toBeLessThan(bounds.right);
+      const late = new Run({ ...GI_SECTION, spawn: { x, y: floor - 0.5 } }, { rewinds: 1, sectionsLeft: 2 });
+      late.wait(0.3);
+      late.input.moveX = dir;
+      late.press('jump', 'dash', 26);
+      late.wait(2.5);
+      expect(late.x).toBeGreaterThan(bounds.left);
+      expect(late.x).toBeLessThan(bounds.right);
     }
   });
 
@@ -356,25 +431,29 @@ describe('대시 점프로 넘지 말아야 할 것', () => {
     let tried = 0;
     for (let x = bounds.left + 1; x < bounds.right - 1; x += 4) {
       for (const top of surfacesAt(GI_SECTION.terrain, x).filter((y) => inPicture(x, y - 0.6))) {
-        for (const dir of [-1, 1]) {
+        // 대시를 먼저 누른 대시 점프와, 점프를 먼저 누르고 꼭대기 바로 앞(0.43초)에서 대시한 대시 점프(가장 멀리 간다)
+        for (const [dir, first] of [
+          [-1, 'dash'],
+          [1, 'dash'],
+          [-1, 'jump'],
+          [1, 'jump'],
+        ] as const) {
           const run = new Run({ ...PATH_ONLY, spawn: { x, y: top - 0.5 } }, { rewinds: 1, sectionsLeft: 2 });
           run.wait(0.2);
           if (!run.sim.tori.grounded) continue;
           tried += 1;
           run.input.moveX = dir;
-          run.input.pressed.dash = true;
-          run.step();
-          run.input.pressed.jump = true;
-          run.step();
+          if (first === 'dash') run.press('dash', 'jump', 1);
+          else run.press('jump', 'dash', 26);
           const landed = run.until(4, () => run.sim.tori.grounded);
           const { x: tx, y: ty } = run.sim.tori.position;
           const inside = tx > bounds.left && tx < bounds.right && ty > bounds.top && ty < bounds.bottom;
-          if (!landed || !inside) stuck.push(`${Math.round(x * 150)}/${Math.round(top * 150)} ${dir > 0 ? '→' : '←'}`);
+          if (!landed || !inside) stuck.push(`${Math.round(x * 150)}/${Math.round(top * 150)} ${dir > 0 ? '→' : '←'}${first === 'jump' ? ' 점프 먼저' : ''}`);
         }
       }
     }
     expect(stuck).toEqual([]);
-    expect(tried).toBeGreaterThan(100);
+    expect(tried).toBeGreaterThan(200);
   });
 });
 

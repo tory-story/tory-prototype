@@ -261,7 +261,7 @@ export interface TrapData extends Appearance {
 export interface BoulderTrigger {
   /** 이 덫에 토리가 걸리면(TrapData.id) */
   trap?: string;
-  /** 토리의 몸통 중심이 이 x를 넘으면(왼쪽에서 오른쪽으로) */
+  /** 토리의 몸통 중심이 왼쪽에서 이 x를 넘은 뒤 땅에 내려서면. 뛰어서 넘는 동안에는 기다린다. */
   pastX?: number;
 }
 
