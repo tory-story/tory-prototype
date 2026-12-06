@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import { dialogueLines, TALKER_NAMES } from '../config/dialogue';
+import type { DialogueKey, TalkerRole } from '../config/dialogue';
 import type { GameConfig } from '../config/defaults';
 import { collisionGroups } from '../physics/groups';
 import type { PhysicsWorld } from '../physics/world';
@@ -12,6 +13,16 @@ export interface Dialogue {
   /** 이름 칸. 비어 있으면 이름 칸을 띄우지 않는다. */
   speaker: string;
   text: string;
+}
+
+/** 대사 키의 줄들을 화면에 띄울 대사로 바꾼다. 이름 칸은 역할의 이름이고, 줄마다 바꾸거나 비울 수 있다. talker는 말하는 인물의 id다. */
+export function spokenLines(key: DialogueKey, role: TalkerRole, talker: string): Dialogue[] {
+  const name = TALKER_NAMES[role];
+  return dialogueLines(key).map((line) => ({
+    talker,
+    speaker: line.speaker === undefined ? name : (line.speaker ?? ''),
+    text: line.text,
+  }));
 }
 
 /**
@@ -58,11 +69,6 @@ export class Talker {
   /** 이 인물의 대사를 처음 줄부터 차례로. 줄마다 이름 칸이 따로다(config/dialogue.ts). */
   dialogue(): Dialogue[] {
     const { id, role, lines } = this.data;
-    const name = TALKER_NAMES[role];
-    return dialogueLines(lines).map((line) => ({
-      talker: id,
-      speaker: line.speaker === undefined ? name : (line.speaker ?? ''),
-      text: line.text,
-    }));
+    return spokenLines(lines, role, id);
   }
 }
