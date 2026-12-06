@@ -160,6 +160,18 @@ describe('#8의 첫 전투', () => {
     expect(run.events).not.toContain('cut');
   });
 
+  it('결투장 아래층(#4의 큰 방)을 걸어도 첫 전투가 시작하지 않는다', () => {
+    // #8의 결투장(피그마 x 895~3060, 바닥 y -2215) 바로 아래가 #4의 큰 방(바닥 y 719)이다. 큰 방의 입구(x 1400)에서
+    // 오른쪽으로 걸어 결투장의 시작 자리(x 1550)와 오른쪽 끝(x 3060) 밑을 지나간다(known-issues 80번)
+    const AT_4: RoomData = { ...GI_SECTION, spawn: { x: 1400 / 150, y: 719 / 150 - 0.6 } };
+    const run = new Duelist('B', AT_4, {}, ARRIVED);
+    run.input.moveX = 1;
+    run.until(() => run.center.x > 3100 / 150, 12);
+    expect(run.center.x).toBeGreaterThan(3060 / 150);
+    expect(run.duel.phase).toBe('waiting');
+    expect(run.duel.active).toBe(false);
+  });
+
   it('전광판에 체력바를 띄우지 않는 것이 기본값이다(튜닝 패널에서만 켠다)', () => {
     expect(DEFAULTS.duel.healthBars).toBe(false);
   });

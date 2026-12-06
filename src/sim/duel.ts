@@ -433,11 +433,15 @@ export class Duel {
 
   /**
    * 토리의 몸통 중심이 시작 자리를 넘었는지. startAbove가 있으면 바닥에서 그 높이 안에 있어야 한다(#8은 발판으로 바닥에 내려선 뒤 시작한다).
+   * 몸통 중심은 결투장 바닥보다 위(y가 floorY 이하)여야 한다. 방 5는 맵 그림이 위아래로 쌓인 한 방이라, 가로 자리만 보면
+   * 결투장 아래층에서도 시작했다. #8의 결투장 바로 아래가 #4의 큰 방이어서, 큰 방을 걸으면 첫 전투가 보이지 않는 자리에서 시작했다
+   * (2026-12-06 사용자 지적, known-issues 80번).
    */
   reached(tori: Tori): boolean {
     const { x, y } = tori.torso.translation();
     const { startX, right, floorY, startAbove } = this.data;
-    return x >= startX && x <= right && (startAbove === undefined || y >= floorY - startAbove);
+    const above = y <= floorY && (startAbove === undefined || y >= floorY - startAbove);
+    return x >= startX && x <= right && above;
   }
 
   private begin(): void {
