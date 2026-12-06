@@ -109,10 +109,21 @@ const DASH_SCRIPTS: [string, number, Script][] = [
     input.pressed.dash = i === 20;
     input.pressed.jump = i === 34;
   }],
+  // 뛴 뒤 0.45초(dash.jumpFirstSeconds) 안의 대시는 대시 점프로 바뀌어서, 공중 대시는 그 뒤(0.47초)에 누른다
   ['뛰어올라 공중 대시', 120, (i, input) => {
     input.moveX = 1;
     input.pressed.jump = i === 10;
-    input.pressed.dash = i === 22;
+    input.pressed.dash = i === 38;
+  }],
+  ['점프 직후 대시(대시 점프로 바뀜)', 150, (i, input) => {
+    input.moveX = 1;
+    input.pressed.jump = i === 10;
+    input.pressed.dash = i === 16;
+  }],
+  ['점프 꼭대기에서 대시(대시 점프로 바뀜)', 150, (i, input) => {
+    input.moveX = 1;
+    input.pressed.jump = i === 10;
+    input.pressed.dash = i === 36;
   }],
   ['돌아서며 대시', 120, (i, input) => {
     input.moveX = i < 3 ? -1 : 0;

@@ -27,7 +27,8 @@ export interface MoveIntent {
  *
  * 대시(PLAN 2.7, 10절 묶음 타): 대시 키를 누르면 누르고 있는 쪽(없으면 보는 쪽)으로 dash.seconds 동안 dash.distance만큼 나아간다.
  * 속도는 정해 둔 곡선(dashShape)을 따라 붙었다가 잦아들고, 공중에서는 그동안 떨어지지 않는다. 땅에서 시작한 대시 중이나 끝난 뒤
- * dash.jumpGraceSeconds 안에 점프를 누르면 대시 점프다. 대시 점프는 높이(dash.jumpHeight)와 평지 거리(dash.jumpDistance)에서
+ * dash.jumpGraceSeconds 안에 점프를 누르면 대시 점프다. 순서를 거꾸로 해 보통 점프로 뛴 뒤 dash.jumpFirstSeconds 안에 대시를 눌러도
+ * 대시 점프로 바뀌고, 꼭대기는 뛴 자리에서 dash.jumpHeight다. 대시 점프는 높이(dash.jumpHeight)와 평지 거리(dash.jumpDistance)에서
  * 처음 속도, 중력, 가로 속도를 계산하고, 내려앉을 때까지 가로 속도를 이어 간다. 반대쪽을 누르면 이어 가던 속도를 놓고 보통 공중 조작으로 돌아온다.
  */
 export class Locomotion {
@@ -76,6 +77,10 @@ export class Locomotion {
   private carryFrom = 0;
   /** 대시 점프로 뛴 뒤 지난 시간 */
   private carryElapsed = 0;
+  /** 땅에서 보통 점프로 뛴 뒤 지난 시간. 뛰지 않았거나 땅에 닿았으면 Infinity다. 점프를 먼저 누르고 대시하면 대시 점프로 바꾸는 데 쓴다. */
+  private sinceLaunch = Infinity;
+  /** 땅에서 뛴 자리보다 지금 몇 m 위에 있는지. 실제로 움직인 거리(settle)로 쌓으므로 천장에 막힌 것도 들어간다. */
+  private risenSinceLaunch = 0;
 
   constructor(config: GameConfig) {
     this.config = config;
@@ -157,6 +162,7 @@ export class Locomotion {
   plan(intent: MoveIntent, surface: Surface, dt: number): Point {
     const { jump } = this.config;
     this.jumped = false;
+    this.sinceLaunch += dt;
     this.face(intent.moveX);
 
     this.buffer = intent.jump ? Math.max(jump.bufferSeconds, dt) : Math.max(0, this.buffer - dt);
@@ -202,7 +208,9 @@ export class Locomotion {
     this.landingSpeed = 0;
     const wasGrounded = this.grounded;
     this.grounded = touching && this.lock === 0 && this.velocity.y >= 0;
+    this.risenSinceLaunch -= moved.y;
     if (this.grounded) {
+      this.sinceLaunch = Infinity;
       if (!wasGrounded) this.landingSpeed = Math.max(0, this.velocity.y);
       this.velocity.y = 0;
       this.dashJumping = false;
@@ -277,6 +285,11 @@ export class Locomotion {
     if (!fromGround) {
       if (this.airDashesLeft <= 0) return;
       this.airDashesLeft -= 1;
+      if (this.jumpFirstReady) {
+        this.face(moveX);
+        this.upgradeToDashJump();
+        return;
+      }
     }
     this.face(moveX);
     this.dashSide = this.facing;
@@ -285,6 +298,35 @@ export class Locomotion {
     this.dashCooldown = this.config.dash.cooldownSeconds;
     this.dashJumping = false;
     this.carrySide = 0;
+  }
+
+  /** 땅에서 보통 점프로 뛴 직후라, 공중에서 누른 대시를 대시 점프로 바꾸는지(dash.jumpFirstSeconds) */
+  private get jumpFirstReady(): boolean {
+    return !this.dashJumping && this.sinceLaunch <= this.config.dash.jumpFirstSeconds + 1e-9;
+  }
+
+  /**
+   * 보통 점프로 뛴 직후에 대시를 눌렀다. 뛴 자리에서 잰 꼭대기가 dash.jumpHeight가 되게 위쪽 속도를 다시 주고, 가로는 대시 점프처럼
+   * 이어 간다. 그래서 꼭대기 높이는 대시를 먼저 누른 대시 점프와 같다(문과 벽의 높이는 그대로 막는다). 할로우 나이트와 셀레스트처럼
+   * 점프를 먼저 누르고 대시하는 사람이 대시 점프를 못 하던 것을 고쳤다(2026-12-06 사용자 지적, PLAN 2.7).
+   */
+  private upgradeToDashJump(): void {
+    const side = this.facing;
+    this.dashJumping = true;
+    // arc가 대시 점프로 바뀐 뒤라 대시 점프의 오를 때 중력이다
+    const gravity = this.riseGravity;
+    const speed = this.dashJumpSpeed;
+    const risen = Math.max(0, this.risenSinceLaunch);
+    this.velocity.y = -Math.sqrt(Math.max(speed * speed - 2 * gravity * risen, 0));
+    this.dashSide = side;
+    this.dashFromGround = false;
+    this.sinceDash = Infinity;
+    this.sinceLaunch = Infinity;
+    this.dashCooldown = this.config.dash.cooldownSeconds;
+    this.carrySide = side;
+    this.carryFrom = Math.max(0, this.velocity.x * side);
+    this.carryElapsed = 0;
+    this.carrySpeed = this.dashCarrySpeed;
   }
 
   /** 땅에서 시작한 대시 중이거나 그 대시가 끝난 직후라 점프가 대시 점프가 되는지 */
@@ -353,6 +395,8 @@ export class Locomotion {
     }
     this.velocity.y = -this.jumpSpeed;
     this.grounded = false;
+    this.sinceLaunch = 0;
+    this.risenSinceLaunch = 0;
     this.buffer = 0;
     this.coyote = 0;
     this.lock = this.config.jump.groundLockSeconds;

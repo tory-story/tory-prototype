@@ -144,6 +144,19 @@ export const STRIPS: Strip[] = [
     up: 3.6,
     initial: DASH_OPEN,
   },
+  {
+    name: 'jumpdash',
+    title: '점프 먼저 누른 대시 점프 (B, 회귀 1번), 10프레임에 점프, 22프레임에 대시, 6프레임마다',
+    scheme: 'B',
+    frames: range(8, 6, 12),
+    script: (i, input) => {
+      input.moveX = 1;
+      input.pressed.jump = i === 10;
+      input.pressed.dash = i === 22;
+    },
+    up: 3.6,
+    initial: DASH_OPEN,
+  },
   { name: 'steps', title: '턱을 오르고 계단을 내려오기 (B), 5프레임마다', scheme: 'B', frames: range(22, 5, 12), script: walkRight, up: 1.6, room: STEPS },
   {
     name: 'attackB',

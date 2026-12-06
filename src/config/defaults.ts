@@ -48,6 +48,7 @@ export interface GameConfig extends OpponentGroups {
     cooldownSeconds: number;
     airDashes: number;
     jumpGraceSeconds: number;
+    jumpFirstSeconds: number;
     jumpHeight: number;
     jumpDistance: number;
     jumpRiseSeconds: number;
@@ -393,6 +394,9 @@ export const DEFAULTS: GameConfig = {
     cooldownSeconds: 0.5, // 대시를 시작한 뒤 다시 대시할 수 있을 때까지
     airDashes: 1, // 땅에 닿기 전에 공중에서 할 수 있는 대시 수
     jumpGraceSeconds: 0.1, // 대시가 끝난 뒤에도 점프를 대시 점프로 받아 주는 시간
+    // 땅에서 보통 점프로 뛴 뒤 이 시간 안에 대시를 누르면 대시 점프로 바꾼다. 점프를 먼저 누르고 대시하는 사람(할로우 나이트, 셀레스트의 순서)을 위한 것이다
+    // (2026-12-06 사용자 지적). 보통 점프가 꼭대기에 닿는 시간(jump.riseSeconds 0.45초)과 같게 두었다. 0이면 끈다
+    jumpFirstSeconds: 0.45,
     // m. 대시 점프의 높이. 계획의 자리값은 2.0m(300px)였는데, #2의 21도 오르막에서 굴러 내려오는 바위를 넘으려면 모자라
     // 2.4m로 올렸다(2026-12-06 측정, tests/hazards.test.ts). 오르막에서는 앞으로 가는 만큼 땅이 올라와 땅 위로 뜨는 높이가 준다. 보통 점프는 1.33m다
     jumpHeight: 2.4,
@@ -816,6 +820,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'dash.cooldownSeconds': { label: '다시 대시까지 (초)', min: 0, max: 2, step: 0.05 },
   'dash.airDashes': { label: '공중 대시 수', min: 0, max: 3, step: 1 },
   'dash.jumpGraceSeconds': { label: '끝난 뒤 대시 점프 (초)', min: 0, max: 0.3, step: 0.01 },
+  'dash.jumpFirstSeconds': { label: '점프 뒤 대시 점프 (초)', min: 0, max: 0.8, step: 0.05 },
   'dash.jumpHeight': { label: '대시 점프 높이 (m)', min: 0.5, max: 4, step: 0.05 },
   'dash.jumpDistance': { label: '대시 점프 거리 (m)', min: 1, max: 10, step: 0.1 },
   'dash.jumpRiseSeconds': { label: '대시 점프 꼭대기까지 (초)', min: 0.2, max: 1.2, step: 0.01 },

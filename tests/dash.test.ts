@@ -116,15 +116,48 @@ describe('대시', () => {
     const { sim, input } = setup(FLAT, UNLOCKED, config);
     let top = 0;
     const x0 = sim.tori.position.x;
+    // 뛴 뒤 dash.jumpFirstSeconds(0.45초) 안의 대시는 대시 점프로 바뀌므로, 첫 공중 대시는 그 뒤(0.47초)에 누른다
     run(sim, input, 120, (i, inp) => {
-      inp.pressed.jump = i === 0 || i === 30;
-      inp.pressed.dash = i === 15 || i === 30;
+      inp.pressed.jump = i === 0 || i === 40;
+      inp.pressed.dash = i === 28 || i === 40;
       top = Math.max(top, -footY(sim));
     });
     expect(top).toBeLessThan(DEFAULTS.jump.height * 1.05);
     // 공중 대시 한 번만 갔다
     expect(sim.tori.position.x - x0).toBeLessThan(DEFAULTS.dash.distance * 1.1);
     expect(sim.tori.position.x - x0).toBeGreaterThan(DEFAULTS.dash.distance * 0.8);
+  });
+
+  it('점프를 먼저 누르고 오르는 동안 대시해도 대시 점프다. 꼭대기는 뛴 자리에서 dash.jumpHeight이다', () => {
+    // 뛴 직후부터 꼭대기 바로 앞(0.43초)까지 여러 때에 대시를 누른다
+    for (const after of [1, 4, 10, 18, 26]) {
+      const { sim, input } = setup(FLAT);
+      let top = 0;
+      const x0 = sim.tori.position.x;
+      let landedAt = 0;
+      run(sim, input, 150, (i, inp) => {
+        inp.moveX = 1;
+        inp.pressed.jump = i === 0;
+        inp.pressed.dash = i === after;
+        top = Math.max(top, -footY(sim));
+        if (i > after + 5 && landedAt === 0 && sim.tori.grounded) landedAt = sim.tori.position.x;
+      });
+      expect({ after, top: top > DEFAULTS.dash.jumpHeight * 0.95 && top < DEFAULTS.dash.jumpHeight * 1.05 }).toEqual({ after, top: true });
+      // 보통 점프(평지 3.4~3.7m)보다 멀리 간다
+      expect(landedAt - x0).toBeGreaterThan(DEFAULTS.dash.jumpDistance * 0.9);
+    }
+  });
+
+  it('뛴 뒤 dash.jumpFirstSeconds가 지나 누른 대시는 옆으로만 가는 공중 대시다', () => {
+    const { sim, input } = setup(FLAT);
+    let top = 0;
+    run(sim, input, 120, (i, inp) => {
+      inp.moveX = 1;
+      inp.pressed.jump = i === 0;
+      inp.pressed.dash = i === 30;
+      top = Math.max(top, -footY(sim));
+    });
+    expect(top).toBeLessThan(DEFAULTS.jump.height * 1.05);
   });
 
   /** 구멍 앞 발판 끝 0.15m 앞에서 뛴다. dash면 끝 2.2m 앞에서 대시를 시작해 대시 중에 뛴다. 건넜으면 착지한 x에서 구멍 오른쪽 끝을 뺀 값을 준다. */
