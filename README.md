@@ -21,10 +21,10 @@ https://tory-story.github.io/tory-prototype/
 | 폴더 | 들어 있는 것 |
 |---|---|
 | [src/assets/](src/assets) | 그림 파일. 배경은 `backdrops/`, 타이틀 화면은 이름이 `title-`로 시작하는 그림 세 장, 토리의 움직임 프레임은 `tori/` |
-| [src/rooms/](src/rooms) | 방과 맵 데이터. 배경 그림을 놓는 자리, 땅, 발판, 기록관과 결투장의 자리 |
+| [src/rooms/](src/rooms) | 방과 맵 데이터. 배경 그림을 놓는 자리, 땅, 발판, 장면과 대화하는 인물, 결투장의 자리 |
 | [src/config/](src/config) | 숫자와 설정값. 걷는 빠르기, 점프 높이, 공격 동작, 토리의 색 |
 | [src/tori/](src/tori) | 토리의 몸, 자세, 꼬리 계산과 토리의 모양 |
-| `src/sim/`, `src/state/`, `src/physics/` | 게임 규칙. 결투, 기록관, 회귀, 부딪히는 판정 |
+| `src/sim/`, `src/state/`, `src/physics/` | 게임 규칙. 결투, 대화하는 인물, 저장 지점과 회귀, 부딪히는 판정 |
 | [src/view/](src/view), [src/scenes/](src/scenes) | 화면에 그리기, 카메라, 화면 연출, 키 입력 읽기 |
 | [src/ui/](src/ui) | 첫 화면, 화면 위의 글자와 단추, 튜닝 패널 |
 | [tests/](tests) | 자동 테스트. `main`에 올릴 때마다 GitHub가 돌림 |
