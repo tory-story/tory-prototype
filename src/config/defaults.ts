@@ -39,6 +39,21 @@ export interface GameConfig extends OpponentGroups {
     coyoteSeconds: number;
     bufferSeconds: number;
   };
+  dash: {
+    unlockRewinds: number;
+    distance: number;
+    seconds: number;
+    riseShare: number;
+    fallShare: number;
+    cooldownSeconds: number;
+    airDashes: number;
+    jumpGraceSeconds: number;
+    jumpHeight: number;
+    jumpDistance: number;
+    jumpRiseSeconds: number;
+    stretch: number;
+    tiltDeg: number;
+  };
   pose: {
     slopeFollow: number;
     slopeSmoothSeconds: number;
@@ -208,6 +223,7 @@ export interface GameConfig extends OpponentGroups {
     countTo: number;
     struggleKeys: boolean;
     struggleMouse: boolean;
+    struggleOneKey: boolean;
     strugglePerInput: number;
     struggleDecay: number;
     struggleGraceSeconds: number;
@@ -228,6 +244,20 @@ export interface GameConfig extends OpponentGroups {
     retrySeconds: number;
     pinSeconds: number;
     lingerSeconds: number;
+  };
+  hazard: {
+    trapSeconds: number;
+    trapAttackCut: number;
+    trapReach: number;
+    firstCutForced: boolean;
+    firstCutCounted: boolean;
+    repinCuts: boolean;
+    hitPush: number;
+    hitLift: number;
+    returnSeconds: number;
+    returnFadeSeconds: number;
+    pinLift: number;
+    pinAhead: number;
   };
   ground: {
     friction: number;
@@ -343,6 +373,26 @@ export const DEFAULTS: GameConfig = {
     groundLockSeconds: 0.08, // 뛴 직후 이 시간 동안은 땅에 닿은 것으로 보지 않는다
     coyoteSeconds: 0.1, // PLAN 7.2. 발판 끝에서 떨어진 뒤에도 점프를 받아 주는 시간
     bufferSeconds: 0.1, // PLAN 7.2. 착지 직전에 누른 점프를 기억하는 시간
+  },
+  // 대시와 대시 점프(PLAN 2.7, 10절 묶음 타). 모두 자리값이다. 대시는 보는 쪽으로 정해 둔 속도 곡선을 따라 나아가고,
+  // 땅에서 대시하는 동안이나 끝난 직후에 점프를 누르면 대시 점프다. 대시 점프의 높이와 평지 거리에서 처음 속도와 가로 속도를 계산한다.
+  // 본보기: 할로우 나이트와 셀레스트는 공중 대시를 한 번 허용하고 땅에 닿으면 다시 채운다. 셀레스트는 땅에서 대시하다 뛰면 가로 속도를 이어 멀리 뛴다.
+  dash: {
+    unlockRewinds: 1, // 회귀를 이만큼 한 뒤부터 대시가 된다. 정리에서 대시는 첫 회귀 뒤에 열린다(PLAN 2.2)
+    distance: 2.4, // m. 대시 한 번에 가는 거리(360px)
+    seconds: 0.22, // 대시 한 번의 시간. 계획의 자리값은 0.2초였는데, 돌아서며 대시하면 머리가 한 프레임에 0.123m 꺾여(상한 0.12, tests/motion.test.ts) 늘였다
+    riseShare: 0.4, // 대시 시간 가운데 속도가 붙는 몫. 0.2면 머리가 한 프레임에 0.13m 꺾이고, 0이면 한 스텝에 최고 속도가 되어 몸이 튀어 보인다(tests/motion.test.ts)
+    fallShare: 0.4, // 대시 시간 가운데 속도가 잦아드는 몫. 가장 빠를 때 약 18m/s다
+    cooldownSeconds: 0.5, // 대시를 시작한 뒤 다시 대시할 수 있을 때까지
+    airDashes: 1, // 땅에 닿기 전에 공중에서 할 수 있는 대시 수
+    jumpGraceSeconds: 0.1, // 대시가 끝난 뒤에도 점프를 대시 점프로 받아 주는 시간
+    // m. 대시 점프의 높이. 계획의 자리값은 2.0m(300px)였는데, #2의 21도 오르막에서 굴러 내려오는 바위를 넘으려면 모자라
+    // 2.4m로 올렸다(2026-12-06 측정, tests/hazards.test.ts). 오르막에서는 앞으로 가는 만큼 땅이 올라와 땅 위로 뜨는 높이가 준다. 보통 점프는 1.33m다
+    jumpHeight: 2.4,
+    jumpDistance: 5.6, // m. 대시 점프로 평지에서 가는 거리(840px). 보통 점프는 3.4~3.7m다
+    jumpRiseSeconds: 0.65, // 대시 점프의 꼭대기까지 걸리는 시간. 보통 점프(0.45초)와 같은 무게로 보이게 높이의 제곱근에 맞췄다
+    stretch: 0.12, // 대시하는 동안 그림을 앞뒤로 늘이는 비율. 대시 그림이 올 때까지의 자리표시다
+    tiltDeg: 8, // 대시하는 동안 그림을 앞으로 숙이는 각(도). 자리표시다
   },
   // 보이는 몸통과 머리의 자세(src/tori/pose.ts). 값마다 목표를 2차 추종(Hz, 감쇠비, 처음 반응)으로 따라간다(PLAN 7.2).
   pose: {
@@ -545,6 +595,8 @@ export const DEFAULTS: GameConfig = {
     countTo: 10, // 이 숫자까지 세면 탈락이다(PLAN 7.6)
     struggleKeys: true, // 좌우 이동 키를 번갈아 누르면 버둥거린다(PLAN 2.2의 [제안])
     struggleMouse: true, // 마우스를 흔들면 버둥거린다(PLAN 2.2의 [제안])
+    // 켜면 좌우 키를 번갈아 누르는 대신 E 키 하나를 연타해 버둥거린다. 정리에는 E 연타로 적혀 있고, 답이 올 때까지 끈다(PLAN 11.5의 7번)
+    struggleOneKey: false,
     strugglePerInput: 0.08, // 한 번 버둥거릴 때 차는 게이지(가득 차면 1). 13번이면 찬다
     struggleDecay: 0.2, // 가만히 있으면 1초에 주는 게이지
     struggleGraceSeconds: 0.4, // 버둥거린 뒤 게이지가 줄기 시작할 때까지
@@ -568,6 +620,23 @@ export const DEFAULTS: GameConfig = {
     retrySeconds: 1.5, // repinCuts를 끈 때, 다시 깔린 뒤 마지막 저장 지점으로 돌아갈 때까지
     pinSeconds: 0.15, // 깔린 몸이 구조물 밑으로 끌려 들어가는 시간
     lingerSeconds: 1, // 빗나간 구조물이 바닥에 남아 있다가 사라질 때까지
+  },
+  // 길의 위험(PLAN 2.3, 10절 묶음 타). 덫과 바위마다의 자리, 크기, 빠르기는 방 데이터(rooms.ts의 traps, boulders)에 있다. 모두 자리값이다.
+  // 길에는 체력이 없어 덫과 바위는 토리를 묶거나 밀어낸다. #2의 첫 절단만 바위에 깔려 꼬리를 자른다(PLAN 2.2).
+  hazard: {
+    trapSeconds: 2.5, // 덩굴 덫에 묶여 움직이지 못하는 시간
+    trapAttackCut: 0.4, // 묶인 동안 꼬리 공격을 한 번 누를 때마다 줄어드는 시간
+    trapReach: 0.6, // m. 발밑이 덫의 땅에서 위아래로 이 안이어야 걸린다. 덫 위를 뛰어 지나가면 걸리지 않는다
+    firstCutForced: true, // 회귀 0번에는 덫에서 풀리지 않고, 바위에 맞으면 반드시 깔린다(PLAN 2.2의 첫 절단)
+    // 깔린 동안 심판이 센다(결투의 duel.countTo와 countSeconds). 다 세도록 자르지 않으면 탈락이다. 끄면 자를 때까지 기다린다(PLAN 11.5의 [제안] 기본)
+    firstCutCounted: false,
+    repinCuts: false, // 회귀한 뒤 바위에 맞으면 처음처럼 깔려 꼬리를 자른다. 끄면 꼬리는 그대로 두고 장면 입구로 돌려보낸다(PLAN 2.2의 [제안])
+    hitPush: 4, // m/s. 바위에 맞아 밀려나는 가로 속도
+    hitLift: 3, // m/s. 바위에 맞아 튀어 오르는 속도
+    returnSeconds: 0.7, // 바위에 맞은 뒤 화면이 어두워져 장면 입구로 돌아갈 때까지
+    returnFadeSeconds: 0.35, // 입구로 돌아간 뒤 화면이 밝아지는 시간
+    pinLift: 0.15, // m. 토리를 깐 바위의 아랫면이 땅에서 뜬 높이. 납작해진 토리 위에 얹힌다
+    pinAhead: 0.3, // m. 토리를 깐 바위의 가운데가 토리보다 앞(보는 쪽)에 있는 거리. 꼬리가 바위 뒤로 나온다
   },
   ground: {
     friction: 0.8, // 물건과 꼬리가 바닥에 닿을 때의 마찰. 토리의 이동에는 쓰지 않는다
@@ -721,6 +790,19 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'jump.groundLockSeconds': { label: '뛴 뒤 땅 무시 (초)', min: 0, max: 0.3, step: 0.01 },
   'jump.coyoteSeconds': { label: '떨어진 뒤 점프 허용 (초)', min: 0, max: 0.5, step: 0.01 },
   'jump.bufferSeconds': { label: '착지 전 점프 기억 (초)', min: 0, max: 0.5, step: 0.01 },
+  'dash.unlockRewinds': { label: '열리는 회귀 횟수', min: 0, max: 3, step: 1 },
+  'dash.distance': { label: '대시 거리 (m)', min: 0.5, max: 6, step: 0.1 },
+  'dash.seconds': { label: '대시 시간 (초)', min: 0.05, max: 0.6, step: 0.01 },
+  'dash.riseShare': { label: '속도 붙는 몫', min: 0, max: 0.5, step: 0.05 },
+  'dash.fallShare': { label: '속도 잦아드는 몫', min: 0, max: 0.5, step: 0.05 },
+  'dash.cooldownSeconds': { label: '다시 대시까지 (초)', min: 0, max: 2, step: 0.05 },
+  'dash.airDashes': { label: '공중 대시 수', min: 0, max: 3, step: 1 },
+  'dash.jumpGraceSeconds': { label: '끝난 뒤 대시 점프 (초)', min: 0, max: 0.3, step: 0.01 },
+  'dash.jumpHeight': { label: '대시 점프 높이 (m)', min: 0.5, max: 4, step: 0.05 },
+  'dash.jumpDistance': { label: '대시 점프 거리 (m)', min: 1, max: 10, step: 0.1 },
+  'dash.jumpRiseSeconds': { label: '대시 점프 꼭대기까지 (초)', min: 0.2, max: 1.2, step: 0.01 },
+  'dash.stretch': { label: '대시 그림 늘이기', min: 0, max: 0.5, step: 0.01 },
+  'dash.tiltDeg': { label: '대시 그림 숙이기 (도)', min: 0, max: 30, step: 1 },
   'pose.slopeFollow': { label: '경사 따라 눕기', min: 0, max: 1, step: 0.05 },
   'pose.slopeSmoothSeconds': { label: '경사 고르기 (초)', min: 0, max: 0.5, step: 0.01 },
   'pose.maxSlopeDeg': { label: '오르는 경사 한계 (도)', min: 10, max: 70, step: 1 },
@@ -867,6 +949,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'duel.countTo': { label: '카운트 끝 숫자', min: 1, max: 20, step: 1 },
   'duel.struggleKeys': { label: '키로 버둥거리기' },
   'duel.struggleMouse': { label: '마우스로 버둥거리기' },
+  'duel.struggleOneKey': { label: 'E 연타로 버둥거리기' },
   'duel.strugglePerInput': { label: '버둥거림 한 번에 차는 양', min: 0.01, max: 0.5, step: 0.01 },
   'duel.struggleDecay': { label: '게이지 줄기 (1초에)', min: 0, max: 2, step: 0.05 },
   'duel.struggleGraceSeconds': { label: '줄기 전 기다림 (초)', min: 0, max: 2, step: 0.05 },
@@ -886,6 +969,18 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'scripted.retrySeconds': { label: '다시 하기까지 (초)', min: 0.2, max: 5, step: 0.1 },
   'scripted.pinSeconds': { label: '깔려 끌려가는 시간 (초)', min: 0.02, max: 1, step: 0.01 },
   'scripted.lingerSeconds': { label: '빗나간 구조물 남기 (초)', min: 0, max: 5, step: 0.1 },
+  'hazard.trapSeconds': { label: '덫에 묶이는 시간 (초)', min: 0.2, max: 6, step: 0.1 },
+  'hazard.trapAttackCut': { label: '공격 한 번에 줄기 (초)', min: 0, max: 2, step: 0.05 },
+  'hazard.trapReach': { label: '덫에 걸리는 높이 (m)', min: 0.05, max: 2, step: 0.05 },
+  'hazard.firstCutForced': { label: '처음에는 반드시 깔림' },
+  'hazard.firstCutCounted': { label: '깔리면 심판이 셈' },
+  'hazard.repinCuts': { label: '다시 맞으면 자르기' },
+  'hazard.hitPush': { label: '바위에 밀리기 (m/s)', min: 0, max: 10, step: 0.1 },
+  'hazard.hitLift': { label: '바위에 튀기 (m/s)', min: 0, max: 8, step: 0.1 },
+  'hazard.returnSeconds': { label: '입구로 돌아가기 (초)', min: 0.1, max: 3, step: 0.05 },
+  'hazard.returnFadeSeconds': { label: '돌아간 뒤 밝아지기 (초)', min: 0, max: 2, step: 0.05 },
+  'hazard.pinLift': { label: '깐 바위 뜬 높이 (m)', min: 0, max: 0.6, step: 0.01 },
+  'hazard.pinAhead': { label: '깐 바위 앞으로 (m)', min: -1, max: 1, step: 0.05 },
   'ground.friction': { label: '바닥 마찰 (물건, 꼬리)', min: 0, max: 2, step: 0.01 },
   'ground.slipperyAccel': { label: '미끄러운 바닥 가속 배율', min: 0.02, max: 1, step: 0.02 },
   'ground.slipperyDecel': { label: '미끄러운 바닥 감속 배율', min: 0.02, max: 1, step: 0.02 },
@@ -966,6 +1061,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
 export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   move: '이동',
   jump: '점프',
+  dash: '대시',
   pose: '자세',
   torso: '몸통',
   head: '머리',
@@ -980,6 +1076,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   duel: '결투',
   ...OPPONENT_LABELS,
   scripted: '대본 사건',
+  hazard: '덫과 바위',
   ground: '바닥',
   props: '물건',
   camera: '카메라',

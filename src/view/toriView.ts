@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import type { GameConfig } from '../config/defaults';
 import type { Point } from '../rooms/rooms';
 import type { Simulation } from '../sim/simulation';
+import { dashShape } from '../tori/motion';
 import { AutoTail } from '../tori/controllers/autoTail';
 import { severedPaint, toriPaint } from '../tori/drawing';
 import { firstLinkIndex } from '../tori/look';
@@ -9,6 +10,7 @@ import type { SeveredLink, TailLink } from '../tori/tail';
 import { LegRig } from './legs';
 import { PaintSurface } from './paintSurface';
 import { cutLine, drawsFrame, footLine, FrameClock, FrameSettle, FrameSprite, measureFooting, motionOf, placeFrame } from './toriFrames';
+import type { FramePlace } from './toriFrames';
 
 /** 잘린 꼬리는 토리 뒤에 온다 */
 const DEPTH = { severed: 12, body: 20 };
@@ -18,6 +20,10 @@ const MIN_FLIP = 0.2;
 const SURFACE = { body: 3.2, severed: 1.4 };
 /** 바닥 그림자를 깔 바닥을 몸통 아래로 이만큼(m)까지 찾는다 */
 const GROUND_SEARCH = 1.3;
+/**
+ * 대시의 모습이 따라가는 시간(초). 대시 점프로 대시가 끊겨도 늘이고 숙인 그림이 한 프레임에 돌아가지 않고 이만큼 걸려 돌아간다.
+ */
+const DASH_LOOK_SECONDS = 0.08;
 
 /**
  * 토리를 그린다. 디자인 담당이 그린 프레임이 있는 움직임(지금은 걷기, 그리고 걷기 프레임에 멈춰 서는 서 있기와 공중)은
@@ -36,6 +42,8 @@ export class ToriView {
   private readonly clock = new FrameClock();
   private readonly settle = new FrameSettle();
   private readonly severed: PaintSurface[] = [];
+  /** 대시의 모습(0~1). 늘이고 숙이는 정도다. */
+  private dashLook = 0;
 
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig) {
     this.scene = scene;
@@ -87,7 +95,7 @@ export class ToriView {
       const footing = measureFooting(frames, canvas, body, tori.standDistance, facing, (x, y, max) => this.sim.groundBelow(x, y, max));
       const settle = this.settle.update(dt, frames, footing, tori.grounded, body.y + tori.standDistance);
       const index = this.clock.index(this.frames.count);
-      const place = placeFrame(frames, canvas, body, tori.standDistance, facing, index, settle);
+      const place = this.dashPlace(placeFrame(frames, canvas, body, tori.standDistance, facing, index, settle), dt);
       // 꼬리를 끊은 뒤에 남길 몸 안의 한 점. 몸통 가운데 줄에서 발 줄보다 0.2m 위다(그림 px)
       const seed = { x: frames.centerX, y: footLine(frames, index) - (0.2 * canvas.width) / frames.width };
       this.frames.draw(index, place, config.look.detail, cutLine(frames, cuts) ?? 0, seed);
@@ -108,6 +116,25 @@ export class ToriView {
       this.body.draw(pose, paints, config.look.detail);
     }
     this.drawSevered();
+  }
+
+  /**
+   * 대시하는 동안 걷기 프레임을 앞으로 늘이고 숙인다(PLAN 10절 묶음 타). 대시 프레임이 올 때까지의 자리표시다.
+   * 늘이는 정도는 대시의 속도 곡선을 따르고, 키 높이는 넓이가 그대로이게 줄인다.
+   */
+  private dashPlace(place: FramePlace, dt: number): FramePlace {
+    const { motion, facing } = this.sim.tori;
+    const { dash } = this.config;
+    const target = motion.dashing ? dashShape(motion.dashProgress, this.config) : 0;
+    this.dashLook += (target - this.dashLook) * Math.min(1, dt / DASH_LOOK_SECONDS);
+    if (this.dashLook < 1e-3) return place;
+    const stretch = 1 + dash.stretch * this.dashLook;
+    return {
+      ...place,
+      width: place.width * stretch,
+      height: place.height / stretch,
+      rotation: place.rotation + facing * ((dash.tiltDeg * Math.PI) / 180) * this.dashLook,
+    };
   }
 
   destroy(): void {

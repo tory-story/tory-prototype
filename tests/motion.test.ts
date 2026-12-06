@@ -6,6 +6,7 @@ import type { Point, RoomData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import type { InputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
+import type { GameState } from '../src/state/gameState';
 import { Follow, Glide } from '../src/tori/follow';
 import { SPINE_SPAN } from '../src/tori/look';
 import { ground, room } from './testRooms';
@@ -88,6 +89,45 @@ const SCRIPTS: [string, number, Script, RoomData][] = [
   }, FLAT],
 ];
 
+/**
+ * 대시와 대시 점프(PLAN 10절 묶음 타). 대시가 열린 상태(회귀 1번)로 돈다. 대시는 걷기보다 훨씬 빨라서 머리가 한 프레임에 가는 거리의 상한만
+ * 대시의 가장 빠른 속도가 한 프레임에 가는 거리만큼 올린다. 튀는지를 보는 변화율의 상한은 그대로다.
+ */
+const DASH_SCRIPTS: [string, number, Script][] = [
+  ['제자리에서 대시', 90, (i, input) => (input.pressed.dash = i === 10)],
+  ['걷다 대시', 120, (i, input) => {
+    input.moveX = 1;
+    input.pressed.dash = i === 30;
+  }],
+  ['대시 점프', 150, (i, input) => {
+    input.moveX = 1;
+    input.pressed.dash = i === 20;
+    input.pressed.jump = i === 24;
+  }],
+  ['대시가 끝난 직후 점프', 150, (i, input) => {
+    input.moveX = 1;
+    input.pressed.dash = i === 20;
+    input.pressed.jump = i === 34;
+  }],
+  ['뛰어올라 공중 대시', 120, (i, input) => {
+    input.moveX = 1;
+    input.pressed.jump = i === 10;
+    input.pressed.dash = i === 22;
+  }],
+  ['돌아서며 대시', 120, (i, input) => {
+    input.moveX = i < 3 ? -1 : 0;
+    input.pressed.dash = i === 3;
+  }],
+  ['대시 점프 중에 반대로 누르기', 150, (i, input) => {
+    input.moveX = i < 40 ? 1 : -1;
+    input.pressed.dash = i === 20;
+    input.pressed.jump = i === 24;
+  }],
+];
+
+/** 대시의 가장 빠른 속도(m/s). 속도 곡선의 넓이로 나눈다(src/tori/motion.ts의 dashShapeArea). */
+const DASH_PEAK = DEFAULTS.dash.distance / DEFAULTS.dash.seconds / (1 - (DEFAULTS.dash.riseShare + DEFAULTS.dash.fallShare) / 2);
+
 interface Trace {
   head: Point[];
   tip: Point[];
@@ -95,8 +135,8 @@ interface Trace {
   arch: number[];
 }
 
-function trace(scheme: Scheme, frames: number, script: Script, roomData: RoomData): Trace {
-  const sim = new Simulation(cloneConfig(DEFAULTS), roomData, scheme);
+function trace(scheme: Scheme, frames: number, script: Script, roomData: RoomData, initial: Partial<GameState> = {}): Trace {
+  const sim = new Simulation(cloneConfig(DEFAULTS), roomData, scheme, initial);
   const input = createInputState();
   for (let i = 0; i < 30; i += 1) sim.step(input);
   const out: Trace = { head: [], tip: [], tilt: [], arch: [] };
@@ -117,6 +157,30 @@ const size = ({ x, y }: Point): number => Math.hypot(x, y);
 const most = (values: number[]): number => Math.max(0, ...values.map(Math.abs));
 
 describe('움직임이 끊기지 않는다', () => {
+  const check = ({ head, tip, tilt, arch }: Trace, headLimit: number, tipLimit: number): void => {
+    const headSteps = steps(head);
+    const tipSteps = steps(tip);
+    const tiltSteps = tilt.slice(1).map((a, i) => a - tilt[i]);
+    const archSteps = arch.slice(1).map((a, i) => a - arch[i]);
+    expect(most(headSteps.map(size)), '머리').toBeLessThan(headLimit);
+    expect(most(steps(headSteps).map(size)), '머리 변화율').toBeLessThan(LIMIT.headChange);
+    expect(most(tipSteps.map(size)), '꼬리 끝').toBeLessThan(tipLimit);
+    expect(most(steps(tipSteps).map(size)), '꼬리 끝 변화율').toBeLessThan(LIMIT.tipChange);
+    expect(most(tiltSteps) / DEG, '기울기').toBeLessThan(LIMIT.tiltDeg);
+    expect(most(tiltSteps.slice(1).map((a, i) => a - tiltSteps[i])) / DEG, '기울기 변화율').toBeLessThan(LIMIT.tiltChangeDeg);
+    expect(most(archSteps) / DEG, '등뼈 휨').toBeLessThan(LIMIT.archDeg);
+    expect(most(archSteps.slice(1).map((a, i) => a - archSteps[i])) / DEG, '등뼈 휨 변화율').toBeLessThan(LIMIT.archChangeDeg);
+  };
+
+  for (const scheme of ['A', 'B'] as const) {
+    for (const [name, frames, script] of DASH_SCRIPTS) {
+      it(`${scheme} 방식, ${name}: 프레임 사이의 머리, 꼬리 끝, 몸 기울기 변화와 그 변화율이 상한 안이다`, () => {
+        const extra = (DASH_PEAK - DEFAULTS.move.maxSpeed) * FIXED_DT;
+        check(trace(scheme, frames, script, FLAT, { rewinds: 1, sectionsLeft: 2 }), LIMIT.head + extra, LIMIT.tip + extra);
+      });
+    }
+  }
+
   for (const scheme of ['A', 'B'] as const) {
     for (const [name, frames, script, roomData] of SCRIPTS) {
       it(`${scheme} 방식, ${name}: 프레임 사이의 머리, 꼬리 끝, 몸 기울기 변화와 그 변화율이 상한 안이다`, () => {

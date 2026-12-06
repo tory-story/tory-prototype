@@ -35,6 +35,8 @@ export interface BodyState {
   downSide: number;
   /** 능력표의 balance. 1보다 작으면 몸이 기울기를 늦게 따라가 휘청인다. */
   balance: number;
+  /** 대시하는 중인지(PLAN 2.7). 그동안 걸음 박자는 최고 걷기 속도보다 빨리 돌지 않는다. */
+  dashing?: boolean;
 }
 
 /** 그릴 자세 한 벌. 보간은 lerpLook으로 한다. */
@@ -302,7 +304,9 @@ export class PoseRig {
   private advanceGait(dt: number, state: BodyState): number {
     const { legs, move } = this.config;
     if (!state.grounded || state.downed) return 0;
-    const speed = Math.abs(state.velocity.x);
+    // 대시는 걷기의 네 배쯤 빨라서 박자를 속도대로 돌리면 다리와 꼬리의 물결이 한 프레임에 크게 넘어간다(tests/motion.test.ts).
+    // 대시하는 동안은 몸이 미끄러지듯 나아가고 박자는 최고 걷기 속도의 빠르기로 돈다.
+    const speed = Math.min(Math.abs(state.velocity.x), state.dashing ? move.maxSpeed : Infinity);
     const fast = clamp(speed / Math.max(move.maxSpeed, 1e-3), 0, 1);
     const duty = legs.dutySlow + (legs.dutyFast - legs.dutySlow) * fast;
     if (speed > 0.15) this.gait = (this.gait + ((duty * speed) / (2 * Math.max(legs.stride, 1e-3))) * dt) % 1;

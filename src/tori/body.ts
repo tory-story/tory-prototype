@@ -69,8 +69,10 @@ export class Tori {
   probeLines: ProbeLine[] = [];
   /** 결투에서 쓰러져 있는지. 스스로 움직이지 않고 배를 위로 한 채 눕는다(PLAN 7.6). 방을 다시 만들면 풀린다. */
   downed = false;
-  /** 대본 사건의 구조물에 깔려 있는지(PLAN 7.8). downed와 함께 켜지고, 배를 아래로 한 채 구조물 밑에 붙잡힌다. */
+  /** 대본 사건의 구조물이나 #2의 바위에 깔려 있는지(PLAN 7.8, 2.2). downed와 함께 켜지고, 배를 아래로 한 채 밑에 붙잡힌다. */
   pinned = false;
+  /** 대시가 열렸는지(PLAN 2.7). 회귀 횟수가 dash.unlockRewinds 이상이면 Simulation이 켠다. 꺼져 있으면 대시 입력은 아무 일도 하지 않는다. */
+  canDash = false;
 
   private readonly config: GameConfig;
   private readonly physics: PhysicsWorld;
@@ -174,6 +176,11 @@ export class Tori {
 
   get grounded(): boolean {
     return this.motion.grounded;
+  }
+
+  /** 대시하는 중인지 */
+  get dashing(): boolean {
+    return this.motion.dashing;
   }
 
   /** 몸의 속도(m/s) */
@@ -301,7 +308,7 @@ export class Tori {
         moveX = moveX * attack.side < 0 ? 0 : moveX * attack.steer;
         if (attack.push > 0) this.motion.push(attack.side, attack.push, 0);
       }
-      desired = this.motion.plan({ moveX, jump: input.pressed.jump }, this.surface, dt);
+      desired = this.motion.plan({ moveX, jump: input.pressed.jump, dash: this.canDash && input.pressed.dash }, this.surface, dt);
       this.keepHeadClear(desired, dt);
     }
 
@@ -435,6 +442,7 @@ export class Tori {
       pinned: this.pinned,
       downSide: this.downSide,
       balance: this.balance,
+      dashing: motion.dashing,
     };
   }
 

@@ -43,7 +43,8 @@ const UNLOCK_ESCAPE_MS = 300;
 
 /**
  * 키 위치(KeyboardEvent.code) → 동작. 글자로 받으면 한글 입력 상태에서 달라질 수 있다.
- * X, C, Z는 Skul의 기본 배치다(공격, 점프, 그 게임의 대시 자리에 잡기). 2026-11-30 밤에 사용자가 지금 키와 함께 받기로 했다(PLAN 8절).
+ * X, C, Z는 Skul의 기본 배치다(공격, 점프, 대시). 2026-11-30 밤에 사용자가 지금 키와 함께 받기로 했다(PLAN 8절).
+ * 대시는 Shift와 Z다(PLAN 10절 묶음 타). 그 전에 K와 Z에 묶여 있던 잡기는 꼬리를 공격에만 쓰기로 해서(PLAN 2.9) 뗐다.
  */
 const ACTION_KEYS: Record<string, Action> = {
   Space: 'jump',
@@ -52,8 +53,9 @@ const ACTION_KEYS: Record<string, Action> = {
   KeyQ: 'cutTail',
   KeyJ: 'attack',
   KeyX: 'attack',
-  KeyK: 'grab',
-  KeyZ: 'grab',
+  ShiftLeft: 'dash',
+  ShiftRight: 'dash',
+  KeyZ: 'dash',
   Mouse0: 'pointerGrab',
 };
 

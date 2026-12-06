@@ -6,6 +6,7 @@ import type { Point, RoomData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import type { InputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
+import type { GameState } from '../src/state/gameState';
 import { toriPaint } from '../src/tori/drawing';
 import { firstLinkIndex } from '../src/tori/look';
 import type { Paint, Stop } from '../src/tori/paint';
@@ -40,7 +41,12 @@ interface Strip {
   /** 칸이 바닥 위로 담는 높이(m) */
   up: number;
   room?: RoomData;
+  /** 처음 상태. 대시는 첫 회귀 뒤에 열리므로 대시 칸은 회귀 1번으로 시작한다. */
+  initial?: Partial<GameState>;
 }
+
+/** 첫 회귀를 마친 상태(대시가 열림) */
+const DASH_OPEN: Partial<GameState> = { rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 };
 
 const FLAT: RoomData = { ...room([ground(0, 60)]), spawn: { x: 30, y: -0.5 } };
 /** 0.2m 턱을 오르고, 0.2m 계단을 내려온다 */
@@ -112,6 +118,31 @@ export const STRIPS: Strip[] = [
       input.pressed.jump = i === 40;
     },
     up: 2.55,
+  },
+  {
+    name: 'dash',
+    title: '걷다 대시 (B, 회귀 1번), 10프레임에 대시, 2프레임마다',
+    scheme: 'B',
+    frames: range(8, 2, 12),
+    script: (i, input) => {
+      input.moveX = 1;
+      input.pressed.dash = i === 10;
+    },
+    up: 1.25,
+    initial: DASH_OPEN,
+  },
+  {
+    name: 'dashjump',
+    title: '대시 점프 (B, 회귀 1번), 10프레임에 대시, 13프레임에 점프, 6프레임마다',
+    scheme: 'B',
+    frames: range(8, 6, 12),
+    script: (i, input) => {
+      input.moveX = 1;
+      input.pressed.dash = i === 10;
+      input.pressed.jump = i === 13;
+    },
+    up: 3.6,
+    initial: DASH_OPEN,
   },
   { name: 'steps', title: '턱을 오르고 계단을 내려오기 (B), 5프레임마다', scheme: 'B', frames: range(22, 5, 12), script: walkRight, up: 1.6, room: STEPS },
   {
@@ -212,9 +243,16 @@ interface Frame {
 }
 
 /** 입력 열 하나를 돌려 프레임마다 잰 것과 그릴 도형을 낸다. 처음 60프레임은 가만히 세워 자세를 가라앉힌다. */
-function play(scheme: Scheme, roomData: RoomData, last: number, script: Script, draw: (frame: number) => boolean): Frame[] {
+function play(
+  scheme: Scheme,
+  roomData: RoomData,
+  last: number,
+  script: Script,
+  draw: (frame: number) => boolean,
+  initial: Partial<GameState> = {},
+): Frame[] {
   const config = cloneConfig(DEFAULTS);
-  const sim = new Simulation(config, roomData, scheme);
+  const sim = new Simulation(config, roomData, scheme, initial);
   const rig = new LegRig();
   const input = createInputState();
   const out: Frame[] = [];
@@ -308,7 +346,7 @@ export async function makeSheets(outDir: string, only: readonly string[], px: nu
   const sheets: Sheet[] = [];
   for (const strip of STRIPS) {
     if (only.length > 0 && !only.includes(strip.name)) continue;
-    const frames = play(strip.scheme, strip.room ?? FLAT, Math.max(...strip.frames), strip.script, (i) => strip.frames.includes(i));
+    const frames = play(strip.scheme, strip.room ?? FLAT, Math.max(...strip.frames), strip.script, (i) => strip.frames.includes(i), strip.initial);
     const cells = frames.filter((frame) => strip.frames.includes(frame.index)).map((frame) => cell(strip, frame, px));
     const width = px * cols + (cols - 1) * 2;
     const cellHeight = Math.round((px * (strip.up + DOWN)) / CELL_W);

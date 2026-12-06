@@ -39,6 +39,20 @@ export const COMMON_KEYS: readonly KeyRow[] = [
   ['E', '말 걸기, 대사 넘기기'],
 ];
 
+/**
+ * 대시가 열린 뒤에만 도움말에 나오는 키(PLAN 2.5, 10절 묶음 타). Shift를 다섯 번 연달아 누르면 윈도우의 고정 키 창이 뜰 수 있어
+ * Z를 먼저 적는다(PLAN 12절).
+ */
+const DASH_KEYS: readonly KeyRow[] = [
+  ['Z 또는 Shift', '대시'],
+  ['대시하며 Space', '대시 점프'],
+];
+
+/** 도움말의 첫 칸. dash가 꺼져 있으면(첫 회귀 전) 대시 키는 넣지 않는다. */
+export function commonKeys(dash: boolean): readonly KeyRow[] {
+  return dash ? [...COMMON_KEYS.slice(0, 2), ...DASH_KEYS, ...COMMON_KEYS.slice(2)] : COMMON_KEYS;
+}
+
 /** 플레이를 망칠 수 있는 디버그 키(PLAN 7.10). 디버그 키를 끄면 도움말에서도 뺀다. */
 const DEBUG_KEYS: readonly KeyRow[] = [
   ['Q 1초 누르기', '꼬리 자르기'],

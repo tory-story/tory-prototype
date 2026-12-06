@@ -2,7 +2,7 @@ import { DEMO, surveyLink } from '../config/demo';
 import type { Scheme } from '../config/presets';
 import type { Dialogue } from '../sim/talker';
 import type { SystemCommands } from '../view/inputReader';
-import { COMMON_KEYS, keyList, SCHEME_GUIDES, systemKeys } from './controlsGuide';
+import { commonKeys, keyList, SCHEME_GUIDES, systemKeys } from './controlsGuide';
 import { button as makeButton, element } from './dom';
 
 const TOAST_MS = 2500;
@@ -206,13 +206,13 @@ export class Hud {
     this.buttons.get(name)?.setAttribute('aria-pressed', String(on));
   }
 
-  /** 팀원이 어느 버전을 해 봤는지 말할 수 있게 늘 보여 준다 */
-  setStatus(version: string, scheme: Scheme, room: number): void {
+  /** 팀원이 어느 버전을 해 봤는지 말할 수 있게 늘 보여 준다. dash는 대시가 열렸는지다(도움말에 대시 키를 넣는다). */
+  setStatus(version: string, scheme: Scheme, room: number, dash = false): void {
     this.status.textContent = `${version} · 방 ${room} · 조작 ${scheme}`;
     const { title, summary, keys } = SCHEME_GUIDES[scheme];
     this.help.replaceChildren(
       element('h2', '', '조작 도움말'),
-      keyList(COMMON_KEYS),
+      keyList(commonKeys(dash)),
       element('h3', '', `꼬리 ${scheme}. ${title}`),
       element('p', '', summary),
       keyList(keys),
