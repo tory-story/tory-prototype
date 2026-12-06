@@ -137,6 +137,11 @@ export class ToriView {
     };
   }
 
+  /** 걷기 프레임으로 그리는 동안 그림 속 꼬리 끝(방 좌표, m). 코드로 그리는 동안에는 null이고, 그때는 계산한 꼬리의 끝이 보이는 꼬리 끝이다. */
+  frameTailTip(): { tip: Point; back: Point } | null {
+    return this.frames.tailTip();
+  }
+
   destroy(): void {
     for (const surface of [this.body, ...this.severed]) surface.destroy();
     this.frames.destroy();

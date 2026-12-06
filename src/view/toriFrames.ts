@@ -328,6 +328,52 @@ function cutSource(source: HTMLImageElement | HTMLCanvasElement, key: string, cu
   return result;
 }
 
+/** 그림 속 꼬리 끝과, 그 끝에서 꼬리를 따라 조금 들어간 점(그림 px). 끝의 방향을 잰다. */
+export interface FrameTailTip {
+  tip: Point;
+  back: Point;
+}
+
+/** 꼬리 끝에서 방향을 잴 점까지의 가로 거리(그림 px). 원본 868px에서 꼬리 끝의 굽은 부분(약 40px)이 들어가는 폭이다. */
+const TIP_BACK_PX = 40;
+const TIPS = new Map<string, FrameTailTip | null>();
+
+/**
+ * 그림 속 꼬리 끝. 걷기 프레임은 오른쪽을 보고 꼬리가 왼쪽 끝까지 뻗어 있어서, 불투명한 가장 왼쪽 세로줄의 가운데가 꼬리 끝이다.
+ * 꼬리를 끊은 그림이면 끊긴 자리가 가장 왼쪽이 된다. 원본 키와 끊은 자리마다 한 번만 잰다.
+ */
+function tailTipOf(source: HTMLImageElement | HTMLCanvasElement, cacheKey: string): FrameTailTip | null {
+  if (TIPS.has(cacheKey)) return TIPS.get(cacheKey) ?? null;
+  const canvas = document.createElement('canvas');
+  canvas.width = source.width;
+  canvas.height = source.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let result: FrameTailTip | null = null;
+  if (ctx) {
+    ctx.drawImage(source, 0, 0);
+    const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const middle = (x: number): number | null => {
+      let sum = 0;
+      let count = 0;
+      for (let y = 0; y < height; y += 1) {
+        if (data[(y * width + x) * 4 + 3] > 128) {
+          sum += y;
+          count += 1;
+        }
+      }
+      return count > 0 ? sum / count : null;
+    };
+    for (let x = 0; x < width && !result; x += 1) {
+      const y = middle(x);
+      if (y === null) continue;
+      const backX = Math.min(width - 1, x + TIP_BACK_PX);
+      result = { tip: { x, y }, back: { x: backX, y: middle(backX) ?? y } };
+    }
+  }
+  TIPS.set(cacheKey, result);
+  return result;
+}
+
 /**
  * key 그림을 width×height로 줄인 사본의 키. cut이 0보다 크면 그 세로선에서 꼬리를 끊은 그림을 줄인다.
  * 같은 사본이 있으면 그것을 쓰고, 크기나 자른 자리가 바뀌었으면 예전 사본을 지운다.
@@ -359,6 +405,8 @@ export class FrameSprite {
   /** 불러온 프레임의 키(번호 순서). 불러오지 못한 장은 빠진다. */
   private readonly keys: readonly string[];
   private image: Phaser.GameObjects.Image | null = null;
+  /** 마지막으로 놓은 장의 꼬리 끝(그림 px)과 놓은 자리. 숨기면 null이다. */
+  private shown: { tip: FrameTailTip; place: FramePlace; canvas: { width: number; height: number } } | null = null;
 
   constructor(scene: Phaser.Scene, depth: number) {
     this.scene = scene;
@@ -388,6 +436,9 @@ export class FrameSprite {
       this.hide();
       return;
     }
+    const tipSource = cut > 0 ? cutSource(source, key, cut, seed) : source;
+    const tip = tipSource ? tailTipOf(tipSource, `${key}#${cut}`) : null;
+    this.shown = tip ? { tip, place, canvas: { width: source.width, height: source.height } } : null;
     // 사본은 원본보다 크게 만들지 않는다. 돌아서며 접히는 동안에도 크기는 같다(flip은 화면에 놓을 때만 곱한다).
     const scale = Math.max(1, detail);
     const width = Math.max(1, Math.min(source.width, Math.round(toPx(place.width) * scale)));
@@ -410,6 +461,23 @@ export class FrameSprite {
 
   hide(): void {
     this.image?.setVisible(false);
+    this.shown = null;
+  }
+
+  /**
+   * 화면에 놓인 장의 꼬리 끝과 그 끝에서 꼬리를 따라 들어간 점(방 좌표, m). 그림이 숨어 있으면 null이다.
+   * 그림 px를 기준점에서 잰 거리로 바꾸고, 뒤집기(flip)와 돌림(rotation)을 draw와 같은 순서로 곱한다.
+   */
+  tailTip(): { tip: Point; back: Point } | null {
+    if (!this.shown) return null;
+    const { tip, place, canvas } = this.shown;
+    const [cos, sin] = [Math.cos(place.rotation), Math.sin(place.rotation)];
+    const toRoom = ({ x, y }: Point): Point => {
+      const dx = (x / canvas.width - place.originX) * place.width * place.flip;
+      const dy = (y / canvas.height - place.originY) * place.height;
+      return { x: place.x + dx * cos - dy * sin, y: place.y + dx * sin + dy * cos };
+    };
+    return { tip: toRoom(tip.tip), back: toRoom(tip.back) };
   }
 
   /** 줄인 사본은 남겨 둔다. 방을 옮겨 그림을 다시 만들 때 그대로 쓴다. */

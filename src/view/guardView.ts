@@ -48,10 +48,13 @@ export class GuardView {
   private readonly ground: Phaser.GameObjects.Graphics;
   private readonly tip: Phaser.GameObjects.Graphics;
   private time = 0;
+  /** 걷기 프레임 속 꼬리 끝(ToriView.frameTailTip). 프레임이 숨어 있으면 null을 돌려준다. */
+  private readonly frameTip: () => { tip: Point; back: Point } | null;
 
-  constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig) {
+  constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig, frameTip: () => { tip: Point; back: Point } | null = () => null) {
     this.sim = sim;
     this.config = config;
+    this.frameTip = frameTip;
     this.guards = scene.add.graphics().setDepth(DEPTH.guard);
     this.ground = scene.add.graphics().setDepth(DEPTH.ground);
     this.tip = scene.add.graphics().setDepth(DEPTH.tip);
@@ -163,9 +166,11 @@ export class GuardView {
   private drawTipWeapon(): void {
     const { weapon } = this.sim.tori;
     if (!weapon.id || this.sim.tori.tail.links.length === 0) return;
+    // 걷기 프레임이 보이는 동안에는 그림 속 꼬리 끝에 단다. 계산한 꼬리는 그때 숨어 있고 그림의 꼬리와 자리가 다르다
     const tail = this.sim.toriLook().tail;
-    const tip = tail[tail.length - 1];
-    const before = tail[tail.length - 2] ?? tip;
+    const framed = this.frameTip();
+    const tip = framed?.tip ?? tail[tail.length - 1];
+    const before = framed?.back ?? tail[tail.length - 2] ?? tip;
     drawWeapon(this.tip, weapon.id, tip, { x: tip.x - before.x, y: tip.y - before.y }, Math.max(weapon.reach, WEAPON_LOOK.min), weapon.color);
   }
 }
