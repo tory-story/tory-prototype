@@ -22,6 +22,12 @@ const DOOR_OPEN: Partial<GameState> = { talkedTo: ['scene-4-boss'] };
  */
 const PATH_ONLY: RoomData = { ...GI_SECTION, traps: [], boulders: [] };
 
+/**
+ * #8의 첫 전투와 #9 입구의 열쇠 문을 뺀 기 구간(묶음 파). 위층 왼쪽 끝 방과 위층 복도에서 길만 보는 테스트가 이것을 쓴다(known-issues 72번).
+ * 결투가 시작되면 #8의 임시 발판이 사라지고, 열쇠 문은 열쇠 없이는 막혀 있어서다. 싸움과 문을 겪으며 가는 경로는 아래 "첫 전투와 열쇠"가 본다.
+ */
+const WAY: RoomData = { ...GI_SECTION, duels: [], keyDoors: [] };
+
 /** 결투장 윗단의 오른쪽 끝. 여기서 결투장 바닥으로 2.9m 내려선다. */
 const STEP_EDGE = m(15317);
 
@@ -156,19 +162,19 @@ describe('기 구간(방 5)', () => {
   });
 
   it('정해 둔 입력으로 가운데 복도 셋을 지나 등이 달린 방 바닥의 구멍 앞에 닿는다', () => {
-    const run = new Walker({ ...GI_SECTION, spawn: { x: m(-1554), y: m(669) - 0.5 } }, DOOR_OPEN);
+    const run = new Walker({ ...WAY, spawn: { x: m(-1554), y: m(669) - 0.5 } }, DOOR_OPEN);
     expect(run.walk(1, 30, () => run.center.x >= m(7050))).toBe(true);
     expect(run.center.y).toBeLessThan(m(738));
     expect(run.center.y).toBeGreaterThan(m(738) - 1);
   });
 
   it('정해 둔 입력으로 임시 계단과 긴 발판, 세로 통로를 올라 위층 복도에 닿는다', () => {
-    const run = new Walker({ ...GI_SECTION, spawn: { x: m(4200), y: m(719) - 0.5 } });
+    const run = new Walker({ ...WAY, spawn: { x: m(4200), y: m(719) - 0.5 } });
     climbShaft(run);
   });
 
   it('등이 달린 방 바닥의 구멍으로 내려가 아래 그림의 계단과 턱을 지나 폐품 방 끝까지 가고, 임시 발판으로 등이 달린 방 바닥의 왼쪽에 돌아온다', () => {
-    const run = new Walker({ ...GI_SECTION, spawn: { x: m(7000), y: m(738) - 0.5 } });
+    const run = new Walker({ ...WAY, spawn: { x: m(7000), y: m(738) - 0.5 } });
     // 구멍으로 걸어 들어가면 구멍 안의 임시 발판을 디디고 떨어져 아래 그림의 계단에 내려선다(onLowerStairs)
     expect(run.walk(1, 6, () => onLowerStairs(run))).toBe(true);
     // 왼쪽으로 걸으면 계단과 턱을 내려가고, 턱 끝에서 폐품 방 쪽 임시 발판을 거쳐 폐품 방 바닥에 내려서 폐품 더미를 오른다
@@ -199,7 +205,7 @@ describe('기 구간(방 5)', () => {
   it('임시 계단 둘을 뛰어 긴 발판에 오른다: 방향 키를 누른 채 발판 끝 가까이에서 뛰기만 한다', () => {
     for (const lead of LEADS) {
       for (const release of [true, false]) {
-        const run = new Walker({ ...GI_SECTION, spawn: { x: m(3900), y: m(719) - 0.5 } }, DOOR_OPEN);
+        const run = new Walker({ ...WAY, spawn: { x: m(3900), y: m(719) - 0.5 } }, DOOR_OPEN);
         expect({ lead, release, first: leap(run, SHAFT_ROUTE[0], SHAFT_ROUTE[0].left - 1.5, 1, release) }).toEqual({ lead, release, first: true });
         runRoute(run, SHAFT_ROUTE.slice(0, 3), lead, release);
       }
@@ -209,7 +215,7 @@ describe('기 구간(방 5)', () => {
   it('긴 발판에서 세로 통로를 올라 위층 복도 입구에 선다: 방향 키를 누른 채 발판 끝 가까이에서 뛰거나 막히면 뛴다', () => {
     for (const lead of LEADS) {
       for (const release of [true, false]) {
-        const run = new Walker({ ...GI_SECTION, spawn: { x: m(5900), y: m(206) - 0.5 } });
+        const run = new Walker({ ...WAY, spawn: { x: m(5900), y: m(206) - 0.5 } });
         expect({ lead, release, first: leap(run, SHAFT_ROUTE[3], SHAFT_ROUTE[3].left - 1.5, 1, release) }).toEqual({ lead, release, first: true });
         runRoute(run, SHAFT_ROUTE.slice(3), lead, release);
       }
@@ -234,7 +240,7 @@ describe('기 구간(방 5)', () => {
   it('큰 기계가 있는 복도에서 임시 발판 10개를 올라 윗부분에 선다: 방향 키를 누른 채 발판 끝 가까이에서 뛰기만 한다', () => {
     for (const lead of LEADS) {
       for (const release of [true, false]) {
-        const run = new Walker({ ...GI_SECTION, spawn: { x: m(1800), y: m(719) - 0.5 } });
+        const run = new Walker({ ...WAY, spawn: { x: m(1800), y: m(719) - 0.5 } });
         expect({ lead, release, first: leap(run, GIANT_UP[0], GIANT_UP[0].left - 1.5, 1, release) }).toEqual({ lead, release, first: true });
         runRoute(run, GIANT_UP, lead, release);
         // 맨 위 칸은 윗부분 그림(위 끝 -2058, 아래 끝 -268) 안이다
@@ -247,12 +253,12 @@ describe('기 구간(방 5)', () => {
   it('큰 기계가 있는 복도의 어느 임시 발판에서도 걸어 나가면 복도 바닥에 내려서고, 바닥을 걸으면 발판 밑을 뛰지 않고 지나간다', () => {
     for (const { left, right, top } of GIANT_UP) {
       for (const dir of [-1, 1]) {
-        const run = new Walker({ ...GI_SECTION, spawn: { x: (left + right) / 2, y: top - 0.5 } });
+        const run = new Walker({ ...WAY, spawn: { x: (left + right) / 2, y: top - 0.5 } });
         const floor = run.walk(dir, 12, () => run.sim.tori.grounded && run.center.y > m(719) - 1);
         expect({ top, dir, floor }).toEqual({ top, dir, floor: true });
       }
     }
-    const run = new Walker({ ...GI_SECTION, spawn: { x: m(1800), y: m(719) - 0.5 } });
+    const run = new Walker({ ...WAY, spawn: { x: m(1800), y: m(719) - 0.5 } });
     expect(run.walk(1, 6, () => run.center.x > m(3800))).toBe(true);
     expect(run.center.y).toBeGreaterThan(m(719) - 1);
   });
@@ -280,7 +286,7 @@ describe('기 구간(방 5)', () => {
     for (const lead of LEADS) {
       for (const release of [true, false]) {
         // 세로 통로를 올라와 서는 자리에서 달려 발판 왼쪽 끝 1.35m 앞(뛸 수 있는 자리의 가운데)에서 뛰어 첫 발판에 오른 뒤 이어 간다
-        const run = new Walker({ ...GI_SECTION, spawn: { x: m(6979), y: m(-1889) - 0.5 } });
+        const run = new Walker({ ...WAY, spawn: { x: m(6979), y: m(-1889) - 0.5 } });
         expect(leap(run, WEST_ROUTE[0], WEST_ROUTE[0].left - 1.35, 1, release)).toBe(true);
         runRoute(run, WEST_ROUTE, lead, release);
       }
@@ -290,7 +296,7 @@ describe('기 구간(방 5)', () => {
   it('지붕에서 위층 왼쪽 끝 방에 내려가고, 바닥에서 임시 발판을 올라 지붕에 돌아온다: 방향 키를 누른 채 발판 끝 가까이에서 뛰거나 막히면 뛴다', () => {
     for (const lead of LEADS) {
       for (const release of [true, false]) {
-        const run = new Walker({ ...GI_SECTION, spawn: { x: m(3400), y: m(-3238) - 0.5 } });
+        const run = new Walker({ ...WAY, spawn: { x: m(3400), y: m(-3238) - 0.5 } });
         // 비탈을 걸어 내려가 받침대 왼쪽 끝에서 떨어지고, 방 왼쪽 끝 가까이까지 걷는다
         expect(walkJumping(run, -1, 20, () => run.center.x < m(-600))).toBe(true);
         // 오른쪽으로 달려 첫 발판 왼쪽 끝 1.5m 앞(뛸 수 있는 자리의 가운데)에서 뛰고, 두 줄 발판을 올라 받침대에 선 뒤 비탈로 지붕에 오른다
@@ -302,14 +308,14 @@ describe('기 구간(방 5)', () => {
   });
 
   it('구멍으로 걸어 내려가 폐품 방 바닥에 닿는다: 방향 키만 누르고, 막히면 뛴다', () => {
-    const run = new Walker({ ...GI_SECTION, spawn: { x: m(7000), y: m(738) - 0.5 } });
+    const run = new Walker({ ...WAY, spawn: { x: m(7000), y: m(738) - 0.5 } });
     expect(run.walk(1, 6, () => onLowerStairs(run))).toBe(true);
     expect(walkJumping(run, -1, 40, () => run.center.x < m(6400) && run.center.y > m(3825) - 1)).toBe(true);
   });
 
   it('폐품 방 바닥에서 다시 올라와 등이 달린 방 바닥의 왼쪽을 거쳐 긴 발판에 오른다: 방향 키를 누른 채 발판 끝 가까이에서 뛰거나 막히면 뛴다', () => {
     for (const [lead, release] of LEADS.flatMap((lead) => [[lead, true], [lead, false]] as const)) {
-      const run = new Walker({ ...GI_SECTION, spawn: { x: m(5200), y: m(3825) - 0.5 } });
+      const run = new Walker({ ...WAY, spawn: { x: m(5200), y: m(3825) - 0.5 } });
       // 폐품 방 바닥에서 아래 그림의 바닥 턱(0.85m)에 막히면 뛰어 오르고, 돌아서서 바닥 끝에서 첫 발판으로 뛴다
       runRoute(run, [box(4880, 6768, 3825), LOWER_GROUND, ...LOWER_TO_LEDGE], lead, release);
       // 턱에서 오른쪽으로 걸으며 막힐 때마다 뛰어 계단 윗부분(8115~8215)까지 오른다. 걸음의 탄력으로 한 칸 더 올랐으면 한 칸 내려온다.
@@ -333,7 +339,7 @@ describe('기 구간(방 5)', () => {
     ];
     // 왼쪽으로 걷거나, 오른쪽 끝에서 한 번 떨어진 뒤 왼쪽으로 걷는다(구멍 안의 맨 위 발판에서 왼쪽으로 가면 등이 달린 방 바닥으로 올라선다)
     const reachesJunk = (x: number, top: number, dropRightFirst: boolean): boolean => {
-      const run = new Walker({ ...GI_SECTION, spawn: { x: m(x), y: m(top) - 0.5 } });
+      const run = new Walker({ ...WAY, spawn: { x: m(x), y: m(top) - 0.5 } });
       if (dropRightFirst) run.walk(1, 3, () => run.center.y > m(top));
       return walkJumping(run, -1, 40, () => run.center.x < m(6400) && run.center.y > m(3825) - 1);
     };
@@ -345,13 +351,13 @@ describe('기 구간(방 5)', () => {
 
   it('아래 그림의 바닥에서 오른쪽으로 걸으면 뛰지 않고 계단 밑을 지나 오른쪽 벽 앞까지 간다', () => {
     // 계단은 칸마다 한 칸 아래 칸의 윗면 밑 0.2m까지만 채워, 그림처럼 트인 계단 밑으로 바닥이 이어진다(2026-12-03, known-issues 54번)
-    const run = new Walker({ ...GI_SECTION, spawn: { x: m(6900), y: m(3698) - 0.5 } });
+    const run = new Walker({ ...WAY, spawn: { x: m(6900), y: m(3698) - 0.5 } });
     expect(run.walk(1, 6, () => run.center.x > m(8300))).toBe(true);
     expect(run.center.y).toBeGreaterThan(m(3698) - 1);
   });
 
   it('세로 통로 왼쪽 위 방의 지붕 끝에서 위층 왼쪽 끝 방에 들어가 끝까지 가고, 임시 발판으로 지붕에 돌아온다', () => {
-    const run = new Walker({ ...GI_SECTION, spawn: { x: m(3400), y: m(-3238) - 0.5 } });
+    const run = new Walker({ ...WAY, spawn: { x: m(3400), y: m(-3238) - 0.5 } });
     // 지붕에서 비탈을 걸어 내려가 받침대를 지나고, 받침대 왼쪽 끝에서 떨어져 바닥에 내려서 방 왼쪽 끝까지 걷는다
     expect(walkJumping(run, -1, 20, () => run.center.x < m(-600))).toBe(true);
     expect(run.center.y).toBeLessThan(m(-2215));
@@ -367,14 +373,14 @@ describe('기 구간(방 5)', () => {
   it('위층 왼쪽 끝 방의 어느 발판에서도 왼쪽으로 걸으면 바닥에 내려선다', () => {
     const spots = [[2735, -3200], [2000, -3160], [1170, -3002], [610, -2845], [1170, -2687], [610, -2530], [1170, -2372]];
     for (const [x, top] of spots) {
-      const run = new Walker({ ...GI_SECTION, spawn: { x: m(x), y: m(top) - 0.5 } });
+      const run = new Walker({ ...WAY, spawn: { x: m(x), y: m(top) - 0.5 } });
       const down = walkJumping(run, -1, 20, () => run.center.y > m(-2215) - 1);
       expect({ x, top, down }).toEqual({ x, top, down: true });
     }
   });
 
   it('정해 둔 입력으로 세로 통로 위쪽의 발판을 올라 왼쪽 위 방에 들어가, 그림의 계단으로 지붕까지 가고 위층 복도로 돌아온다', () => {
-    const run = new Walker({ ...GI_SECTION, spawn: { x: m(7000), y: m(-1889) - 0.5 } });
+    const run = new Walker({ ...WAY, spawn: { x: m(7000), y: m(-1889) - 0.5 } });
     climbWest(run);
     // 바닥에서 왼쪽으로 걸으며 막힐 때마다 뛰어 계단을 오르고, 지붕의 왼쪽 끝 가까이에 선다
     expect(walkJumping(run, -1, 20, () => run.center.x < m(3300))).toBe(true);
@@ -392,7 +398,7 @@ describe('기 구간(방 5)', () => {
       [6900, -2451], [7450, -2313], [6600, -2174], [6950, -2174], [7450, -2020],
     ];
     for (const [x, top] of spots) {
-      const run = new Walker({ ...GI_SECTION, spawn: { x: m(x), y: m(top) - 0.5 } });
+      const run = new Walker({ ...WAY, spawn: { x: m(x), y: m(top) - 0.5 } });
       const back = walkJumping(run, 1, 30, () => run.center.x > m(8200));
       const onCorridor = run.center.y < m(-1889) && run.center.y > m(-1889) - 1;
       expect({ x, back, onCorridor }).toEqual({ x, back: true, onCorridor: true });
@@ -416,8 +422,10 @@ describe('기 구간(방 5)', () => {
     const host = GI_SECTION.talkers[4];
     expect(host.door!.x + host.door!.width / 2).toBeLessThan(STEP_EDGE);
     expect(STEP_EDGE).toBeLessThan(GI_ARENA.left);
-    const [duel] = GI_SECTION.duels;
-    expect(duel).toMatchObject({ ...GI_ARENA, endsDemo: true });
+    // 결투 1은 묶음 파에서 #8로 옮겨, 결투장(#10)에는 결투가 없고 내려서면 "체험판 끝"이다
+    expect(GI_SECTION.duels.map(({ id }) => id)).toEqual(['scene-8-duel']);
+    expect(GI_SECTION.demoEnd!.x).toBeCloseTo(STEP_EDGE);
+    expect(GI_SECTION.demoEnd!.y + GI_SECTION.demoEnd!.height).toBeCloseTo(GI_ARENA.floorY);
     // 결투장의 구조물 사건은 묶음 타에서 지웠다. 첫 절단은 #2의 덫과 바위가 맡는다.
     expect(GI_SECTION.events).toEqual([]);
   });
@@ -428,13 +436,14 @@ describe('기 구간(방 5)', () => {
     if (!door || !upper) throw new Error('#4의 문이나 큰 방 윗부분의 그림이 없다');
     expect(door.y - door.height).toBeLessThanOrEqual(upper.y + 1e-9);
     // 문 바로 왼쪽의 임시 발판 꼭대기(바닥에서 11.5m 위)에서 오른쪽으로 뛰어도 문을 넘지 못한다
-    const run = new Walker({ ...GI_SECTION, spawn: { x: door.x - 1.5, y: door.y - 12 } });
+    const run = new Walker({ ...WAY, spawn: { x: door.x - 1.5, y: door.y - 12 } });
     run.input.pressed.jump = true;
     expect(run.walk(1, 6, () => run.center.x > door.x)).toBe(false);
   });
 
-  it('정해 둔 입력으로 시작 자리에서 #4의 인물과 결투장 앞의 인물을 지나 결투장에 들어선다', () => {
-    const run = new Walker(PATH_ONLY);
+  it('정해 둔 입력으로 시작 자리에서 #4의 인물과 결투장 앞의 인물을 지나 결투장에 내려서면 "체험판 끝"이다', () => {
+    // 열쇠를 지닌 채 시작해 #7과 #8을 들르지 않는다. #8의 싸움과 열쇠 문은 아래 "첫 전투와 열쇠"의 경로 테스트가 본다.
+    const run = new Walker(PATH_ONLY, { keys: ['scene-8-key'] });
     const [, , , boss, host] = GI_SECTION.talkers;
     // 마을과 가운데 복도를 걸어 #4의 인물 앞에 닿는다. #2의 입구를 지나며 저장된다. 말을 걸기 전에는 문에 막힌다.
     expect(run.walk(1, 60, () => run.sim.nearTalker?.id === boss.id)).toBe(true);
@@ -450,6 +459,8 @@ describe('기 구간(방 5)', () => {
     // 큰 기계가 있는 복도의 끝까지 걷고, 임시 계단과 긴 발판, 세로 통로를 올라 위층 복도 입구에 선다
     expect(run.walk(1, 20, () => run.center.x >= m(4200))).toBe(true);
     climbShaft(run);
+    // 열쇠를 지녔으니 입구의 열쇠 문이 다가가면 열린다
+    expect(run.sim.keys.doors[0].closed).toBe(true);
     // 위층 복도를 걸어 결투장 앞의 인물에게 닿는다. 말을 걸기 전에는 문에 막혀 결투장으로 내려서지 못하고 윗단 위에 남는다.
     expect(run.walk(1, 40, () => run.sim.nearTalker?.id === host.id)).toBe(true);
     expect(run.walk(1, 2, () => run.center.x > host.door!.x)).toBe(false);
@@ -458,32 +469,123 @@ describe('기 구간(방 5)', () => {
     run.input.moveX = 0;
     run.talk();
     expect(run.sim.dialogue).toMatchObject({ talker: host.id, speaker: '경기 staff' });
-    // 열쇠 문(묶음 파)이 없는 지금은 #7을 들르지 않고 #9의 입구를 지난다
+    // 열쇠를 지닌 채 시작해 #7을 들르지 않고 #9의 입구를 지났다
+    expect(run.sim.keys.doors[0].closed).toBe(false);
     expect(run.sim.state).toMatchObject({ room: 5, checkpoints: [2, 9], talkedTo: [boss.id, host.id] });
     expect(run.sim.checkpoint.timeline).toMatchObject({ checkpoints: [2, 9], talkedTo: [boss.id] });
     run.talk();
     expect(run.sim.dialogue).toBeNull();
-    // 윗단에서 결투장 바닥으로 내려서 걸어 들어가면 결투가 시작된다
-    expect(run.walk(1, 10, () => run.sim.duels[0].phase !== 'waiting')).toBe(true);
-    expect(run.center.x).toBeGreaterThan(GI_ARENA.left);
-    expect(run.center.y).toBeGreaterThan(GI_ARENA.floorY - 1);
+    // 윗단에서 결투장 바닥으로 내려서면 "체험판 끝"이다(묶음 하에서 보스전으로 바꾼다)
+    expect(run.sim.demoOver).toBe(false);
+    expect(run.walk(1, 10, () => run.sim.demoOver)).toBe(true);
+    expect(run.center.x).toBeGreaterThan(STEP_EDGE);
   });
 
-  it('결투 1을 이긴 뒤에는 위층 복도를 지나 결투장에 내려가고, 구간 끝의 출구에 닿는다', () => {
-    // 결투장 앞의 인물에게 말을 걸어 문이 열려 있고, 결투 1을 이겨 상대가 없다. 지금은 결투 1을 이기면 체험판이 끝나 출구까지 오지 않는다.
+  it('결투장에는 결투가 없어 바닥을 끝까지 걸어 구간 끝의 출구에 닿는다', () => {
+    // 결투장 앞의 인물에게 말을 걸어 문이 열려 있다. 지금은 결투장에 내려서면 체험판이 끝나 사람은 출구까지 오지 않는다.
     const host = GI_SECTION.talkers[4];
-    const [duel] = GI_SECTION.duels;
-    const run = new Walker(
-      { ...GI_SECTION, spawn: { x: m(7400), y: m(-1889) - 0.5 } },
-      { talkedTo: [host.id], duelsWon: [duel.id] },
-    );
+    const run = new Walker({ ...WAY, spawn: { x: m(7400), y: m(-1889) - 0.5 } }, { talkedTo: [host.id] });
     expect(run.sim.duels).toEqual([]);
     expect(run.walk(1, 40, () => run.center.x >= GI_ARENA.left && run.center.y > GI_ARENA.floorY - 1)).toBe(true);
+    expect(run.sim.demoOver).toBe(true);
     // 다음 구간(승, 방 6)은 아직 없어서 옮기지 않고 알리기만 한다
     expect(run.walk(1, 20, () => run.sim.missingRoom !== null)).toBe(true);
     expect(run.sim.missingRoom).toBe(6);
     expect(run.sim.drainEvents()).toContain('no-room');
     expect(run.sim.state.room).toBe(5);
+  });
+});
+
+/** #9 입구의 열쇠 문 앞까지의 상태. 첫 절단으로 회귀해 대시가 열려 있다(arrivalRewinds 1). */
+const AFTER_CUT: Partial<GameState> = { rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 };
+
+describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
+  const [duel] = GI_SECTION.duels;
+  const [key] = GI_SECTION.keys!;
+  const [door] = GI_SECTION.keyDoors!;
+
+  it('열쇠 없이는 위층 복도 입구의 문을 지나지 못하고(대시 점프로도), 열쇠가 있으면 다가가 연다', () => {
+    const blocked = new Walker({ ...PATH_ONLY, spawn: { x: m(7000), y: m(-1889) - 0.5 } }, AFTER_CUT);
+    expect(blocked.sim.dashUnlocked).toBe(true);
+    expect(blocked.walk(1, 3, () => blocked.center.x > door.x)).toBe(false);
+    // 문 앞 2m에서 달려 뛰고 공중에서 대시한다
+    blocked.walk(-1, 2, () => blocked.center.x < door.x - 2);
+    expect(blocked.walk(1, 1, () => blocked.center.x > door.x - 1.2)).toBe(true);
+    blocked.input.pressed.jump = true;
+    blocked.input.held.jump = true;
+    blocked.sim.step(blocked.input);
+    blocked.walk(1, 0.15, () => false);
+    blocked.input.pressed.dash = true;
+    expect(blocked.walk(1, 3, () => blocked.center.x > door.x)).toBe(false);
+    expect(blocked.sim.keys.doors[0].closed).toBe(true);
+
+    const run = new Walker({ ...PATH_ONLY, spawn: { x: m(7000), y: m(-1889) - 0.5 } }, { ...AFTER_CUT, keys: [key.id] });
+    expect(run.walk(1, 5, () => run.center.x > door.x + 1)).toBe(true);
+    expect(run.sim.keys.doors[0].closed).toBe(false);
+    expect(run.sim.drainEvents()).toContain('key-door-open');
+  });
+
+  it('열쇠 문과 상관없이 위층 복도 입구에서 #7로 오르는 임시 발판을 오른다', () => {
+    const run = new Walker({ ...PATH_ONLY, duels: [], spawn: { x: m(7000), y: m(-1889) - 0.5 } }, AFTER_CUT);
+    expect(run.sim.keys.doors[0].closed).toBe(true);
+    climbWest(run);
+    expect(run.sim.keys.doors[0].closed).toBe(true);
+  });
+
+  it('정해 둔 입력으로 #5의 끝에서 세로 통로와 #7을 지나 #8의 바닥에 내려서면 임시 발판 5개가 사라지고 싸움이 시작된다', () => {
+    const run = new Walker({ ...PATH_ONLY, spawn: { x: m(4200), y: m(719) - 0.5 } }, { ...AFTER_CUT, checkpoints: [2], talkedTo: ['scene-4-boss'] });
+    climbShaft(run);
+    climbWest(run);
+    expect(walkJumping(run, -1, 20, () => run.center.x < m(3300))).toBe(true);
+    expect(run.sim.state.checkpoints).toEqual([2, 7]);
+    const fight = run.sim.duels[0];
+    expect(fight.phase).toBe('waiting');
+    expect(fight.platformsGone).toBe(false);
+    // 지붕에서 비탈과 받침대를 지나 받침대 왼쪽 끝에서 바닥에 내려선다. 받침대 위와 시작 자리 왼쪽에서는 싸움이 시작되지 않는다.
+    expect(walkJumping(run, -1, 20, () => run.center.y > duel.floorY - 1)).toBe(true);
+    expect(run.center.x).toBeLessThan(duel.startX);
+    expect(fight.phase).toBe('waiting');
+    // 상대 쪽으로 걸어 시작 자리를 지나면 싸움이 시작되고 임시 발판 5개가 사라진다
+    expect(run.walk(1, 5, () => fight.phase !== 'waiting')).toBe(true);
+    expect(fight.platformsGone).toBe(true);
+    expect(run.sim.drainEvents()).not.toContain('down');
+  });
+
+  it('싸우는 동안에는 받침대로 돌아가지 못한다: 바닥에서 뛰어도 발판이 없다', () => {
+    // 시작 자리 오른쪽에서 첫 발판(오른쪽 줄)의 오른쪽 끝 1m 앞까지 걸어가 왼쪽으로 뛴다. 싸움이 없으면 발판에 오른다.
+    const rung = FAR_WEST_UP[0];
+    const spawn = { x: duel.startX + 0.5, y: duel.floorY - 0.5 };
+    const calm = new Walker({ ...PATH_ONLY, duels: [], spawn }, AFTER_CUT);
+    expect(hop(calm, rung, rung.right + 1, -1)).toBe(true);
+    const run = new Walker({ ...PATH_ONLY, spawn }, AFTER_CUT);
+    run.walk(0, DEFAULTS.duel.startSeconds + 0.2, () => false);
+    expect(run.sim.duels[0].phase).toBe('fighting');
+    expect(hop(run, rung, rung.right + 1, -1)).toBe(false);
+    expect(run.center.y).toBeGreaterThan(duel.floorY - 1);
+  });
+
+  it('이기면 발판이 다시 생기고 열쇠가 나온다. 열쇠를 얻고 발판으로 돌아가 위층 복도의 문을 열고 #9의 입구를 지나면 저장된다', () => {
+    const run = new Walker({ ...PATH_ONLY, spawn: { x: duel.startX + 0.5, y: duel.floorY - 0.5 } }, { ...AFTER_CUT, checkpoints: [2, 7] });
+    run.walk(0, DEFAULTS.duel.startSeconds + 0.2, () => false);
+    const fight = run.sim.duels[0];
+    expect(fight.phase).toBe('fighting');
+    expect(run.sim.keys.shown(run.sim.state)).toEqual([]);
+    fight.opponent.hurt(1000, 0, run.center.x);
+    run.walk(0, FIXED_DT * 2, () => false);
+    expect(fight.phase).toBe('won');
+    expect(fight.platformsGone).toBe(false);
+    expect(run.sim.keys.shown(run.sim.state).map(({ id }) => id)).toEqual([key.id]);
+    // 열쇠 쪽으로 걸어가 닿으면 얻는다
+    const dir = key.x > run.center.x ? 1 : -1;
+    expect(run.walk(dir, 5, () => run.sim.state.keys.includes(key.id))).toBe(true);
+    expect(run.sim.drainEvents()).toContain('key-taken');
+    // 첫 발판 왼쪽 끝 1.5m 앞까지 걸어가 두 줄 발판을 올라 지붕에 서고, 오른쪽으로 걸어 위층 복도로 간다
+    run.walk(-1, 5, () => run.center.x < FAR_WEST_UP[0].left - 1.5);
+    climbRoute(run, FAR_WEST_UP, FAR_WEST_UP[0].left - 1.5);
+    expect(walkJumping(run, 1, 40, () => run.center.x > m(8200))).toBe(true);
+    expect(run.sim.keys.doors[0].closed).toBe(false);
+    expect(run.sim.state.checkpoints).toEqual([2, 7, 9]);
+    expect(run.sim.checkpoint.timeline).toMatchObject({ keys: [key.id], duelsWon: [duel.id] });
   });
 });
 
@@ -636,7 +738,7 @@ function leap(run: Walker, to: Box, jumpAt: number, dir: number, release = true)
 function jumpWindow(start: Point, to: Box, dir: number, from: number, until: number): number {
   let count = 0;
   for (let x = from; (until - x) * dir >= 0; x += dir * 0.05) {
-    const run = new Walker({ ...GI_SECTION, spawn: start }, DOOR_OPEN);
+    const run = new Walker({ ...WAY, spawn: start }, DOOR_OPEN);
     run.walk(0, 40 * FIXED_DT, () => false);
     if (leap(run, to, x, dir)) count += 1;
   }

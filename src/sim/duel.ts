@@ -78,6 +78,8 @@ export class Duel {
   /** 방을 만들 때의 회귀 횟수 */
   private readonly rewinds: number;
   private walls: RAPIER.RigidBody[] = [];
+  /** 싸우는 동안 사라지는 발판(TerrainData.vanishWith). 방을 만들 때 Room이 넘겨준다. */
+  private vanishing: readonly RAPIER.Collider[] = [];
   /** 깔린 뒤 버둥거림으로 자르지 않고 다시 하기를 기다리는 중인지 */
   private retrying = false;
   /** 이번 스텝에 자를 구간이 남았는지 */
@@ -135,6 +137,19 @@ export class Duel {
     const event = new ScriptedEvent(data, this.config, this.rewinds, inside);
     this.events.push(event);
     return event;
+  }
+
+  /**
+   * 싸우는 동안 사라질 발판을 받는다(PLAN 2.1의 첫 전투). 결투가 시작되면 사라지고 이기면 다시 생긴다.
+   * 쓰러져 자르거나 탈락하면 방을 다시 만들므로 그때 처음 모습(있음)으로 돌아간다.
+   */
+  attachVanishing(colliders: readonly RAPIER.Collider[]): void {
+    this.vanishing = colliders;
+  }
+
+  /** 싸우는 동안 사라지는 발판이 지금 사라져 있는지. 그리기 쪽이 본다. */
+  get platformsGone(): boolean {
+    return this.vanishing.length > 0 && !this.vanishing[0].isEnabled();
   }
 
   /** 맞은 뒤 경직 중이거나 쓰러져 있어서 토리의 이동과 꼬리 입력을 막아야 하는지 */
@@ -272,9 +287,13 @@ export class Duel {
     if (this.active) this.enter('cut');
   }
 
+  /**
+   * 토리의 몸통 중심이 시작 자리를 넘었는지. startAbove가 있으면 바닥에서 그 높이 안에 있어야 한다(#8은 발판으로 바닥에 내려선 뒤 시작한다).
+   */
   private entered(tori: Tori): boolean {
-    const { x } = tori.torso.translation();
-    return x >= this.data.startX && x <= this.data.right;
+    const { x, y } = tori.torso.translation();
+    const { startX, right, floorY, startAbove } = this.data;
+    return x >= startX && x <= right && (startAbove === undefined || y >= floorY - startAbove);
   }
 
   private begin(): void {
@@ -283,6 +302,7 @@ export class Duel {
     this.invulnerable = 0;
     this.gauge.reset();
     this.closeWalls();
+    for (const collider of this.vanishing) collider.setEnabled(false);
     this.enter('starting');
     this.emit('duel-start');
   }
@@ -297,7 +317,8 @@ export class Duel {
     const { opponent } = this;
     const box = opponent.hitBox;
     const attack = opponent.attack;
-    if (!box || !attack || opponent.landed || this.invulnerable > 0) return;
+    // 대시로 상대를 지나가는 동안은 맞지 않는다(dash.passFoes, PLAN 2.7)
+    if (!box || !attack || opponent.landed || this.invulnerable > 0 || tori.ghost) return;
     if (!tori.colliders.some((collider) => boxOverlaps(collider, box))) return;
     const { duel } = this.config;
     opponent.landed = true;
@@ -313,6 +334,7 @@ export class Duel {
   private win(state: GameState): void {
     this.enter('won');
     this.openWalls();
+    for (const collider of this.vanishing) collider.setEnabled(true);
     if (!state.duelsWon.includes(this.data.id)) state.duelsWon.push(this.data.id);
     this.emit('won');
   }

@@ -38,6 +38,8 @@ export const SCHEMA = {
   routes: timeline<Record<string, string>>({}),
   /** 이긴 결투(묶음 나) */
   duelsWon: timeline<string[]>([]),
+  /** 얻은 열쇠(PLAN 2.4, 묶음 파). 회귀하면 저장한 때의 것으로 돌아간다. 저장한 뒤에 얻었으면 원래 자리에 다시 놓인다. */
+  keys: timeline<string[]>([]),
   /** 버릇 기록(3단계, PLAN 7.9) */
   habits: timeline<Record<string, number>>({}),
   /** 남은 꼬리 구간. 새 판의 값은 설정의 tail.sections다. */

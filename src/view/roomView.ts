@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import type { TalkerRole } from '../config/dialogue';
 import { toPx } from '../physics/world';
-import type { BoxData, DecorData, DoorData, NpcData, Point, RoomData, Surface, TalkerData } from '../rooms/rooms';
+import type { BoxData, DecorData, DoorData, KeyData, NpcData, Point, RoomData, Surface, TalkerData, TerrainData } from '../rooms/rooms';
 import type { Simulation } from '../sim/simulation';
 import { drawBackdrops, hasBackdrops, shadeColor, SILHOUETTE } from './backdrops';
 
@@ -42,6 +42,13 @@ const TEMPORARY = { fill: 0xe8772e, stripe: 0xf7e3c4, edge: 0x3a1c08, stripeWidt
 const SILHOUETTE_SURFACE: Record<Surface, number> = { normal: SILHOUETTE.ground, slippery: SILHOUETTE.slippery };
 const SILHOUETTE_DOOR = { panel: SILHOUETTE.panel, frame: SILHOUETTE.frame };
 const BUBBLE_COLOR = 0xe8ecf0;
+/**
+ * 열쇠의 자리표시 그림(PLAN 2.4). 그림이 올 때까지 금색 고리와 자루로 그린다. 배경의 초록과 어두운 실루엣 어디서나 보이게 밝은 금색에 어두운 테를 두른다.
+ * 크기는 m다. 발밑에서 lift만큼 떠서 위아래로 bob만큼 1초에 hz번 오르내린다.
+ */
+const KEY_LOOK = { fill: 0xf2c14e, edge: 0x3a2a08, ring: 0.13, hole: 0.055, shaft: 0.34, thick: 0.07, lift: 0.55, bob: 0.06, hz: 0.8 };
+/** 열쇠 문의 색. 말을 걸어 여는 문과 갈리게 금색 띠를 두른다. */
+const KEY_DOOR_COLORS = { panel: 0x5a4a3a, frame: 0x2e241b, band: 0xf2c14e };
 
 /** 대화하는 인물의 자리표시 그림의 치수(m, 자리값) */
 const TALKER_SIZE = { width: 0.5, height: 1.1, head: 0.2 };
@@ -63,6 +70,13 @@ export class RoomView {
   /** 인물마다의 문. 문이 없는 인물은 null이다. */
   private readonly doors: (Phaser.GameObjects.Graphics | null)[];
   private readonly bubble: Phaser.GameObjects.Graphics;
+  /** 결투가 시작되면 사라지는 땅(TerrainData.vanishWith). 결투 중에는 숨긴다. */
+  private readonly vanishing: Phaser.GameObjects.Graphics;
+  /** 열쇠 문마다의 그림 */
+  private readonly keyDoors: Phaser.GameObjects.Graphics[];
+  /** 놓인 열쇠. 프레임마다 다시 그린다. */
+  private readonly keyItems: Phaser.GameObjects.Graphics;
+  private time = 0;
   private readonly backdrops: Phaser.GameObjects.Image[];
   private shade = -1;
   /** 배경 그림을 깔아 땅과 벽을 실루엣 색으로 그렸는지. 결투장 벽과 대본 사건의 발판도 이것을 따른다. */
@@ -79,7 +93,7 @@ export class RoomView {
     this.still = [
       // 배경 그림이 있으면 눈금 대신 그림이 움직임을 가늠하게 한다
       ...(look ? [] : [drawGrid(scene, roomData)]),
-      drawTerrain(scene, roomData, look ? SILHOUETTE_SURFACE : SURFACE_COLORS, look),
+      drawTerrain(scene, roomData.terrain.filter(({ vanishWith }) => !vanishWith), look ? SILHOUETTE_SURFACE : SURFACE_COLORS, look),
       drawBranches(scene, roomData),
       drawTalkers(scene, sim.talkers.map(({ data }) => data)),
       drawNpcs(scene, sim.npcs),
@@ -96,10 +110,14 @@ export class RoomView {
     });
     this.doors = sim.talkers.map(({ data }) => (data.door ? drawDoor(scene, data.door, look ? SILHOUETTE_DOOR : DOOR_COLORS) : null));
     this.bubble = scene.add.graphics().setDepth(DEPTH.bubble);
+    this.vanishing = drawTerrain(scene, roomData.terrain.filter(({ vanishWith }) => vanishWith), look ? SILHOUETTE_SURFACE : SURFACE_COLORS, look);
+    this.keyDoors = sim.keys.doors.map(({ data }) => drawKeyDoor(scene, data));
+    this.keyItems = scene.add.graphics().setDepth(DEPTH.box);
   }
 
   /** shade는 배경 그림의 밝기(설정의 view.backdropShade)다 */
-  update(shade: number): void {
+  update(shade: number, dt = 0): void {
+    this.time += dt;
     if (shade !== this.shade) {
       this.shade = shade;
       for (const image of this.backdrops) image.setTint(shadeColor(shade));
@@ -109,6 +127,10 @@ export class RoomView {
       this.boxes[i].setPosition(toPx(x), toPx(y)).setRotation(angle);
     });
     this.sim.talkers.forEach(({ doorClosed }, i) => this.doors[i]?.setVisible(doorClosed));
+    this.vanishing.setVisible(!this.sim.duels.some(({ platformsGone }) => platformsGone));
+    this.sim.keys.doors.forEach(({ closed }, i) => this.keyDoors[i].setVisible(closed));
+    this.keyItems.clear();
+    for (const item of this.sim.keys.shown(this.sim.state)) drawKey(this.keyItems, item, this.time);
     // 말을 걸 수 있으면 인물의 머리 위에 빈 말풍선을 띄운다. 글은 쓰지 않는다(PLAN 2.5).
     this.bubble.clear();
     const near = this.sim.nearTalker;
@@ -116,7 +138,9 @@ export class RoomView {
   }
 
   destroy(): void {
-    for (const object of [...this.still, ...this.boxes, ...this.backdrops, this.bubble]) object.destroy();
+    for (const object of [...this.still, ...this.boxes, ...this.backdrops, this.bubble, this.vanishing, ...this.keyDoors, this.keyItems]) {
+      object.destroy();
+    }
     for (const door of this.doors) door?.destroy();
   }
 }
@@ -146,7 +170,7 @@ function drawBranches(scene: Phaser.Scene, { branches }: RoomData): Phaser.GameO
 /** pictureDrawn이면 배경 그림에 그려진 땅(look 'picture')은 칠하지 않고 그림이 보이게 둔다 */
 function drawTerrain(
   scene: Phaser.Scene,
-  { terrain }: RoomData,
+  terrain: readonly TerrainData[],
   colors: Record<Surface, number>,
   pictureDrawn: boolean,
 ): Phaser.GameObjects.Graphics {
@@ -267,6 +291,35 @@ function drawDoor(
   g.fillStyle(colors.frame).fillRect(left - 4, top - 4, w + 8, h + 4);
   g.fillStyle(colors.panel).fillRect(left, top, w, h);
   return g;
+}
+
+/** 열쇠 문. 말을 걸어 여는 문과 같은 판에 금색 띠 둘을 둘러 열쇠로 연다는 것을 보인다. */
+function drawKeyDoor(scene: Phaser.Scene, door: DoorData): Phaser.GameObjects.Graphics {
+  const g = drawDoor(scene, door, KEY_DOOR_COLORS);
+  const { x, y, width } = door;
+  const [left, w] = [toPx(x - width / 2), toPx(width)];
+  g.fillStyle(KEY_DOOR_COLORS.band);
+  // 띠는 토리 눈높이 근처(바닥 위 0.8m와 1.6m)에 둔다. 문이 화면보다 높아 위쪽은 잘 보이지 않는다.
+  for (const h of [0.8, 1.6]) g.fillRect(left - 4, toPx(y - h) - 5, w + 8, 10);
+  return g;
+}
+
+/** 놓인 열쇠 하나. 고리와 자루, 이 둘로 그리고 위아래로 오르내린다. */
+function drawKey(g: Phaser.GameObjects.Graphics, { x, y }: KeyData, time: number): void {
+  const { fill, edge, ring, hole, shaft, thick, lift, bob, hz } = KEY_LOOK;
+  const cy = y - lift - bob * Math.sin(time * hz * Math.PI * 2);
+  const ringX = x - shaft / 2;
+  const pieces = (grow: number): void => {
+    g.fillCircle(toPx(ringX), toPx(cy), toPx(ring + grow));
+    g.fillRect(toPx(ringX), toPx(cy - thick / 2 - grow), toPx(shaft + grow), toPx(thick + grow * 2));
+    // 자루 끝의 이 둘
+    for (const dx of [shaft * 0.72, shaft * 0.95]) g.fillRect(toPx(ringX + dx - thick / 2 - grow), toPx(cy), toPx(thick + grow * 2), toPx(thick * 1.6 + grow));
+  };
+  g.fillStyle(edge);
+  pieces(0.025);
+  g.fillStyle(fill);
+  pieces(0);
+  g.fillStyle(edge).fillCircle(toPx(ringX), toPx(cy), toPx(hole));
 }
 
 /** 꼬리가 인물 쪽으로 붙은 둥근 말풍선과 점 세 개 */

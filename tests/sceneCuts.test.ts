@@ -188,7 +188,8 @@ describe('맵 사이의 장면 전환', () => {
   it('위층 왼쪽 끝 방의 바닥에서는 오른쪽 벽까지 걸어도 오른쪽 방이 화면에 들어오지 않고, 지붕 높이의 비탈로 오가면 한 번씩 넘어간다', () => {
     const cuts = [WEST];
     const start = (spawn: Point) => {
-      const sim = new Simulation(cloneConfig(DEFAULTS), { ...GI_SECTION, spawn }, 'B');
+      // #8의 첫 전투(묶음 파)는 뺀다. 바닥을 걸으면 싸움이 시작되어 상대에 막힌다. 화면만 보는 테스트다.
+      const sim = new Simulation(cloneConfig(DEFAULTS), { ...GI_SECTION, duels: [], spawn }, 'B');
       const input = createInputState();
       const change = new SceneChange();
       const torso = (): Point => sim.tori.torso.translation();

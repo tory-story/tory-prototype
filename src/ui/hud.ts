@@ -9,10 +9,13 @@ const TOAST_MS = 2500;
 /** 탈락했을 때의 글. 엔딩 글은 기획이 정하므로 자리표시다(CLAUDE.md의 반드시 지킬 것 1번). */
 const BAD_ENDING_TEXT = '배드엔딩 글 1';
 
-/** 전광판에 띄울 것. 체력은 0~1이다. 앞이 토리, 뒤가 상대다. */
+/**
+ * 전광판에 띄울 것. 앞이 토리, 뒤가 상대다. 체력(0~1)은 개발자가 튜닝 패널에서 켤 때만 있다(duel.healthBars).
+ * 체력은 화면에 띄우지 않으므로(PLAN 2.3) 평소에는 번호만 뜬다.
+ */
 export interface Scoreboard {
   numbers: readonly [string, string];
-  health: readonly [number, number];
+  health: readonly [number, number] | null;
 }
 
 type ToggleName = 'debug' | 'panel' | 'help';
@@ -40,6 +43,7 @@ export class Hud {
   private readonly board = element('div', 'scoreboard');
   private readonly boardNumbers = [element('p', 'score-number'), element('p', 'score-number')] as const;
   private readonly boardFills = [element('div', 'score-fill'), element('div', 'score-fill')] as const;
+  private readonly boardBars = [element('div', 'score-bar'), element('div', 'score-bar')] as const;
   private readonly count = element('div', 'referee-count');
   private readonly ending = element('div', 'bad-ending');
   private readonly demoEnd = element('div', 'bad-ending demo-end');
@@ -92,10 +96,10 @@ export class Hud {
     this.dialogue.setAttribute('aria-live', 'polite');
     this.dialogue.hidden = true;
 
-    // 전광판은 두 참가자의 번호와 체력바만 보여 준다. 문장은 넣지 않는다(PLAN 7.6).
+    // 전광판은 두 참가자의 번호만 보여 준다. 문장은 넣지 않는다(PLAN 7.6). 체력바는 개발자가 켤 때만 뜬다(PLAN 2.3).
     this.boardNumbers.forEach((number, i) => {
       const side = element('div', 'score');
-      const bar = element('div', 'score-bar');
+      const bar = this.boardBars[i];
       bar.append(this.boardFills[i]);
       side.append(number, bar);
       this.board.append(side);
@@ -125,14 +129,16 @@ export class Hud {
 
   /** 결투 중에만 화면 위쪽에 전광판을 띄운다. 프레임마다 불러도 바뀔 때만 고친다. */
   showScoreboard(board: Scoreboard | null): void {
-    const key = board ? `${board.numbers.join('|')}|${board.health.map((h) => h.toFixed(3)).join('|')}` : '';
+    const key = board ? `${board.numbers.join('|')}|${board.health?.map((h) => h.toFixed(3)).join('|') ?? '-'}` : '';
     if (key === this.shownBoard) return;
     this.shownBoard = key;
     this.board.hidden = board === null;
     if (!board) return;
+    const { health } = board;
     board.numbers.forEach((number, i) => {
       this.boardNumbers[i].textContent = number;
-      this.boardFills[i].style.width = `${Math.round(Math.min(1, Math.max(0, board.health[i])) * 1000) / 10}%`;
+      this.boardBars[i].hidden = health === null;
+      if (health) this.boardFills[i].style.width = `${Math.round(Math.min(1, Math.max(0, health[i])) * 1000) / 10}%`;
     });
   }
 

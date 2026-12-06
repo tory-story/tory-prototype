@@ -28,6 +28,7 @@ import type { Duel, DuelEvent } from './duel';
 import { clearMomentary, createInputState } from './inputState';
 import type { InputState } from './inputState';
 import type { Hazards, HazardEvent } from './hazards';
+import type { Keys, KeyEvent } from './keys';
 import type { Dialogue, Talker } from './talker';
 import { Room } from './roomBuilder';
 import type { SimObject } from './roomBuilder';
@@ -38,7 +39,7 @@ import { Strikes } from './strike';
  * 그리기 쪽이 연출을 붙일 일. 체크포인트가 생긴 것은 화면에 알리지 않으므로 없다(PLAN 7.8).
  * 'no-room'은 아직 없는 방으로 가는 출구에 들어선 것이다(방 번호는 missingRoom).
  */
-export type SimEvent = 'cut' | 'rewind' | 'no-room' | 'back-to-entry' | DuelEvent | HazardEvent;
+export type SimEvent = 'cut' | 'rewind' | 'no-room' | 'back-to-entry' | DuelEvent | HazardEvent | KeyEvent;
 
 /**
  * 월드, 방, 토리, 게임 상태를 묶어 한 스텝씩 진행한다. 화면 없이도 돈다.
@@ -96,6 +97,8 @@ export class Simulation {
   private cutLatched = false;
   private physics!: PhysicsWorld;
   private room!: Room;
+  /** 토리가 결투장 바닥(roomData.demoEnd)에 내려섰는지. 방을 다시 만들면 지운다. */
+  private reachedDemoEnd = false;
 
   /** initial로 새 판의 상태를 바꾼다(예: 남은 꼬리 구간). 방 번호는 roomData를 따른다. lookup은 출구가 가리키는 방을 찾는다. */
   constructor(
@@ -144,14 +147,22 @@ export class Simulation {
     return this.room.hazards;
   }
 
+  /** 열쇠와 열쇠 문(PLAN 2.4) */
+  get keys(): Keys {
+    return this.room.keys;
+  }
+
   /** 친구 NPC 자리 */
   get npcs(): readonly NpcData[] {
     return this.room.npcs;
   }
 
-  /** "체험판 끝" 화면을 띄울지. 이 방에서 endsDemo인 결투를 이겼으면 참이다(PLAN 7.9). */
+  /**
+   * "체험판 끝" 화면을 띄울지(PLAN 7.9). 방 5에서는 결투장 바닥(demoEnd)에 내려섰으면, 방 4에서는 endsDemo인 결투를 이겼으면 참이다.
+   * 묶음 하에서 보스전과 엔딩으로 바꾼다.
+   */
   get demoOver(): boolean {
-    return this.roomData.duels.some(({ id, endsDemo }) => endsDemo && this.state.duelsWon.includes(id));
+    return this.reachedDemoEnd || this.roomData.duels.some(({ id, endsDemo }) => endsDemo && this.state.duelsWon.includes(id));
   }
 
   /** 지금 화면에 보여 줄 결투. 결투 밖이거나 이긴 뒤면 없다. */
@@ -333,7 +344,9 @@ export class Simulation {
     }
     for (const duel of this.room.duels) duel.afterStep(tori, this.state);
     if (!this.sequence.active) this.room.hazards.afterStep(tori);
+    if (!this.sequence.active) this.room.keys.step(tori.position, this.state, config);
     this.passSavePoints();
+    this.passDemoEnd();
     this.advanceWake();
     this.advanceBrighten();
     // 방을 다시 만들면 지금 월드를 지우므로 스텝의 맨 끝에서 한다
@@ -410,6 +423,14 @@ export class Simulation {
       state.checkpoints.push(scene.number);
       this.checkpoint = takeCheckpoint(state);
     }
+  }
+
+  /** 토리의 몸통 중심이 결투장 바닥(demoEnd)에 들어서면 "체험판 끝"을 띄운다 */
+  private passDemoEnd(): void {
+    const area = this.roomData.demoEnd;
+    if (!area || this.reachedDemoEnd) return;
+    const { x, y } = this.tori.position;
+    this.reachedDemoEnd = x >= area.x && x <= area.x + area.width && y >= area.y && y <= area.y + area.height;
   }
 
   /** 장면의 들어서는 자리(발밑)에 섰을 때의 몸통 중심 */
@@ -596,6 +617,7 @@ export class Simulation {
     this.keptGrab = { grab: false, pointerGrab: false };
     this.cutHold = 0;
     this.atExit = null;
+    this.reachedDemoEnd = false;
   }
 }
 

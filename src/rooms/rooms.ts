@@ -24,6 +24,11 @@ export interface TerrainData {
    * 그림을 깔든 말든 임시 무늬로 칠한다(roomView의 TEMPORARY). 없으면 늘 칠한다.
    */
   look?: 'picture' | 'temporary';
+  /**
+   * 이 결투(DuelData.id)가 시작되면 사라졌다가 이기면 다시 생기는 땅. #8의 임시 발판 5개가 이렇다(PLAN 2.1의 첫 전투).
+   * 이긴 결투는 방에 만들지 않으므로 늘 있다.
+   */
+  vanishWith?: string;
 }
 
 /**
@@ -173,8 +178,34 @@ export interface DuelData extends Appearance {
   opponentX: number;
   /** 전광판에 나오는 번호. 자리표시다. 앞이 토리, 뒤가 상대다. */
   numbers: readonly [string, string];
-  /** 이기면 "체험판 끝" 화면을 띄우는 결투(PLAN 7.9). 12월 2일 체험판의 결투 1이다. */
+  /**
+   * 있으면 토리의 몸통 중심이 바닥 위 이 높이(m) 안에 있어야 시작한다. #8처럼 높은 받침대에서 발판으로 바닥에 내려서는 결투장에서,
+   * 받침대 위를 지날 때 시작하지 않게 한다.
+   */
+  startAbove?: number;
+  /** 이기면 "체험판 끝" 화면을 띄우는 결투(PLAN 7.9). 12월 2일 체험판(방 4)의 결투 1이다. */
   endsDemo?: boolean;
+}
+
+/**
+ * 결투를 이기면 나오는 열쇠(PLAN 2.4, 10절 묶음 파). 결투(duel)를 이기기 전에는 없고, 이긴 뒤 토리의 몸통이 닿으면 얻는다.
+ * 얻은 열쇠는 상태의 keys에 id로 적힌다(timeline). 그림이 올 때까지 코드로 그린 열쇠다. (x, y)는 발밑 가운데(땅 윗면)다.
+ */
+export interface KeyData {
+  id: string;
+  x: number;
+  y: number;
+  /** 이 결투(DuelData.id)를 이기면 나온다 */
+  duel: string;
+}
+
+/**
+ * 열쇠가 있어야 열리는 문(PLAN 2.4의 [결정]). 아랫변 가운데가 (x, y)다. 열쇠(KeyData.id)를 지닌 토리가 가까이 오면 열린다.
+ * 열쇠가 없으면 문은 몸, 꼬리, 물건을 모두 막는다. 대시 점프로도 넘지 못하게 높게 세운다.
+ */
+export interface KeyDoorData extends DoorData {
+  id: string;
+  key: string;
 }
 
 /**
@@ -275,6 +306,15 @@ export interface RoomData {
   traps?: readonly TrapData[];
   /** 구르는 바위. 없으면 바위가 없는 방이다. */
   boulders?: readonly BoulderData[];
+  /** 결투를 이기면 나오는 열쇠 */
+  keys?: readonly KeyData[];
+  /** 열쇠가 있어야 열리는 문 */
+  keyDoors?: readonly KeyDoorData[];
+  /**
+   * 토리의 몸통 중심이 이 네모에 들어서면 "체험판 끝" 화면을 띄운다(PLAN 7.9, 10절 묶음 파). 방 5의 결투장 바닥이다.
+   * 묶음 하에서 보스전과 엔딩으로 바꾼다.
+   */
+  demoEnd?: AreaData;
   npcs: readonly NpcData[];
   decor: readonly DecorData[];
   /** 뒤에 까는 그림(PLAN 9.1). 없거나 그림 파일이 없으면 도형만 그린다. */

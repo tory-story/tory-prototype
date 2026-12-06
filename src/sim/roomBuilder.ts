@@ -13,6 +13,8 @@ import type { DuelEvent } from './duel';
 import { Talker } from './talker';
 import { Hazards } from './hazards';
 import type { HazardEvent } from './hazards';
+import { Keys } from './keys';
+import type { KeyEvent } from './keys';
 import type { ScriptedEvent } from './scripted';
 
 /** 움직이는 물건. 크기는 미터다. */
@@ -42,6 +44,8 @@ export class Room {
   readonly npcs: readonly NpcData[];
   /** 덩굴 덫과 구르는 바위(PLAN 2.3). 회귀 횟수로 거른다. */
   readonly hazards: Hazards;
+  /** 결투를 이기면 나오는 열쇠와 열쇠 문(PLAN 2.4) */
+  readonly keys: Keys;
   /** 매달린 물건과, 떨어질 때까지 남은 시간. 토리가 지나가기 전에는 null이다. */
   private readonly hanging: { object: SimObject; wait: number | null }[];
   private readonly terrain: readonly RAPIER.Collider[];
@@ -57,7 +61,7 @@ export class Room {
     config: GameConfig,
     state: GameState,
     abilities: Abilities,
-    emit: (event: DuelEvent | HazardEvent) => void,
+    emit: (event: DuelEvent | HazardEvent | KeyEvent) => void,
   ) {
     this.data = data;
     const ground = physics.raw.createRigidBody(RAPIER.RigidBodyDesc.fixed());
@@ -75,6 +79,10 @@ export class Room {
     this.duels = data.duels
       .filter((duel) => appears(duel, state.rewinds) && !state.duelsWon.includes(duel.id))
       .map((duel) => new Duel(physics, duel, config, abilities, emit, state.rewinds));
+    // 싸우는 동안 사라지는 땅을 그 결투에 넘긴다. 이긴 결투의 땅은 늘 있다.
+    for (const duel of this.duels) {
+      duel.attachVanishing(data.terrain.flatMap((piece, i) => (piece.vanishWith === duel.data.id ? [this.terrain[i]] : [])));
+    }
     this.events = data.events
       .filter((event) => appears(event, state.rewinds))
       .flatMap((event) => {
@@ -82,6 +90,7 @@ export class Room {
         const duel = this.duels.find(({ data: { id } }) => id === event.duel);
         return duel ? [duel.addEvent(event)] : [];
       });
+    this.keys = new Keys(physics, data.keys ?? [], data.keyDoors ?? [], emit);
     this.hazards = new Hazards(data.traps ?? [], data.boulders ?? [], data.terrain, config, state.rewinds, emit);
     this.applyMaterials(config);
   }

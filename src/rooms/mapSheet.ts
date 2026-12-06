@@ -195,7 +195,9 @@ function solids(room: RoomData, { duelWall }: StandBody): TerrainData[] {
   const walls = room.duels.flatMap(({ left, right, floorY }) =>
     [left, right].map((x) => box(x - duelWall.width / 2, x + duelWall.width / 2, floorY - duelWall.height, floorY)),
   );
-  return [...room.terrain, ...doors, ...walls];
+  // 열쇠 문(묶음 파)도 막는 것으로 친다. 열쇠를 지녀도 문이 열리는 것은 가까이 간 뒤라서다.
+  const keyDoors = (room.keyDoors ?? []).map((door) => box(door.x - door.width / 2, door.x + door.width / 2, door.y - door.height, door.y));
+  return [...room.terrain, ...doors, ...keyDoors, ...walls];
 }
 
 /** 가운데에서 바깥으로 번갈아 옮겨 볼 거리: 0, +s, -s, +2s, -2s, ... */

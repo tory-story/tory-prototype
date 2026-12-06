@@ -60,13 +60,15 @@ describe('장면 목록(방 5)', () => {
   });
 
   it('걸어서 장면에 왔을 때의 상태: 지난 저장 지점, 앞 장면에서 연 문, 회귀 횟수', () => {
-    expect(arrivalState(GI_SECTION, 1, FULL)).toEqual({ room: 5, checkpoints: [], talkedTo: [], rewinds: 0, sectionsLeft: FULL });
-    expect(arrivalState(GI_SECTION, 2, FULL)).toEqual({ room: 5, checkpoints: [2], talkedTo: [], rewinds: 0, sectionsLeft: FULL });
+    expect(arrivalState(GI_SECTION, 1, FULL)).toEqual({ room: 5, checkpoints: [], talkedTo: [], duelsWon: [], keys: [], rewinds: 0, sectionsLeft: FULL });
+    expect(arrivalState(GI_SECTION, 2, FULL)).toEqual({ room: 5, checkpoints: [2], talkedTo: [], duelsWon: [], keys: [], rewinds: 0, sectionsLeft: FULL });
     // #2의 끝에서 첫 절단으로 한 번 회귀한 뒤 #3에 온다(PLAN 2.8). #4의 문은 #4에 들어설 때는 아직 닫혀 있다.
-    expect(arrivalState(GI_SECTION, 4, FULL)).toEqual({ room: 5, checkpoints: [2], talkedTo: [], rewinds: 1, sectionsLeft: FULL - 1 });
+    expect(arrivalState(GI_SECTION, 4, FULL)).toEqual({ room: 5, checkpoints: [2], talkedTo: [], duelsWon: [], keys: [], rewinds: 1, sectionsLeft: FULL - 1 });
     expect(arrivalState(GI_SECTION, 5, FULL)).toMatchObject({ checkpoints: [2], talkedTo: ['scene-4-boss'] });
-    expect(arrivalState(GI_SECTION, 8, FULL)).toMatchObject({ checkpoints: [2, 7], talkedTo: ['scene-4-boss'] });
-    expect(arrivalState(GI_SECTION, 10, FULL)).toMatchObject({ checkpoints: [2, 7, 9], talkedTo: ['scene-4-boss'], rewinds: 1 });
+    expect(arrivalState(GI_SECTION, 8, FULL)).toMatchObject({ checkpoints: [2, 7], talkedTo: ['scene-4-boss'], duelsWon: [], keys: [] });
+    // #9에 오기 전에 #8의 첫 전투를 이기고 열쇠를 주웠다(묶음 파)
+    expect(arrivalState(GI_SECTION, 9, FULL)).toMatchObject({ duelsWon: ['scene-8-duel'], keys: ['scene-8-key'] });
+    expect(arrivalState(GI_SECTION, 10, FULL)).toMatchObject({ checkpoints: [2, 7, 9], talkedTo: ['scene-4-boss'], duelsWon: ['scene-8-duel'], keys: ['scene-8-key'], rewinds: 1 });
     expect(arrivalState(GI_SECTION, 11, FULL)).toBeNull();
     // 회귀 지점은 그 장면까지 오며 마지막으로 지난 저장 지점이다
     expect(savedArrival(GI_SECTION, 1, FULL)).toBeNull();

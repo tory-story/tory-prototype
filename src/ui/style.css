@@ -442,3 +442,8 @@ kbd {
     animation: none;
   }
 }
+
+/* 체력바는 개발자가 튜닝 패널에서 켤 때만 뜬다(PLAN 2.3, duel.healthBars) */
+.score-bar[hidden] {
+  display: none;
+}

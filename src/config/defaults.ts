@@ -233,6 +233,7 @@ export interface GameConfig extends OpponentGroups {
     struggleWiggleDeg: number;
     struggleWiggleSeconds: number;
     downRollDeg: number;
+    healthBars: boolean;
   };
   scripted: {
     warnSeconds: number;
@@ -259,6 +260,11 @@ export interface GameConfig extends OpponentGroups {
     returnFadeSeconds: number;
     pinLift: number;
     pinAhead: number;
+  };
+  key: {
+    pickupRange: number;
+    pickupHeight: number;
+    openRange: number;
   };
   ground: {
     friction: number;
@@ -609,6 +615,8 @@ export const DEFAULTS: GameConfig = {
     struggleWiggleDeg: 25, // 한 번 버둥거릴 때 꼬리 관절마다 흔드는 폭
     struggleWiggleSeconds: 0.2, // 한 번 버둥거릴 때 꼬리를 흔드는 시간
     downRollDeg: 180, // 쓰러질 때 밀려난 쪽으로 몸이 도는 각. 180이면 배가 위로 가고, 0이면 엎드린 채 쓰러진다
+    // 켜면 전광판에 두 참가자의 체력바를 띄운다. 체력은 화면에 띄우지 않으므로(PLAN 2.3) 값을 맞추는 개발자만 켠다
+    healthBars: false,
   },
   // 튜닝 패널에서 결투 묶음 바로 뒤에 나오도록 여기에 둔다
   ...OPPONENT_DEFAULTS,
@@ -641,6 +649,12 @@ export const DEFAULTS: GameConfig = {
     returnFadeSeconds: 0.35, // 입구로 돌아간 뒤 화면이 밝아지는 시간
     pinLift: 0.15, // m. 토리를 깐 바위의 아랫면이 땅에서 뜬 높이. 납작해진 토리 위에 얹힌다
     pinAhead: 0.3, // m. 토리를 깐 바위의 가운데가 토리보다 앞(보는 쪽)에 있는 거리. 꼬리가 바위 뒤로 나온다
+  },
+  // 열쇠와 열쇠 문(PLAN 2.4, 10절 묶음 파). 열쇠와 문의 자리는 방 데이터(rooms.ts의 keys, keyDoors)에 있다. 모두 자리값이다.
+  key: {
+    pickupRange: 0.7, // m. 토리의 몸통 중심이 열쇠에서 가로로 이 안에 오면 얻는다
+    pickupHeight: 1.2, // m. 몸통 중심과 열쇠의 발밑 사이의 높이가 이 안이어야 얻는다
+    openRange: 1.5, // m. 열쇠를 지닌 토리의 몸통 중심이 문에서 가로로 이 안에 오면 문이 열린다
   },
   ground: {
     friction: 0.8, // 물건과 꼬리가 바닥에 닿을 때의 마찰. 토리의 이동에는 쓰지 않는다
@@ -963,6 +977,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'duel.struggleWiggleDeg': { label: '버둥거림 꼬리 폭 (도)', min: 0, max: 35, step: 1 },
   'duel.struggleWiggleSeconds': { label: '버둥거림 꼬리 시간 (초)', min: 0.05, max: 1, step: 0.01 },
   'duel.downRollDeg': { label: '쓰러질 때 도는 각 (도)', min: 0, max: 180, step: 5 },
+  'duel.healthBars': { label: '체력바 보기 (개발용)' },
   ...OPPONENT_META,
   'scripted.warnSeconds': { label: '예고 시간 (초)', min: 0.2, max: 5, step: 0.1 },
   'scripted.aimSpeed': { label: '예고 중 따라오기 (m/s)', min: 0, max: 10, step: 0.1 },
@@ -974,6 +989,9 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'scripted.retrySeconds': { label: '다시 하기까지 (초)', min: 0.2, max: 5, step: 0.1 },
   'scripted.pinSeconds': { label: '깔려 끌려가는 시간 (초)', min: 0.02, max: 1, step: 0.01 },
   'scripted.lingerSeconds': { label: '빗나간 구조물 남기 (초)', min: 0, max: 5, step: 0.1 },
+  'key.pickupRange': { label: '열쇠를 얻는 거리 (m)', min: 0.2, max: 3, step: 0.05 },
+  'key.pickupHeight': { label: '열쇠를 얻는 높이 (m)', min: 0.2, max: 3, step: 0.05 },
+  'key.openRange': { label: '문이 열리는 거리 (m)', min: 0.3, max: 5, step: 0.1 },
   'hazard.trapSeconds': { label: '덫에 묶이는 시간 (초)', min: 0.2, max: 6, step: 0.1 },
   'hazard.trapAttackCut': { label: '공격 한 번에 줄기 (초)', min: 0, max: 2, step: 0.05 },
   'hazard.trapReach': { label: '덫에 걸리는 높이 (m)', min: 0.05, max: 2, step: 0.05 },
@@ -1082,6 +1100,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   ...OPPONENT_LABELS,
   scripted: '대본 사건',
   hazard: '덫과 바위',
+  key: '열쇠와 열쇠 문',
   ground: '바닥',
   props: '물건',
   camera: '카메라',

@@ -1,8 +1,11 @@
 import type {
   BackdropData,
   CameraAreaData,
+  AreaData,
   DuelData,
   ExitData,
+  KeyData,
+  KeyDoorData,
   ForegroundData,
   Point,
   RoomData,
@@ -27,7 +30,7 @@ import { surfacesAt } from './mapSheet';
  * y가 아래로 커지므로 부호는 그대로다. 바닥 선은 그림에서 잰 값이다(밝은 배경에서 어두운 땅으로 바뀌는 줄, 어긋남 15px 이하).
  * 세로 통로의 발판은 디자인 담당이 그린 둘(피그마 159:68, 159:67)을 쓰고 그 사이를 더 놓은 발판으로 잇는다(PLAN 9.1).
  * 더 놓은 발판은 디자인 담당의 답이 올 때까지 임시다(PLAN 9.3). 임시 발판은 2026-12-05에 간격을 넓혀 다시 놓았다(PLAN 9.2). 꼬리를 거는 걸이는 기획서에 없어서 두지 않는다.
- * 결투장 앞의 문과 결투 1은 묶음 가-2a에서 붙였다. 함께 붙인 결투 1의 대본 사건(구조물)은 묶음 타에서 지웠고, 첫 절단은 #2의 덫과
+ * 결투장 앞의 문과 결투 1은 묶음 가-2a에서 붙였고, 결투 1은 묶음 파에서 #8(위층 왼쪽 끝 방)로 옮겼다. 함께 붙인 결투 1의 대본 사건(구조물)은 묶음 타에서 지웠고, 첫 절단은 #2의 덫과
  * 바위(TRAPS, BOULDERS)가 맡는다. 2026-12-06에 기획 담당의 장면별 정리에 맞춰 장면 열 개(SCENES),
  * 저장 지점 셋(#2, #7, #9의 입구), 대화하는 인물 다섯 자리(TALKERS)를 넣었다(PLAN 2.8, 10절 묶음 카). 그 전에는 결투장 앞에
  * 말을 걸면 저장하는 기록관이 있었다.
@@ -260,6 +263,7 @@ const FAR_WEST_DECK = { left: 1550, right: 2450, top: -3160, bottom: -3110 };
  * 위층 왼쪽 끝 방의 바닥에서 받침대로 돌아오는 임시 발판 5개. 받침대 왼쪽에 두 줄로 번갈아 놓았다. 높이 차는 1.05m(157~158px)이고,
  * 마지막 발판에서 받침대까지도 가로 틈이 1.4m다. 처음에는 6개를 높이 차 0.9m로 놓았다.
  * 세로 통로 왼쪽 위 방의 지붕 끝과 받침대 사이(4m, 그 사이는 어두운 건물)는 비탈(FAR_WEST_RAMP)로 잇는다.
+ * 이 방은 첫 전투(#8)를 하는 곳이라, 이 발판 5개는 싸움이 시작되면 사라지고 이기면 다시 생긴다(PLAN 2.8, 10절 묶음 파, vanishWith).
  */
 const FAR_WEST_RUNGS = zigzag({ left: 1000, right: 1340 }, { left: 430, right: 790 }, [-2372, -2530, -2687, -2845, -3002]);
 /**
@@ -270,6 +274,9 @@ const FAR_WEST_RAMP: readonly (readonly [number, number])[] = [
   [FAR_WEST_DECK.right, FAR_WEST_DECK.top],
   [3050, -3238],
 ];
+
+/** 첫 전투(#8)의 결투 이름. 상태의 duelsWon에 이 이름으로 적힌다. */
+const DUEL_8 = 'scene-8-duel';
 
 const TERRAIN: readonly TerrainData[] = [
   // 마을 첫째 장. 맨 아래 검은 띠의 윗변이다.
@@ -334,7 +341,7 @@ const TERRAIN: readonly TerrainData[] = [
   block(-808, 3110, FAR_WEST_FLOOR, FAR_WEST_BOTTOM, 'picture'),
   block(FAR_WEST_DECK.left, FAR_WEST_DECK.right, FAR_WEST_DECK.top, FAR_WEST_DECK.bottom, 'picture'),
   ...floor(FAR_WEST_RAMP, FAR_WEST_DECK.bottom, 'added'),
-  ...slabs(FAR_WEST_RUNGS, RUNG, 'added'),
+  ...slabs(FAR_WEST_RUNGS, RUNG, 'added').map((piece) => ({ ...piece, vanishWith: DUEL_8 })),
   block(3060, 3110, WEST_BOTTOM, FAR_WEST_FLOOR, 'picture'),
   // 방의 테두리. 그림 바깥(검은 자리)에 세운다. 세로 통로의 왼쪽 벽은 왼쪽 위 방의 바닥 밑부터다.
   block(-7989, -7939, -3225, 2013, 'edge'),
@@ -345,11 +352,11 @@ const TERRAIN: readonly TerrainData[] = [
   block(-858, -808, -3737, FAR_WEST_BOTTOM, 'edge'),
 ];
 
-/** 결투 1의 결투장 왼쪽 끝과 오른쪽 끝(피그마 px). 결투장 윗단의 오른쪽 끝(15317)에서 150px(1m) 떨어져 시작한다. */
+/** 결투장(#10, 보스전을 할 곳)의 왼쪽 끝과 오른쪽 끝(피그마 px). 결투장 윗단의 오른쪽 끝(15317)에서 150px(1m) 떨어져 시작한다. */
 const ARENA_LEFT = 15467;
 const ARENA_RIGHT = 17567;
 
-/** 결투 1의 결투장 자리. 너비 14m(2100px)이고 바닥 위 4.5m까지 비어 있다. */
+/** 결투장(#10)의 자리. 너비 14m(2100px)이고 바닥 위 4.5m까지 비어 있다. 결투 1은 묶음 파에서 #8로 옮겼고, 묶음 하에서 보스전을 놓는다. */
 export const GI_ARENA = { left: m(ARENA_LEFT), right: m(ARENA_RIGHT), floorY: m(ARENA_FLOOR) };
 
 /** x에서 near에 가장 가까운 땅 윗면의 자리(발밑 가운데). x와 near는 피그마 px이고, 돌려주는 값은 방 좌표(m)다. */
@@ -419,7 +426,7 @@ function saveBand(left: number, right: number, floor: number): NonNullable<Scene
  * - #7: 오른쪽(세로 통로)에서 들어와 왼쪽으로 간다. #8에서 되돌아 나올 때 이 띠를 다시 지나지만 이미 저장한 지점이라 저장하지 않는다.
  * - #8: 세로 통로 왼쪽 위 방의 지붕에서 임시 비탈을 내려와 들어선다. 끊기는 선(3110)의 왼쪽이다.
  * - #9: 위층 복도의 입구(7636)에서 3m 안쪽이다. 세로 통로를 올라 #7로 가는 길에 입구 앞 발판(6922~7636)을 디디므로, 그때 저장되지 않게
- *   띠를 입구에서 2m 안쪽부터 둔다. 열쇠로 여는 문(묶음 파)은 입구와 이 띠 사이에 놓는다. 그래야 문을 연 뒤에 저장한다.
+ *   띠를 입구에서 2m 안쪽부터 둔다. 열쇠 문(KEY_DOORS, 묶음 파)은 입구와 이 띠 사이(7716)에 있어, 문을 지난 뒤에 저장한다.
  * arrivalRewinds는 걸어서 그 장면에 왔을 때의 회귀 횟수다. 정리에서 첫 절단은 #2에서 반드시 겪으므로 #3부터 1이다.
  * 첫 전투와 보스전에서 자르는 것은 플레이어가 고르므로 세지 않는다.
  */
@@ -455,21 +462,54 @@ const SCENES: readonly SceneData[] = [
 ];
 
 /**
- * 결투 1(PLAN 7.6). 체험판(방 4)의 결투 1과 같다. 토리의 몸통 중심이 결투장 왼쪽 끝에서 3m를 넘으면 시작하고, 상대는 오른쪽 끝에서
- * 3m 안쪽에 선다. 결투장은 2.9m 높은 윗단에서 내려서는 자리라, 결투가 끝나도 왼쪽으로는 돌아가지 못한다(PLAN 9.1).
- * 이기면 "체험판 끝" 화면이다(PLAN 7.9). 상대와 토리는 번호로만 부른다.
+ * 첫 전투(#8, PLAN 2.1과 2.8, 10절 묶음 파). 12월 6일까지 결투장(#10)에 있던 결투 1을 위층 왼쪽 끝 방(gi-west-2)으로 옮겼다.
+ * 토리는 오른쪽 위의 지붕에서 비탈과 받침대를 지나 임시 발판 5개(FAR_WEST_RUNGS)로 바닥에 내려선다. 바닥에 내려서서 상대 쪽으로 걸어가
+ * 몸통 중심이 받침대 왼쪽 끝 아래(START_8)를 넘으면 발판이 사라지고 싸움이 시작된다. 받침대(바닥에서 6.3m)는 대시 점프로도 닿지 않아,
+ * 싸우는 동안에는 돌아가지 못한다. 이기면 발판이 다시 생기고 열쇠(KEYS)가 나온다.
+ * 싸우는 자리의 오른쪽 끝은 방의 벽(3060)이고, 왼쪽 끝은 결투가 시작될 때 닫히는 벽(ARENA_8_LEFT)이다. 방 전체(-808~3060)는 폭이 25.8m라
+ * 대시로 돌진을 지나가면 상대가 토리 뒤로 15m 넘게 달려가 벽에 부딪혔고, 굳은 1.5초 안에 걸어서 닿지 못했다. 그래서 왼쪽에 벽을 세워
+ * 예전 결투장과 비슷한 폭(14.4m)으로 좁혔다. 벽은 발판의 두 줄(430~790, 1000~1340) 사이에 서서 발판에 걸리지 않는다.
+ * 상대는 기획 담당이 짚은 93%(2840)에 선다. 자리와 폭은 모두 자리값이다. 상대와 토리는 번호로만 부른다.
  */
+const ARENA_8_LEFT = 895;
+const START_8 = 1550;
 const DUELS: readonly DuelData[] = [
   {
-    id: 'gi-section-duel-1',
-    ...GI_ARENA,
-    startX: GI_ARENA.left + 3,
+    id: DUEL_8,
+    left: m(ARENA_8_LEFT),
+    right: m(3060),
+    floorY: m(FAR_WEST_FLOOR),
+    startX: m(START_8),
+    // 바닥에서 2m 안이어야 시작한다. 받침대(6.3m)와 맨 아래 발판(1.05m) 위를 지날 때는 시작하지 않는다.
+    startAbove: 2,
     opponent: 'opponent-1',
-    opponentX: GI_ARENA.right - 3,
+    opponentX: m(2840),
     numbers: ['번호 1', '번호 2'],
-    endsDemo: true,
   },
 ];
+
+/** #8의 첫 전투를 이기면 나오는 열쇠. 기획 담당이 짚은 gi-west-2의 73%(2050), 바닥 위다(PLAN 2.8). 자리값이다. */
+const KEYS: readonly KeyData[] = [{ id: 'scene-8-key', ...onGround(2050, FAR_WEST_FLOOR), duel: DUEL_8 }];
+
+/**
+ * #9 입구의 열쇠 문(PLAN 2.4와 2.8의 [결정], 10절 묶음 파). 세로 통로를 오르면 #7로 들어가는 자리보다 아래에서 위층 복도가 먼저 열려 있어,
+ * 막지 않으면 #7과 #8을 건너뛴다. 문은 복도 입구(7636)에서 80px(0.53m) 안쪽에 세워, 입구 앞 발판(6922~7636)과 #7로 오르는 임시 발판
+ * 셋(WEST_RUNGS)을 막지 않는다. #9의 저장 띠(7936부터)보다 왼쪽이라 문을 지난 뒤에 저장한다.
+ * 위 끝은 위층 복도 그림의 위 끝(-3225, 바닥에서 8.9m)이다. #7로 오르는 임시 발판(바닥에서 2.8m)이나 왼쪽 위 방의 바닥(4.7m)에서
+ * 대시 점프로 오른쪽으로 뛰어도 머리가 약 3.3m 더 오를 뿐이라 넘지 못한다. 열쇠를 지닌 토리가 1.5m 안에 오면 열린다(config의 key.openRange).
+ * 막는 방법(문, 덩굴, 생기는 발판)은 팀이 정하면 바꾼다(PLAN 11.5). 자리는 자리값이다.
+ */
+const KEY_DOOR_X = 7716;
+const KEY_DOORS: readonly KeyDoorData[] = [
+  { id: 'scene-9-door', key: 'scene-8-key', ...at(KEY_DOOR_X, UPPER_FLOOR), width: DOOR.width, height: m(UPPER_FLOOR - -3225) },
+];
+
+/**
+ * 결투장(#10) 바닥. 경기 진행자에게 말을 걸어 문을 열고 윗단(오른쪽 끝 15317)에서 내려서면 "체험판 끝" 화면이다(PLAN 7.9, 10절 묶음 파).
+ * 결투 1을 이기면 뜨던 것을 옮겼다. 처음부터 엔딩까지 늘 끝이 있는 상태를 지키려는 것이고, 묶음 하에서 보스전과 엔딩으로 바꾼다.
+ * 윗단 위의 토리는 들지 않게 위 끝을 결투장 바닥 위 2m에 둔다.
+ */
+const DEMO_END: AreaData = { x: m(15317), y: m(ARENA_FLOOR) - 2, width: m(17779 - 15317), height: 2 };
 
 /** #2의 덩굴 덫이 놓인 자리(피그마 x). 기획 담당이 맵 위에 짚은 오르막 가운데다(PLAN 2.8의 셋째 표, 54%). */
 const TRAP_2_X = -3120;
@@ -594,7 +634,7 @@ const CAMERA_AREAS: readonly CameraAreaData[] = [
   },
 ];
 
-/** 구간 끝의 출구. 다음 구간(승)은 아직 없어서 들어서도 옮기지 않는다. 결투 1을 이기면 체험판이 끝나 지금은 여기까지 오지 않는다. */
+/** 구간 끝의 출구. 다음 구간(승)은 아직 없어서 들어서도 옮기지 않는다. 결투장에 내려서면 체험판이 끝나 지금은 여기까지 오지 않는다. */
 const EXITS: readonly ExitData[] = [{ x: m(17704), y: m(ARENA_FLOOR), width: 1, height: 2, to: 6 }];
 
 export const GI_SECTION: RoomData = {
@@ -611,6 +651,9 @@ export const GI_SECTION: RoomData = {
   events: [],
   traps: TRAPS,
   boulders: BOULDERS,
+  keys: KEYS,
+  keyDoors: KEY_DOORS,
+  demoEnd: DEMO_END,
   npcs: [],
   decor: [],
   backdrops: BACKDROPS,

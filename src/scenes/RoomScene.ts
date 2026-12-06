@@ -178,7 +178,7 @@ export class RoomScene extends Phaser.Scene {
     this.hud.showDialogue(this.sim.dialogue);
     this.showDuel();
     const { tori } = this.sim;
-    this.roomView?.update(view.backdropShade);
+    this.roomView?.update(view.backdropShade, this.paused ? 0 : dt);
     this.duelView?.update(this.paused ? 0 : dt);
     this.eventView?.update(this.paused ? 0 : dt);
     this.hazardView?.update(this.paused ? 0 : dt);
@@ -236,7 +236,10 @@ export class RoomScene extends Phaser.Scene {
     const board = duel?.active
       ? {
           numbers: duel.data.numbers,
-          health: [duel.toriHealth / duel.toriMaxHealth, duel.opponent.health / duel.opponent.maxHealth] as const,
+          // 체력바는 개발자가 튜닝 패널에서 켤 때만 띄운다(duel.healthBars, PLAN 2.3)
+          health: this.session.config.duel.healthBars
+            ? ([duel.toriHealth / duel.toriMaxHealth, duel.opponent.health / duel.opponent.maxHealth] as const)
+            : null,
         }
       : null;
     this.hud.showScoreboard(board);
