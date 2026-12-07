@@ -167,6 +167,9 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     lungeScale: number;
     attackSteer: number;
     hitStopSeconds: number;
+    hitStopMin: number;
+    hitStopMax: number;
+    heavyHitFrom: number;
     reachFactor: number;
     behindPenalty: number;
     switchMargin: number;
@@ -277,6 +280,12 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     shoveLift: number;
     recoverSeconds: number;
     flashSeconds: number;
+    armor: boolean;
+    blockPush: number;
+    blockFlashSeconds: number;
+    blockStrength: number;
+    sendBack: boolean;
+    healOnReturn: boolean;
   };
   launcher: {
     intervalSeconds: number;
@@ -563,6 +572,12 @@ export const DEFAULTS: GameConfig = {
     lungeScale: 1, // 공격하며 칠 쪽으로 내미는 빠르기에 곱한다. 0이면 제자리에서 친다
     attackSteer: 0.3, // 공격하는 동안 이동 입력을 받는 비율. 칠 쪽의 반대로는 움직이지도 돌아서지도 않는다
     hitStopSeconds: 0.05, // 꼬리가 상대를 맞힌 순간 모두 멈추는 시간(히트스톱). 사쿠라이 마사히로가 설명한 손맛의 무게다
+    // 히트스톱은 한 타의 세기에 비례한다(세기 1이 위의 0.05초). 세기는 결투 상대에게는 준 피해를 피해 상한(duel.maxDamage)으로 나눈 값,
+    // 경비 몬스터와 덩굴 벽, 나무상자에게는 깎은 체력(맨꼬리 1)이다. 빈틈이 아니라 피해가 줄어든 타는 짧게, 굳은 상대를 친 타는 길게 멈춘다.
+    // 사쿠라이 마사히로와 스트리트 파이터 5(약, 중, 강 8, 12, 16프레임)처럼 센 타일수록 오래 멈춘다(2026-12-07). 값은 자리값이다.
+    hitStopMin: 0.03,
+    hitStopMax: 0.15,
+    heavyHitFrom: 1.5, // 세기가 이 이상인 타는 화면을 짧게 흔든다(view의 'heavy-hit')
     reachFactor: 2, // 꼬리 길이의 몇 배 안에 있는 것을 잡으러 가는지
     behindPenalty: 0.8, // 등진 쪽에 있는 것은 이만큼 더 먼 것으로 친다
     switchMargin: 0.3, // 노리던 것보다 이만큼 더 가까워야 바꾼다
@@ -684,16 +699,33 @@ export const DEFAULTS: GameConfig = {
     openRange: 1.5, // m. 열쇠를 지닌 토리의 몸통 중심이 문에서 가로로 이 안에 오면 문이 열린다
   },
   // 경비 몬스터(PLAN 2.3, 10절 묶음 거). 자리, 몸의 크기, 체력, 막는 높이는 방 데이터(rooms.ts의 guards)에 있다. 모두 자리값이다.
-  // 피해는 없고 밀어내기만 한다. 토리가 앞에 오면 예고하고, 예고가 끝날 때 아직 가까이 있으면 밀쳐 낸다. 밀친 뒤에는 잠깐 쉰다.
+  // 토리의 체력은 깎지 않는다. 토리가 앞에 오면 예고하고, 예고가 끝날 때 아직 가까이 있으면 밀쳐 낸다. 밀친 뒤에는 잠깐 쉰다.
   guard: {
     noticeRange: 1.6, // m. 토리의 몸통 중심이 몬스터의 앞면에서 이 안에 오면 밀칠 예고를 시작한다
-    windupSeconds: 0.6, // 밀치기 예고. 주황색으로 깜빡이며 뒤로 젖힌다
-    shoveReach: 1.9, // m. 예고가 끝날 때 토리의 몸통 중심이 앞면에서 이 안에 있으면 밀려난다
+    // 밀치기 예고. 주황색으로 깜빡이며 뒤로 젖힌다. 0.6초였는데, 붙어서 꼬리를 휘두르던 토리는 휘두르는 동안 뒤로 물러날 수 없어
+    // 반응이 0.3초 늦으면 피할 수 없었다(2026-12-07 측정). 밀치기에 맞으면 입구로 가게 하면서(sendBack) 늘렸다
+    windupSeconds: 0.8,
+    // m. 예고가 끝날 때 토리의 몸통 중심이 앞면에서 이 안에 있으면 밀려난다. 1.9였는데, 1(#5)의 앞은 긴 발판 끝까지 2.1m라 물러날 자리가
+    // 0.2m뿐이었다. 예고를 시작하는 거리보다 짧게 두어, 예고를 보고 한 걸음 물러나면 헛치게 했다(2026-12-07)
+    shoveReach: 1.3,
     // m/s. 밀려나는 가로 속도. 2.5와 1.5면 서 있던 토리가 약 1.1m 밀려난다. 1(#5)의 앞은 긴 발판 끝까지 2.1m라, 5와 2.5(약 2.7m)로는 떨어졌다
     shovePush: 2.5,
     shoveLift: 1.5, // m/s. 밀려나며 튀어 오르는 속도
     recoverSeconds: 1.2, // 밀친 뒤 다시 예고할 수 있을 때까지. 이때 다가가 치면 된다
     flashSeconds: 0.15, // 맞았을 때 하얗게 번쩍이는 시간
+    // 방어구([제안], 2026-12-07 사용자 지적 "적이 다 무력하다"). 켜면 밀친 뒤 쉬는 동안(recoverSeconds)만 꼬리가 들어가고, 그 밖에는
+    // 꼬리가 튕겨 나며 토리가 조금 밀려난다. 끄기 전에는 다가가 공격만 연타해도 1은 3.5~5.6초, 2는 1.9~2.5초에 쓰러졌다.
+    // 켜면 예고(주황 깜빡임)를 보고 물러났다가 쉬는 틈에 들어가 친다. 끄면 묶음 거의 동작(언제든 맞는다)이다.
+    // 켠 뒤로는 연타하면 1.6초 만에 밀쳐 나 입구로 가고, 예고를 보고 물러났다가 쉬는 틈에 치면 다섯 무기 모두 밀쳐 나지 않고
+    // 1은 4~8초, 2는 2~4초에 쓰러졌다(2026-12-07 측정, tests/guards.test.ts).
+    armor: true,
+    blockPush: 2, // m/s. 꼬리가 튕겨 날 때 토리가 몬스터 반대쪽으로 밀려나는 가로 속도. 서 있던 토리가 약 0.3m 밀린다(2026-12-07 측정)
+    blockFlashSeconds: 0.12, // 튕길 때 몬스터가 회색으로 번쩍이는 시간
+    blockStrength: 0.6, // 튕길 때의 히트스톱 세기(auto.hitStopSeconds에 곱한다. 최소값보다 짧으면 최소값)
+    // 밀치기에 맞으면 구르는 바위처럼 그 장면(방 데이터 guards의 scene)의 입구로 돌아간다([제안]). 끄면 밀려나기만 한다(묶음 거).
+    // #5는 입구에서 몬스터 앞까지 가로 5.2m에 긴 발판을 오르고, #7은 가로 4.9m다.
+    sendBack: true,
+    healOnReturn: false, // 켜면 입구로 돌아갈 때 몬스터의 체력도 다시 꽉 찬다. 끄면 깎인 채 남는다
   },
   // 저절로 덩굴을 쏘는 장치(PLAN 2.3, 10절 묶음 너). 장치마다의 자리, 쏘는 쪽, 날아가는 거리는 방 데이터(rooms.ts의 launchers)에 있다.
   // 덩굴은 보스의 덩굴(bossVine)과 같은 코드로 날아가고, 길에는 체력이 없어 맞으면 묶이기만 한다(PLAN 2.3). 모두 자리값이다.
@@ -975,6 +1007,9 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'auto.lungeScale': { label: '공격하며 내밀기 배율', min: 0, max: 3, step: 0.1 },
   'auto.attackSteer': { label: '공격 중 이동 비율', min: 0, max: 1, step: 0.05 },
   'auto.hitStopSeconds': { label: '히트스톱 (초)', min: 0, max: 0.2, step: 0.01 },
+  'auto.hitStopMin': { label: '히트스톱 최소 (초)', min: 0, max: 0.2, step: 0.01 },
+  'auto.hitStopMax': { label: '히트스톱 최대 (초)', min: 0, max: 0.4, step: 0.01 },
+  'auto.heavyHitFrom': { label: '화면 흔들 세기', min: 0.1, max: 5, step: 0.1 },
   'auto.reachFactor': { label: '잡으러 가는 거리 배율', min: 0.5, max: 3, step: 0.05 },
   'auto.behindPenalty': { label: '등진 쪽 거리 더하기 (m)', min: 0, max: 3, step: 0.05 },
   'auto.switchMargin': { label: '대상 바꾸기 여유 (m)', min: 0, max: 2, step: 0.05 },
@@ -1056,6 +1091,12 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'guard.shoveLift': { label: '튀어 오르는 속도 (m/s)', min: 0, max: 10, step: 0.5 },
   'guard.recoverSeconds': { label: '밀친 뒤 쉬는 시간 (초)', min: 0, max: 5, step: 0.05 },
   'guard.flashSeconds': { label: '맞았을 때 번쩍임 (초)', min: 0, max: 1, step: 0.01 },
+  'guard.armor': { label: '쉬는 틈에만 맞기(방어구)' },
+  'guard.blockPush': { label: '튕길 때 밀려나는 속도 (m/s)', min: 0, max: 10, step: 0.1 },
+  'guard.blockFlashSeconds': { label: '튕길 때 번쩍임 (초)', min: 0, max: 1, step: 0.01 },
+  'guard.blockStrength': { label: '튕길 때 멈춤 세기', min: 0, max: 3, step: 0.05 },
+  'guard.sendBack': { label: '밀치기에 맞으면 입구로' },
+  'guard.healOnReturn': { label: '입구로 가면 체력 회복' },
   'launcher.intervalSeconds': { label: '쏘는 간격 (초)', min: 0.5, max: 10, step: 0.1 },
   'launcher.windupSeconds': { label: '쏘기 전 예고 (초)', min: 0.1, max: 3, step: 0.05 },
   'launcher.speed': { label: '날아가는 속도 (m/s)', min: 1, max: 20, step: 0.1 },

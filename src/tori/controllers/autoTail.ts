@@ -34,6 +34,10 @@ export class AutoTail implements TailController {
 
   private striking = false;
 
+  recoil(): void {
+    this.player?.recoil();
+  }
+
   update(input: InputState, context: TailContext): TailCommand {
     const { tori, config } = context;
     this.target = null;

@@ -21,6 +21,8 @@ const GUARD_COLORS = {
   warn: 0xff8a3d,
   open: 0xe8c3ae,
   hurt: 0xffffff,
+  /** 꼬리가 방어구에 튕겼을 때. 하얀 번쩍임(맞음)과 구분되는 회색이다. */
+  block: 0x8d9399,
   fallen: 0x6e4a3c,
   eye: 0x20262d,
   edge: 0x14110f,
@@ -29,7 +31,7 @@ const EDGE = 0.035;
 /** 예고 중 색이 바뀌는 빠르기(1초에 몇 번). 결투 상대와 같다. */
 const WARN_HZ = 8;
 /** 예고 끝에 젖히는 거리와 웅크리는 높이, 밀칠 때 앞으로 숙이는 거리(m), 밀치는 자세를 보여 주는 시간(초) */
-const POSE = { windupLean: 0.2, windupCrouch: 0.16, shoveLean: 0.25, shoveSeconds: 0.25 };
+const POSE = { windupLean: 0.2, windupCrouch: 0.16, shoveLean: 0.25, shoveSeconds: 0.25, hitLean: 0.12 };
 /** 밀치는 팔의 굵기, 붙는 높이(몸 높이에 대한 비율), 뻗는 길이(m) */
 const ARM = { thickness: 0.24, height: 0.55, reach: 0.7 };
 /** 쓰러져 넘어가는 시간과 그 뒤 흐려져 사라지는 시간(초) */
@@ -116,28 +118,33 @@ export class GuardView {
     }
   }
 
-  /** 단계마다의 자세와 색. 예고 동안 깜빡이며 젖히고, 밀칠 때 팔을 뻗고, 쉬는 동안은 흐린 색이다. */
+  /**
+   * 단계마다의 자세와 색. 예고 동안 깜빡이며 젖히고, 밀칠 때 팔을 뻗고, 쉬는 동안은 흐린 색이다. 방어구(config의 guard.armor)를
+   * 두르면 흐린 색일 때만 꼬리가 들어간다. 맞으면 하얗게 번쩍이며 조금 젖히고, 꼬리가 튕기면 회색으로 번쩍이고 꿈쩍하지 않는다.
+   */
   private look(guard: Guard): { lean: number; crouch: number; color: number; arm: number } {
-    const { phase, elapsed, flash, data } = guard;
+    const { phase, elapsed, flash, blocked, data } = guard;
     const { guard: values } = this.config;
     const hurt = flash > 0;
+    // 맞은 순간 뒤로 젖혔다가 번쩍임이 끝나며 돌아온다
+    const recoil = hurt ? -data.facing * POSE.hitLean * (flash / Math.max(values.flashSeconds, 1e-3)) : 0;
+    const tint = (color: number): number => (hurt ? GUARD_COLORS.hurt : blocked > 0 ? GUARD_COLORS.block : color);
     switch (phase) {
       case 'windup': {
         const t = smooth(elapsed / Math.max(values.windupSeconds, 1e-3));
         const on = Math.floor(elapsed * WARN_HZ * 2) % 2 === 0;
-        const color = hurt ? GUARD_COLORS.hurt : on ? GUARD_COLORS.warn : GUARD_COLORS.body;
-        return { lean: -data.facing * POSE.windupLean * t, crouch: POSE.windupCrouch * t, color, arm: -0.1 * t };
+        const color = tint(on ? GUARD_COLORS.warn : GUARD_COLORS.body);
+        return { lean: -data.facing * POSE.windupLean * t + recoil, crouch: POSE.windupCrouch * t, color, arm: -0.1 * t };
       }
       case 'recover': {
-        // 밀친 직후에는 앞으로 숙이며 팔을 뻗고, 그 뒤로는 흐린 색으로 쉰다
+        // 밀친 직후에는 앞으로 숙이며 팔을 뻗고, 그 뒤로는 쉰다. 쉬는 동안 내내 흐린 색이라 그때 치면 된다는 것이 보인다
         const t = 1 - smooth(elapsed / POSE.shoveSeconds);
-        const color = hurt ? GUARD_COLORS.hurt : t > 0 ? GUARD_COLORS.body : GUARD_COLORS.open;
-        return { lean: data.facing * POSE.shoveLean * t, crouch: 0, color, arm: ARM.reach * t };
+        return { lean: data.facing * POSE.shoveLean * t + recoil, crouch: 0, color: tint(GUARD_COLORS.open), arm: ARM.reach * t };
       }
       case 'down':
         return { lean: 0, crouch: 0, color: GUARD_COLORS.fallen, arm: 0 };
       default:
-        return { lean: 0, crouch: 0, color: hurt ? GUARD_COLORS.hurt : GUARD_COLORS.body, arm: 0 };
+        return { lean: recoil, crouch: 0, color: tint(GUARD_COLORS.body), arm: 0 };
     }
   }
 

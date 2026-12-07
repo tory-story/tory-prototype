@@ -18,6 +18,11 @@ export interface Strike extends Point {
   step: number;
   /** 상대에게 준 피해. 물건을 쳤으면 0이다. */
   damage: number;
+  /**
+   * 한 타의 세기. 히트스톱이 이것에 비례한다(config의 auto.hitStopSeconds가 세기 1). 결투 상대는 준 피해를 피해 상한(duel.maxDamage)으로
+   * 나눈 값, 경비 몬스터와 덩굴 벽, 나무상자는 깎은 체력(맨꼬리 1)이다. 물건을 쳤으면 0이라 멈추지 않는다.
+   */
+  strength: number;
 }
 
 /**
@@ -89,7 +94,7 @@ export class Strikes {
       // 튕겨 나가는 동안 토리의 몸에 다시 걸리지 않게 잠깐 지나가게 한다
       object.collider.setCollisionGroups(collisionGroups('Held'));
       this.flying.add(object);
-      this.remember({ ...links[link].center, speed, step, damage: 0 });
+      this.remember({ ...links[link].center, speed, step, damage: 0, strength: 0 });
     });
   }
 
@@ -122,7 +127,7 @@ export class Strikes {
       const push = Math.min(duel.maxPush, duel.strikePush * speed);
       const dealt = foe.hurt(damage, push, tori.position.x);
       this.cooldown.set(foe, duel.strikeCooldownSeconds);
-      this.remember({ ...links[link].center, speed, step, damage: dealt });
+      this.remember({ ...links[link].center, speed, step, damage: dealt, strength: dealt / duel.maxDamage });
     });
   }
 

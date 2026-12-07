@@ -37,6 +37,8 @@ const MAX_VIEW_SECONDS = 0.1;
 const CUT_SHAKE = { ms: 150, intensity: 0.004 };
 /** 결투 연출의 자리표시: 토리가 맞으면 짧게, 쓰러지면 길게 흔들린다(ms, 세기) */
 const HURT_SHAKE = { ms: 120, intensity: 0.006 };
+/** 센 타(세기가 config의 auto.heavyHitFrom 이상: 굳은 상대를 친 타, 센 무기)를 맞혔을 때. 맞는 쪽보다 약하게 흔든다. */
+const HEAVY_HIT_SHAKE = { ms: 100, intensity: 0.004 };
 const DOWN_SHAKE = { ms: 300, intensity: 0.01 };
 /** 엔딩이 정해진 뒤(이긴 뒤 대사를 닫거나, 쓰러진 채 카운트가 끝난 뒤) 엔딩의 선택지를 띄울 때까지(ms) */
 const FINALE_DELAY_MS = 1200;
@@ -231,6 +233,7 @@ export class RoomScene extends Phaser.Scene {
     for (const event of this.sim.drainEvents()) {
       if (event === 'cut') camera.shake(CUT_SHAKE.ms, CUT_SHAKE.intensity);
       else if (event === 'tori-hurt' || event === 'boulder-hit') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
+      else if (event === 'heavy-hit') camera.shake(HEAVY_HIT_SHAKE.ms, HEAVY_HIT_SHAKE.intensity);
       else if (event === 'down') camera.shake(DOWN_SHAKE.ms, DOWN_SHAKE.intensity);
       else if (event === 'pinned' || event === 'event-land' || event === 'guard-down' || event === 'wall-open')
         camera.shake(DROP_SHAKE.ms, DROP_SHAKE.intensity);

@@ -11,6 +11,10 @@ const STRIKE_COLOR = 0xfff2c0;
 /** 타격 자국이 남는 스텝 수 */
 const STRIKE_STEPS = 10;
 const STRIKE_RADIUS = { from: 0.12, to: 0.45 };
+/** 방어구에 튕긴 타의 고리 색(피해 0, 세기 있음) */
+const BLOCK_COLOR = 0x9aa0a6;
+/** 한 타의 세기(sim/strike.ts의 Strike.strength)에 따라 고리를 키우는 폭. 세기 1이 1배이고, 줄어든 타는 작게, 센 타는 크게 퍼진다. */
+const STRIKE_SIZE = { base: 0.7, perStrength: 0.3, max: 1.6 };
 const CUT_COLOR = 0xff6b6b;
 const CUT_RADIUS = 0.16;
 
@@ -40,9 +44,13 @@ export class TailOverlay {
       g.fillStyle(TARGET_COLOR, 0.8).fillCircle(toPx(controller.target.x), toPx(controller.target.y), 2);
     }
 
-    for (const { x, y, step } of strikes.recent) {
+    for (const { x, y, step, damage, strength } of strikes.recent) {
       const t = (stepCount - step) / STRIKE_STEPS;
-      if (t < 1) this.ring({ x, y }, STRIKE_RADIUS.from + (STRIKE_RADIUS.to - STRIKE_RADIUS.from) * t, STRIKE_COLOR, 1 - t);
+      if (t >= 1) continue;
+      // 센 타일수록 고리가 크게 퍼진다. 물건을 친 타(세기 0)는 예전 크기다. 방어구에 튕긴 타는 회색이다.
+      const size = strength > 0 ? Math.min(STRIKE_SIZE.max, STRIKE_SIZE.base + STRIKE_SIZE.perStrength * strength) : 1;
+      const color = damage <= 0 && strength > 0 ? BLOCK_COLOR : STRIKE_COLOR;
+      this.ring({ x, y }, (STRIKE_RADIUS.from + (STRIKE_RADIUS.to - STRIKE_RADIUS.from) * t) * size, color, 1 - t);
     }
     this.drawCutHold();
   }

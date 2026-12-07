@@ -244,6 +244,16 @@ export class Hazards {
   }
 
   /**
+   * 길의 다른 것(경비 몬스터의 밀치기)에 맞아 바위에 맞았을 때처럼 장면 입구로 돌아간다. 화면이 어두워지는 동안 입력을 막고,
+   * returnSeconds 뒤에 Simulation이 방을 다시 만든다. 이미 돌아가는 중이면 그대로 둔다.
+   */
+  sendBack(scene: number): void {
+    if (this.returnScene !== null) return;
+    this.returnScene = scene;
+    this.returnElapsed = 0;
+  }
+
+  /**
    * 물리 스텝 직전. input은 막기 전의 입력이다(깔려 있어도 버둥거림은 읽는다). canCut은 자를 구간이 남았는지다.
    * 버둥거림 게이지가 다 찬 스텝에 true를 준다. 그때 자르는 것은 Simulation이 한다.
    */

@@ -551,8 +551,9 @@ const GUARDS: readonly GuardData[] = [
     blockHeight: m(LONG_PLATFORM.top + 473),
     health: 5.5,
     facing: -1,
+    scene: 5,
   },
-  { id: 'scene-7-guard', ...onGround(5120, WEST_FLOOR), ...GUARD_SIZE, blockHeight: DOOR.height, health: 2.7, facing: 1 },
+  { id: 'scene-7-guard', ...onGround(5120, WEST_FLOOR), ...GUARD_SIZE, blockHeight: DOOR.height, health: 2.7, facing: 1, scene: 7 },
 ];
 
 /** #8의 첫 전투를 이기면 나오는 열쇠. 기획 담당이 짚은 gi-west-2의 73%(2050), 바닥 위다(PLAN 2.8). 자리값이다. */

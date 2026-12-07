@@ -1,16 +1,18 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
+import type { GameConfig } from '../src/config/defaults';
 import { WEAPON_IDS, weaponStats } from '../src/config/weapons';
 import type { WeaponId } from '../src/config/weapons';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
 import type { GuardData, RoomData } from '../src/rooms/rooms';
-import { arrivalState } from '../src/rooms/scenes';
+import { arrivalState, findScene } from '../src/rooms/scenes';
 import type { Guard } from '../src/sim/guards';
 import { createInputState } from '../src/sim/inputState';
 import type { InputState } from '../src/sim/inputState';
 import { hitSegments } from '../src/sim/strike';
 import { Simulation } from '../src/sim/simulation';
+import type { SimEvent } from '../src/sim/simulation';
 import { AutoTail } from '../src/tori/controllers/autoTail';
 import { groundWeapons } from '../src/sim/weapons';
 import type { GameState } from '../src/state/gameState';
@@ -36,9 +38,20 @@ function guardData(id: string): GuardData {
 /** 몬스터 앞면(토리 쪽)의 x */
 const frontOf = ({ x, width, facing }: GuardData): number => x + (facing * width) / 2;
 
-/** 몬스터 앞 distance(m)에 선 토리. 몸통 중심이 땅 위 0.5m다. */
-function inFront(guard: GuardData, distance: number, initial: Partial<GameState> = AFTER_CUT, room: RoomData = GI_SECTION): Simulation {
-  const sim = new Simulation(cloneConfig(DEFAULTS), room, 'B', initial);
+/** 덫과 바위를 뺀 방. 2의 뒤(왼쪽)에는 #7의 덩굴 덫이 깔려 있어(묶음 너) 걸어 지나가면 묶인다. */
+const NO_HAZARDS: RoomData = { ...GI_SECTION, traps: [], boulders: [] };
+
+/** 몬스터 앞 distance(m)에 선 토리. 몸통 중심이 땅 위 0.5m다. guard는 config의 guard에서 바꿀 값이다. */
+function inFront(
+  guard: GuardData,
+  distance: number,
+  initial: Partial<GameState> = AFTER_CUT,
+  room: RoomData = GI_SECTION,
+  values: Partial<GameConfig['guard']> = {},
+): Simulation {
+  const config = cloneConfig(DEFAULTS);
+  Object.assign(config.guard, values);
+  const sim = new Simulation(config, room, 'B', initial);
   sim.enterRoom(room, { x: frontOf(guard) + guard.facing * distance, y: guard.y - 0.5 });
   return sim;
 }
@@ -52,22 +65,70 @@ function guardIn(sim: Simulation, id: string): Guard {
 /** 몸통 중심이 몬스터의 앞면에서 몬스터 쪽으로 얼마나 떨어져 있는지(m). 음수면 앞면을 넘었다. */
 const gap = (sim: Simulation, guard: GuardData): number => (sim.tori.position.x - frontOf(guard)) * guard.facing;
 
+/** 몬스터를 상대한 결과: 맞힌 수, 꼬리가 튕긴 수, 밀쳐 난 수, 장면 입구로 돌아간 수 */
+interface Tally {
+  hits: number;
+  blocks: number;
+  shoves: number;
+  backs: number;
+}
+
+/** 이번 스텝의 사건을 센다 */
+function count(sim: Simulation, tally: Tally): void {
+  for (const event of sim.drainEvents()) {
+    if (event === 'guard-hit') tally.hits += 1;
+    else if (event === 'guard-block') tally.blocks += 1;
+    else if (event === 'guard-shove') tally.shoves += 1;
+    else if (event === 'back-to-entry') tally.backs += 1;
+  }
+}
+
 /**
- * 몬스터를 친다. 몸통 중심이 앞면에서 reach보다 멀면 다가가고, 가까우면 서서 0.25초마다 공격을 누른다(1타와 2타가 이어진다).
- * 밀쳐 나면 다시 다가간다. 쓰러지거나, stop이 참이 되거나, seconds가 지나면 멈춘다. 맞힌 횟수를 준다.
+ * 몬스터를 예고로 끌어내고 쉬는 틈에 친다(config의 guard.armor). 예고를 시작하는 거리 안으로 들어가 서고, 예고를 보면 밀치기가 닿지 않는
+ * 거리까지 물러난다. 밀친 뒤 쉬는 동안에는 다가가, 몸통 중심이 앞면에서 reach 안이면 서서 0.25초마다 공격을 누른다(1타와 2타가 이어진다).
+ * 쓰러지거나, stop이 참이 되거나, seconds가 지나면 멈춘다.
  */
-function fight(sim: Simulation, guard: GuardData, seconds = 40, stop: () => boolean = () => false, reach = 0.75): number {
+function fight(sim: Simulation, guard: GuardData, seconds = 40, stop: () => boolean = () => false, reach = 0.75): Tally {
+  const { noticeRange, shoveReach } = DEFAULTS.guard;
+  const toward = -guard.facing;
   const input = createInputState();
-  let hits = 0;
+  const tally = { hits: 0, blocks: 0, shoves: 0, backs: 0 };
   for (let i = 0; i < Math.round(seconds / FIXED_DT); i += 1) {
-    const near = gap(sim, guard) <= reach;
-    input.moveX = near ? 0 : -guard.facing;
-    input.pressed.attack = near && i % 15 === 0;
+    const distance = gap(sim, guard);
+    const { phase } = guardIn(sim, guard.id);
+    input.pressed = createInputState().pressed;
+    if (phase === 'recover') {
+      const near = distance <= reach;
+      input.moveX = near ? 0 : toward;
+      input.pressed.attack = near && i % 15 === 0;
+    } else if (phase === 'windup') input.moveX = distance < shoveReach + 0.3 ? -toward : 0;
+    else input.moveX = distance > noticeRange - 0.2 ? toward : 0;
     sim.step(input);
-    hits += sim.drainEvents().filter((event) => event === 'guard-hit').length;
+    count(sim, tally);
     if (sim.state.guardsDown.includes(guard.id) || stop()) break;
   }
-  return hits;
+  return tally;
+}
+
+/** 걸어가 공격만 연타한다. 몸통 중심이 앞면에서 0.75m 안이면 서서 0.1초마다 공격을 누른다. 장면 입구로 돌아가거나 seconds가 지나면 멈춘다. */
+function mash(sim: Simulation, guard: GuardData, seconds = 10): Tally {
+  const input = createInputState();
+  const tally = { hits: 0, blocks: 0, shoves: 0, backs: 0 };
+  for (let i = 0; i < Math.round(seconds / FIXED_DT) && tally.backs === 0; i += 1) {
+    const near = gap(sim, guard) <= 0.75;
+    input.moveX = near ? 0 : -guard.facing;
+    input.pressed.attack = near && i % 6 === 0;
+    sim.step(input);
+    count(sim, tally);
+  }
+  return tally;
+}
+
+/** 경비 몬스터가 선 장면의 들어서는 자리 */
+function entryOf(guard: GuardData): { x: number; y: number } {
+  const scene = findScene(GI_SECTION, guard.scene ?? -1);
+  if (!scene) throw new Error(`${guard.id}의 장면이 방 데이터에 없다`);
+  return scene.entry;
 }
 
 /** 키를 누른 채 steps 스텝 진행한다. press는 그 스텝에 누른 순간으로 칠 키다. */
@@ -111,11 +172,11 @@ describe('경비 몬스터(묶음 거)', () => {
       expect(closest).toBeGreaterThan(0);
     });
 
-    it(`${guard.id}: 맨꼬리로 정한 횟수만큼 치면 쓰러지고 길이 열린다`, () => {
-      // 2의 뒤(왼쪽)에는 #7의 덩굴 덫이 깔려 있어(묶음 너) 걸어 지나가면 묶인다. 길이 열렸는지만 보려고 덫과 바위를 뺀 방에서 잰다.
-      const sim = inFront(guard, 2, AFTER_CUT, { ...GI_SECTION, traps: [], boulders: [] });
-      const hits = fight(sim, guard);
-      expect({ hits, down: sim.state.guardsDown }).toEqual({ hits: guard.id === GUARD_1.id ? 6 : 3, down: [guard.id] });
+    it(`${guard.id}: 예고를 끌어내 피하고 쉬는 틈에 맨꼬리로 정한 횟수만큼 치면, 밀쳐 나지 않고 쓰러뜨려 길이 열린다`, () => {
+      // 길이 열렸는지만 보려고 덫과 바위를 뺀 방에서 잰다
+      const sim = inFront(guard, 2, AFTER_CUT, NO_HAZARDS);
+      const { hits, shoves } = fight(sim, guard);
+      expect({ hits, shoves, down: sim.state.guardsDown }).toEqual({ hits: guard.id === GUARD_1.id ? 6 : 3, shoves: 0, down: [guard.id] });
       expect(guardIn(sim, guard.id).blocking).toBe(false);
       // 쓰러진 자리를 걸어서 지나간다
       hold(sim, Math.round(2.5 / FIXED_DT), (input) => {
@@ -125,12 +186,68 @@ describe('경비 몬스터(묶음 거)', () => {
     });
   }
 
-  it('몬스터에게 밀려나도 쓰러지지 않고 체력도 깎이지 않으며, 1은 긴 발판에서 떨어뜨리지 않는다', () => {
+  for (const guard of [GUARD_1, GUARD_2]) {
+    it(`${guard.id}: 다가가 공격만 연타하면 꼬리가 튕겨 체력이 그대로이고, 밀치기에 맞아 장면 입구로 돌아간다`, () => {
+      const sim = inFront(guard, 2, AFTER_CUT, NO_HAZARDS);
+      const tally = mash(sim, guard);
+      expect(tally).toMatchObject({ hits: 0, shoves: 1, backs: 1 });
+      expect(tally.blocks).toBeGreaterThan(0);
+      expect(guardIn(sim, guard.id).health).toBe(guard.health);
+      const entry = entryOf(guard);
+      expect(Math.abs(sim.tori.position.x - entry.x)).toBeLessThan(0.3);
+      // 방어구를 끄면 연타가 들어간다
+      expect(mash(inFront(guard, 2, AFTER_CUT, NO_HAZARDS, { armor: false }), guard).hits).toBeGreaterThan(0);
+    });
+  }
+
+  it('꼬리가 튕기면 토리가 몬스터 반대쪽으로 조금 밀려난다', () => {
+    // 밀치기에 밀려난 거리가 섞이지 않게 예고를 길게 둔다
+    const sim = inFront(GUARD_2, 0.5, AFTER_CUT, NO_HAZARDS, { windupSeconds: 3 });
+    const tally = { hits: 0, blocks: 0, shoves: 0, backs: 0 };
+    let start = 0;
+    let blockedAt = -1;
+    let farthest = 0;
+    // 몬스터 쪽을 본 뒤 공격을 누르고, 튕긴 뒤로는 키를 놓고 0.4초 본다
+    for (let i = 0; i < 120 && (blockedAt < 0 || i - blockedAt < 24); i += 1) {
+      hold(sim, 1, (input) => {
+        input.moveX = i < 3 ? -GUARD_2.facing : 0;
+        input.pressed.attack = blockedAt < 0 && i > 3 && i % 6 === 0;
+      });
+      count(sim, tally);
+      if (blockedAt < 0 && tally.blocks > 0) {
+        blockedAt = i;
+        start = gap(sim, GUARD_2);
+      }
+      if (blockedAt >= 0) farthest = Math.max(farthest, gap(sim, GUARD_2) - start);
+    }
+    expect(tally).toMatchObject({ blocks: 1, shoves: 0 });
+    expect(farthest).toBeGreaterThan(0.2);
+    expect(farthest).toBeLessThan(0.8);
+  });
+
+  it('밀치기에 맞아 입구로 돌아가도 몬스터가 입은 피해는 남는다(guard.healOnReturn을 켜면 다시 꽉 찬다)', () => {
+    for (const healOnReturn of [false, true]) {
+      const sim = inFront(GUARD_2, 2, AFTER_CUT, NO_HAZARDS, { healOnReturn });
+      expect(fight(sim, GUARD_2, 10, () => guardIn(sim, GUARD_2.id).health < GUARD_2.health).hits).toBe(1);
+      const left = guardIn(sim, GUARD_2.id).health;
+      // 키를 놓고 서 있으면 쉬는 틈이 끝난 뒤 예고하고 밀친다
+      const tally = { hits: 0, blocks: 0, shoves: 0, backs: 0 };
+      for (let i = 0; i < Math.round(4 / FIXED_DT) && tally.backs === 0; i += 1) {
+        hold(sim, 1, () => undefined);
+        count(sim, tally);
+      }
+      expect(tally).toMatchObject({ shoves: 1, backs: 1 });
+      expect(guardIn(sim, GUARD_2.id).health).toBe(healOnReturn ? GUARD_2.health : left);
+    }
+  });
+
+  it('밀치기에 맞으면 입구로 가는 설정(guard.sendBack)을 끄면 밀려나기만 하고, 쓰러지지 않고 체력도 깎이지 않으며, 1은 긴 발판에서 떨어뜨리지 않는다', () => {
     for (const guard of [GUARD_1, GUARD_2]) {
-      const sim = inFront(guard, 0.5);
+      const sim = inFront(guard, 0.5, AFTER_CUT, GI_SECTION, { sendBack: false });
       const events: string[] = [];
       hold(sim, Math.round(2 / FIXED_DT), () => events.push(...sim.drainEvents()));
       expect(events).toContain('guard-shove');
+      expect(events).not.toContain('back-to-entry');
       expect(events).not.toContain('tori-hurt');
       expect(sim.tori.downed).toBe(false);
       expect(sim.duel).toBeNull();
@@ -145,7 +262,7 @@ describe('경비 몬스터(묶음 거)', () => {
   });
 
   it('밀치기는 예고(guard.windupSeconds)가 끝난 뒤에만 온다', () => {
-    const sim = inFront(GUARD_2, 0.5);
+    const sim = inFront(GUARD_2, 0.5, AFTER_CUT, GI_SECTION, { sendBack: false });
     const guard = guardIn(sim, GUARD_2.id);
     let windup = 0;
     const shoves: number[] = [];
@@ -158,14 +275,49 @@ describe('경비 몬스터(묶음 거)', () => {
   });
 
   it('무기를 달면 2를 더 빨리 쓰러뜨린다: 근접 강타 무기로 2번, 빠른 무기로 4번', () => {
-    expect(fight(inFront(GUARD_2, 2, { ...AFTER_CUT, weapon: 'heavy' }), GUARD_2)).toBe(2);
-    expect(fight(inFront(GUARD_2, 2, { ...AFTER_CUT, weapon: 'quick' }), GUARD_2)).toBe(4);
+    expect(fight(inFront(GUARD_2, 2, { ...AFTER_CUT, weapon: 'heavy' }, NO_HAZARDS), GUARD_2).hits).toBe(2);
+    expect(fight(inFront(GUARD_2, 2, { ...AFTER_CUT, weapon: 'quick' }, NO_HAZARDS), GUARD_2).hits).toBe(4);
   });
 
   it('꼬리를 세 번 자른 뒤(밑동만 남아도) 무기를 달고 쳐서 쓰러뜨린다', () => {
-    const sim = inFront(GUARD_2, 2, { rewinds: FULL, sectionsLeft: 0, weapon: 'heavy' });
-    expect(fight(sim, GUARD_2)).toBe(2);
+    const sim = inFront(GUARD_2, 2, { rewinds: FULL, sectionsLeft: 0, weapon: 'heavy' }, NO_HAZARDS);
+    expect(fight(sim, GUARD_2).hits).toBe(2);
     expect(sim.state.guardsDown).toEqual([GUARD_2.id]);
+  });
+
+  it('센 타일수록 오래 멈춘다(히트스톱): 맨꼬리 0.05초, 근접 강타 무기 0.07초, 튕긴 꼬리는 가장 짧게', () => {
+    const { hitStopSeconds, hitStopMin, hitStopMax } = DEFAULTS.auto;
+    const stopSteps = (strength: number): number =>
+      Math.round(Math.min(hitStopMax, Math.max(hitStopMin, hitStopSeconds * strength)) / FIXED_DT);
+    /** 맞힌(튕긴) 스텝 뒤로 시뮬레이션이 멈춘 스텝 수 */
+    const frozenAfter = (sim: Simulation, event: SimEvent, attack: (i: number) => boolean): number => {
+      for (let i = 0; i < 600; i += 1) {
+        hold(sim, 1, (input) => {
+          input.moveX = i < 3 || gap(sim, GUARD_2) > 0.75 ? -GUARD_2.facing : 0;
+          input.pressed.attack = attack(i);
+        });
+        if (!sim.drainEvents().includes(event)) continue;
+        let still = 0;
+        for (let at = sim.stepCount; still < 30; still += 1) {
+          hold(sim, 1, () => undefined);
+          if (sim.stepCount !== at) break;
+          at = sim.stepCount;
+        }
+        return still;
+      }
+      throw new Error(`${event}가 오지 않았다`);
+    };
+    // 쉬는 틈에 친 타
+    for (const weapon of [null, 'heavy'] as const) {
+      const sim = inFront(GUARD_2, 2, { ...AFTER_CUT, weapon }, NO_HAZARDS);
+      fight(sim, GUARD_2, 10, () => guardIn(sim, GUARD_2.id).phase === 'recover');
+      const steps = frozenAfter(sim, 'guard-hit', (i) => gap(sim, GUARD_2) <= 0.75 && i % 15 === 0);
+      expect(steps).toBe(stopSteps(weaponStats(DEFAULTS, weapon).damage));
+    }
+    // 방어구에 튕긴 타
+    const sim = inFront(GUARD_2, 0.5, AFTER_CUT, NO_HAZARDS);
+    expect(frozenAfter(sim, 'guard-block', (i) => i > 3 && i % 6 === 0)).toBe(stopSteps(DEFAULTS.guard.blockStrength));
+    expect(stopSteps(DEFAULTS.guard.blockStrength)).toBeLessThan(stopSteps(1));
   });
 });
 
@@ -244,7 +396,7 @@ describe('무기(묶음 거)', () => {
     for (const kind of WEAPON_IDS) {
       const sim = inFront(GUARD_1, 2, { ...AFTER_CUT, weapon: kind });
       const guard = guardIn(sim, GUARD_1.id);
-      expect(fight(sim, GUARD_1, 10, () => guard.health < GUARD_1.health)).toBe(1);
+      expect(fight(sim, GUARD_1, 10, () => guard.health < GUARD_1.health).hits).toBe(1);
       expect(GUARD_1.health - guard.health).toBeCloseTo(table[kind][0], 6);
     }
   });

@@ -56,6 +56,7 @@ export type SimEvent =
   | 'no-room'
   | 'back-to-entry'
   | 'weapon-taken'
+  | 'heavy-hit'
   | DuelEvent
   | HazardEvent
   | KeyEvent
@@ -366,7 +367,11 @@ export class Simulation {
     this.holdCutKey(input);
     this.handleTalk(input);
     this.stepDuels(input);
-    if (!this.sequence.active && !this.waking) this.room.guards.act(this.tori, this.config);
+    if (!this.sequence.active && !this.waking) {
+      // 밀치기에 맞으면 바위에 맞았을 때처럼 장면 입구로 돌아간다(config의 guard.sendBack)
+      const back = this.room.guards.act(this.tori, this.config);
+      if (back !== null) this.room.hazards.sendBack(back);
+    }
     if (this.room.hazards.beforeStep(this.tori, input, canCut(this.state))) this.cutTail();
     this.room.releaseHanging(this.tori.position.x);
     const live = this.liveInput(input);
@@ -390,13 +395,19 @@ export class Simulation {
     this.room.hazards.cutVines(touches);
     // 경비 몬스터, 덩굴 벽, 나무상자는 한 번 휘두를 때 한 번 맞는다. 맨꼬리의 한 번이 1이다(PLAN 2.3, 2.7)
     const step = this.stepCount;
-    const mark = (at: Point): void => this.strikes.mark({ ...at, speed: config.hit.minSpeed, step, damage: power });
-    this.room.guards.strike(touches, swinging, power, this.state, config, mark);
+    const mark = (at: Point): void =>
+      this.strikes.mark({ ...at, speed: config.hit.minSpeed, step, damage: power, strength: power });
+    const guardMark = (at: Point, outcome: 'hit' | 'blocked', facing: number): void => {
+      if (outcome === 'hit') return mark(at);
+      // 방어구에 튕겼다. 짧게 멈추고, 토리가 몬스터 반대쪽으로 조금 밀려난다(config의 guard.armor)
+      this.strikes.mark({ ...at, speed: config.hit.minSpeed, step, damage: 0, strength: config.guard.blockStrength });
+      tori.knockback(facing, config.guard.blockPush, 0);
+      this.controller.recoil?.();
+    };
+    this.room.guards.strike(touches, swinging, power, this.state, config, guardMark);
     this.room.breakables.tick();
     this.room.breakables.strike(touches, swinging, power, this.state, config, mark);
-    if (this.strikes.recent.some((strike) => strike.step === this.stepCount && strike.damage > 0)) {
-      this.frozen = Math.round(config.auto.hitStopSeconds / FIXED_DT);
-    }
+    this.hitStop(config);
     for (const duel of this.room.duels) duel.afterStep(tori, this.state);
     this.duelLines();
     if (!this.sequence.active) this.room.hazards.afterStep(tori);
@@ -411,6 +422,20 @@ export class Simulation {
     else this.passExit();
     // 한 프레임에 여러 스텝이 돌아도 누른 순간은 한 번만 쓴다. 스텝이 돌지 않은 프레임의 입력은 다음까지 남는다.
     clearMomentary(input);
+  }
+
+  /**
+   * 히트스톱(사쿠라이 마사히로가 설명한 손맛의 무게). 이번 스텝에 친 타 가운데 가장 센 것의 세기에 비례해 멈추고, 최소와 최대 사이로 자른다.
+   * 빈틈이 아니라 피해가 줄어든 타는 짧게, 굳은 상대나 센 무기의 타는 길게 멈춰서, 체력바 없이도 한 타의 세기가 전해진다(2026-12-07).
+   * 세기가 auto.heavyHitFrom 이상이면 그리기 쪽이 화면을 흔들도록 'heavy-hit'을 알린다.
+   */
+  private hitStop({ auto }: GameConfig): void {
+    let strongest = 0;
+    for (const strike of this.strikes.recent) if (strike.step === this.stepCount) strongest = Math.max(strongest, strike.strength);
+    if (strongest <= 0) return;
+    const seconds = Math.min(auto.hitStopMax, Math.max(auto.hitStopMin, auto.hitStopSeconds * strongest));
+    this.frozen = Math.round(seconds / FIXED_DT);
+    if (strongest >= auto.heavyHitFrom) this.events.push('heavy-hit');
   }
 
   /** 지금 그릴 토리의 자세. 직전 스텝과 이번 스텝 사이를 보간한다. */
@@ -600,14 +625,18 @@ export class Simulation {
   }
 
   /**
-   * 바위에 맞아 장면 입구로 돌려보낸다(PLAN 2.2). 회귀가 아니라 상태는 그대로 두고 방만 다시 만들어, 덫과 바위가 처음 자리로 돌아간다.
+   * 바위나 경비 몬스터의 밀치기에 맞아 장면 입구로 돌려보낸다(PLAN 2.2, config의 guard.sendBack). 회귀가 아니라 상태는 그대로 두고
+   * 방만 다시 만들어, 덫과 바위가 처음 자리로 돌아간다.
    * 그 장면이 없으면 방의 처음 자리다.
    */
   private backToEntry(sceneNumber: number | null): void {
     const scene = sceneNumber === null ? undefined : findScene(this.roomData, sceneNumber);
+    // 경비 몬스터가 입은 피해는 입구로 돌아가도 남는다(config의 guard.healOnReturn을 켜면 다시 꽉 찬다)
+    const healths = this.config.guard.healOnReturn ? null : this.room.guards.healths();
     // 스텝 안이므로 stepper는 비우지 않는다(known-issues 17번)
     if (scene) this.rebuildWorld(this.entryOf(scene), scene.entry.facing);
     else this.rebuildWorld(this.roomData.spawn);
+    if (healths) this.room.guards.restore(healths);
     this.brighten = 0;
     this.events.push('back-to-entry');
   }

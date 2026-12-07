@@ -162,10 +162,16 @@ describe('#7의 덩굴 덫', () => {
 
     const run = Run.on(GI_SECTION, { x: front + 2, y: floor });
     let closest = Infinity;
+    // 경비 몬스터는 방어구를 둘러(guard.armor) 예고를 끌어내 피하고, 밀친 뒤 쉬는 틈에 다가가 친다
+    const { noticeRange, shoveReach } = DEFAULTS.guard;
     for (let i = 0; i < Math.round(40 / FIXED_DT); i += 1) {
-      const near = run.x - front <= 0.75;
-      run.input.moveX = near ? 0 : -1;
-      run.input.pressed.attack = near && i % 15 === 0;
+      const distance = run.x - front;
+      const near = distance <= 0.75;
+      const phase = run.sim.guards.list.find(({ data }) => data.id === guard.id)?.phase;
+      if (phase === 'recover') run.input.moveX = near ? 0 : -1;
+      else if (phase === 'windup') run.input.moveX = distance < shoveReach + 0.3 ? 1 : 0;
+      else run.input.moveX = distance > noticeRange - 0.2 ? -1 : 0;
+      run.input.pressed.attack = phase === 'recover' && near && i % 15 === 0;
       run.step();
       closest = Math.min(closest, run.x - front);
       if (run.sim.state.guardsDown.includes(guard.id)) break;

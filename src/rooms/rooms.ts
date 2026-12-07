@@ -247,6 +247,8 @@ export interface GuardData {
   health: number;
   /** 보는 쪽. 토리가 오는 쪽이다. */
   facing: 1 | -1;
+  /** 밀치기에 맞으면 돌아갈 장면 번호(config의 guard.sendBack). 없으면 밀려나기만 한다. */
+  scene?: number;
 }
 
 /**

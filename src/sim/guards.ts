@@ -8,8 +8,11 @@ import type { GameState } from '../state/gameState';
 import type { Tori } from '../tori/body';
 import type { Box } from './opponent';
 
-/** 그리기 쪽이 연출을 붙일 일. 꼬리에 맞았다, 토리를 밀쳐 냈다, 쓰러졌다. */
-export type GuardEvent = 'guard-hit' | 'guard-shove' | 'guard-down';
+/** 그리기 쪽이 연출을 붙일 일. 꼬리에 맞았다, 꼬리가 방어구에 튕겼다, 토리를 밀쳐 냈다, 쓰러졌다. */
+export type GuardEvent = 'guard-hit' | 'guard-block' | 'guard-shove' | 'guard-down';
+
+/** 꼬리 타격 한 번의 결과. 맞았다, 방어구에 튕겼다. 치지 않았으면 null이다. */
+export type GuardStrike = 'hit' | 'blocked' | null;
 
 /** 서 있기 → 밀칠 예고 → 밀친 뒤 쉬기 → 서 있기로 돈다. 체력이 다하면 쓰러진다. */
 export type GuardPhase = 'idle' | 'windup' | 'recover' | 'down';
@@ -27,6 +30,8 @@ export class Guard {
   elapsed = 0;
   /** 맞아서 번쩍이는 남은 시간(초) */
   flash = 0;
+  /** 꼬리가 방어구에 튕겨 회색으로 번쩍이는 남은 시간(초) */
+  blocked = 0;
   private readonly world: RAPIER.World;
   private collider: RAPIER.Collider | null;
   /** 이번 휘두르기에서 아직 치지 않았는지. 꼬리를 쉬면(칠 수 있는 구간이 끝나면) 다시 열린다. 1타와 2타는 따로 센다. */
@@ -70,6 +75,7 @@ export class Guard {
   act(tori: Tori, { guard }: GameConfig): boolean {
     this.elapsed += FIXED_DT;
     this.flash = Math.max(0, this.flash - FIXED_DT);
+    this.blocked = Math.max(0, this.blocked - FIXED_DT);
     this.wait = Math.max(0, this.wait - FIXED_DT);
     const center = tori.position;
     switch (this.phase) {
@@ -91,20 +97,29 @@ export class Guard {
     }
   }
 
+  /** 꼬리가 들어가는지. 방어구(config의 guard.armor)를 두르면 밀친 뒤 쉬는 동안만이다. 그리기 쪽은 이때 흐린 색으로 칠한다. */
+  exposed({ guard }: GameConfig): boolean {
+    return !guard.armor || this.phase === 'recover';
+  }
+
   /**
    * 꼬리 타격을 본다. touching은 꼬리를 휘둘러 몸의 네모에 닿았는지, swinging은 꼬리로 칠 수 있는 구간인지다.
-   * 한 번 휘두를 때 한 번만 맞고, 맞으면 damage만큼 체력이 준다. 맞았으면 true다.
+   * 한 번 휘두를 때 한 번만 친다. 꼬리가 들어가면(exposed) damage만큼 체력이 줄고, 아니면 방어구에 튕긴다.
    */
-  strike(touching: boolean, swinging: boolean, damage: number, { duel, guard }: GameConfig): boolean {
-    if (this.phase === 'down') return false;
+  strike(touching: boolean, swinging: boolean, damage: number, config: GameConfig): GuardStrike {
+    if (this.phase === 'down') return null;
     if (!swinging) this.open = true;
-    if (!swinging || !this.open || this.wait > 0 || !touching) return false;
+    if (!swinging || !this.open || this.wait > 0 || !touching) return null;
     this.open = false;
-    this.wait = duel.strikeCooldownSeconds;
+    this.wait = config.duel.strikeCooldownSeconds;
+    if (!this.exposed(config)) {
+      this.blocked = config.guard.blockFlashSeconds;
+      return 'blocked';
+    }
     this.health -= damage;
-    this.flash = guard.flashSeconds;
+    this.flash = config.guard.flashSeconds;
     if (this.health <= 1e-6) this.fall();
-    return true;
+    return 'hit';
   }
 
   /** 쓰러진다. 벽이 사라져 길이 열린다. */
@@ -135,14 +150,37 @@ export class Guards {
     this.emit = emit;
   }
 
-  /** 물리 스텝 직전. 몬스터마다 밀칠 예고를 하고 밀쳐 낸다. */
-  act(tori: Tori, config: GameConfig): void {
-    for (const guard of this.list) if (guard.act(tori, config)) this.emit('guard-shove');
+  /**
+   * 물리 스텝 직전. 몬스터마다 밀칠 예고를 하고 밀쳐 낸다. 밀치기에 맞은 토리가 장면 입구로 돌아가야 하면(config의 guard.sendBack)
+   * 그 장면 번호를 준다. 돌려보내는 것은 Simulation이 바위와 같은 길(Hazards.sendBack)로 한다.
+   */
+  act(tori: Tori, config: GameConfig): number | null {
+    let back: number | null = null;
+    for (const guard of this.list) {
+      if (!guard.act(tori, config)) continue;
+      this.emit('guard-shove');
+      if (config.guard.sendBack && guard.data.scene !== undefined) back = guard.data.scene;
+    }
+    return back;
+  }
+
+  /** 몬스터마다 남은 체력. 방을 다시 만들어도 깎인 체력을 이어 가려고 Simulation이 쓴다(config의 guard.healOnReturn). */
+  healths(): Map<string, number> {
+    return new Map(this.list.map((guard) => [guard.data.id, guard.health]));
+  }
+
+  /** healths()로 받아 둔 체력을 다시 넣는다. 쓰러진 몬스터는 다시 만들지 않으므로 목록에 없다. */
+  restore(healths: ReadonlyMap<string, number>): void {
+    for (const guard of this.list) {
+      const health = healths.get(guard.data.id);
+      if (health !== undefined && health > 0) guard.health = health;
+    }
   }
 
   /**
    * 꼬리 타격을 본 뒤(Strikes.after 뒤). touches는 꼬리를 휘둘러 그 네모에 닿았는지를 본다(sim/strike.ts의 Strikes.touches).
-   * damage는 한 번에 깎는 체력(무기의 피해 배율 × 능력표의 whipPower)이다. hit은 맞힌 자리를 받는다(타격 자국과 히트스톱).
+   * damage는 한 번에 깎는 체력(무기의 피해 배율 × 능력표의 whipPower)이다. hit은 친 자리, 결과(맞음, 튕김), 몬스터가 보는 쪽을 받는다
+   * (타격 자국, 히트스톱, 튕길 때 토리를 밀어내기).
    */
   strike(
     touches: (box: Box) => boolean,
@@ -150,14 +188,19 @@ export class Guards {
     damage: number,
     state: GameState,
     config: GameConfig,
-    hit: (at: Point) => void,
+    hit: (at: Point, outcome: 'hit' | 'blocked', facing: number) => void,
   ): void {
     for (const guard of this.list) {
       if (guard.phase === 'down') continue;
       const touching = swinging && touches(guard.box);
-      if (!guard.strike(touching, swinging, damage, config)) continue;
+      const outcome = guard.strike(touching, swinging, damage, config);
+      if (!outcome) continue;
       const { left, right, top, bottom } = guard.box;
-      hit({ x: guard.data.facing > 0 ? right : left, y: (top + bottom) / 2 });
+      hit({ x: guard.data.facing > 0 ? right : left, y: (top + bottom) / 2 }, outcome, guard.data.facing);
+      if (outcome === 'blocked') {
+        this.emit('guard-block');
+        continue;
+      }
       this.emit('guard-hit');
       // 쓰러지면 벽이 사라진다
       if (guard.blocking) continue;

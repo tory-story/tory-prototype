@@ -72,6 +72,17 @@ export class MovePlayer {
     return this.time;
   }
 
+  /**
+   * 꼬리가 방어구에 튕겼다. 남은 내밀기(push)와 예약한 다음 동작을 지워, 튕겨 밀려난 몸이 다시 앞으로 나가지 않게 한다.
+   * 꼬리 자세는 끝까지 이어 그린다. 내밀기가 남아 있으면 튕겨 밀려난 속도를 덮어써 토리가 0.06m밖에 밀리지 않았다(2026-12-07).
+   */
+  recoil(): void {
+    this.queued = false;
+    this.move.keys.forEach((key, i) => {
+      if (key.push) this.fired.add(i);
+    });
+  }
+
   /** 공격 키를 다시 눌렀다. 콤보 구간이면 다음 동작을 예약한다. */
   press(): void {
     const { chain } = this.move;
