@@ -3,7 +3,7 @@ import type { Point } from '../../rooms/rooms';
 import type { InputState } from '../../sim/inputState';
 import { TailGrab } from '../grab';
 import type { Grabbable } from '../grab';
-import { WEAPON_MOVES } from '../../config/moves';
+import { attackMove } from '../../config/moves';
 import { MovePlayer } from '../moves';
 import type { TailCommand } from '../tail';
 import { aimPose, restCommand } from './aim';
@@ -13,7 +13,8 @@ import { linkCount } from '../sections';
 /**
  * B 방식. 평소에는 쉬는 자세로 저절로 살랑이고, 키를 누르면 공격 동작을 재생하거나 잡으러 간다.
  * 공격은 몸 전체로 한다(2026-11-30 밤 사용자 결정, PLAN 7.3). 몸을 말며 반 바퀴 돌아 꼬리로 후려치고(1타),
- * 그동안 공격 키를 다시 누르면 등을 돌린 채 엉덩이를 들어 꼬리로 내려찍는다(2타). 자세는 src/config/moves.ts에 있다.
+ * 그동안 공격 키를 다시 누르면 등을 돌린 채 엉덩이를 들어 꼬리로 내려찍는다(2타). 근접 강타 무기는 느리게 한 번 내려찍고,
+ * 빠른 무기는 짧게 여러 번 친다(2026-12-07). 자세는 src/config/moves.ts에 있다.
  */
 export class AutoTail implements TailController {
   target: Point | null = null;
@@ -44,8 +45,8 @@ export class AutoTail implements TailController {
     if (tori.grab.hooked) this.player = null;
     else if (input.pressed.attack) {
       if (this.player) this.player.press();
-      // 무기마다 시작하는 동작을 따로 가리킬 수 있다(config/moves.ts의 WEAPON_MOVES). 지금은 넷이 같다.
-      else this.player = new MovePlayer(WEAPON_MOVES[tori.weapon.id ?? 'bare'], tori.facing, tori.turn);
+      // 무기마다 시작하는 동작이 다르다(config/moves.ts의 WEAPON_MOVES). 설정의 weapon.ownMoves를 끄면 넷 모두 맨꼬리의 동작이다.
+      else this.player = new MovePlayer(attackMove(tori.weapon.id, config.weapon.ownMoves), tori.facing, tori.turn);
     }
     this.chosen = input.held.grab ? this.choose(context) : null;
 

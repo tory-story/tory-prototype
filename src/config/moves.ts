@@ -30,19 +30,25 @@ export interface Move {
   chain?: { from: number; to: number; at: number; next: MoveName };
 }
 
-export type MoveName = 'spinLash' | 'rearChop';
+export type MoveName = 'spinLash' | 'rearChop' | 'heavyChop' | 'quickFlick' | 'quickFlick2';
 
 /**
  * 무기마다 공격 키를 눌렀을 때 시작하는 동작(PLAN 2.4, 7.9). 키는 무기의 종류(config/weapons.ts의 WeaponId)이고 bare는 맨꼬리다.
- * 지금은 넷이 모두 같은 동작을 가리킨다(2026-12-06 사용자 승인). 무기마다 동작을 따로 만들면 MOVES에 더하고 여기만 바꾼다.
+ * 2026-12-06에는 넷이 모두 같은 동작이었다(사용자 승인). 2026-12-07의 "싸움의 압박과 손맛" 2단계에서 근접 강타 무기는 느린 내리치기 한 번,
+ * 빠른 무기는 짧고 빠른 여러 번 치기를 가리키게 했다. 설정의 weapon.ownMoves를 끄면 넷 모두 bare의 동작이다(attackMove).
  */
 export const WEAPON_MOVES: Record<'bare' | 'hidden' | 'heavy' | 'quick' | 'cutter', MoveName> = {
   bare: 'spinLash',
   hidden: 'spinLash',
-  heavy: 'spinLash',
-  quick: 'spinLash',
+  heavy: 'heavyChop',
+  quick: 'quickFlick',
   cutter: 'spinLash',
 };
+
+/** 공격 키를 눌렀을 때 시작하는 동작. ownMoves는 설정의 weapon.ownMoves다. */
+export function attackMove(weapon: keyof typeof WEAPON_MOVES | null, ownMoves: boolean): MoveName {
+  return ownMoves ? WEAPON_MOVES[weapon ?? 'bare'] : WEAPON_MOVES.bare;
+}
 
 /** 쉬는 자세의 값. 동작의 첫 키와 끝 키에 쓴다. */
 export const REST_KEY: Required<Omit<MoveKey, 'at' | 'push'>> = { face: 1, dy: 0, pitch: 0, arch: 0, head: 0, root: -18, curl: 2 };
@@ -79,5 +85,57 @@ export const MOVES: Record<MoveName, Move> = {
       { at: 0.78, dy: 0 },
     ],
     strike: [0.28, 0.48],
+  },
+  // 근접 강타 무기(2026-12-07, PLAN 10절 "싸움의 압박과 손맛" 2단계). 왕도마뱀이 한 번 크게 후려치듯, 느리게 한 번 내려친다. 콤보는 없다.
+  // 1타처럼 웅크리며 반 바퀴 돌고, 2타처럼 엉덩이를 들어 꼬리를 치켜드는데, 2타보다 높이 들어 잠깐 멈췄다가(0.34~0.4초) 칠 쪽 바닥으로
+  // 내려찍고 꼬리를 바닥에 붙인 채 버틴 뒤 되돌아선다. 빠르기 배율(0.9)을 곱하면 누르고 약 0.55초 뒤에 내려찍고, 1.1초 뒤에 끝난다.
+  // 내려찍는 동안(0.66초까지)은 등을 돌린 채로 둔다. 키 사이를 돌게 두었더니 내려찍는 중에 되돌아서며 꼬리 끝이 초속 6.8m밖에 나지 않았다.
+  // 엉덩이를 드는 자세는 2타처럼 0.16초에 걸쳐 바꾼다. 0.08초에 바꾸면 몸이 한 프레임에 4도 넘게 기울었다(tests/motion.test.ts).
+  heavyChop: {
+    keys: [
+      { at: 0, ...REST_KEY },
+      { at: 0.06, dy: 0.033, pitch: -4, head: -10 },
+      { at: 0.08, root: 22, curl: -2 },
+      { at: 0.18, dy: 0.042, pitch: 5, arch: -5, head: 6 },
+      { at: 0.24, face: -1 },
+      { at: 0.34, dy: 0, pitch: -12, arch: 15, head: -8, root: 64, curl: -6 },
+      { at: 0.4, root: 70, curl: -7 },
+      { at: 0.5, dy: 0.03, pitch: -7, arch: 5, head: -5, root: -14, curl: 0.5, push: 1.2 },
+      { at: 0.66, face: -1, root: -12 },
+      { at: 0.92, face: 1, dy: 0.008, pitch: 0, arch: 0, head: 0, root: -18, curl: 2 },
+      { at: 1, dy: 0 },
+    ],
+    strike: [0.4, 0.62],
+  },
+  // 빠른 무기의 첫 타(2026-12-07, 2단계). 왕도마뱀이 꼬리를 좌우로 빠르게 휘둘러 여러 번 치듯, 반 바퀴 돌며 꼬리를 짧게 내리쳤다가 곧바로 든다.
+  // 1타보다 덜 웅크리고 덜 휜다. 다시 누르면 등을 돌린 채 짧게 다시 친다(quickFlick2). 이을 자리(0.4초)까지는 등을 돌린 채 꼬리를 40도로 치켜든다.
+  quickFlick: {
+    keys: [
+      { at: 0, ...REST_KEY },
+      { at: 0.05, dy: 0.02, pitch: -3, head: -6 },
+      { at: 0.07, root: 24, curl: -1 },
+      { at: 0.24, face: -1, dy: 0.018, pitch: 0, arch: 5, head: 3, root: -5, curl: 0, push: 0.6 },
+      { at: 0.4, face: -1, root: 40, curl: -2 },
+      { at: 0.64, face: 1, dy: 0.005, arch: 0, head: 0, root: -18, curl: 2 },
+      { at: 0.7, dy: 0 },
+    ],
+    strike: [0.1, 0.3],
+    chain: { from: 0.06, to: 0.46, at: 0.4, next: 'quickFlick2' },
+  },
+  // 빠른 무기의 이어 치기. 등을 돌린 채 든 꼬리를 짧게 내리쳤다가 다시 든다. 다시 누르면 같은 동작으로 이어진다.
+  // 처음에는 꼬리를 16도에서 -6도로 내리치고 치는 동안 되돌아섰더니, 꼬리 끝이 초속 3.2~5.4m라 맞는 빠르기(hit.minSpeed 4)를 넘지 못했다.
+  // 40도에서 -8도로 내리치고 0.4초까지 등을 돌린 채로 두어 초속 13m쯤 낸다(2026-12-07).
+  // 한 번에 0.4초라 빠르기 배율(1.3)을 곱하면 약 0.31초마다 친다. 같은 상대를 다시 때리는 간격(duel.strikeCooldownSeconds 0.3초)보다 길어야 타마다 맞는다.
+  quickFlick2: {
+    keys: [
+      { at: 0, face: -1, dy: 0.018, pitch: 0, arch: 5, head: 3, root: 40, curl: -2 },
+      { at: 0.12, root: -8, curl: 0.3, push: 0.4 },
+      { at: 0.22, root: -6 },
+      { at: 0.4, face: -1, root: 40, curl: -2 },
+      { at: 0.64, face: 1, dy: 0.005, arch: 0, head: 0, root: -18, curl: 2 },
+      { at: 0.7, dy: 0 },
+    ],
+    strike: [0.04, 0.22],
+    chain: { from: 0, to: 0.46, at: 0.4, next: 'quickFlick2' },
   },
 };

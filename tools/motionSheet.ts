@@ -178,6 +178,28 @@ export const STRIPS: Strip[] = [
     },
     up: 1.6,
   },
+  {
+    name: 'heavyB',
+    title: '근접 강타 무기 공격(느린 내리치기 한 번), 10프레임에 J. 43프레임에 내려찍음',
+    scheme: 'B',
+    frames: [12, 18, 24, 28, 32, 36, 39, 41, 43, 47, 57, 71],
+    script: (i, input) => {
+      input.pressed.attack = i === 10;
+    },
+    up: 1.6,
+    initial: { weapon: 'heavy' },
+  },
+  {
+    name: 'quickB',
+    title: '빠른 무기 공격(짧고 빠른 여러 번 치기), 10, 22, 40프레임에 J. 이어 치기는 29, 47프레임부터',
+    scheme: 'B',
+    frames: [12, 16, 20, 24, 28, 31, 34, 38, 44, 49, 52, 58],
+    script: (i, input) => {
+      input.pressed.attack = i === 10 || i === 22 || i === 40;
+    },
+    up: 1.6,
+    initial: { weapon: 'quick' },
+  },
   { name: 'aimA', title: 'A 조준: 커서가 몸 위 반원을 뒤에서 앞으로 0.4초에 돎, 3프레임마다', scheme: 'A', frames: range(0, 3, 12), script: aimOver, up: 1.6 },
 ];
 
