@@ -4,7 +4,7 @@ import { guardPaints } from '../art/guard';
 import type { GameConfig } from '../config/defaults';
 import type { WeaponId } from '../config/weapons';
 import { toPx } from '../physics/world';
-import type { Point } from '../rooms/rooms';
+import type { GuardData, Point } from '../rooms/rooms';
 import type { Guard } from '../sim/guards';
 import type { Simulation } from '../sim/simulation';
 import { groundWeapons } from '../sim/weapons';
@@ -12,20 +12,28 @@ import { PropSurface } from './propSurface';
 
 /**
  * 경비 몬스터와 무기를 그린다(PLAN 10절 묶음 거). 디자인 담당의 그림이 올 때까지의 자리표시다.
- * 몬스터의 그림은 src/art/guard.ts가 도형 목록으로 만든다. 검은 덩치에 투구의 틈만 주황으로 빛나고, 예고하는 동안에는 눈과 주먹이
- * 달아오르며 몸을 젖히고, 밀친 뒤 쉬는 동안(꼬리가 들어가는 때)에는 눈이 꺼지고 가슴의 판이 벌어져 그 안의 빛이 드러난다.
+ * 몬스터의 그림은 src/art/guard.ts가 도형 목록으로 만든다. 뒷다리로 선 큰 도마뱀이고, 예고하는 동안에는 입과 목도리를 벌려
+ * 주황으로 깜빡이다가 달려들고, 밀친 뒤 쉬는 동안(꼬리가 들어가는 때)에는 머리를 떨구고 몸의 색이 바랜다.
  * 무기는 땅에 놓인 모습과 꼬리 끝에 단 모습을 같은 도형으로 그린다. 종류마다 모양과 색이 달라 글 없이 구분된다(무기의 이름은 화면에 띄우지 않는다).
  * 방을 다시 만들면 새로 만든다.
  */
 
 /** 쓰러져 넘어가는 시간과 그 뒤 흐려져 사라지는 시간(초) */
-const FALL = { topple: 0.5, fade: 1 };
+export const GUARD_FALL = { topple: 0.5, fade: 1 };
 /**
- * 몬스터의 캔버스 한 변(m)과 그 가운데의 자리. 서 있을 때는 내뻗은 팔까지 들어오게 몸 가운데에서 앞으로 ahead만큼, 발밑에서 위로
- * 키의 up배만큼 옮긴 곳이 가운데이고, 뒤로 넘어가면 가운데도 뒤로 back만큼 따라간다.
+ * 몬스터의 캔버스 한 변(m)과 그 가운데의 자리. 몸 가운데에서 앞으로 ahead만큼, 발밑에서 위로 키의 up배만큼 옮긴 곳이 가운데이고,
+ * 뒤로 넘어가면 가운데도 뒤로 back만큼 따라간다. 그림은 뒤로 꼬리 끝까지 1.5m, 앞으로 달려든 주둥이와 그 앞의 결까지 1.9m,
+ * 위로 펼친 목도리의 빛까지 2.7m를 쓰고(키 1.8m일 때), 누우면 머리가 뒤로 1.8m까지 간다. 모든 단계를 잘게 훑어 재면
+ * 어느 쪽이든 캔버스의 가장자리까지 0.2m 넘게 남는다(2026-12-07). 자세나 목도리의 크기를 고쳐 그림이 캔버스를 벗어나면 테스트가 잡는다.
  */
-const CANVAS = { size: 3.8, ahead: 0.5, up: 0.58, back: 1.5 };
-/** 가만히 서서 숨 쉬는 동안 1초에 다시 칠하는 번수. 예고, 밀치기, 맞은 번쩍임은 프레임마다 칠한다. */
+export const GUARD_CANVAS = { size: 3.8, ahead: 0.2, up: 0.58, back: 0.3 };
+
+/** 몬스터의 캔버스가 놓이는 가운데(m). fall은 뒤로 넘어간 정도(0~1)다. 그림이 캔버스를 벗어나지 않는지도 이 자리로 잰다(tests/guardArt.test.ts). */
+export function guardCanvasCenter(data: Pick<GuardData, 'x' | 'y' | 'height' | 'facing'>, fall: number): Point {
+  return { x: data.x + data.facing * (GUARD_CANVAS.ahead - GUARD_CANVAS.back * ease(fall)), y: data.y - data.height * GUARD_CANVAS.up };
+}
+
+/** 가만히 서서 숨 쉬는 동안 1초에 다시 칠하는 번수. 예고, 밀치기, 맞은 번쩍임, 쓰러지는 동안은 프레임마다 칠한다. */
 const IDLE_HZ = 20;
 /**
  * 무기 도형. 길이는 꼬리 끝에서 앞으로 나간 거리(무기의 reach, 최소 min)이고 width는 가장 넓은 곳의 폭이다(m).
@@ -39,6 +47,8 @@ export class GuardView {
   private readonly config: GameConfig;
   private readonly scene: Phaser.Scene;
   private readonly bodies = new Map<Guard, PropSurface>();
+  /** 몬스터마다 쓰러지기 전에 마지막으로 본 단계와 그 단계가 지나간 정도. 쓰러지는 그림이 그 자세에서 이어진다. */
+  private readonly before = new Map<Guard, { phase: 'idle' | 'windup' | 'recover'; progress: number }>();
   private readonly ground: Phaser.GameObjects.Graphics;
   private readonly tip: Phaser.GameObjects.Graphics;
   private time = 0;
@@ -66,6 +76,7 @@ export class GuardView {
     for (const g of [this.ground, this.tip]) g.destroy();
     for (const surface of this.bodies.values()) surface.destroy();
     this.bodies.clear();
+    this.before.clear();
   }
 
   // ---- 경비 몬스터 ----
@@ -76,16 +87,17 @@ export class GuardView {
     const { guard: values, look } = this.config;
     let surface = this.bodies.get(guard);
     if (!surface) {
-      surface = new PropSurface(this.scene, CANVAS.size, DEPTH.guard);
+      surface = new PropSurface(this.scene, GUARD_CANVAS.size, DEPTH.guard);
       this.bodies.set(guard, surface);
     }
     const down = phase === 'down';
-    const fall = down ? Math.min(1, elapsed / FALL.topple) : 0;
-    const alpha = down ? 1 - Math.min(1, Math.max(0, (elapsed - FALL.topple) / FALL.fade)) : 1;
+    const fall = down ? Math.min(1, elapsed / GUARD_FALL.topple) : 0;
+    const alpha = down ? 1 - Math.min(1, Math.max(0, (elapsed - GUARD_FALL.topple) / GUARD_FALL.fade)) : 1;
     const seconds = phase === 'windup' ? values.windupSeconds : phase === 'recover' ? values.recoverSeconds : 1;
-    const center = { x: data.x + data.facing * (CANVAS.ahead - CANVAS.back * ease(fall)), y: data.y - data.height * CANVAS.up };
+    const progress = Math.min(1, elapsed / Math.max(seconds, 1e-3));
+    if (phase !== 'down') this.before.set(guard, { phase, progress });
     surface.show(
-      center,
+      guardCanvasCenter(data, fall),
       () =>
         guardPaints({
           x: data.x,
@@ -94,17 +106,19 @@ export class GuardView {
           height: data.height,
           facing: data.facing,
           phase,
-          progress: Math.min(1, elapsed / Math.max(seconds, 1e-3)),
+          progress,
           hurt: guard.flash / Math.max(values.flashSeconds, 1e-3),
           blocked: guard.blocked / Math.max(values.blockFlashSeconds, 1e-3),
           // 몬스터마다 숨 쉬는 박자가 어긋나게 한다
           time: this.time + index * 1.7,
           fall,
           armored: values.armor,
+          from: this.before.get(guard),
         }),
       look.detail,
       alpha,
-      phase === 'idle' && guard.flash <= 0 && guard.blocked <= 0 ? Math.floor(this.time * IDLE_HZ) : null,
+      // 다 누운 뒤에는 흐려지기만 하고 그림은 그대로다
+      guard.flash > 0 || guard.blocked > 0 ? null : phase === 'idle' ? Math.floor(this.time * IDLE_HZ) : fall >= 1 ? 'laid' : null,
     );
   }
 
