@@ -14,8 +14,11 @@ import { mix, px, strokeLine, thorns, vine, VINE } from './hazardView';
 
 /** 나무상자는 길을 막지 않아 토리가 그 앞을 지나간다. 덩굴 벽도 토리 뒤에 서고, 부서진 조각만 토리 앞으로 튄다. */
 const DEPTH = { crate: 8, wall: 11, chips: 23 };
-/** 나무 색. 빛은 왼쪽 위에서 온다. */
-const WOOD = { dark: 0x4a2e19, body: 0x8a5a33, light: 0xc79260, edge: 0x1e130b, nail: 0x2b2520 };
+/**
+ * 나무 색. 빛은 왼쪽 위에서 온다. 배경의 녹슨 면(#8d4931, #9b614c)보다 어둡게 잡아, 검은 앞 실루엣 사이에 놓인 낡은 상자로 보이게 한다.
+ * 예전의 밝은 나무색(#8a5a33, #c79260)은 배경과 따로 놀았다(known-issues 91번).
+ */
+const WOOD = { dark: 0x160e08, body: 0x39251a, light: 0x6b4d33, edge: 0x060403, nail: 0x0a0806 };
 /** 판자의 굵기(상자 한 변에 대한 비) */
 const FRAME = 0.13;
 /** 조각이 날아가는 시간(초)과 사라지기 시작하는 때, 땅에 튈 때 남는 빠르기 */
@@ -126,7 +129,7 @@ export class BreakableView {
     g.fillStyle(mix(WOOD.dark, WOOD.body, 0.35), 1);
     g.fillRect(toPx(left + size - frame), toPx(top), toPx(frame), toPx(size));
     // 틀의 바깥 모서리에 얹은 밝은 줄
-    g.fillStyle(0xffffff, 0.18);
+    g.fillStyle(0xc2e6b6, 0.3);
     g.fillRect(toPx(left), toPx(top), toPx(size), toPx(0.015));
     // 모서리의 못
     g.fillStyle(WOOD.nail, 1);
