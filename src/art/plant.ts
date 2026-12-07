@@ -207,8 +207,10 @@ export function plantPaints(pose: PlantPose): Paint[] {
 }
 
 export interface WrapPose {
-  /** 뿌리의 자리 */
-  root: Point;
+  /** 줄기가 올라오는 자리(땅 윗면). 날아온 덩굴에 묶였을 때처럼 땅에서 올라온 줄기가 없으면 null이다. */
+  root: Point | null;
+  /** 뿌리에 밑동(둔덕과 땅을 쥔 뿌리)을 그릴지. 보스가 깐 덫은 바닥을 기는 줄기에서 올라오므로 그리지 않는다. */
+  mound?: boolean;
   /** 토리의 몸통 가운데와 기울기(라디안) */
   body: Point;
   tilt: number;
@@ -248,19 +250,22 @@ export function wrapPaints(pose: WrapPose): { back: Paint[]; front: Paint[] } {
 
   // 뿌리에서 배 밑까지 올라오는 줄기. 바깥으로 배를 내밀며 올라와 다리에 가리지 않는다.
   const belly = helix(0);
-  const reach = Math.max(0.2, Math.hypot(belly.x - pose.root.x, belly.y - pose.root.y));
-  const bow = pose.root.x <= belly.x ? -1 : 1;
-  const stalk = bezier(
-    { x: pose.root.x, y: pose.root.y - 0.04 * size },
-    { x: pose.root.x + bow * 0.5 * reach, y: pose.root.y - 0.35 * reach },
-    { x: belly.x + bow * 0.45 * reach, y: belly.y + 0.5 * reach },
-    belly,
-    14,
-  );
-  const stalkWidth = (t: number): number => lerp(WIDTH.root * size, width, Math.pow(t, 0.7));
-  back.push(...strand(stalk, stalkWidth, 1));
-  back.push(...base(pose.root, size, 1, 0));
-  back.push(...thorn(stalk, stalkWidth, 0.4, bow, 0.062 * size), ...thorn(stalk, stalkWidth, 0.75, -bow, 0.055 * size));
+  const { root } = pose;
+  if (root) {
+    const reach = Math.max(0.2, Math.hypot(belly.x - root.x, belly.y - root.y));
+    const bow = root.x <= belly.x ? -1 : 1;
+    const stalk = bezier(
+      { x: root.x, y: root.y - 0.04 * size },
+      { x: root.x + bow * 0.5 * reach, y: root.y - 0.35 * reach },
+      { x: belly.x + bow * 0.45 * reach, y: belly.y + 0.5 * reach },
+      belly,
+      14,
+    );
+    const stalkWidth = (t: number): number => lerp(WIDTH.root * size, width, Math.pow(t, 0.7));
+    back.push(...strand(stalk, stalkWidth, 1));
+    if (pose.mound ?? true) back.push(...base(root, size, 1, 0));
+    back.push(...thorn(stalk, stalkWidth, 0.4, bow, 0.062 * size), ...thorn(stalk, stalkWidth, 0.75, -bow, 0.055 * size));
+  }
 
   // 반 바퀴씩 끊어 앞과 뒤로 나눈다
   const halves = Math.ceil(shown / Math.PI - 1e-6);
@@ -375,9 +380,77 @@ export function dartPaints(tail: Point, head: Point, thickness: number, time: nu
     path.push({ x: lerp(tail.x, head.x, t), y: lerp(tail.y, head.y, t) + 0.05 * Math.sin(t * Math.PI * 2.2 - time * 16) * (1 - t) });
   }
   const width = (t: number): number => thickness * (0.25 + 0.75 * Math.pow(t, 0.6)) * (t > 0.86 ? (1 - t) / 0.14 : 1) + 0.012;
-  const paints: Paint[] = [glow(head.x - direction * 0.1, head.y, thickness * 2.2, INK.spore, 0.22)];
+  // 어두운 땅 앞을 지날 때도 피할 것이 보여야 한다. 머리 둘레가 싹의 빛으로 빛나고, 등에 같은 빛의 줄이 선다.
+  const paints: Paint[] = [
+    glow(head.x - direction * 0.14, head.y, 0.34, INK.spore, 0.26),
+    glow(head.x - direction * 0.14, head.y, 0.13, INK.spore, 0.5),
+  ];
+  // 꼬리 뒤로 흩어지는 포자
+  for (let i = 0; i < 4; i += 1) {
+    const drift = 0.1 + 0.11 * i + 0.05 * Math.sin(time * 9 + i * 2.1);
+    const rise = 0.05 * Math.sin(time * 7 + i * 1.7);
+    const size = 0.02 - 0.003 * i;
+    paints.push({ kind: 'ellipse', x: tail.x - direction * drift, y: tail.y + rise, rx: size, ry: size, fill: INK.spore, alpha: 0.6 - 0.13 * i });
+  }
   paints.push(...strand(path, width, 1));
+  const back = path.slice(3, 13).map((p, i) => ({ x: p.x, y: p.y - width((i + 3) / 14) * 0.42 }));
+  paints.push({ kind: 'line', points: back, width: 0.014, color: INK.spore, alpha: 0.6 });
   for (const [t, side] of [[0.3, 1], [0.5, -1], [0.7, 1]] as const) paints.push(...thorn(path, width, t, side * -direction, 0.06));
-  paints.push({ kind: 'ellipse', x: head.x - direction * 0.16, y: head.y, rx: 0.022, ry: 0.022, fill: INK.spore, alpha: 0.95 });
+  paints.push({ kind: 'ellipse', x: head.x - direction * 0.16, y: head.y, rx: 0.03, ry: 0.03, fill: mix(INK.spore, 0xffffff, 0.35), alpha: 1 });
+  return paints;
+}
+
+export interface PodPose {
+  /** 꼬투리가 선 땅의 자리 */
+  x: number;
+  y: number;
+  /** 쏘는 쪽 */
+  direction: 1 | -1;
+  /** 입의 높이(땅에서 위로, m). 덩굴이 이 높이로 나간다. */
+  mouth: number;
+  /** 예고가 지나간 정도(0~1). 예고가 아니면 0이다. */
+  warning: number;
+  time: number;
+}
+
+/**
+ * #9의 덩굴을 쏘는 장치. 땅을 쥔 뿌리 위에 앉은 검은 꼬투리이고, 쏘는 쪽 옆면에 입이 있다. 입 안은 평소에 싹의 빛으로 희미하게 빛나고,
+ * 예고하는 동안에는 꼬투리가 부풀며 입 안이 등불의 주황으로 달아오른다. 가운데는 땅에서 0.3m 위다.
+ */
+export function podPaints(pose: PodPose): Paint[] {
+  const { x, y, direction, time } = pose;
+  const warning = clamp01(pose.warning);
+  const swell = 1 + 0.12 * warning * (0.8 + 0.2 * Math.sin(time * 38));
+  const at = (dx: number, dy: number): Point => ({ x: x + direction * dx * swell, y: y + dy * swell });
+  const paints: Paint[] = [...base({ x, y }, 1.3, 1, 0)];
+  // 꼬투리: 뒤로 조금 젖혀진 봉오리. 꼭대기가 뾰족하다.
+  const outline = smooth(
+    [at(-0.31, -0.25), at(-0.3, -0.43), at(-0.2, -0.57), at(-0.06, -0.66), at(0.12, -0.6), at(0.27, -0.46), at(0.32, -0.27), at(0.24, -0.09), at(0.02, -0.02), at(-0.2, -0.07)],
+    true,
+    5,
+  );
+  const rim = mix(STEM.rim, INK.ember, 0.7 * warning);
+  paints.push(...lit(outline, gradient(at(0, -0.66), at(0, 0), [0, STEM.top], [0.5, STEM.mid], [1, STEM.root]), rim, 0.014));
+  // 세로 골: 꼭대기에서 밑으로 흐르는 결
+  const ribs: Paint[] = [];
+  for (const k of [-0.62, -0.2, 0.25]) {
+    const rib = bezier(at(-0.06 + k * 0.08, -0.64), at(k * 0.42, -0.5), at(k * 0.5, -0.2), at(k * 0.3, -0.03), 10);
+    ribs.push({ kind: 'line', points: rib, width: 0.014, color: STEM.rim, alpha: 0.28 });
+    ribs.push({ kind: 'line', points: rib.map((q) => ({ x: q.x + 0.012, y: q.y + 0.006 })), width: 0.016, color: STEM.root, alpha: 0.8 });
+  }
+  paints.push({ kind: 'clip', points: outline, paints: ribs });
+  // 꼭대기의 가시 셋
+  for (const [dx, dy, lean] of [[-0.2, -0.57, -0.08], [-0.06, -0.66, -0.03], [0.12, -0.6, 0.05]] as const) {
+    const [a, b, tip] = [at(dx - 0.035, dy + 0.02), at(dx + 0.04, dy + 0.02), at(dx + lean, dy - 0.13)];
+    paints.push({ kind: 'poly', points: [a, tip, b], fill: STEM.thorn });
+    paints.push({ kind: 'line', points: [a, tip], width: 0.009, color: STEM.rim, alpha: 0.7 });
+  }
+  // 입: 쏘는 쪽 옆면의 어두운 구멍. 안에서 빛이 샌다.
+  const mouth = { x: x + direction * 0.235 * swell, y: y - pose.mouth };
+  const light = mix(INK.spore, INK.ember, warning);
+  const power = 0.3 + 0.7 * warning;
+  paints.push(glow(mouth.x + direction * 0.04, mouth.y, 0.2 + 0.4 * warning, light, 0.3 * power));
+  paints.push({ kind: 'ellipse', x: mouth.x, y: mouth.y, rx: 0.075, ry: 0.1, angle: direction * 0.25, fill: STEM.root });
+  paints.push({ kind: 'ellipse', x: mouth.x + direction * 0.012, y: mouth.y, rx: 0.05, ry: 0.074, angle: direction * 0.25, fill: [[0, mix(light, 0xffffff, 0.5 * warning), power], [0.6, light, 0.55 * power], [1, light, 0]] });
   return paints;
 }

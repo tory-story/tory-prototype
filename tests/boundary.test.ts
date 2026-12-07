@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
 /** Phaser를 쓰면 안 되는 폴더. 아직 없는 폴더는 건너뛴다. */
-const PURE_FOLDERS = ['physics', 'tori', 'state', 'sim', 'rooms', 'config'];
+const PURE_FOLDERS = ['physics', 'tori', 'state', 'sim', 'rooms', 'config', 'art'];
 const SRC = join(import.meta.dirname, '../src');
 
 const sourceFiles = PURE_FOLDERS.map((folder) => join(SRC, folder))

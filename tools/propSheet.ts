@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { boulderPaints, dustPaints } from '../src/art/boulder';
 import { guardPaints } from '../src/art/guard';
 import type { GuardPose } from '../src/art/guard';
-import { creeperPaints, dartPaints, plantPaints, wrapPaints } from '../src/art/plant';
+import { creeperPaints, dartPaints, plantPaints, podPaints, wrapPaints } from '../src/art/plant';
 import type { PlantPose } from '../src/art/plant';
 import { PPM } from '../src/config/defaults';
 import { GI_SECTION } from '../src/rooms/giSection';
@@ -214,6 +214,15 @@ function plantSheet(): Sheet {
       zoom: 2,
       front: dartPaints({ x: x - 0.6, y: y - 0.45 }, { x: x + 0.5, y: y - 0.45 }, 0.14, 0.2),
     });
+    for (const [title, warning] of [['덩굴을 쏘는 꼬투리: 기다림 (2배)', 0], ['덩굴을 쏘는 꼬투리: 예고 (2배)', 0.8]] as const) {
+      cells.push({
+        title,
+        center: { x, y: y - 0.6 },
+        size: [4.2, 3],
+        zoom: 2,
+        back: podPaints({ x: x + 0.8, y, direction: -1, mouth: 0.3, warning, time: 0.3 }),
+      });
+    }
   }
   return { name: 'plant', cells, columns: 3 };
 }
