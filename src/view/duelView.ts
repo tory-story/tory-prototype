@@ -36,7 +36,7 @@ const GAUGE = { radius: 0.2, width: 0.07, lift: 0.5, back: 0x20262d, fill: 0xf2c
 /** 예고 중 색이 바뀌는 빠르기(1초에 몇 번) */
 const WARN_HZ = 8;
 /** 예고 끝에 몸을 젖히는 거리와 웅크리는 높이, 공격할 때 앞으로 숙이는 거리(m) */
-const POSE = { windupLean: 0.16, windupCrouch: 0.14, attackLean: 0.2, recoverCrouch: 0.1, staggerLean: 0.14 };
+const POSE = { windupLean: 0.16, windupCrouch: 0.14, attackLean: 0.2, recoverCrouch: 0.1, staggerLean: 0.14, leapCrouch: 0.3 };
 /** 밀치기의 팔 굵기와 붙는 높이(몸 높이에 대한 비율, 발밑 0, 머리 1) */
 const ARM = { thickness: 0.16, height: 0.55 };
 /** 맞았을 때 하얗게 깜빡이는 시간, 버둥거릴 때 게이지가 커졌다 돌아오는 시간(초) */
@@ -131,6 +131,14 @@ export class DuelView {
       // 벽에 부딪혀 굳었다. 머리를 벽 쪽에서 뒤로 젖히고 웅크린 채 흐린 색이다(빈틈과 같은 색)
       case 'stunned':
         return { lean: -facing * POSE.staggerLean * 1.5, crouch: POSE.recoverCrouch * 1.5, color: FOE_COLORS.open };
+      // 몰린 보스가 뛰기 전. 공격 예고처럼 깜빡이되 젖히지 않고 깊이 웅크린다
+      case 'crouch': {
+        const t = smooth(elapsed / Math.max(foe.data.body.leapWindupSeconds, 1e-3));
+        const on = Math.floor(elapsed * WARN_HZ * 2) % 2 === 0;
+        return { lean: 0, crouch: POSE.leapCrouch * t, color: on ? FOE_COLORS.warn : FOE_COLORS.body };
+      }
+      case 'leap':
+        return { lean: 0, crouch: 0, color: FOE_COLORS.body };
       case 'defeated':
         return { lean: 0, crouch: 0, color: FOE_COLORS.fallen };
       // 거리를 벌리는 보스가 벽에 몰려 물러나지 못하면 빈틈과 같은 흐린 색이다

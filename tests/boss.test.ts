@@ -159,7 +159,94 @@ describe('#10의 보스전', () => {
     expect(health - run.foe.health).toBeCloseTo(10 * DEFAULTS.boss.guardDamage, 6);
   });
 
-  // 2026-12-06 측정: 보스가 오른쪽 벽까지 물러나 몰린 뒤 약 16초에 이기고, 토리는 덩굴과 덫에 세 번 맞아 체력 74가 남는다.
+  it('예고와 공격 중에는 맞아도 끊기지 않는다(armor)', () => {
+    const run = fighting(new Duelist('B', AT_10, SHOT_ONLY, ARRIVED));
+    run.until(() => run.foe.phase === 'windup', 10);
+    expect(run.foe.phase).toBe('windup');
+    const before = run.events.length;
+    run.foe.hurt(10, 2, run.center.x);
+    expect(run.foe.phase).toBe('windup');
+    run.until(() => run.events.slice(before).includes('vine-shot'), DEFAULTS.bossShot.windupSeconds + 0.1);
+    expect(run.events.slice(before)).toContain('vine-shot');
+  });
+
+  it('벽에 몰린 채 cornerSeconds가 지나면 웅크려 예고한 뒤 토리를 뛰어넘어 반대쪽에 내려선다', () => {
+    const { boss } = DEFAULTS;
+    // 공격하지 않게 거리 재기를 길게 둔다
+    const run = fighting(new Duelist('B', AT_10, { 'boss.measureMinSeconds': 20, 'boss.measureMaxSeconds': 20 }, ARRIVED));
+    run.input.moveX = 1;
+    run.until(() => run.foe.cornered, 10);
+    run.input.moveX = 0;
+    expect(run.foe.cornered).toBe(true);
+    let cornered = 0;
+    run.until(() => {
+      cornered += FIXED_DT;
+      return run.foe.phase === 'crouch';
+    }, 5);
+    expect(run.foe.phase).toBe('crouch');
+    expect(Math.abs(cornered - boss.cornerSeconds)).toBeLessThan(0.1);
+    // 뛰기 예고는 맞아도 끊기지 않고, 몰린 채라 피해를 다 받는다
+    const health = run.foe.health;
+    run.foe.hurt(10, 2, run.center.x);
+    expect(run.foe.phase).toBe('crouch');
+    expect(health - run.foe.health).toBeCloseTo(10, 6);
+    run.until(() => run.foe.phase === 'leap', boss.leapWindupSeconds + 0.1);
+    expect(run.foe.phase).toBe('leap');
+
+    const toriX = run.center.x;
+    const landing = run.foe.landingX!;
+    expect(toriX - landing).toBeCloseTo(TORSO_HALF + boss.leapGap + run.foe.width / 2, 1);
+    // 뛰는 동안은 맞지 않는다
+    expect(run.foe.hurt(10, 2, toriX)).toBe(0);
+    let peak = 0;
+    let overTori = Infinity;
+    run.until(() => {
+      const feet = BOSS.floorY - (run.foe.body.translation().y + run.foe.height / 2);
+      peak = Math.max(peak, feet);
+      if (Math.abs(run.foe.x - toriX) < TORSO_HALF) overTori = Math.min(overTori, feet);
+      return run.foe.phase !== 'leap';
+    }, boss.leapSeconds + 0.1);
+    expect(run.foe.phase).toBe('measure');
+    expect(Math.abs(peak - boss.leapHeight)).toBeLessThan(0.1);
+    // 토리 몸통 위를 지나는 동안 발밑이 0.9m 넘게 떠 있다(토리는 머리까지 0.7m가 안 된다)
+    expect(overTori).toBeGreaterThan(0.9);
+    // 결투장 안, 토리 너머의 바닥에 내려서고, 몰림이 풀린다
+    expect(Math.abs(run.foe.x - landing)).toBeLessThan(0.05);
+    expect(Math.abs(run.foe.body.translation().y + run.foe.height / 2 - BOSS.floorY)).toBeLessThan(0.05);
+    expect(run.foe.x - run.foe.width / 2).toBeGreaterThan(BOSS.left);
+    run.seconds(0.2);
+    expect(run.foe.cornered).toBe(false);
+    expect(run.foe.facing).toBe(1);
+  });
+
+  // 사용자가 2026-12-07에 "붙어서 J만 계속 누르면 무조건 이긴다"고 짚은 입력이다. 그때는 약 15초에 이겼고 토리 체력이 80 남았다.
+  // 2026-12-07 측정(armor와 뛰어넘기를 넣은 뒤, 90초까지): 누르는 간격 0.1~0.7초와 붙으면 멈춰 서는지를 바꾼 18가지 가운데 12가지는
+  // 토리가 먼저 쓰러졌고, 이긴 6가지도 35~83초가 걸려 체력이 4~44 남았다. 피하며 싸우는 아래의 정해 둔 입력은 23초에 이기고 92가 남는다.
+  it('보스 쪽을 향해 걸으며 J만 연타하면 25초 안에 이기지 못하고, 보스가 두 번 넘게 뛰어 빠져나온다', () => {
+    for (const period of [0.1, 0.3, 0.5]) {
+      const run = fighting(new Duelist('B', AT_10, {}, ARRIVED));
+      let last = -1;
+      let leaps = 0;
+      let was = run.foe.phase;
+      run.seconds(25, (time) => {
+        if (run.foe.phase === 'leap' && was !== 'leap') leaps += 1;
+        was = run.foe.phase;
+        if (run.duel.phase !== 'fighting') {
+          run.input.moveX = 0;
+          return;
+        }
+        run.input.moveX = Math.sign(run.foe.x - run.center.x);
+        run.input.pressed.attack = time - last >= period - 1e-9;
+        if (run.input.pressed.attack) last = time;
+      });
+      expect(run.duel.phase).not.toBe('won');
+      expect(run.foe.health).toBeGreaterThan(0);
+      expect(leaps).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  // 2026-12-07 측정: 보스가 벽에 몰렸다가 세 번 뛰어 빠져나온 뒤 약 23초에 이기고, 토리는 한 번 맞아 체력 92가 남는다.
+  // (뛰어넘기를 넣기 직전에는 같은 입력이 약 10초에 이기고 100이 남았다. 2026-12-06에 처음 쟀을 때는 16초와 74였다.)
   // 정해 둔 입력: 덩굴은 가까이 오면 꼬리로 끊고, 덫 예고가 발밑에 뜨면 그 자리를 벗어나고, 나머지는 보스를 쫓아 벽에 몰고 친다.
   it('정해 둔 입력으로 이기면 이긴 뒤 대사가 뜨고, 닫으면 이긴 쪽 엔딩의 선택지가 뜬다', () => {
     const run = fighting(new Duelist('B', AT_10, {}, ARRIVED));

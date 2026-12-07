@@ -44,6 +44,19 @@ export interface FoeConfig {
   keepAwayGap: number;
   /** 물러나는 속도(m/s). 토리의 걷는 속도(4m/s)보다 느려야 따라잡힌다. */
   backSpeed: number;
+  /**
+   * 벽에 몰린 채 이만큼(초) 지나면 토리를 뛰어넘어 반대쪽으로 빠져나온다. 0이면 빠져나오지 않는다(첫 전투 상대).
+   * 몰린 동안 붙어서 공격만 눌러도 이기던 것을 막는다(2026-12-07 사용자 지적). 정리에 없는 움직임이라 [제안]이다(PLAN 7.9).
+   */
+  cornerSeconds: number;
+  /** 뛰기 전에 웅크리며 깜빡이는 예고(초). 이 동안은 맞아도 경직되지 않는다. */
+  leapWindupSeconds: number;
+  /** 뛰어서 내려설 때까지의 시간(초). 정해 둔 곡선(가로는 고르게, 세로는 포물선)을 따라 옮긴다. 뛰는 동안은 맞지 않는다. */
+  leapSeconds: number;
+  /** 뛰는 곡선의 가장 높은 곳(m). 발밑이 토리의 머리 위를 지나게 둔다. */
+  leapHeight: number;
+  /** 토리 몸통 끝에서 이만큼(m) 너머에 내려선다. 반대쪽 벽이 더 가까우면 벽 앞에 내려선다. */
+  leapGap: number;
 }
 
 /**
@@ -167,6 +180,11 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     stunDamage: 2, // 자리값. 벽에 부딪혀 굳은 동안 받는 피해 배율(PLAN 10절 묶음 파)
     keepAwayGap: 0, // 첫 전투 상대는 물러나지 않는다
     backSpeed: 0,
+    cornerSeconds: 0, // 물러나지 않으므로 몰리지도 않는다. 뛰기 값은 쓰지 않는다
+    leapWindupSeconds: 0.45,
+    leapSeconds: 0.8,
+    leapHeight: 2,
+    leapGap: 4,
   },
   // 돌진(PLAN 2.1의 첫 전투). 예고 뒤 빠르게 곧장 달려 토리를 맞히거나 벽에 닿을 때까지 간다. 토리를 맞히지 못한 채 벽에 닿으면
   // 길게 굳는다. 곧장 달려드는 돌진은 물러나서는 피하기 어렵고, 대시로 상대를 지나가면(dash.passFoes) 상대가 토리 뒤의 벽까지 간다.
@@ -211,6 +229,8 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
   },
   // 보스(PLAN 2.1의 보스전 1페이즈, 10절 묶음 하). 멀리서 덩굴을 쏘고 토리 둘레에 덫을 깐다. 토리가 가까이 오면 물러나고,
   // 벽에 몰려 물러나지 못할 때만 피해를 다 받는다(guardDamage는 그 밖의 때). 몸으로 치는 공격은 없다. 값은 모두 자리값이다.
+  // 예고와 공격은 맞아도 끊기지 않고(armor), 몰린 채 cornerSeconds가 지나면 토리를 뛰어넘어 빠져나온다(2026-12-07, PLAN 7.9).
+  // 할로우 나이트의 보스가 칼에 맞을 때마다 움찔하지 않고, 멀리서 쏘는 보스가 붙어 오면 몸을 빼는 것을 본떴다.
   boss: {
     maxHealth: 100,
     width: 0.8,
@@ -222,7 +242,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     knockbackTaken: 0.6,
     staggerSeconds: 0.3,
     staggerCooldownSeconds: 0.8,
-    armor: false,
+    armor: true, // 붙어서 공격만 눌러도 쏘기와 덫 깔기의 예고가 끊기지 않게 한다
     guardDamage: 0.25,
     measureMinSeconds: 0.6,
     measureMaxSeconds: 1.2,
@@ -231,6 +251,11 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     stunDamage: 1,
     keepAwayGap: 3.5,
     backSpeed: 2.6,
+    cornerSeconds: 1.5,
+    leapWindupSeconds: 0.45,
+    leapSeconds: 0.8,
+    leapHeight: 2, // 결투장 벽(4m) 아래다. 결투장 위에는 천장이 없다
+    leapGap: 4, // 내려선 자리가 물러나는 간격(keepAwayGap)보다 멀어 곧바로 쏘기 시작한다
   },
   // 덩굴 쏘기. 예고(주황 깜빡임과 날아갈 줄의 표시) 뒤 덩굴 하나를 토리 쪽으로 곧게 쏜다. 공격 동작의 값은 쏘는 몸짓의 시간만 쓴다.
   bossShot: {
@@ -361,6 +386,11 @@ const FOE_META: Record<keyof FoeConfig, ParamMeta> = {
   stunDamage: { label: '굳은 동안 받는 피해 배율', min: 1, max: 5, step: 0.1 },
   keepAwayGap: { label: '물러나는 간격 (m)', min: 0, max: 10, step: 0.1 },
   backSpeed: { label: '물러나는 속도 (m/s)', min: 0, max: 6, step: 0.1 },
+  cornerSeconds: { label: '몰린 뒤 뛰어 빠지기 (초)', min: 0, max: 10, step: 0.1 },
+  leapWindupSeconds: { label: '뛰기 예고 (초)', min: 0.1, max: 2, step: 0.01 },
+  leapSeconds: { label: '뛰는 시간 (초)', min: 0.2, max: 2, step: 0.05 },
+  leapHeight: { label: '뛰는 높이 (m)', min: 0.5, max: 4, step: 0.1 },
+  leapGap: { label: '토리 너머 내려설 간격 (m)', min: 0.5, max: 10, step: 0.1 },
 };
 
 const VINE_META: Record<keyof VineConfig, ParamMeta> = {
