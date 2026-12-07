@@ -296,6 +296,8 @@ export interface TrapData extends Appearance {
   width: number;
   /** 회귀를 이만큼 한 뒤부터 밟기 전에도 보인다. 그 전에는 숨어 있다가 걸리면 보인다(#2의 덫은 1). 없으면 늘 보인다. */
   visibleFrom?: number;
+  /** #2의 첫 절단에 쓰는 덫인지. 회귀 0번이고 hazard.firstCutForced가 켜져 있으면 바위가 깔 때까지 풀리지 않는다(PLAN 2.2). */
+  firstCut?: boolean;
 }
 
 /** 구르는 바위가 굴러오기 시작하는 계기. 적은 것 가운데 하나라도 맞으면 온다. */
@@ -304,6 +306,11 @@ export interface BoulderTrigger {
   trap?: string;
   /** 토리의 몸통 중심이 왼쪽에서 이 x를 넘은 뒤 땅에 내려서면. 뛰어서 넘는 동안에는 기다린다. */
   pastX?: number;
+  /**
+   * 토리가 이 장면의 맵 그림 안에 있을 때만 pastX를 본다. 방 5는 그림이 위아래로 쌓인 한 방이라, 가로 자리만 보면 같은 x의 다른 층을
+   * 걸어도 굴러온다(known-issues 80번). 없으면 가로 자리만 본다.
+   */
+  scene?: number;
 }
 
 /**
@@ -327,6 +334,55 @@ export interface BoulderData extends Appearance {
   trigger: BoulderTrigger;
   /** 맞은 토리를 돌려보낼 장면(SceneData.number) */
   scene: number;
+  /** #2의 첫 절단에 쓰는 바위인지. 회귀 0번이고 hazard.firstCutForced가 켜져 있으면 사라지는 x를 무시하고 와서 토리를 깐다(PLAN 2.2). */
+  firstCut?: boolean;
+}
+
+/**
+ * 저절로 덩굴을 쏘는 장치(PLAN 2.3, 2.8의 #9, 10절 묶음 너). 토리가 scene 장면의 맵 그림 안에 있는 동안 일정한 간격으로 예고한 뒤
+ * 덩굴 하나를 곧게 쏜다. 덩굴은 보스의 덩굴과 같은 코드(sim/vines.ts의 Vine)로 날아가고, 맞으면 덫처럼 묶인다. 꼬리로 쳐서 끊거나
+ * 대시로 지나간다. 장치는 부딪히지 않는 그림이라 길을 막지 않는다. 간격, 예고, 빠르기, 묶이는 시간은 config의 launcher에 있고,
+ * 자리와 쏘는 쪽, 날아가는 거리는 자리값이다.
+ */
+export interface LauncherData {
+  id: string;
+  /** 장치의 가운데 x와 발밑(땅 윗면)의 y */
+  x: number;
+  y: number;
+  /** 쏘는 쪽. 토리가 오는 쪽이다. 왼쪽 -1, 오른쪽 1 */
+  direction: 1 | -1;
+  /** 덩굴이 쏜 자리에서 이만큼(m) 날아가면 사라진다. 앞의 장치나 문을 지나지 않게 정한다. */
+  range: number;
+  /** 토리가 이 장면의 맵 그림 안에 있을 때만 쏜다(known-issues 80번) */
+  scene: number;
+}
+
+/**
+ * 덩굴 벽(PLAN 2.7, 2.8의 #3, 10절 묶음 너). 길을 막고 서 있다가 꼬리로 여러 번 치면 열린다. 정리의 꼬리 당기기를 꼬리 공격으로 대신한 것이다.
+ * 지형 그룹의 고정 상자라 걷기, 대시, 대시 점프 모두 막는다. 연 벽은 상태의 wallsOpened(timeline)에 id로 적힌다. 자리, 크기, 체력은 자리값이다.
+ */
+export interface VineWallData {
+  id: string;
+  /** 가운데 x와 발밑(땅 윗면)의 y */
+  x: number;
+  y: number;
+  /** 폭과 높이(m). 높이는 그 자리에서 대시 점프로 뛰어도 넘지 못하는 값이다. */
+  width: number;
+  height: number;
+  /** 체력. 맨꼬리의 한 번이 1이고, 무기를 달면 무기의 피해 배율만큼 깎인다(config/weapons.ts). */
+  health: number;
+}
+
+/**
+ * 나무상자(PLAN 2.8의 #1, 10절 묶음 너). 꼬리로 치면 부서진다. 부딪히지 않아 길을 막지 않는다. 부순 것은 상태에 적지 않아,
+ * 방을 다시 만들면 다시 놓인다. (x, y)는 발밑 가운데(땅 윗면)이고 자리와 크기는 자리값이다.
+ */
+export interface CrateData {
+  id: string;
+  x: number;
+  y: number;
+  /** 한 변의 길이(m) */
+  size: number;
 }
 
 export interface RoomData {
@@ -355,6 +411,12 @@ export interface RoomData {
   weapons?: readonly WeaponData[];
   /** 길을 막는 경비 몬스터(PLAN 2.1). 없으면 몬스터가 없는 방이다. */
   guards?: readonly GuardData[];
+  /** 저절로 덩굴을 쏘는 장치(PLAN 2.3). 없으면 장치가 없는 방이다. */
+  launchers?: readonly LauncherData[];
+  /** 꼬리로 여러 번 쳐서 여는 덩굴 벽(PLAN 2.7). 없으면 벽이 없는 방이다. */
+  vineWalls?: readonly VineWallData[];
+  /** 꼬리로 치면 부서지는 나무상자(PLAN 2.8의 #1). 없으면 상자가 없는 방이다. */
+  crates?: readonly CrateData[];
   npcs: readonly NpcData[];
   decor: readonly DecorData[];
   /** 뒤에 까는 그림(PLAN 9.1). 없거나 그림 파일이 없으면 도형만 그린다. */

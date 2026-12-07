@@ -16,6 +16,9 @@ import type {
   TrapData,
   BoulderData,
   WeaponData,
+  LauncherData,
+  VineWallData,
+  CrateData,
 } from './rooms';
 import { surfacesAt } from './mapSheet';
 
@@ -578,11 +581,27 @@ const TRAP_2_X = -3120;
 const TRAP_2_WIDTH = 3.3;
 
 /**
- * 길의 덩굴 덫(PLAN 2.3, 10절 묶음 타). #2의 덫은 처음(회귀 0번)에는 숨어 있다가 밟으면 보이고, 회귀한 뒤에는 처음부터 보인다.
- * #7과 보스전의 덫은 묶음 너와 하에서 더한다. 덫은 그림이 올 때까지 코드로 그린 덩굴이다.
+ * #7 덫의 왼쪽 끝과 오른쪽 끝(피그마 x). 정리의 표시는 그림의 50%인데 그 자리는 계단이라, 아래층 바닥의 왼쪽 끝으로 읽었다(PLAN 2.8).
+ * 아래층 바닥은 12.2m이고 경비 몬스터 2(5120)가 그 위에 서 있어서, 덫은 첫 턱(4835)에서 몬스터 몸 밑을 지나 앞면 0.3m(45px) 앞까지 깐다.
+ * 쓰러뜨린 뒤에는 덫 너머 1.27m 턱으로 대시 점프해 오른다. 2026-12-07에 재니 몬스터 앞면까지(2.49m)만 깔면 보통 점프로 턱에 오르는
+ * 뜀 자리가 하나 있었고, 0.3m 늘리자 없어졌다. 싸우는 동안 토리의 몸통 중심은 몬스터 앞면에서 0.44m보다 가까이 가지 못해 덫에 걸리지
+ * 않는다. 대시 점프로는 덫 끝에서 0.25~2.45m 떨어진 곳에서 뛰어 넘는다(tests/hazards.test.ts). 자리값이다.
+ */
+const TRAP_7_LEFT = 4835;
+const TRAP_7_RIGHT = 5120 + (GUARD_SIZE.width * FIGMA_PER_M) / 2 + 45;
+
+/**
+ * 길의 덩굴 덫(PLAN 2.3, 10절 묶음 타, 너). #2의 덫은 처음(회귀 0번)에는 숨어 있다가 밟으면 보이고, 회귀한 뒤에는 처음부터 보인다.
+ * 첫 절단은 #2의 덫과 바위에서만 일어난다(firstCut). #7의 덫은 처음부터 보이고, 걸리면 2.5초 묶였다가 풀린다.
+ * 보스전의 덫은 묶음 하의 결투가 맡는다. 덫은 그림이 올 때까지 코드로 그린 덩굴이다.
  */
 const TRAPS: readonly TrapData[] = [
-  { id: 'scene-2-trap', ...onGround(TRAP_2_X, 1329), width: TRAP_2_WIDTH, visibleFrom: 1 },
+  { id: 'scene-2-trap', ...onGround(TRAP_2_X, 1329), width: TRAP_2_WIDTH, visibleFrom: 1, firstCut: true },
+  {
+    id: 'scene-7-trap',
+    ...onGround((TRAP_7_LEFT + TRAP_7_RIGHT) / 2, WEST_FLOOR),
+    width: m(TRAP_7_RIGHT - TRAP_7_LEFT),
+  },
 ];
 
 /**
@@ -594,7 +613,14 @@ const TRAPS: readonly TrapData[] = [
  * 넘지 못했다. 그래서 지름을 0.9m(135px), 빠르기를 3m/s로 줄이고, 덫을 넘는 동안이 아니라 내려선 뒤에 굴러오게 했다.
  * 지금은 내려선 뒤 오른쪽을 누른 채로 약 0.6초, 멈춰 서면 1.1초 넘게 대시 점프를 할 수 있다(어느 키를 먼저 눌러도, tests/hazards.test.ts).
  * 나오는 자리는 기획 담당이 짚은 84%(-2160)보다 2.2m 위(-1830)다. 정리의 자리에서는 내려선 토리와 바위 사이가 3.7m밖에 남지 않는다.
- * #9의 바위 둘은 묶음 너에서 더한다.
+ *
+ * #9의 바위 둘(묶음 너)은 위층 복도 바닥에 놓여 있다가, 토리가 8m 앞의 선을 땅에 디딘 채 넘으면 왼쪽으로 굴러온다. 맞으면 #9의 입구로
+ * 돌아가고 꼬리는 그대로다. 계기 선은 #9의 그림 안에서만 본다(trigger.scene). 같은 x의 다른 층을 걸을 때 굴러오지 않게 한다(known-issues 80번).
+ * 정리의 자리(68%의 9940, 29%의 12000)는 위쪽인데, 그 자리의 턱과 지붕은 뒤 그림이라 땅이 아니어서 바위를 바닥에 놓는다(PLAN 2.8).
+ * 계기 선은 앞 장치(9060, 10750)를 막 지난 자리(9150, 10800)에 두어, 장치의 덩굴과 바위가 한꺼번에 오지 않게 했다.
+ * 2026-12-07에 평지에서 재니 지름 1.5m(225px), 3m/s 바위는 보통 점프로는 한 번도 넘지 못하고, 계기 선과 8m 떨어져 있으면 대시 점프로
+ * 오른쪽을 누른 채 0.7초, 멈춰 서서 1.7초 넘게 넘을 수 있었다(어느 키를 먼저 눌러도). 6m로 줄이면 오른쪽을 누른 채 0.5초다.
+ * 그래서 첫째 바위는 정리의 자리보다 2.7m 오른쪽(10350)에 둔다. 저장 띠 오른쪽 끝(8236)에서 사라진다. 모두 자리값이다.
  */
 const BOULDERS: readonly BoulderData[] = [
   {
@@ -606,7 +632,57 @@ const BOULDERS: readonly BoulderData[] = [
     speed: 3,
     trigger: { trap: 'scene-2-trap', pastX: m(TRAP_2_X) + TRAP_2_WIDTH / 2 },
     scene: 2,
+    firstCut: true,
   },
+  ...(
+    [
+      ['scene-9-boulder-1', 10350, 9150],
+      ['scene-9-boulder-2', 12000, 10800],
+    ] as const
+  ).map(
+    ([id, x, pastX]): BoulderData => ({
+      id,
+      ...onGround(x, UPPER_FLOOR),
+      direction: -1,
+      endX: m(8236),
+      diameter: 1.5,
+      speed: 3,
+      trigger: { pastX: m(pastX), scene: 9 },
+      scene: 9,
+    }),
+  ),
+];
+
+/**
+ * #9의 저절로 덩굴을 쏘는 장치 둘(PLAN 2.3, 2.8, 10절 묶음 너). 기획 담당이 짚은 위층 복도 첫 그림의 42%(9060)와 92%(10750)에
+ * 서서, 오른쪽으로 오는 토리 쪽(왼쪽)으로 쏜다. 덩굴은 5m를 날아가 사라진다. 첫째의 덩굴은 #9의 저장 띠(8236까지)에 닿지 않고,
+ * 둘째의 덩굴은 첫째 바위를 기다리는 토리(10000 왼쪽)에게 오지 않는다. 쏘는 간격과 예고는 config의 launcher에 있다. 자리와 거리는 자리값이다.
+ */
+const LAUNCHERS: readonly LauncherData[] = [9060, 10750].map((x, i) => ({
+  id: `scene-9-launcher-${i + 1}`,
+  ...onGround(x, UPPER_FLOOR),
+  direction: -1,
+  range: 5,
+  scene: 9,
+}));
+
+/**
+ * #3의 덩굴 벽(PLAN 2.7, 2.8, 10절 묶음 너). 정리는 다리 오른쪽 끝, 장면 전환 선 앞(93%, 1040)이다. 그 자리는 토리 앞에 그리는
+ * 검은 둔덕(766부터 오른쪽으로 솟는다)에 1.4m쯤 가려서, 둔덕이 막 솟기 시작하는 850으로 당겼다. 높이는 문과 같은 4.2m라 대시 점프로
+ * 넘지 못하고, 맨꼬리로 네 번 치면 열린다(체력 4, 자리값). 연 것은 상태의 wallsOpened에 적고, 저장한 뒤에 열었으면 회귀하면 다시 닫힌다.
+ */
+const VINE_WALLS: readonly VineWallData[] = [
+  { id: 'scene-3-wall', ...onGround(850, 669), width: 0.5, height: DOOR.height, health: 4 },
+];
+
+/**
+ * #1의 나무상자 둘(PLAN 2.7, 2.8, 10절 묶음 너). 정리는 마을 첫 그림의 65~84%와 오른쪽 끝이다. 오른쪽 끝(-4794)은 다음 그림으로
+ * 오르는 비탈이라, 평지 위의 65%(-5900)와 84%(-5300)에 둔다. 꼬리로 한 번 치면 부서지고, 길을 막지 않는다(토리가 지나간다).
+ * 부서진 것은 저장하지 않아서, 회귀하거나 #2의 입구로 돌아가 방을 다시 만들면 제자리에 있다. 자리와 크기는 자리값이다.
+ */
+const CRATES: readonly CrateData[] = [
+  { id: 'scene-1-crate-1', ...onGround(-5900, 1813), size: 0.6 },
+  { id: 'scene-1-crate-2', ...onGround(-5300, 1813), size: 0.6 },
 ];
 
 /**
@@ -710,6 +786,9 @@ export const GI_SECTION: RoomData = {
   events: [],
   traps: TRAPS,
   boulders: BOULDERS,
+  launchers: LAUNCHERS,
+  vineWalls: VINE_WALLS,
+  crates: CRATES,
   keys: KEYS,
   keyDoors: KEY_DOORS,
   weapons: WEAPONS,

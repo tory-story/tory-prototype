@@ -9,33 +9,39 @@ import type { Box } from './opponent';
  * 둘 다 물리 바디가 아니다. 덩굴은 코드가 곧게 옮기고, 판정은 결투(sim/duel.ts)가 사각형으로 한다(CLAUDE.md 반드시 지킬 것 4번).
  */
 
-/** 보스가 쏜 덩굴 하나. 끝(tipX)이 앞장서고 꼬리가 length만큼 뒤따른다. y는 덩굴 가운데의 높이다. */
+/**
+ * 쏜 덩굴 하나. 보스의 덩굴과 #9의 장치(묶음 너)가 함께 쓴다. 끝(tipX)이 앞장서고 꼬리가 length만큼 뒤따른다. y는 덩굴 가운데의 높이다.
+ * 날아가는 빠르기와 굵기는 쏜 쪽의 설정(보스는 bossVine, 장치는 launcher)을 받는다.
+ */
 export class Vine {
   tipX: number;
   readonly y: number;
   /** 날아가는 쪽. 오른쪽 1, 왼쪽 -1 */
   readonly direction: 1 | -1;
+  /** 이만큼(m) 날아가면 사라진다. 없으면 설정의 range다(보스). 장치는 자리마다 방 데이터의 range를 준다. */
+  readonly range: number | null;
   /** 쏜 뒤 간 거리(m) */
   traveled = 0;
   /** 꼬리에 맞아 끊어졌거나 토리에 닿아 사라졌는지 */
   gone = false;
 
-  constructor(x: number, y: number, direction: 1 | -1) {
+  constructor(x: number, y: number, direction: 1 | -1, range: number | null = null) {
     this.tipX = x;
     this.y = y;
     this.direction = direction;
+    this.range = range;
   }
 
   /** 한 스텝 날아간다. 정한 거리를 다 가면 사라진다. */
-  fly(config: VineConfig): void {
+  fly(config: Pick<VineConfig, 'speed'> & Partial<Pick<VineConfig, 'range'>>): void {
     const dx = config.speed * FIXED_DT;
     this.tipX += this.direction * dx;
     this.traveled += dx;
-    if (this.traveled >= config.range) this.gone = true;
+    if (this.traveled >= (this.range ?? config.range ?? Infinity)) this.gone = true;
   }
 
   /** 판정 사각형. 쏜 자리에서 아직 length만큼 나가지 않았으면 나간 만큼만이다. */
-  box(config: VineConfig): Box {
+  box(config: Pick<VineConfig, 'length' | 'thickness'>): Box {
     const length = Math.min(config.length, this.traveled);
     const tail = this.tipX - this.direction * length;
     const half = config.thickness / 2;

@@ -159,7 +159,8 @@ describe('맵 사이의 장면 전환', () => {
   });
 
   it('토리를 걸리면 다리의 양쪽 끝에서 한 번씩 넘어가고, 넘어온 쪽을 보여 준다', () => {
-    const sim = new Simulation(cloneConfig(DEFAULTS), { ...GI_SECTION, spawn: { x: m(-1554), y: m(669) - 0.5 } }, 'B');
+    // 다리 끝의 덩굴 벽(묶음 너)은 연 것으로 둔다. 쳐서 여는 것은 tests/obstacles.test.ts가 본다.
+    const sim = new Simulation(cloneConfig(DEFAULTS), { ...GI_SECTION, spawn: { x: m(-1554), y: m(669) - 0.5 } }, 'B', { wallsOpened: ['scene-3-wall'] });
     const input = createInputState();
     const change = new SceneChange();
     const torso = (): Point => sim.tori.torso.translation();

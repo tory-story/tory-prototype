@@ -30,6 +30,7 @@ import type { InputState } from './inputState';
 import type { Hazards, HazardEvent } from './hazards';
 import type { Keys, KeyEvent } from './keys';
 import type { Guards, GuardEvent } from './guards';
+import type { Breakables, BreakableEvent } from './breakables';
 import { reachableWeapon, takeWeapon } from './weapons';
 import type { GroundWeapon } from './weapons';
 import { weaponStats } from '../config/weapons';
@@ -49,7 +50,17 @@ const OUTRO_DELAY_SECONDS = 1;
  * 그리기 쪽이 연출을 붙일 일. 체크포인트가 생긴 것은 화면에 알리지 않으므로 없다(PLAN 7.8).
  * 'no-room'은 아직 없는 방으로 가는 출구에 들어선 것이다(방 번호는 missingRoom).
  */
-export type SimEvent = 'cut' | 'rewind' | 'no-room' | 'back-to-entry' | 'weapon-taken' | DuelEvent | HazardEvent | KeyEvent | GuardEvent;
+export type SimEvent =
+  | 'cut'
+  | 'rewind'
+  | 'no-room'
+  | 'back-to-entry'
+  | 'weapon-taken'
+  | DuelEvent
+  | HazardEvent
+  | KeyEvent
+  | GuardEvent
+  | BreakableEvent;
 
 /**
  * 월드, 방, 토리, 게임 상태를 묶어 한 스텝씩 진행한다. 화면 없이도 돈다.
@@ -163,6 +174,11 @@ export class Simulation {
   /** 길을 막는 경비 몬스터(PLAN 2.1) */
   get guards(): Guards {
     return this.room.guards;
+  }
+
+  /** 꼬리로 쳐서 부수는 나무상자와 여는 덩굴 벽(PLAN 2.7, 묶음 너) */
+  get breakables(): Breakables {
+    return this.room.breakables;
   }
 
   /** E를 누르면 주울 무기. 말을 걸 인물이 있거나, 대화 중이거나, 회귀 연출 중이면 없다(PLAN 2.4). */
@@ -369,11 +385,15 @@ export class Simulation {
     const power = this.abilities.whipPower * tori.weapon.damage;
     this.strikes.after(this.world, tori, this.objects, config, this.stepCount, foes, power, swinging);
     const touches = (box: Box): boolean => this.strikes.touches(tori, config, box, swinging);
-    // 보스의 덩굴은 꼬리를 휘둘러 닿으면 끊어진다(PLAN 2.1의 보스전)
+    // 보스의 덩굴과 #9의 장치가 쏜 덩굴은 꼬리를 휘둘러 닿으면 끊어진다(PLAN 2.1의 보스전, 2.3)
     for (const duel of this.room.duels) duel.cutVines(touches);
-    // 경비 몬스터는 한 번 휘두를 때 한 번 맞는다. 맨꼬리의 한 번이 1이다(PLAN 2.3)
+    this.room.hazards.cutVines(touches);
+    // 경비 몬스터, 덩굴 벽, 나무상자는 한 번 휘두를 때 한 번 맞는다. 맨꼬리의 한 번이 1이다(PLAN 2.3, 2.7)
     const step = this.stepCount;
-    this.room.guards.strike(touches, swinging, power, this.state, config, (at) => this.strikes.mark({ ...at, speed: config.hit.minSpeed, step, damage: power }));
+    const mark = (at: Point): void => this.strikes.mark({ ...at, speed: config.hit.minSpeed, step, damage: power });
+    this.room.guards.strike(touches, swinging, power, this.state, config, mark);
+    this.room.breakables.tick();
+    this.room.breakables.strike(touches, swinging, power, this.state, config, mark);
     if (this.strikes.recent.some((strike) => strike.step === this.stepCount && strike.damage > 0)) {
       this.frozen = Math.round(config.auto.hitStopSeconds / FIXED_DT);
     }

@@ -112,7 +112,8 @@ describe('경비 몬스터(묶음 거)', () => {
     });
 
     it(`${guard.id}: 맨꼬리로 정한 횟수만큼 치면 쓰러지고 길이 열린다`, () => {
-      const sim = inFront(guard, 2);
+      // 2의 뒤(왼쪽)에는 #7의 덩굴 덫이 깔려 있어(묶음 너) 걸어 지나가면 묶인다. 길이 열렸는지만 보려고 덫과 바위를 뺀 방에서 잰다.
+      const sim = inFront(guard, 2, AFTER_CUT, { ...GI_SECTION, traps: [], boulders: [] });
       const hits = fight(sim, guard);
       expect({ hits, down: sim.state.guardsDown }).toEqual({ hits: guard.id === GUARD_1.id ? 6 : 3, down: [guard.id] });
       expect(guardIn(sim, guard.id).blocking).toBe(false);

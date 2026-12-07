@@ -27,7 +27,17 @@ export function inSaveArea({ save }: SceneData, { x, y }: Point): boolean {
 /** 걸어서 장면에 왔을 때의 상태에서 장면 목록이 정하는 부분 */
 export type ArrivalState = Pick<
   GameState,
-  'room' | 'checkpoints' | 'talkedTo' | 'duelsWon' | 'keys' | 'weapon' | 'weaponSpots' | 'guardsDown' | 'rewinds' | 'sectionsLeft'
+  | 'room'
+  | 'checkpoints'
+  | 'talkedTo'
+  | 'duelsWon'
+  | 'keys'
+  | 'weapon'
+  | 'weaponSpots'
+  | 'guardsDown'
+  | 'wallsOpened'
+  | 'rewinds'
+  | 'sectionsLeft'
 >;
 
 /**
@@ -36,7 +46,7 @@ export type ArrivalState = Pick<
  * 문이 없는 인물에게 말을 걸었는지는 길을 가는 데 상관이 없어 적지 않는다. 회귀 횟수는 장면의 arrivalRewinds이고, 남은 꼬리 구간은
  * 처음 구간 수(fullSections)에서 그만큼 뺀 값이다. 대시가 열렸는지는 회귀 횟수에서 읽으므로(묶음 타) 따로 채우지 않는다.
  * 앞 장면의 결투는 이긴 것으로, 앞 장면의 열쇠는 얻은 것으로 적는다(묶음 파. #9부터는 #8의 결투를 이기고 열쇠를 지닌 상태다).
- * 앞 장면의 경비 몬스터는 쓰러뜨린 것으로 적는다(묶음 거). 무기는 앞 장면의 것을 길을 가는 순서대로 집은 것으로 본다. 마지막에 집은 것을
+ * 앞 장면의 경비 몬스터는 쓰러뜨린 것으로, 앞 장면의 덩굴 벽은 연 것으로 적는다(묶음 거, 너). 무기는 앞 장면의 것을 길을 가는 순서대로 집은 것으로 본다. 마지막에 집은 것을
  * 달고 있고, 그 앞의 것은 다음 무기를 집을 때 그 자리에 놓고 왔다(바꿔 달면 달고 있던 것이 집은 무기의 자리에 놓인다).
  */
 export function arrivalState(room: RoomData, number: number, fullSections: number): ArrivalState | null {
@@ -53,6 +63,7 @@ export function arrivalState(room: RoomData, number: number, fullSections: numbe
     keys: (room.keys ?? []).filter((key) => before({ x: key.x, y: key.y - 0.5 })).map(({ id }) => id),
     ...carriedWeapons(room, number),
     guardsDown: (room.guards ?? []).filter((guard) => before({ x: guard.x, y: guard.y - 0.5 })).map(({ id }) => id),
+    wallsOpened: (room.vineWalls ?? []).filter((wall) => before({ x: wall.x, y: wall.y - 0.5 })).map(({ id }) => id),
     rewinds,
     sectionsLeft: fullSections - rewinds,
   };

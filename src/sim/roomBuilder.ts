@@ -17,6 +17,8 @@ import { Keys } from './keys';
 import type { KeyEvent } from './keys';
 import { Guards } from './guards';
 import type { GuardEvent } from './guards';
+import { Breakables } from './breakables';
+import type { BreakableEvent } from './breakables';
 import type { ScriptedEvent } from './scripted';
 
 /** 움직이는 물건. 크기는 미터다. */
@@ -50,6 +52,8 @@ export class Room {
   readonly keys: Keys;
   /** 길을 막는 경비 몬스터(PLAN 2.1). 쓰러뜨린 것(state.guardsDown)은 만들지 않는다. */
   readonly guards: Guards;
+  /** 꼬리로 쳐서 부수는 나무상자와 여는 덩굴 벽(PLAN 2.7). 연 벽(state.wallsOpened)은 만들지 않는다. */
+  readonly breakables: Breakables;
   /** 매달린 물건과, 떨어질 때까지 남은 시간. 토리가 지나가기 전에는 null이다. */
   private readonly hanging: { object: SimObject; wait: number | null }[];
   private readonly terrain: readonly RAPIER.Collider[];
@@ -65,7 +69,7 @@ export class Room {
     config: GameConfig,
     state: GameState,
     abilities: Abilities,
-    emit: (event: DuelEvent | HazardEvent | KeyEvent | GuardEvent) => void,
+    emit: (event: DuelEvent | HazardEvent | KeyEvent | GuardEvent | BreakableEvent) => void,
   ) {
     this.data = data;
     const ground = physics.raw.createRigidBody(RAPIER.RigidBodyDesc.fixed());
@@ -96,7 +100,8 @@ export class Room {
       });
     this.keys = new Keys(physics, data.keys ?? [], data.keyDoors ?? [], emit);
     this.guards = new Guards(physics, data.guards ?? [], state, emit);
-    this.hazards = new Hazards(data.traps ?? [], data.boulders ?? [], data.terrain, config, state.rewinds, emit);
+    this.hazards = new Hazards(data, config, state.rewinds, emit);
+    this.breakables = new Breakables(physics, data, state, emit);
     this.applyMaterials(config);
   }
 

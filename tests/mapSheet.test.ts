@@ -186,10 +186,11 @@ describe('순간이동', () => {
     it(`방 ${data.number}: 맵마다 누른 자리에 서고, 1초 동안 가만히 두어도 그 자리에 서 있다`, () => {
       const config = cloneConfig(DEFAULTS);
       // 결투는 이긴 것으로, 경비 몬스터는 쓰러뜨린 것으로 두어 상대가 끼어들지 않게 한다. 결투장 벽은 standSpot이 비킨다(아래 테스트).
-      // 경비 몬스터의 벽은 방 데이터의 땅이 아니라서 standSpot이 비키지 않는다(묶음 거).
+      // 경비 몬스터의 벽과 #3의 덩굴 벽은 방 데이터의 땅이 아니라서 standSpot이 비키지 않는다(묶음 거, 너). 덩굴 벽은 연 것으로 둔다.
       const sim = new Simulation(config, data, 'B', {
         duelsWon: data.duels.map(({ id }) => id),
         guardsDown: (data.guards ?? []).map(({ id }) => id),
+        wallsOpened: (data.vineWalls ?? []).map(({ id }) => id),
       });
       const input = createInputState();
       const lift = standDistance(config.torso);

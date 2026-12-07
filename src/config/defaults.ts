@@ -278,6 +278,18 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     recoverSeconds: number;
     flashSeconds: number;
   };
+  launcher: {
+    intervalSeconds: number;
+    windupSeconds: number;
+    speed: number;
+    length: number;
+    thickness: number;
+    height: number;
+    bindSeconds: number;
+  };
+  breakable: {
+    flashSeconds: number;
+  };
   ground: {
     friction: number;
     slipperyAccel: number;
@@ -683,6 +695,21 @@ export const DEFAULTS: GameConfig = {
     recoverSeconds: 1.2, // 밀친 뒤 다시 예고할 수 있을 때까지. 이때 다가가 치면 된다
     flashSeconds: 0.15, // 맞았을 때 하얗게 번쩍이는 시간
   },
+  // 저절로 덩굴을 쏘는 장치(PLAN 2.3, 10절 묶음 너). 장치마다의 자리, 쏘는 쪽, 날아가는 거리는 방 데이터(rooms.ts의 launchers)에 있다.
+  // 덩굴은 보스의 덩굴(bossVine)과 같은 코드로 날아가고, 길에는 체력이 없어 맞으면 묶이기만 한다(PLAN 2.3). 모두 자리값이다.
+  launcher: {
+    intervalSeconds: 2.5, // 한 번 쏜 뒤 다음에 쏠 때까지. 토리가 그 장면에 들어서면 이만큼 지나 처음 쏜다
+    windupSeconds: 0.8, // 쏘기 전의 예고. 장치가 주황으로 깜빡이고 덩굴이 날아갈 줄에 점선이 뜬다. 쏘는 것은 예고가 끝난 때뿐이다
+    speed: 6, // m/s. 보스의 덩굴(7)보다 느리다
+    length: 1.1, // m. 덩굴의 길이. 보스의 덩굴과 같다
+    thickness: 0.14, // m
+    height: 0.4, // m. 바닥에서 덩굴 가운데까지. 토리의 몸통 높이라 보통 점프로 넘는다
+    bindSeconds: 1.5, // 맞으면 묶이는 시간. 덫(2.5초)처럼 꼬리 공격을 누를 때마다 hazard.trapAttackCut만큼 빨리 풀린다
+  },
+  // 꼬리로 쳐서 부수거나 여는 것(PLAN 2.7, 10절 묶음 너). 나무상자와 덩굴 벽의 자리, 크기, 덩굴 벽의 체력은 방 데이터(rooms.ts의 crates, vineWalls)에 있다.
+  breakable: {
+    flashSeconds: 0.2, // 덩굴 벽이 맞았을 때 흔들리며 밝아지는 시간
+  },
   // 튜닝 패널에서 경비 몬스터 뒤에 나오도록 여기에 둔다
   ...WEAPON_DEFAULTS,
   ground: {
@@ -1029,6 +1056,14 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'guard.shoveLift': { label: '튀어 오르는 속도 (m/s)', min: 0, max: 10, step: 0.5 },
   'guard.recoverSeconds': { label: '밀친 뒤 쉬는 시간 (초)', min: 0, max: 5, step: 0.05 },
   'guard.flashSeconds': { label: '맞았을 때 번쩍임 (초)', min: 0, max: 1, step: 0.01 },
+  'launcher.intervalSeconds': { label: '쏘는 간격 (초)', min: 0.5, max: 10, step: 0.1 },
+  'launcher.windupSeconds': { label: '쏘기 전 예고 (초)', min: 0.1, max: 3, step: 0.05 },
+  'launcher.speed': { label: '날아가는 속도 (m/s)', min: 1, max: 20, step: 0.1 },
+  'launcher.length': { label: '덩굴 길이 (m)', min: 0.2, max: 3, step: 0.05 },
+  'launcher.thickness': { label: '덩굴 굵기 (m)', min: 0.04, max: 0.5, step: 0.01 },
+  'launcher.height': { label: '바닥에서 높이 (m)', min: 0.1, max: 2, step: 0.05 },
+  'launcher.bindSeconds': { label: '묶이는 시간 (초)', min: 0.1, max: 6, step: 0.1 },
+  'breakable.flashSeconds': { label: '덩굴 벽 맞은 흔들림 (초)', min: 0, max: 1, step: 0.01 },
   ...WEAPON_META,
   'hazard.trapSeconds': { label: '덫에 묶이는 시간 (초)', min: 0.2, max: 6, step: 0.1 },
   'hazard.trapAttackCut': { label: '공격 한 번에 줄기 (초)', min: 0, max: 2, step: 0.05 },
@@ -1140,6 +1175,8 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   hazard: '덫과 바위',
   key: '열쇠와 열쇠 문',
   guard: '경비 몬스터',
+  launcher: '덩굴을 쏘는 장치',
+  breakable: '나무상자와 덩굴 벽',
   ...WEAPON_LABELS,
   ground: '바닥',
   props: '물건',

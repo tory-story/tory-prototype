@@ -138,6 +138,24 @@ class Run {
   near(point: Point, within = 0.5): boolean {
     return Math.abs(this.x - point.x) < within;
   }
+
+  /**
+   * 오른쪽으로 걸어 #3의 덩굴 벽에 막힐 때까지 다가가, 열릴 때까지 0.25초마다 꼬리 공격을 누른다(묶음 너). 열었으면 참이다.
+   * 벽에 막히면 몸통 중심이 벽면에서 0.71m 앞에 선다.
+   */
+  openWall(): boolean {
+    const wall = this.sim.breakables.walls.find(({ data }) => data.id === 'scene-3-wall');
+    if (!wall) return false;
+    this.input.moveX = 1;
+    if (!this.until(30, () => this.x >= wall.data.x - wall.data.width / 2 - 0.8)) return false;
+    this.input.moveX = 0;
+    for (let i = 0; i < Math.round(10 / FIXED_DT); i += 1) {
+      this.input.pressed.attack = i % 15 === 0;
+      this.step();
+      if (!wall.closed) return true;
+    }
+    return false;
+  }
 }
 
 describe('#2의 첫 절단(회귀 0번)', () => {
@@ -474,6 +492,8 @@ describe('처음부터 #4까지', () => {
     expect(run.near(SCENE_2.entry)).toBe(true);
     expect(run.dashJump(TRAP_LEFT - 1.5, TRAP_LEFT - 0.6)).toBe(true);
     expect(run.dashJumpOverBoulder()).toBe(true);
+    // 다리 끝의 덩굴 벽을 꼬리로 쳐서 연다(묶음 너)
+    expect(run.openWall()).toBe(true);
     const boss = GI_SECTION.talkers.find(({ id }) => id === 'scene-4-boss')!;
     run.input.moveX = 1;
     expect(run.until(40, () => run.sim.nearTalker?.id === boss.id)).toBe(true);

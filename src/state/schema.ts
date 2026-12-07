@@ -42,6 +42,8 @@ export const SCHEMA = {
   weaponSpots: timeline<Record<string, { room: number; x: number; y: number }>>({}),
   /** 쓰러뜨린 경비 몬스터(PLAN 2.3, 묶음 거). 저장한 뒤에 쓰러뜨렸으면 회귀하면 되돌아온다. */
   guardsDown: timeline<string[]>([]),
+  /** 꼬리로 쳐서 연 덩굴 벽(PLAN 2.7, 묶음 너). 저장한 뒤에 열었으면 회귀하면 다시 닫힌다. */
+  wallsOpened: timeline<string[]>([]),
   /** NPC마다의 상태(2단계) */
   npcs: timeline<Record<string, string>>({}),
   /** 갈림길에서 고른 길(3단계) */

@@ -13,21 +13,25 @@ beforeAll(() => initPhysics());
 // 기 구간(방 5, PLAN 10절 묶음 가-1과 가-2a). 좌표는 피그마 px을 150으로 나눈 미터다.
 const m = (px: number): number => px / 150;
 
-/** #4의 인물에게 말을 걸어 문을 연 상태. 문 왼쪽에서 시작해 길만 보는 테스트가 문에 막히지 않게 한다. */
-const DOOR_OPEN: Partial<GameState> = { talkedTo: ['scene-4-boss'] };
+/**
+ * #4의 인물에게 말을 걸어 문을 열고, #3의 덩굴 벽을 꼬리로 쳐서 연 상태(묶음 너). 문 왼쪽에서 시작해 길만 보는 테스트가 문과 벽에
+ * 막히지 않게 한다(known-issues 72번). 벽을 실제로 쳐서 여는 것은 아래 "시작 자리에서 결투장까지"의 경로 테스트가 본다.
+ */
+const DOOR_OPEN: Partial<GameState> = { talkedTo: ['scene-4-boss'], wallsOpened: ['scene-3-wall'] };
 
 /**
- * #2의 덫과 바위, #5와 #7의 경비 몬스터를 뺀 기 구간. 그 자리를 지나는 경로 테스트는 길만 보므로 이것을 쓴다(known-issues 72번).
- * 덫과 바위를 겪으며 처음부터 #4까지 가는 경로는 tests/hazards.test.ts가, 경비 몬스터를 쓰러뜨리고 지나가는 경로는 tests/guards.test.ts가 본다.
+ * #2와 #7의 덫, #2와 #9의 바위, #9의 덩굴을 쏘는 장치, #5와 #7의 경비 몬스터를 뺀 기 구간. 그 자리를 지나는 경로 테스트는 길만 보므로
+ * 이것을 쓴다(known-issues 72번). 덫과 바위를 겪으며 처음부터 #4까지 가는 경로와 #9를 지나는 경로는 tests/hazards.test.ts가,
+ * 경비 몬스터를 쓰러뜨리고 지나가는 경로는 tests/guards.test.ts가 본다. #3의 덩굴 벽은 남겨 두어, 처음부터 걷는 테스트가 쳐서 연다.
  */
-const PATH_ONLY: RoomData = { ...GI_SECTION, traps: [], boulders: [], guards: [] };
+const PATH_ONLY: RoomData = { ...GI_SECTION, traps: [], boulders: [], launchers: [], guards: [] };
 
 /**
  * #8의 첫 전투와 #9 입구의 열쇠 문을 뺀 기 구간(묶음 파). 위층 왼쪽 끝 방과 위층 복도에서 길만 보는 테스트가 이것을 쓴다(known-issues 72번).
  * 결투가 시작되면 #8의 임시 발판이 사라지고, 열쇠 문은 열쇠 없이는 막혀 있어서다. 싸움과 문을 겪으며 가는 경로는 아래 "첫 전투와 열쇠"가 본다.
- * 경비 몬스터도 뺀다(묶음 거).
+ * 경비 몬스터도 뺀다(묶음 거). #7의 덫과 #9의 바위, 덩굴을 쏘는 장치도 뺀다(묶음 너, tests/hazards.test.ts가 본다).
  */
-const WAY: RoomData = { ...GI_SECTION, duels: [], keyDoors: [], guards: [] };
+const WAY: RoomData = { ...GI_SECTION, duels: [], keyDoors: [], guards: [], traps: [], boulders: [], launchers: [] };
 
 /** 결투장 윗단의 오른쪽 끝. 여기서 결투장 바닥으로 2.9m 내려선다. */
 const STEP_EDGE = m(15317);
@@ -56,6 +60,24 @@ class Walker {
     for (let i = 0; i < Math.round(seconds / FIXED_DT); i += 1) {
       this.sim.step(this.input);
       if (until()) return true;
+    }
+    return false;
+  }
+
+  /**
+   * 오른쪽으로 걸어 #3의 덩굴 벽 앞에 서서, 열릴 때까지 0.25초마다 꼬리 공격을 누른다(묶음 너). 열었으면 참이다.
+   * 벽에 막히면 몸통 중심이 벽면에서 0.71m 앞에 선다. 벽 앞에 다가서지 못하거나 seconds 안에 열리지 않으면 거짓이다.
+   */
+  openWall(seconds = 30): boolean {
+    const wall = this.sim.breakables.walls.find(({ data }) => data.id === 'scene-3-wall');
+    if (!wall) return false;
+    const face = wall.data.x - wall.data.width / 2;
+    if (!this.walk(1, seconds, () => this.center.x >= face - 0.8)) return false;
+    this.input.moveX = 0;
+    for (let i = 0; i < Math.round(10 / FIXED_DT); i += 1) {
+      this.input.pressed.attack = i % 15 === 0;
+      this.sim.step(this.input);
+      if (!wall.closed) return true;
     }
     return false;
   }
@@ -447,7 +469,10 @@ describe('기 구간(방 5)', () => {
     // 열쇠를 지닌 채 시작해 #7과 #8을 들르지 않는다. #8의 싸움과 열쇠 문은 아래 "첫 전투와 열쇠"의 경로 테스트가 본다.
     const run = new Walker(PATH_ONLY, { keys: ['scene-8-key'] });
     const [, , , boss, host] = GI_SECTION.talkers;
-    // 마을과 가운데 복도를 걸어 #4의 인물 앞에 닿는다. #2의 입구를 지나며 저장된다. 말을 걸기 전에는 문에 막힌다.
+    // 마을을 지나 다리 끝의 덩굴 벽을 꼬리로 쳐서 연다(묶음 너). 열기 전에는 벽에 막혀 지나가지 못한다.
+    expect(run.openWall()).toBe(true);
+    expect(run.sim.state.wallsOpened).toEqual(['scene-3-wall']);
+    // 가운데 복도를 걸어 #4의 인물 앞에 닿는다. #2의 입구를 지나며 저장된다. 말을 걸기 전에는 문에 막힌다.
     expect(run.walk(1, 60, () => run.sim.nearTalker?.id === boss.id)).toBe(true);
     expect(run.sim.state.checkpoints).toEqual([2]);
     expect(run.walk(1, 3, () => run.center.x > boss.door!.x)).toBe(false);
