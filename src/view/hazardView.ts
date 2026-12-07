@@ -3,12 +3,12 @@ import type { GameConfig } from '../config/defaults';
 import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
 import type { Duel } from '../sim/duel';
-import type { Boulder, Trap } from '../sim/hazards';
+import type { Boulder, Launcher, Trap } from '../sim/hazards';
 import type { Vine } from '../sim/vines';
 import type { Simulation } from '../sim/simulation';
 
 /**
- * 길의 위험을 그린다(PLAN 10절 묶음 타). 덩굴 덫, 구르는 바위, 깔렸을 때 꼬리 위의 연타 표시다.
+ * 길의 위험을 그린다(PLAN 10절 묶음 타, 너). 덩굴 덫, 구르는 바위, #9의 덩굴을 쏘는 장치, 깔렸을 때 꼬리 위의 연타 표시다.
  * 디자인 담당의 그림이 올 때까지 코드로 그린 자리표시이고, 색 띠 대신 겹친 선과 원으로 둥근 면과 그늘을 낸다.
  * 방을 다시 만들면 새로 만든다.
  */
@@ -18,8 +18,8 @@ import type { Simulation } from '../sim/simulation';
  * 토리 앞에 온다. 연타 표시는 결투의 게이지와 같은 높이다.
  */
 const DEPTH = { trap: 10, wrap: 22, boulder: 24, mash: 48 };
-/** 덩굴 색. 바탕 그림의 초록 안개 위에서 보이게 어두운 테를 두르고 위쪽에 밝은 줄을 얹는다. */
-const VINE = { edge: 0x141a0c, body: 0x34501f, light: 0x7f9d43, thorn: 0xc9b98a };
+/** 덩굴 색. 바탕 그림의 초록 안개 위에서 보이게 어두운 테를 두르고 위쪽에 밝은 줄을 얹는다. 덩굴 벽(breakableView)도 같은 색이다. */
+export const VINE = { edge: 0x141a0c, body: 0x34501f, light: 0x7f9d43, thorn: 0xc9b98a };
 /** 덩굴 굵기(m). 테, 몸, 밝은 줄 */
 const VINE_WIDTH = { edge: 0.11, body: 0.07, light: 0.025 };
 /**
@@ -45,6 +45,13 @@ const PULSE_SECONDS = 0.15;
  * 덩굴이 날아갈 높이에 점선을 띄운다. 끝으로 갈수록 진해진다. dash와 gap은 점선 한 칸과 빈칸(m), reach는 점선의 길이(m)다.
  */
 const WARN = { color: 0xff8a3d, hz: 8, band: 0.07, spike: 0.22, dash: 0.3, gap: 0.2, reach: 4.5, line: 0.035 };
+/**
+ * #9의 덩굴을 쏘는 장치(묶음 너). 디자인 담당의 그림이 올 때까지 땅에 뿌리를 내린 덩굴 꼬투리로 그린다. 크기는 m다.
+ * 꼬투리의 가운데는 땅에서 lift 위이고, 덩굴이 나가는 입은 쏘는 쪽 옆면의 덩굴 높이(config의 launcher.height)에 있다.
+ * 예고하는 동안 swell만큼 부풀고 주황으로 깜빡인다.
+ */
+const POD = { width: 0.6, height: 0.56, lift: 0.3, mouth: 0.13, swell: 0.12, dark: 0x1f2e15, light: 0x6d8c3a, rib: 0x152010 };
+const POD_LAYERS = 7;
 
 export class HazardView {
   private readonly sim: Simulation;
@@ -73,6 +80,10 @@ export class HazardView {
     for (const g of [this.trap, this.wrap, this.rock, this.mash]) g.clear();
     const { hazards } = this.sim;
     for (const trap of hazards.traps) this.drawTrap(trap, dt);
+    for (const launcher of hazards.launchers) this.drawLauncher(launcher);
+    for (const flying of hazards.vines) this.drawVine(flying, this.config.launcher);
+    // 날아온 덩굴에 묶였을 때도 덫과 같게 감아 오른다. 덫에도 묶여 있으면 덫이 그린다.
+    if (hazards.vineBind > 0 && !hazards.traps.some(({ phase }) => phase === 'holding')) this.drawWrap();
     for (const boulder of hazards.boulders) this.drawBoulder(boulder);
     for (const duel of this.sim.duels) this.drawBossVines(duel, dt);
     this.drawMash(dt);
@@ -112,9 +123,9 @@ export class HazardView {
     }
   }
 
-  /** 날아가는 덩굴. 꼬리에서 끝까지 살짝 물결치고, 끝은 뾰족한 가시다. 토리 앞에 그린다. */
-  private drawVine(flying: Vine): void {
-    const box = flying.box(this.config.bossVine);
+  /** 날아가는 덩굴. 꼬리에서 끝까지 살짝 물결치고, 끝은 뾰족한 가시다. 토리 앞에 그린다. 크기는 보스의 것이나 #9 장치의 것이다. */
+  private drawVine(flying: Vine, size: { length: number; thickness: number } = this.config.bossVine): void {
+    const box = flying.box(size);
     const { direction } = flying;
     const tail = direction > 0 ? box.left : box.right;
     const length = box.right - box.left;
@@ -131,6 +142,79 @@ export class HazardView {
 
   destroy(): void {
     for (const g of [this.trap, this.wrap, this.rock, this.mash]) g.destroy();
+  }
+
+  // ---- #9의 덩굴을 쏘는 장치(묶음 너) ----
+
+  /**
+   * 땅에 뿌리를 내린 덩굴 꼬투리. 빛이 오는 왼쪽 위로 갈수록 밝은 타원을 겹쳐 둥근 면을 내고, 쏘는 쪽 옆면에 어두운 입을 낸다.
+   * 예고하는 동안 부풀며 주황으로 깜빡이고, 덩굴이 날아갈 높이에 날아갈 거리만큼 점선을 띄운다(보스의 덩굴 쏘기와 같은 표시).
+   */
+  private drawLauncher(launcher: Launcher): void {
+    const g = this.trap;
+    const { x, y, direction, range } = launcher.data;
+    const warning = launcher.warning(this.config);
+    const swell = 1 + POD.swell * (warning ?? 0);
+    const [w, h] = [POD.width * swell, POD.height * swell];
+    const center = { x, y: y - POD.lift * swell };
+    // 뿌리: 꼬투리 밑에서 양쪽으로 땅을 따라 뻗는다
+    for (const side of [-1, 1]) {
+      const root: Point[] = [];
+      for (let i = 0; i <= 6; i += 1) {
+        const t = i / 6;
+        root.push({ x: x + side * (0.1 + 0.5 * t), y: y - 0.03 - 0.06 * Math.sin(t * Math.PI) });
+      }
+      vine(g, root, 1, 0.9);
+      thorns(g, root, 1);
+    }
+    // 그림자와 테
+    g.fillStyle(0x000000, 0.28);
+    g.fillEllipse(toPx(x), toPx(y - 0.02), toPx(w * 1.1), toPx(0.12));
+    g.fillStyle(VINE.edge, 1);
+    g.fillEllipse(toPx(center.x), toPx(center.y), toPx(w + 0.06), toPx(h + 0.06));
+    for (let i = 0; i < POD_LAYERS; i += 1) {
+      const t = i / (POD_LAYERS - 1);
+      const shrink = 1 - 0.65 * t;
+      g.fillStyle(mix(POD.dark, POD.light, Math.pow(t, 0.85)), 1);
+      g.fillEllipse(toPx(center.x - w * 0.16 * t), toPx(center.y - h * 0.18 * t), toPx(w * shrink), toPx(h * shrink));
+    }
+    // 세로 골. 꼬투리가 여러 겹의 덩굴로 감긴 것처럼 보이게 한다.
+    g.lineStyle(toPx(0.025), POD.rib, 0.85);
+    for (const k of [-0.5, 0, 0.5]) {
+      const rib: Point[] = [];
+      for (let i = 0; i <= 8; i += 1) {
+        const a = -Math.PI / 2 + (i / 8) * Math.PI;
+        rib.push(px({ x: center.x + k * (w / 2) * Math.cos(a), y: center.y + (h / 2) * Math.sin(a) * 0.92 }));
+      }
+      strokeLine(g, rib);
+    }
+    // 입: 덩굴이 나가는 높이의 옆면
+    const muzzle = launcher.muzzle(this.config);
+    const mouth = { x: center.x + direction * w * 0.36, y: muzzle.y };
+    g.fillStyle(VINE.edge, 1);
+    g.fillEllipse(toPx(mouth.x), toPx(mouth.y), toPx(POD.mouth * 1.25), toPx(POD.mouth));
+    g.fillStyle(0x070905, 1);
+    g.fillEllipse(toPx(mouth.x + direction * 0.01), toPx(mouth.y), toPx(POD.mouth * 0.9), toPx(POD.mouth * 0.66));
+    // 꼭대기의 가시 셋
+    g.fillStyle(VINE.thorn, 1);
+    for (const k of [-0.25, 0, 0.25]) {
+      const base = { x: center.x + k * w, y: center.y - (h / 2) * Math.sqrt(1 - 4 * k * k) + 0.02 };
+      const [a, b, c] = [px({ x: base.x - 0.03, y: base.y }), px({ x: base.x + 0.03, y: base.y }), px({ x: base.x + k * 0.1, y: base.y - 0.09 })];
+      g.fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
+    }
+    if (warning === null) return;
+    // 예고: 꼬투리가 주황으로 깜빡이고, 덩굴이 날아갈 줄에 점선이 뜬다. 끝으로 갈수록 진해진다.
+    const on = Math.floor(this.time * WARN.hz * 2) % 2 === 0;
+    g.fillStyle(WARN.color, (0.2 + 0.45 * warning) * (on ? 1 : 0.4));
+    g.fillEllipse(toPx(center.x), toPx(center.y), toPx(w), toPx(h));
+    const alpha = (0.3 + 0.6 * warning) * (on ? 1 : 0.5);
+    this.wrap.lineStyle(toPx(WARN.line), WARN.color, alpha);
+    const from = mouth.x + direction * POD.mouth;
+    for (let d = 0; d < range; d += WARN.dash + WARN.gap) {
+      const a = from + direction * d;
+      const b = from + direction * Math.min(range, d + WARN.dash);
+      strokeLine(this.wrap, [px({ x: a, y: muzzle.y }), px({ x: b, y: muzzle.y })]);
+    }
   }
 
   // ---- 덫 ----
@@ -294,12 +378,12 @@ const PITS: readonly (readonly [number, number, number])[] = [
 ];
 
 /** 방 좌표의 점을 화면 px로 */
-function px({ x, y }: Point): Point {
+export function px({ x, y }: Point): Point {
   return { x: toPx(x), y: toPx(y) };
 }
 
 /** 화면 px의 꺾은선을 지금 선 모양으로 긋는다 */
-function strokeLine(g: Phaser.GameObjects.Graphics, points: readonly Point[]): void {
+export function strokeLine(g: Phaser.GameObjects.Graphics, points: readonly Point[]): void {
   g.beginPath();
   g.moveTo(points[0].x, points[0].y);
   for (const { x, y } of points.slice(1)) g.lineTo(x, y);
@@ -307,7 +391,7 @@ function strokeLine(g: Phaser.GameObjects.Graphics, points: readonly Point[]): v
 }
 
 /** 덩굴 한 줄기. 어두운 테 위에 몸을 칠하고, 빛이 오는 왼쪽 위에 밝은 줄을 얹는다. scale은 굵기의 배수다. */
-function vine(g: Phaser.GameObjects.Graphics, points: readonly Point[], alpha: number, scale = 1): void {
+export function vine(g: Phaser.GameObjects.Graphics, points: readonly Point[], alpha: number, scale = 1): void {
   if (points.length < 2) return;
   const screen = points.map(px);
   g.lineStyle(toPx(VINE_WIDTH.edge * scale), VINE.edge, alpha);
@@ -347,7 +431,7 @@ function fiddlehead(base: Point, height: number, lean: number, curl: 1 | -1): Po
 }
 
 /** 줄기의 아래쪽에 난 잎 둘. 양쪽으로 비스듬히 오르고, 위쪽 반은 빛을 받아 밝다. */
-function leaves(g: Phaser.GameObjects.Graphics, stem: readonly Point[], alpha: number, seed: number): void {
+export function leaves(g: Phaser.GameObjects.Graphics, stem: readonly Point[], alpha: number, seed: number): void {
   const flip = seed % 2 === 0 ? 1 : -1;
   for (const [k, side] of [
     [2, 1],
@@ -378,7 +462,7 @@ function leaves(g: Phaser.GameObjects.Graphics, stem: readonly Point[], alpha: n
 }
 
 /** 덩굴의 가시. 마디마다 바깥쪽으로 작은 세모를 세운다. */
-function thorns(g: Phaser.GameObjects.Graphics, points: readonly Point[], alpha: number): void {
+export function thorns(g: Phaser.GameObjects.Graphics, points: readonly Point[], alpha: number): void {
   g.fillStyle(VINE.thorn, alpha);
   for (let i = 1; i < points.length - 1; i += 2) {
     const [a, b] = [points[i - 1], points[i + 1]];
@@ -409,7 +493,7 @@ function along(points: readonly Point[], t: number): Point {
 }
 
 /** 두 색 사이 */
-function mix(a: number, b: number, t: number): number {
+export function mix(a: number, b: number, t: number): number {
   const channel = (shift: number): number => {
     const [ca, cb] = [(a >> shift) & 0xff, (b >> shift) & 0xff];
     return Math.round(ca + (cb - ca) * t) << shift;
