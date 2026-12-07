@@ -49,7 +49,7 @@ const STEPS: RoomData = {
 type Script = (frame: number, input: InputState) => void;
 
 /** 입력 열. 이름, 프레임 수, 프레임마다 입력을 정하는 함수 */
-const SCRIPTS: [string, number, Script, RoomData][] = [
+const SCRIPTS: [string, number, Script, RoomData, Partial<GameState>?][] = [
   ['걷다 멈추기', 150, (i, input) => (input.moveX = i < 70 ? 1 : 0), FLAT],
   ['걷다 돌아서기', 150, (i, input) => (input.moveX = i < 50 ? 1 : i < 110 ? -1 : 0), FLAT],
   ['제자리에서 돌아서기', 120, (i, input) => (input.moveX = i < 3 ? -1 : i > 60 && i < 63 ? 1 : 0), FLAT],
@@ -71,6 +71,9 @@ const SCRIPTS: [string, number, Script, RoomData][] = [
   ['공격 1타', 90, (i, input) => (input.pressed.attack = i === 10), FLAT],
   ['공격 2타 콤보', 120, (i, input) => (input.pressed.attack = i === 10 || i === 28), FLAT],
   ['공격을 연타하기', 150, (i, input) => (input.pressed.attack = i % 6 === 0), FLAT],
+  // 무기마다 따로 만든 동작(PLAN 10절 "싸움의 압박과 손맛" 2단계)
+  ['근접 강타 무기로 내리치기', 100, (i, input) => (input.pressed.attack = i === 10), FLAT, { weapon: 'heavy' }],
+  ['빠른 무기로 이어 치기를 연타하기', 150, (i, input) => (input.pressed.attack = i % 6 === 0), FLAT, { weapon: 'quick' }],
   ['걸으며 공격', 120, (i, input) => {
     input.moveX = 1;
     input.pressed.attack = i === 40;
@@ -193,9 +196,9 @@ describe('움직임이 끊기지 않는다', () => {
   }
 
   for (const scheme of ['A', 'B'] as const) {
-    for (const [name, frames, script, roomData] of SCRIPTS) {
+    for (const [name, frames, script, roomData, initial] of SCRIPTS) {
       it(`${scheme} 방식, ${name}: 프레임 사이의 머리, 꼬리 끝, 몸 기울기 변화와 그 변화율이 상한 안이다`, () => {
-        const { head, tip, tilt, arch } = trace(scheme, frames, script, roomData);
+        const { head, tip, tilt, arch } = trace(scheme, frames, script, roomData, initial);
         const headSteps = steps(head);
         const tipSteps = steps(tip);
         const tiltSteps = tilt.slice(1).map((a, i) => a - tilt[i]);

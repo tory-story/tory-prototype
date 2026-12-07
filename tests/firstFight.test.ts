@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import { readOpponent } from '../src/config/opponents';
-import { WEAPON_IDS } from '../src/config/weapons';
+import { WEAPON_IDS, weaponStats } from '../src/config/weapons';
 import type { WeaponId } from '../src/config/weapons';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
@@ -137,8 +137,9 @@ describe('#8의 첫 전투', () => {
       expect(run.duel.phase).toBe('won');
       expect(run.sim.state.duelsWon).toEqual([DUEL.id]);
       expect(run.duel.toriHealth).toBeGreaterThan(DEFAULTS.duel.toriHealth / 2);
-      // 굳은 상대를 친 타는 화면을 흔든다(auto.heavyHitFrom)
-      expect(run.events).toContain('heavy-hit');
+      // 굳은 상대를 친 타는 세기(준 피해를 duel.maxDamage로 나눈 값)가 auto.heavyHitFrom 이상이면 화면을 흔든다.
+      // 빠른 무기는 한 타가 약해(0.7배) 굳은 상대를 쳐도 세기가 1.4라 흔들지 않는다
+      if (weaponStats(DEFAULTS, weapon).damage * DEFAULTS.foe1.stunDamage >= DEFAULTS.auto.heavyHitFrom) expect(run.events).toContain('heavy-hit');
     });
   }
 
@@ -155,7 +156,8 @@ describe('#8의 첫 전투', () => {
       }
       return run.duel.phase === 'won' ? run.duel.toriHealth : 0;
     };
-    // 2026-12-07 측정에서 남은 체력이 가장 많았던 것은 숨은 무기로 0.1초마다 누른 46이었다
+    // 2026-12-07 측정에서 남은 체력이 가장 많았던 것은 1단계에서 숨은 무기로 0.1초마다 누른 46이었다.
+    // 2단계(무기마다 규칙)에서는 숨은 무기로 0.1초마다 걸으며 누른 46과 빠른 무기로 0.25초마다 멈춰 누른 46이다
     const easy: string[] = [];
     for (const weapon of [null, ...WEAPON_IDS])
       for (const every of [0.1, 0.25, 0.4])
@@ -164,6 +166,75 @@ describe('#8의 첫 전투', () => {
           if (left > DEFAULTS.duel.toriHealth / 2) easy.push(`${weapon ?? 'bare'} ${every}초 ${stopNear ? '멈춤' : '걸음'} 남은 체력 ${left}`);
         }
     expect(easy).toEqual([]);
+  });
+
+  // 무기마다 붙인 규칙(PLAN 10절 "싸움의 압박과 손맛" 2단계). 값은 설정에서 읽어, 자리값을 바꿔도 테스트가 따라간다
+  it('숨은 무기는 굳은 상대에게 빈틈 피해 배율을 더 곱하고, 빈틈 밖에서는 맨꼬리처럼 guardDamage배만 들어간다', () => {
+    const run = fighting(new Duelist('B', AT_8, DASH_ONLY, { ...ARRIVED, weapon: 'hidden' }));
+    const hidden = run.sim.tori.weapon;
+    expect(hidden.openingDamage).toBeGreaterThan(1);
+    let health = run.foe.health;
+    run.foe.hurt(5, 0, run.center.x, hidden);
+    expect(health - run.foe.health).toBeCloseTo(5 * DEFAULTS.foe1.guardDamage, 6);
+    dashThrough(run);
+    run.until(() => run.foe.phase === 'stunned', 4);
+    health = run.foe.health;
+    run.foe.hurt(5, 0, run.center.x, hidden);
+    expect(health - run.foe.health).toBeCloseTo(5 * DEFAULTS.foe1.stunDamage * hidden.openingDamage, 6);
+  });
+
+  it('숨은 무기의 빈틈 피해 배율은 토리를 맞힌 공격 뒤의 빈틈에는 곱하지 않는다(weaponHidden.openingNeedsMiss를 끄면 곱한다)', () => {
+    for (const needsMiss of [true, false]) {
+      const settings = { ...DASH_ONLY, 'duel.toriHealth': 10000, 'weaponHidden.openingNeedsMiss': needsMiss };
+      const run = fighting(new Duelist('B', AT_8, settings, { ...ARRIVED, weapon: 'hidden' }));
+      run.until(() => run.foe.phase === 'recover', 20);
+      expect(run.foe.landedAny).toBe(true);
+      const hidden = run.sim.tori.weapon;
+      const health = run.foe.health;
+      run.foe.hurt(5, 0, run.center.x, hidden);
+      expect(health - run.foe.health).toBeCloseTo(needsMiss ? 5 : 5 * hidden.openingDamage, 6);
+    }
+  });
+
+  it('근접 강타 무기는 예고를 끊어 상대를 경직시키고 정한 거리만큼 밀어내며, 끊은 뒤 foe1.windupBreakCooldownSeconds 안의 예고는 끊지 못한다', () => {
+    for (const cooldown of [DEFAULTS.foe1.windupBreakCooldownSeconds, 0]) {
+      const run = fighting(new Duelist('B', AT_8, { 'duel.toriHealth': 10000, 'foe1.windupBreakCooldownSeconds': cooldown }, { ...ARRIVED, weapon: 'heavy' }));
+      const heavy = run.sim.tori.weapon;
+      run.until(() => run.foe.phase === 'windup', 20);
+      const x = run.foe.x;
+      run.foe.hurt(5, 0, run.center.x, heavy);
+      expect(run.foe.phase).toBe('stagger');
+      run.until(() => !run.foe.sliding, 2);
+      expect(Math.abs(run.foe.x - x)).toBeCloseTo(heavy.pushDistance, 1);
+      // 경직 뒤 다시 경직되지 않는 시간(staggerCooldownSeconds)이 지난 뒤의 예고를 친다
+      run.until(() => run.foe.phase === 'windup' && run.foe.elapsed > 0.32, 10);
+      expect(run.foe.phase).toBe('windup');
+      run.foe.hurt(5, 0, run.center.x, heavy);
+      expect(run.foe.phase).toBe(cooldown > 0 ? 'windup' : 'stagger');
+    }
+    // 예고 끊기(weaponHeavy.breaksWindup)를 끄면 방어구가 예고를 지킨다
+    const run = fighting(new Duelist('B', AT_8, { 'weaponHeavy.breaksWindup': false }, { ...ARRIVED, weapon: 'heavy' }));
+    run.until(() => run.foe.phase === 'windup', 20);
+    run.foe.hurt(5, 0, run.center.x, run.sim.tori.weapon);
+    expect(run.foe.phase).toBe('windup');
+  });
+
+  it('빠른 무기는 맞힌 뒤 정한 시간 동안 독으로 체력을 깎고(poisoned), 빈틈 밖에서 맞힌 독은 guardDamage배다(weaponQuick.poisonSeconds가 0이면 독이 없다)', () => {
+    for (const [opening, seconds] of [[true, DEFAULTS.weaponQuick.poisonSeconds], [false, DEFAULTS.weaponQuick.poisonSeconds], [true, 0]] as const) {
+      const run = fighting(new Duelist('B', AT_8, { ...DASH_ONLY, 'weaponQuick.poisonSeconds': seconds }, { ...ARRIVED, weapon: 'quick' }));
+      if (opening) {
+        dashThrough(run);
+        run.until(() => run.foe.phase === 'stunned', 4);
+      }
+      const quick = run.sim.tori.weapon;
+      const health = run.foe.health;
+      const dealt = run.foe.hurt(5, 0, run.center.x, quick);
+      expect(run.foe.poisoned).toBeCloseTo(seconds, 6);
+      run.seconds(DEFAULTS.weaponQuick.poisonSeconds + 0.5);
+      expect(run.foe.poisoned).toBe(0);
+      const rate = quick.poisonDamage * (opening ? 1 : DEFAULTS.foe1.guardDamage);
+      expect(health - run.foe.health - dealt).toBeCloseTo(rate * seconds, 1);
+    }
   });
 
   it('쓰러진 뒤 좌우를 번갈아 눌러 자르면 #7의 입구로 회귀하고, 열쇠도 이긴 기록도 없다', () => {

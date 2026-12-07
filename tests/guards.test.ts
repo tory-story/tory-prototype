@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import type { GameConfig } from '../src/config/defaults';
+import { attackMove, MOVES } from '../src/config/moves';
 import { WEAPON_IDS, weaponStats } from '../src/config/weapons';
 import type { WeaponId } from '../src/config/weapons';
 import { initPhysics } from '../src/physics/world';
@@ -186,19 +187,40 @@ describe('경비 몬스터(묶음 거)', () => {
     });
   }
 
-  for (const guard of [GUARD_1, GUARD_2]) {
-    it(`${guard.id}: 다가가 공격만 연타하면 꼬리가 튕겨 체력이 그대로이고, 밀치기에 맞아 장면 입구로 돌아간다`, () => {
-      const sim = inFront(guard, 2, AFTER_CUT, NO_HAZARDS);
+  // known-issues 81번. 방어구를 뚫는 근접 강타 무기는 이 무기가 맞는 자리라 따로 본다(아래)
+  for (const guard of [GUARD_1, GUARD_2])
+    for (const weapon of [null, ...WEAPON_IDS].filter((kind) => !weaponStats(DEFAULTS, kind).piercesArmor)) {
+      it(`${guard.id}: ${weapon ?? '맨꼬리'}로 다가가 공격만 연타하면 꼬리가 튕겨 체력이 그대로이고, 밀치기에 맞아 장면 입구로 돌아간다`, () => {
+        const sim = inFront(guard, 2, { ...AFTER_CUT, weapon }, NO_HAZARDS);
+        const tally = mash(sim, guard);
+        expect(tally).toMatchObject({ hits: 0, shoves: 1, backs: 1 });
+        expect(tally.blocks).toBeGreaterThan(0);
+        expect(guardIn(sim, guard.id).health).toBe(guard.health);
+        const entry = entryOf(guard);
+        expect(Math.abs(sim.tori.position.x - entry.x)).toBeLessThan(0.3);
+        // 방어구를 끄면 연타가 들어간다
+        if (weapon === null) expect(mash(inFront(guard, 2, AFTER_CUT, NO_HAZARDS, { armor: false }), guard).hits).toBeGreaterThan(0);
+      });
+    }
+
+  it('근접 강타 무기는 방어구를 뚫어 연타가 튕기지 않고 들어가고, 2는 밀쳐 나지 않고 쓰러진다(weaponHeavy.piercesArmor를 끄면 튕긴다)', () => {
+    for (const guard of [GUARD_1, GUARD_2]) {
+      const sim = inFront(guard, 2, { ...AFTER_CUT, weapon: 'heavy' }, NO_HAZARDS);
       const tally = mash(sim, guard);
-      expect(tally).toMatchObject({ hits: 0, shoves: 1, backs: 1 });
-      expect(tally.blocks).toBeGreaterThan(0);
-      expect(guardIn(sim, guard.id).health).toBe(guard.health);
-      const entry = entryOf(guard);
-      expect(Math.abs(sim.tori.position.x - entry.x)).toBeLessThan(0.3);
-      // 방어구를 끄면 연타가 들어간다
-      expect(mash(inFront(guard, 2, AFTER_CUT, NO_HAZARDS, { armor: false }), guard).hits).toBeGreaterThan(0);
-    });
-  }
+      expect(tally.blocks).toBe(0);
+      expect(tally.hits).toBeGreaterThan(0);
+      expect(guardIn(sim, guard.id).health).toBeLessThan(guard.health);
+      if (guard === GUARD_2) {
+        expect(tally.shoves).toBe(0);
+        expect(sim.state.guardsDown).toEqual([guard.id]);
+      }
+    }
+    const config = cloneConfig(DEFAULTS);
+    config.weaponHeavy.piercesArmor = false;
+    const sim = new Simulation(config, NO_HAZARDS, 'B', { ...AFTER_CUT, weapon: 'heavy' });
+    sim.enterRoom(NO_HAZARDS, { x: frontOf(GUARD_2) + GUARD_2.facing * 2, y: GUARD_2.y - 0.5 });
+    expect(mash(sim, GUARD_2)).toMatchObject({ hits: 0, shoves: 1, backs: 1 });
+  });
 
   it('꼬리가 튕기면 토리가 몬스터 반대쪽으로 조금 밀려난다', () => {
     // 밀치기에 밀려난 거리가 섞이지 않게 예고를 길게 둔다
@@ -285,10 +307,9 @@ describe('경비 몬스터(묶음 거)', () => {
     expect(sim.state.guardsDown).toEqual([GUARD_2.id]);
   });
 
-  it('센 타일수록 오래 멈춘다(히트스톱): 맨꼬리 0.05초, 근접 강타 무기 0.07초, 튕긴 꼬리는 가장 짧게', () => {
+  it('센 타일수록 오래 멈춘다(히트스톱): 맨꼬리 0.05초, 숨은 무기 0.08초, 근접 강타 무기 0.12초, 빠른 무기 0.03초, 튕긴 꼬리는 맨꼬리보다 짧게', () => {
     const { hitStopSeconds, hitStopMin, hitStopMax } = DEFAULTS.auto;
-    const stopSteps = (strength: number): number =>
-      Math.round(Math.min(hitStopMax, Math.max(hitStopMin, hitStopSeconds * strength)) / FIXED_DT);
+    const stopSteps = (seconds: number): number => Math.round(Math.min(hitStopMax, Math.max(hitStopMin, seconds)) / FIXED_DT);
     /** 맞힌(튕긴) 스텝 뒤로 시뮬레이션이 멈춘 스텝 수 */
     const frozenAfter = (sim: Simulation, event: SimEvent, attack: (i: number) => boolean): number => {
       for (let i = 0; i < 600; i += 1) {
@@ -307,17 +328,23 @@ describe('경비 몬스터(묶음 거)', () => {
       }
       throw new Error(`${event}가 오지 않았다`);
     };
-    // 쉬는 틈에 친 타
-    for (const weapon of [null, 'heavy'] as const) {
+    // 쉬는 틈에 친 타. 한 타를 다 맞히면 무기마다 정한 시간(weaponX.hitStop, 맨꼬리는 auto.hitStopSeconds)만큼 멈춘다
+    const seconds: Record<string, number> = {};
+    for (const weapon of [null, 'hidden', 'heavy', 'quick'] as const) {
       const sim = inFront(GUARD_2, 2, { ...AFTER_CUT, weapon }, NO_HAZARDS);
       fight(sim, GUARD_2, 10, () => guardIn(sim, GUARD_2.id).phase === 'recover');
       const steps = frozenAfter(sim, 'guard-hit', (i) => gap(sim, GUARD_2) <= 0.75 && i % 15 === 0);
-      expect(steps).toBe(stopSteps(weaponStats(DEFAULTS, weapon).damage));
+      expect(steps).toBe(stopSteps(weaponStats(DEFAULTS, weapon).hitStop));
+      seconds[weapon ?? 'bare'] = steps * FIXED_DT;
     }
+    expect(seconds.heavy).toBeGreaterThan(seconds.hidden);
+    expect(seconds.hidden).toBeGreaterThan(seconds.bare);
+    expect(seconds.bare).toBeGreaterThan(seconds.quick);
     // 방어구에 튕긴 타
     const sim = inFront(GUARD_2, 0.5, AFTER_CUT, NO_HAZARDS);
-    expect(frozenAfter(sim, 'guard-block', (i) => i > 3 && i % 6 === 0)).toBe(stopSteps(DEFAULTS.guard.blockStrength));
-    expect(stopSteps(DEFAULTS.guard.blockStrength)).toBeLessThan(stopSteps(1));
+    const blocked = stopSteps(hitStopSeconds * DEFAULTS.guard.blockStrength);
+    expect(frozenAfter(sim, 'guard-block', (i) => i > 3 && i % 6 === 0)).toBe(blocked);
+    expect(blocked).toBeLessThan(stopSteps(hitStopSeconds));
   });
 });
 
@@ -363,7 +390,7 @@ describe('무기(묶음 거)', () => {
     const table: Record<WeaponId, [damage: number, reach: number, speed: number]> = {
       hidden: [1.6, 0.2, 1],
       heavy: [1.4, 0.1, 0.9],
-      quick: [0.8, 0.3, 1.3],
+      quick: [0.7, 0.6, 1.3],
       cutter: [1.2, 0.2, 1],
     };
     for (const kind of WEAPON_IDS) {
@@ -375,9 +402,12 @@ describe('무기(묶음 거)', () => {
     // 닿는 거리: 꼬리 끝 판정이 무기의 길이만큼 늘어난다
     const straight = [0, 1, 2].map((i) => ({ x: -i * 0.083, y: 0 }));
     expect(hitSegments(straight, [0.05, 0.04], 0.083, 0, 0.3)[1].to.x).toBeCloseTo(-0.166 - 0.3, 6);
-    // 동작 길이: 공격을 한 번 눌러 동작이 끝날 때까지의 시간이 빠르기 배율로 나눈 값이다
-    const duration = (weapon: WeaponId | null): number => {
-      const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', { ...AFTER_CUT, weapon });
+    // 동작 길이: 공격을 한 번 눌러 동작이 끝날 때까지의 시간이 그 무기 동작(config/moves.ts의 WEAPON_MOVES)의 길이를 빠르기 배율로 나눈 값이다.
+    // weapon.ownMoves를 끄면 넷 모두 맨꼬리의 동작을 빠르기 배율로 나눈 값이다
+    const duration = (weapon: WeaponId | null, ownMoves = true): number => {
+      const settings = cloneConfig(DEFAULTS);
+      settings.weapon.ownMoves = ownMoves;
+      const sim = new Simulation(settings, GI_SECTION, 'B', { ...AFTER_CUT, weapon });
       sim.enterRoom(GI_SECTION, { x: m(5400), y: m(738) - 0.5 });
       hold(sim, 30, () => undefined);
       let steps = 0;
@@ -387,11 +417,16 @@ describe('무기(묶음 거)', () => {
       });
       return steps * FIXED_DT;
     };
+    const length = (weapon: WeaponId | null): number => MOVES[attackMove(weapon, true)].keys.at(-1)?.at ?? 0;
     const bare = duration(null);
-    expect(bare).toBeGreaterThan(0.5);
+    expect(bare).toBeCloseTo(length(null), 1);
     for (const kind of ['heavy', 'quick'] as const) {
-      expect(duration(kind)).toBeCloseTo(bare / weaponStats(config, kind).speed, 1);
+      const { speed } = weaponStats(config, kind);
+      expect(duration(kind)).toBeCloseTo(length(kind) / speed, 1);
+      expect(duration(kind, false)).toBeCloseTo(bare / speed, 1);
     }
+    expect(duration('heavy')).toBeGreaterThan(bare);
+    expect(duration('quick')).toBeLessThan(bare);
     // 피해: 경비 몬스터의 체력이 한 번에 피해 배율만큼 준다
     for (const kind of WEAPON_IDS) {
       const sim = inFront(GUARD_1, 2, { ...AFTER_CUT, weapon: kind });
