@@ -41,6 +41,11 @@ const POSE = { windupLean: 0.16, windupCrouch: 0.14, attackLean: 0.2, recoverCro
 const ARM = { thickness: 0.16, height: 0.55 };
 /** 맞았을 때 하얗게 깜빡이는 시간, 버둥거릴 때 게이지가 커졌다 돌아오는 시간(초) */
 const FLASH_SECONDS = 0.1;
+/**
+ * 독(빠른 무기)이 든 동안 초록으로 번쩍이는 모습. 1초에 hz번, 그 가운데 share만큼 초록이다. 색은 빠른 무기의 꼬리 끝 색과 같아
+ * 어느 무기의 독인지 글 없이 이어진다. 예고의 주황 깜빡임과 맞았을 때의 하양이 먼저다(PLAN 10절 "싸움의 압박과 손맛" 2단계).
+ */
+const POISON = { color: 0x9dff5c, hz: 3, share: 0.4 };
 const PULSE_SECONDS = 0.15;
 const DEPTH = { wall: -6, foe: 4, gauge: 48 };
 
@@ -51,7 +56,7 @@ export class DuelView {
   private readonly foes: Phaser.GameObjects.Graphics;
   private readonly gauge: Phaser.GameObjects.Graphics;
   private time = 0;
-  private readonly flash = new Map<Duel, { health: number; left: number }>();
+  private readonly flash = new Map<Duel, { struck: number; left: number }>();
   private pulse = 0;
   private pulses = 0;
 
@@ -86,9 +91,10 @@ export class DuelView {
 
   private drawFoe(duel: Duel, dt: number): void {
     const foe = duel.opponent;
-    const flash = this.flash.get(duel) ?? { health: foe.health, left: 0 };
-    flash.left = foe.health < flash.health ? FLASH_SECONDS : Math.max(0, flash.left - dt);
-    flash.health = foe.health;
+    // 꼬리에 맞아 체력이 준 때만 하얗게 번쩍인다. 독으로 주는 체력은 스텝마다 조금씩 줄어서 체력으로 보면 내내 하얗다
+    const flash = this.flash.get(duel) ?? { struck: foe.struck, left: 0 };
+    flash.left = foe.struck !== flash.struck ? FLASH_SECONDS : Math.max(0, flash.left - dt);
+    flash.struck = foe.struck;
     this.flash.set(duel, flash);
 
     const colors = foe.kind === 'boss' ? BOSS_COLORS : FOE_COLORS;
@@ -99,7 +105,8 @@ export class DuelView {
     const [ew, eh] = [w / 2 + FOE_EDGE, h / 2 + FOE_EDGE];
     g.fillStyle(colors.edge);
     fillPolygon(g, [place(-ew, eh), place(ew, eh), place(ew, -eh), place(-ew, -eh)]);
-    g.fillStyle(flash.left > 0 ? colors.hurt : color);
+    const poisonOn = foe.poisoned > 0 && color !== colors.warn && (this.time * POISON.hz) % 1 < POISON.share;
+    g.fillStyle(flash.left > 0 ? colors.hurt : poisonOn ? POISON.color : color);
     fillPolygon(g, [place(-w / 2, h / 2), place(w / 2, h / 2), place(w / 2, -h / 2), place(-w / 2, -h / 2)]);
     // 방어구를 두른 가슴
     if (!foe.defeated) {
