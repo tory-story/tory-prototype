@@ -28,6 +28,11 @@ export interface FoeConfig {
   armor: boolean;
   /** 빈틈(공격 뒤와 경직 중)이 아닐 때 받는 피해 배율. 방어구가 얼마나 막는지의 자리다(PLAN 7.7). 1이면 효과 없음 */
   guardDamage: number;
+  /**
+   * 맞아서 경직된 동안도 빈틈으로 볼지. 켜면 한 번 맞혀 경직시킨 뒤 이어 친 타가 피해를 다 받아, 다가가 공격만 연타해도 이긴다.
+   * 첫 전투 상대는 끈다(2026-12-07 사용자 지적 "적이 다 무력하다", known-issues 81번). 자리값이다.
+   */
+  staggerOpens: boolean;
   /** 거리를 재는 시간의 범위. 이 사이에서 씨앗을 고정한 난수로 고른다. */
   measureMinSeconds: number;
   measureMaxSeconds: number;
@@ -172,7 +177,10 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     staggerSeconds: 0.35,
     staggerCooldownSeconds: 0.8,
     armor: true,
-    guardDamage: 1,
+    // 공격 뒤의 빈틈과 벽에 부딪혀 굳은 동안이 아니면 피해를 0.3배만 받는다. 1이던 때는 피하지 않고 다가가 공격만 연타해도
+    // 무기 다섯 가지 모두 6.9~12.9초에 이겼다(2026-12-07 측정). 돌진을 대시로 지나가 벽에 부딪히게 한 뒤 치는 것이 이기는 길이 된다. 자리값이다.
+    guardDamage: 0.3,
+    staggerOpens: false,
     measureMinSeconds: 0.5,
     measureMaxSeconds: 1.2,
     retreatGap: 3.5,
@@ -244,6 +252,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     staggerCooldownSeconds: 0.8,
     armor: true, // 붙어서 공격만 눌러도 쏘기와 덫 깔기의 예고가 끊기지 않게 한다
     guardDamage: 0.25,
+    staggerOpens: true, // 경직(0.3초)이 다시 때리는 간격(0.3초)과 같아 경직 중에 둘째 타가 들어가는 일이 거의 없다(묶음 하 세션이 잼)
     measureMinSeconds: 0.6,
     measureMaxSeconds: 1.2,
     retreatGap: 3.5,
@@ -379,6 +388,7 @@ const FOE_META: Record<keyof FoeConfig, ParamMeta> = {
   staggerCooldownSeconds: { label: '다시 경직까지 (초)', min: 0, max: 3, step: 0.05 },
   armor: { label: '예고와 공격 중 경직 안 됨' },
   guardDamage: { label: '빈틈이 아닐 때 피해 배율', min: 0, max: 1, step: 0.05 },
+  staggerOpens: { label: '경직도 빈틈으로 보기' },
   measureMinSeconds: { label: '거리 재기 최소 (초)', min: 0, max: 3, step: 0.05 },
   measureMaxSeconds: { label: '거리 재기 최대 (초)', min: 0, max: 3, step: 0.05 },
   retreatGap: { label: '토리가 쓰러지면 물러날 간격 (m)', min: 0, max: 10, step: 0.1 },

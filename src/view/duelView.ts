@@ -126,8 +126,9 @@ export class DuelView {
         return { lean: facing * POSE.attackLean, crouch: 0, color: FOE_COLORS.body };
       case 'recover':
         return { lean: facing * POSE.attackLean * 0.3, crouch: POSE.recoverCrouch, color: FOE_COLORS.open };
+      // 경직이 빈틈이 아닌 상대(첫 전투 상대, staggerOpens 꺼짐)는 젖히기만 하고 흐려지지 않는다. 흐린 색은 피해가 다 들어가는 때만이다
       case 'stagger':
-        return { lean: -facing * POSE.staggerLean, crouch: 0, color: FOE_COLORS.open };
+        return { lean: -facing * POSE.staggerLean, crouch: 0, color: foe.opening ? FOE_COLORS.open : FOE_COLORS.body };
       // 벽에 부딪혀 굳었다. 머리를 벽 쪽에서 뒤로 젖히고 웅크린 채 흐린 색이다(빈틈과 같은 색)
       case 'stunned':
         return { lean: -facing * POSE.staggerLean * 1.5, crouch: POSE.recoverCrouch * 1.5, color: FOE_COLORS.open };

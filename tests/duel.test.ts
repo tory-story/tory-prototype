@@ -67,7 +67,8 @@ describe('꼬리 타격 피해', () => {
 
   it('피해는 마디 속도에 비례하고 능력표의 whipPower를 곱한다', () => {
     const damage = (whipPower: number): { damage: number; speed: number } => {
-      const run = new Duelist('B', faceToFace(0.8), { ...PASSIVE, 'duel.maxDamage': 100 }).seconds(1.5);
+      // 첫 전투 상대는 빈틈이 아닐 때 받는 피해를 줄인다(foe1.guardDamage). 마디 속도와의 비례만 보려고 1로 둔다
+      const run = new Duelist('B', faceToFace(0.8), { ...PASSIVE, 'duel.maxDamage': 100, 'foe1.guardDamage': 1 }).seconds(1.5);
       run.sim.abilities.whipPower = whipPower;
       run.input.pressed.attack = true;
       run.seconds(0.6);

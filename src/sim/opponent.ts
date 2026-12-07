@@ -161,9 +161,13 @@ export class Opponent {
     return this.phase === 'leap' ? this.leapTo : null;
   }
 
-  /** 공격 뒤의 빈틈, 벽에 부딪혀 굳음, 경직 중. 이때 말고는 방어구가 피해를 줄인다(guardDamage). */
+  /**
+   * 공격 뒤의 빈틈, 벽에 부딪혀 굳음, 경직 중(staggerOpens일 때만). 이때 말고는 방어구가 피해를 줄인다(guardDamage).
+   * 그리기 쪽(view/duelView.ts)은 경직을 이 값으로 칠해서, 상대가 흐린 색일 때가 피해가 다 들어가는 때다.
+   */
   get opening(): boolean {
-    return this.phase === 'recover' || this.phase === 'stunned' || this.phase === 'stagger' || this.cornered;
+    const staggered = this.phase === 'stagger' && this.data.body.staggerOpens;
+    return this.phase === 'recover' || this.phase === 'stunned' || staggered || this.cornered;
   }
 
   /** 이번 스텝에 시작한 쏘기나 덫 깔기를 꺼낸다. 한 번만 준다. */
