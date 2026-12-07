@@ -13,7 +13,8 @@
     "preview": "vite preview",
     "sheet": "node tools/motion-sheet.mjs",
     "board": "node tools/pose-board.mjs",
-    "ground": "node tools/ground-sheet.mjs"
+    "ground": "node tools/ground-sheet.mjs",
+    "props": "node tools/prop-sheet.mjs"
   },
   "dependencies": {
     "@dimforge/rapier2d-compat": "0.21.0",
