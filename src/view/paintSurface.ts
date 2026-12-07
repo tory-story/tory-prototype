@@ -112,6 +112,11 @@ export class PaintSurface {
     this.image?.setVisible(false);
   }
 
+  /** 그림 전체의 투명도(0~1) */
+  setAlpha(alpha: number): void {
+    this.image?.setAlpha(alpha);
+  }
+
   destroy(): void {
     this.image?.destroy();
     this.image = null;

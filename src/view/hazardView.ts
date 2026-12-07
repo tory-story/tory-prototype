@@ -1,4 +1,7 @@
 import type Phaser from 'phaser';
+import { boulderPaints, dustPaints } from '../art/boulder';
+import { clamp01, INK } from '../art/ink';
+import { creeperPaints, dartPaints, plantPaints, podPaints, wrapPaints } from '../art/plant';
 import type { GameConfig } from '../config/defaults';
 import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
@@ -6,33 +9,43 @@ import type { Duel } from '../sim/duel';
 import type { Boulder, Launcher, Trap } from '../sim/hazards';
 import type { Vine } from '../sim/vines';
 import type { Simulation } from '../sim/simulation';
+import type { Paint } from '../tori/paint';
+import { PropSurface } from './propSurface';
 
 /**
  * 길의 위험을 그린다(PLAN 10절 묶음 타, 너). 덩굴 덫, 구르는 바위, #9의 덩굴을 쏘는 장치, 깔렸을 때 꼬리 위의 연타 표시다.
- * 디자인 담당의 그림이 올 때까지 코드로 그린 자리표시이고, 색 띠 대신 겹친 선과 원으로 둥근 면과 그늘을 낸다.
- * 방을 다시 만들면 새로 만든다.
+ * 디자인 담당의 그림이 올 때까지 코드로 그린 자리표시다. 덫 식물, 감긴 줄기, 바위, 날아가는 덩굴의 그림은 src/art/가 도형 목록으로
+ * 만들고(배경 그림의 검은 실루엣과 가장자리의 가는 빛을 따른다, known-issues 91번), 여기서는 단계마다의 움직임을 정해 캔버스에 올린다.
+ * 장치의 꼬투리, 예고 표시, 연타 표시는 Graphics로 그린다. 방을 다시 만들면 새로 만든다.
  */
 
 /**
- * 덫의 줄기는 대부분 토리 뒤에 서고 셋에 하나는 토리 앞에 서서, 토리가 덤불 속에 든 것처럼 가린다. 묶을 때 감아 오르는 덩굴과 바위는
- * 토리 앞에 온다. 연타 표시는 결투의 게이지와 같은 높이다.
+ * 서 있는 식물은 토리 뒤에 선다. 묶은 줄기는 몸통 뒤로 돌아가는 부분을 토리 뒤에, 앞으로 넘어오는 부분을 토리 앞에 그려 감긴 것으로
+ * 보이게 한다(토리는 20). 바위와 날아가는 덩굴은 토리 앞에 온다. 연타 표시는 결투의 게이지와 같은 높이다.
  */
-const DEPTH = { trap: 10, wrap: 22, boulder: 24, mash: 48 };
-/** 덩굴 색. 바탕 그림의 초록 안개 위에서 보이게 어두운 테를 두르고 위쪽에 밝은 줄을 얹는다. 덩굴 벽(breakableView)도 같은 색이다. */
-export const VINE = { edge: 0x141a0c, body: 0x34501f, light: 0x7f9d43, thorn: 0xc9b98a };
-/** 덩굴 굵기(m). 테, 몸, 밝은 줄 */
-const VINE_WIDTH = { edge: 0.11, body: 0.07, light: 0.025 };
+const DEPTH = { trap: 10, plant: 11, wrapBack: 19, wrap: 22, boulder: 24, mash: 48 };
 /**
- * 덫의 줄기(m). 땅에 깔린 덩굴 대신 위로 자라 끝이 고사리 순처럼 말린 식물로 그린다(2026-12-06 사용자 지시). 양 끝이 낮고 가운데가
- * 높아서, 덫 앞에서 뛴 대시 점프가 줄기 끝을 스치지 않는다. 숨어 있던 덫은 드러날 때 grow초 동안 솟아오른다.
+ * 덩굴 색. 배경의 앞 실루엣처럼 검은 몸에 안개 색의 밝은 줄을 얹는다. 장치의 뿌리와 덩굴 벽(breakableView)이 이 색으로 그린다.
+ * 예전의 밝은 초록(#34501f, #7f9d43)은 배경과 따로 놀았다(known-issues 91번).
  */
-const PLANT = { low: 0.22, high: 0.85, spacing: 0.4, grow: 0.25 };
-/** 줄기에서 말린 끝 앞까지의 점 수 */
-const STEM_POINTS = 8;
-/** 바위 색. 어두운 그늘에서 밝은 윗면으로 옮겨 가는 두 끝과 금, 테 */
-const ROCK = { dark: 0x3b332c, light: 0xa39079, crack: 0x221c17, edge: 0x15110e, shadow: 0x000000 };
-/** 바위의 둥근 면을 낼 때 겹치는 원의 수 */
-const ROCK_LAYERS = 9;
+export const VINE = { edge: INK.black, body: 0x16261a, light: 0x5d8468, thorn: INK.haze };
+/** 덩굴 굵기(m). 테, 몸, 밝은 줄 */
+const VINE_WIDTH = { edge: 0.11, body: 0.07, light: 0.022 };
+/**
+ * 덫 식물의 움직임. grow는 드러난 뒤 솟는 시간, wrap은 묶을 때 감아 오르는 시간, droop은 풀린 뒤 늘어지는 시간, rise는 다시 일어서는 시간(초)이다.
+ * 토리가 notice(m) 안으로 오면 그쪽으로 기울며 빛이 세지고, near(m)에서 가장 세다. lean은 그때 꼭대기가 기우는 거리(m),
+ * above는 걸리는 높이(TrapData.height) 위로 말린 끝이 더 솟은 높이(m)다.
+ */
+const PLANT = { grow: 0.3, wrap: 0.3, droop: 0.35, rise: 0.7, notice: 2.6, near: 0.8, lean: 0.14, above: 0.1 };
+/** 캔버스 한 변(m). 식물, 감긴 줄기, 보스가 깐 덫, 날아가는 덩굴, 장치의 꼬투리 */
+const SURFACE = { plant: 2.6, wrap: 2.6, creeper: 3.2, dart: 2.4, pod: 2.4 };
+/**
+ * 가만히 기다리는 식물과 꼬투리를 1초에 다시 칠하는 번수. 흔들림이 느려(2~4초에 한 번) 이만큼이면 끊겨 보이지 않는다.
+ * 토리가 다가오거나 예고가 시작되면 프레임마다 칠한다.
+ */
+const IDLE_HZ = 15;
+/** 바위의 캔버스 한 변과 먼지가 이는 자리(바위 반지름에 대한 비). 구르기 시작해 먼지가 다 이는 데 걸리는 시간(초) */
+const ROCK = { surface: 5.4, behind: 0.55, dustSeconds: 0.25 };
 /** 연타 표시. 고리는 결투의 버둥거림 게이지와 같고, 그 위에 키 그림 둘을 띄운다(m). */
 const GAUGE = { radius: 0.2, width: 0.07, lift: 0.5, back: 0x20262d, fill: 0xf2c14e, empty: 0x6a7480 };
 const KEY = { size: 0.26, gap: 0.08, lift: 0.95, depth: 0.05, top: 0xe9e3d6, side: 0x6b6358, edge: 0x1b1916, mark: 0x2a2622 };
@@ -44,54 +57,91 @@ const PULSE_SECONDS = 0.15;
  * 보스의 예고 표시(묶음 하). 상대의 예고 깜빡임과 같은 주황이다. 덫 깔기는 땅에 깜빡이는 띠와 위로 솟는 가시를, 덩굴 쏘기는
  * 덩굴이 날아갈 높이에 점선을 띄운다. 끝으로 갈수록 진해진다. dash와 gap은 점선 한 칸과 빈칸(m), reach는 점선의 길이(m)다.
  */
-const WARN = { color: 0xff8a3d, hz: 8, band: 0.07, spike: 0.22, dash: 0.3, gap: 0.2, reach: 4.5, line: 0.035 };
-/**
- * #9의 덩굴을 쏘는 장치(묶음 너). 디자인 담당의 그림이 올 때까지 땅에 뿌리를 내린 덩굴 꼬투리로 그린다. 크기는 m다.
- * 꼬투리의 가운데는 땅에서 lift 위이고, 덩굴이 나가는 입은 쏘는 쪽 옆면의 덩굴 높이(config의 launcher.height)에 있다.
- * 예고하는 동안 swell만큼 부풀고 주황으로 깜빡인다.
- */
-const POD = { width: 0.6, height: 0.56, lift: 0.3, mouth: 0.13, swell: 0.12, dark: 0x1f2e15, light: 0x6d8c3a, rib: 0x152010 };
-const POD_LAYERS = 7;
+const WARN = { color: INK.ember, hz: 8, band: 0.07, spike: 0.22, dash: 0.3, gap: 0.2, reach: 4.5, line: 0.035 };
+/** 덫 하나의 그림 상태 */
+interface PlantLook {
+  stand: PropSurface;
+  back: PropSurface;
+  front: PropSurface;
+  /** 솟은 정도, 늘어진 정도, 토리를 알아챈 정도(0~1) */
+  grown: number;
+  droop: number;
+  alert: number;
+  /** 묶은 뒤 지난 시간(초)과 조이는 정도(0~1) */
+  held: number;
+  squeeze: number;
+  /** 지난 프레임의 남은 묶임 시간과 묶고 있었는지 */
+  remaining: number;
+  holding: boolean;
+  /** 말리는 쪽. 처음 보일 때 토리가 있는 쪽으로 정한다(0은 아직 정하지 않음). */
+  curl: 1 | -1 | 0;
+  /** 이번 프레임에 그렸는지. 보스가 깐 덫은 사라지므로, 그리지 않은 것은 치운다. */
+  seen: boolean;
+}
+
+/** 바위 하나의 그림 상태 */
+interface RockLook {
+  surface: PropSurface;
+  dust: number;
+  seed: number;
+}
 
 export class HazardView {
+  private readonly scene: Phaser.Scene;
   private readonly sim: Simulation;
   private readonly config: GameConfig;
   private readonly trap: Phaser.GameObjects.Graphics;
   private readonly wrap: Phaser.GameObjects.Graphics;
-  private readonly rock: Phaser.GameObjects.Graphics;
   private readonly mash: Phaser.GameObjects.Graphics;
   private time = 0;
   private pulse = 0;
   private pulses = 0;
-  /** 덫이 드러난 뒤 솟아오른 정도(0~1) */
-  private readonly grown = new Map<Trap, number>();
+  private readonly plants = new Map<Trap, PlantLook>();
+  private readonly rocks = new Map<Boulder, RockLook>();
+  private readonly pods = new Map<Launcher, PropSurface>();
+  /** 날아가는 덩굴의 캔버스. 덩굴 수만큼 늘린다. */
+  private readonly darts: PropSurface[] = [];
+  private dartCount = 0;
+  /** 날아온 덩굴에 묶였을 때 감긴 줄기 */
+  private readonly bound: { back: PropSurface; front: PropSurface };
+  private boundFor = 0;
 
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig) {
+    this.scene = scene;
     this.sim = sim;
     this.config = config;
     this.trap = scene.add.graphics().setDepth(DEPTH.trap);
     this.wrap = scene.add.graphics().setDepth(DEPTH.wrap);
-    this.rock = scene.add.graphics().setDepth(DEPTH.boulder);
     this.mash = scene.add.graphics().setDepth(DEPTH.mash);
+    this.bound = { back: new PropSurface(scene, SURFACE.wrap, DEPTH.wrapBack), front: new PropSurface(scene, SURFACE.wrap, DEPTH.wrap) };
   }
 
   update(dt: number): void {
     this.time += dt;
-    for (const g of [this.trap, this.wrap, this.rock, this.mash]) g.clear();
+    for (const g of [this.trap, this.wrap, this.mash]) g.clear();
     const { hazards } = this.sim;
+    for (const look of this.plants.values()) look.seen = false;
+    this.dartCount = 0;
     for (const trap of hazards.traps) this.drawTrap(trap, dt);
     for (const launcher of hazards.launchers) this.drawLauncher(launcher);
     for (const flying of hazards.vines) this.drawVine(flying, this.config.launcher);
     // 날아온 덩굴에 묶였을 때도 덫과 같게 감아 오른다. 덫에도 묶여 있으면 덫이 그린다.
-    if (hazards.vineBind > 0 && !hazards.traps.some(({ phase }) => phase === 'holding')) this.drawWrap();
-    for (const boulder of hazards.boulders) this.drawBoulder(boulder);
+    this.drawBound(hazards.vineBind > 0 && !hazards.traps.some(({ phase }) => phase === 'holding'), dt);
+    for (const boulder of hazards.boulders) this.drawBoulder(boulder, dt);
     for (const duel of this.sim.duels) this.drawBossVines(duel, dt);
     this.drawMash(dt);
+    // 이번 프레임에 없던 덫(보스의 덫이 사라졌다)과 남는 덩굴 캔버스를 치운다
+    for (const [trap, look] of this.plants) {
+      if (look.seen) continue;
+      for (const surface of [look.stand, look.back, look.front]) surface.destroy();
+      this.plants.delete(trap);
+    }
+    for (let i = this.dartCount; i < this.darts.length; i += 1) this.darts[i].hide();
   }
 
   // ---- 보스의 덩굴과 덫(묶음 하) ----
 
-  /** 보스가 깐 덫은 #2의 덫과 같게 그린다. 날아가는 덩굴과 두 예고 표시를 더한다. */
+  /** 보스가 깐 덫은 바닥을 기는 줄기 하나로 그린다(걸리는 폭이 넓어 선 식물로는 그 폭을 보여 줄 수 없다). 날아가는 덩굴과 두 예고 표시를 더한다. */
   private drawBossVines(duel: Duel, dt: number): void {
     for (const snare of duel.snares) this.drawTrap(snare.trap, dt);
     for (const flying of duel.vines) this.drawVine(flying);
@@ -123,93 +173,55 @@ export class HazardView {
     }
   }
 
-  /** 날아가는 덩굴. 꼬리에서 끝까지 살짝 물결치고, 끝은 뾰족한 가시다. 토리 앞에 그린다. 크기는 보스의 것이나 #9 장치의 것이다. */
+  /** 날아가는 덩굴. 꼬리가 물결치고 머리가 뾰족하다. 토리 앞에 그린다. 크기는 보스의 것이나 #9 장치의 것이다. */
   private drawVine(flying: Vine, size: { length: number; thickness: number } = this.config.bossVine): void {
     const box = flying.box(size);
     const { direction } = flying;
-    const tail = direction > 0 ? box.left : box.right;
-    const length = box.right - box.left;
-    if (length < 0.05) return;
-    const points: Point[] = [];
-    for (let i = 0; i <= 8; i += 1) {
-      const t = i / 8;
-      const x = tail + direction * length * t;
-      points.push({ x, y: flying.y + 0.04 * Math.sin(t * Math.PI * 2 + this.time * 14) * (1 - t) });
-    }
-    vine(this.wrap, points, 1, 1.4);
-    thorns(this.wrap, points, 1);
+    const [tail, head] = direction > 0 ? [box.left, box.right] : [box.right, box.left];
+    if (this.dartCount >= this.darts.length) this.darts.push(new PropSurface(this.scene, SURFACE.dart, DEPTH.wrap));
+    const surface = this.darts[this.dartCount];
+    this.dartCount += 1;
+    const center = { x: (box.left + box.right) / 2, y: flying.y };
+    surface.show(center, () => dartPaints({ x: tail, y: flying.y }, { x: head, y: flying.y }, size.thickness, this.time), this.config.look.detail);
   }
 
   destroy(): void {
-    for (const g of [this.trap, this.wrap, this.rock, this.mash]) g.destroy();
+    for (const g of [this.trap, this.wrap, this.mash]) g.destroy();
+    for (const look of this.plants.values()) for (const surface of [look.stand, look.back, look.front]) surface.destroy();
+    for (const look of this.rocks.values()) look.surface.destroy();
+    for (const surface of [...this.darts, ...this.pods.values(), this.bound.back, this.bound.front]) surface.destroy();
+    this.plants.clear();
+    this.rocks.clear();
   }
 
   // ---- #9의 덩굴을 쏘는 장치(묶음 너) ----
 
   /**
-   * 땅에 뿌리를 내린 덩굴 꼬투리. 빛이 오는 왼쪽 위로 갈수록 밝은 타원을 겹쳐 둥근 면을 내고, 쏘는 쪽 옆면에 어두운 입을 낸다.
-   * 예고하는 동안 부풀며 주황으로 깜빡이고, 덩굴이 날아갈 높이에 날아갈 거리만큼 점선을 띄운다(보스의 덩굴 쏘기와 같은 표시).
+   * 땅에 뿌리를 내린 덩굴 꼬투리(그림은 art/plant.ts의 podPaints). 예고하는 동안 부풀며 입 안이 주황으로 달아오르고,
+   * 덩굴이 날아갈 높이에 날아갈 거리만큼 점선을 띄운다(보스의 덩굴 쏘기와 같은 표시).
    */
   private drawLauncher(launcher: Launcher): void {
-    const g = this.trap;
     const { x, y, direction, range } = launcher.data;
     const warning = launcher.warning(this.config);
-    const swell = 1 + POD.swell * (warning ?? 0);
-    const [w, h] = [POD.width * swell, POD.height * swell];
-    const center = { x, y: y - POD.lift * swell };
-    // 뿌리: 꼬투리 밑에서 양쪽으로 땅을 따라 뻗는다
-    for (const side of [-1, 1]) {
-      const root: Point[] = [];
-      for (let i = 0; i <= 6; i += 1) {
-        const t = i / 6;
-        root.push({ x: x + side * (0.1 + 0.5 * t), y: y - 0.03 - 0.06 * Math.sin(t * Math.PI) });
-      }
-      vine(g, root, 1, 0.9);
-      thorns(g, root, 1);
-    }
-    // 그림자와 테
-    g.fillStyle(0x000000, 0.28);
-    g.fillEllipse(toPx(x), toPx(y - 0.02), toPx(w * 1.1), toPx(0.12));
-    g.fillStyle(VINE.edge, 1);
-    g.fillEllipse(toPx(center.x), toPx(center.y), toPx(w + 0.06), toPx(h + 0.06));
-    for (let i = 0; i < POD_LAYERS; i += 1) {
-      const t = i / (POD_LAYERS - 1);
-      const shrink = 1 - 0.65 * t;
-      g.fillStyle(mix(POD.dark, POD.light, Math.pow(t, 0.85)), 1);
-      g.fillEllipse(toPx(center.x - w * 0.16 * t), toPx(center.y - h * 0.18 * t), toPx(w * shrink), toPx(h * shrink));
-    }
-    // 세로 골. 꼬투리가 여러 겹의 덩굴로 감긴 것처럼 보이게 한다.
-    g.lineStyle(toPx(0.025), POD.rib, 0.85);
-    for (const k of [-0.5, 0, 0.5]) {
-      const rib: Point[] = [];
-      for (let i = 0; i <= 8; i += 1) {
-        const a = -Math.PI / 2 + (i / 8) * Math.PI;
-        rib.push(px({ x: center.x + k * (w / 2) * Math.cos(a), y: center.y + (h / 2) * Math.sin(a) * 0.92 }));
-      }
-      strokeLine(g, rib);
-    }
-    // 입: 덩굴이 나가는 높이의 옆면
     const muzzle = launcher.muzzle(this.config);
-    const mouth = { x: center.x + direction * w * 0.36, y: muzzle.y };
-    g.fillStyle(VINE.edge, 1);
-    g.fillEllipse(toPx(mouth.x), toPx(mouth.y), toPx(POD.mouth * 1.25), toPx(POD.mouth));
-    g.fillStyle(0x070905, 1);
-    g.fillEllipse(toPx(mouth.x + direction * 0.01), toPx(mouth.y), toPx(POD.mouth * 0.9), toPx(POD.mouth * 0.66));
-    // 꼭대기의 가시 셋
-    g.fillStyle(VINE.thorn, 1);
-    for (const k of [-0.25, 0, 0.25]) {
-      const base = { x: center.x + k * w, y: center.y - (h / 2) * Math.sqrt(1 - 4 * k * k) + 0.02 };
-      const [a, b, c] = [px({ x: base.x - 0.03, y: base.y }), px({ x: base.x + 0.03, y: base.y }), px({ x: base.x + k * 0.1, y: base.y - 0.09 })];
-      g.fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
+    let surface = this.pods.get(launcher);
+    if (!surface) {
+      surface = new PropSurface(this.scene, SURFACE.pod, DEPTH.plant);
+      this.pods.set(launcher, surface);
     }
+    surface.show(
+      { x, y: y - 0.45 },
+      () => podPaints({ x, y, direction, mouth: y - muzzle.y, warning: warning ?? 0, time: this.time }),
+      this.config.look.detail,
+      1,
+      warning === null ? Math.floor(this.time * IDLE_HZ) : null,
+    );
     if (warning === null) return;
-    // 예고: 꼬투리가 주황으로 깜빡이고, 덩굴이 날아갈 줄에 점선이 뜬다. 끝으로 갈수록 진해진다.
+    // 예고: 덩굴이 날아갈 줄에 점선이 뜬다. 끝으로 갈수록 진해진다.
     const on = Math.floor(this.time * WARN.hz * 2) % 2 === 0;
-    g.fillStyle(WARN.color, (0.2 + 0.45 * warning) * (on ? 1 : 0.4));
-    g.fillEllipse(toPx(center.x), toPx(center.y), toPx(w), toPx(h));
     const alpha = (0.3 + 0.6 * warning) * (on ? 1 : 0.5);
     this.wrap.lineStyle(toPx(WARN.line), WARN.color, alpha);
-    const from = mouth.x + direction * POD.mouth;
+    const from = x + direction * 0.4;
     for (let d = 0; d < range; d += WARN.dash + WARN.gap) {
       const a = from + direction * d;
       const b = from + direction * Math.min(range, d + WARN.dash);
@@ -219,94 +231,169 @@ export class HazardView {
 
   // ---- 덫 ----
 
-  private drawTrap(trap: Trap, dt: number): void {
-    if (!trap.revealed) return;
-    const grown = Math.min(1, (this.grown.get(trap) ?? 0) + dt / Math.max(PLANT.grow, 1e-3));
-    this.grown.set(trap, grown);
-    const rise = grown * grown * (3 - 2 * grown);
-    const spent = trap.phase === 'spent';
-    const alpha = spent ? 0.55 : 1;
-    // 줄기들의 밑동을 잇는 땅 위의 뿌리
-    vine(this.trap, trap.ground.map(({ x, y }) => ({ x, y: y - 0.02 })), alpha, 0.7);
-    const stalks = Math.max(3, Math.round(trap.data.width / PLANT.spacing));
-    for (let i = 0; i < stalks; i += 1) {
-      const t = (i + 0.5) / stalks;
-      const base = along(trap.ground, t);
-      // 가운데가 높고 양 끝이 낮다. 줄기마다 조금씩 다른 높이를 준다.
-      const jitter = ((i * 37) % 5) / 4;
-      const shape = PLANT.low + (PLANT.high - PLANT.low) * Math.sin(Math.PI * t) * (0.85 + 0.15 * jitter);
-      const height = rise * shape * (spent ? 0.75 : 1);
-      if (height < 0.05) continue;
-      // 바깥쪽으로 조금 벌어지고, 묶지 않을 때는 숨 쉬듯 흔들린다
-      const sway = spent ? 0 : 0.05 * Math.sin(this.time * 1.9 + i * 1.3);
-      const stem = fiddlehead(base, height, (t - 0.5) * 0.3 + sway, i % 2 === 0 ? 1 : -1);
-      const g = i % 3 === 1 ? this.wrap : this.trap;
-      if (height > 0.3) leaves(g, stem, alpha, i);
-      vine(g, stem, alpha, 0.75);
-      thorns(g, stem.slice(0, STEM_POINTS), alpha);
+  private plantOf(trap: Trap): PlantLook {
+    let look = this.plants.get(trap);
+    if (!look) {
+      const { scene } = this;
+      look = {
+        stand: new PropSurface(scene, trap.standing ? SURFACE.plant : SURFACE.creeper, DEPTH.plant),
+        back: new PropSurface(scene, SURFACE.wrap, DEPTH.wrapBack),
+        front: new PropSurface(scene, SURFACE.wrap, DEPTH.wrap),
+        grown: 0,
+        droop: 0,
+        alert: 0,
+        held: 0,
+        squeeze: 0,
+        remaining: 0,
+        holding: false,
+        curl: 0,
+        seen: false,
+      };
+      this.plants.set(trap, look);
     }
-    if (trap.phase === 'holding') this.drawWrap();
+    return look;
   }
 
-  /** 묶인 토리를 감아 오르는 덩굴 셋. 발밑에서 몸통 위까지 엇갈려 감는다. */
-  private drawWrap(): void {
-    const { tori } = this.sim;
-    const { x, y } = tori.position;
-    const foot = y + tori.standDistance;
-    const top = y - 0.12;
-    for (let k = 0; k < 3; k += 1) {
-      const side = k % 2 === 0 ? 1 : -1;
-      const from = { x: x - side * (0.25 + 0.08 * k), y: foot };
-      const points: Point[] = [];
-      for (let i = 0; i <= 10; i += 1) {
-        const t = i / 10;
-        const wobble = 0.015 * Math.sin(this.time * 9 + k * 2 + t * 6);
-        points.push({
-          x: from.x + side * (0.5 + 0.1 * k) * Math.sin(t * Math.PI * 0.85) + wobble,
-          y: foot + (top - foot) * t + 0.08 * Math.sin(t * Math.PI * 2 + k),
-        });
-      }
-      vine(this.wrap, points, 1);
-      thorns(this.wrap, points, 1);
+  /**
+   * 덫 하나. 길의 덫은 한 자리에 선 식물이고(TrapData.height), 보스가 깐 덫은 바닥을 기는 줄기다. 숨어 있던 덫은 드러날 때 솟아오른다.
+   * 기다리는 동안에는 숨 쉬듯 흔들리다가 토리가 다가오면 그쪽으로 기울며 싹의 빛이 세진다. 걸리면 줄기가 토리의 몸통을 감아 오르고,
+   * 풀리면 늘어져 빛이 꺼졌다가 토리가 벗어나면 다시 일어선다.
+   */
+  private drawTrap(trap: Trap, dt: number): void {
+    const look = this.plantOf(trap);
+    look.seen = true;
+    if (!trap.revealed) {
+      for (const surface of [look.stand, look.back, look.front]) surface.hide();
+      return;
     }
+    const { tori } = this.sim;
+    const { detail } = this.config.look;
+    const holding = trap.phase === 'holding';
+    const spent = trap.phase === 'spent';
+    look.grown = Math.min(1, look.grown + dt / PLANT.grow);
+    // 풀리는 순간에는 감겨 있던 줄기가 반쯤 늘어진 데서 시작한다
+    if (look.holding && !holding) look.droop = Math.max(look.droop, 0.4);
+    look.droop = approach(look.droop, spent ? 1 : 0, dt / (spent ? PLANT.droop : PLANT.rise));
+    // 막 묶었을 때와, 꼬리 공격으로 묶인 시간이 깎일 때 한 번 조인다
+    if (holding && (!look.holding || look.remaining - trap.remaining > 0.1)) look.squeeze = 1;
+    look.squeeze = Math.max(0, look.squeeze - dt / 0.25);
+    look.held = holding ? look.held + dt : 0;
+    look.remaining = trap.remaining;
+    look.holding = holding;
+    const root = trap.root;
+    const away = tori.position.x - root.x;
+    if (look.curl === 0) look.curl = away <= 0 ? -1 : 1;
+    const near = clamp01(1 - (Math.abs(away) - PLANT.near) / (PLANT.notice - PLANT.near));
+    look.alert = approach(look.alert, holding || spent ? 0 : near, dt / 0.3);
+    const time = this.time + root.x;
+    const glow = spent ? 0.12 + 0.5 * (1 - look.droop) : 0.62 + 0.38 * look.alert;
+
+    if (!trap.standing) {
+      const [first, last] = [trap.ground[0], trap.ground[trap.ground.length - 1]];
+      const center = { x: (first.x + last.x) / 2, y: root.y - 0.5 };
+      look.stand.show(center, () => creeperPaints({ ground: trap.ground, grow: look.grown, glow: holding ? 1 : glow, droop: look.droop, time }), detail);
+      if (holding) this.showWrap(look, { x: tori.position.x - tori.facing * 0.2, y: root.y }, false, 0.6);
+      else for (const surface of [look.back, look.front]) surface.hide();
+      return;
+    }
+    const height = (trap.data.height ?? 0.6) + PLANT.above;
+    if (holding) {
+      look.stand.hide();
+      this.showWrap(look, root, true, height);
+      return;
+    }
+    for (const surface of [look.back, look.front]) surface.hide();
+    const [first, last] = [trap.ground[0], trap.ground[trap.ground.length - 1]];
+    const slope = Math.atan2(last.y - first.y, last.x - first.x);
+    const toward = Math.sign(away) || 1;
+    const lean = 0.03 * Math.sin(time * 1.7) + toward * PLANT.lean * look.alert;
+    const coil = 1 - 0.22 * look.alert + 0.03 * Math.sin(time * 2.3);
+    const curl = look.curl || 1;
+    // 다 자라 가만히 기다리는 동안에는 드문드문 칠한다
+    const idle = look.grown >= 1 && look.droop <= 0 && look.alert <= 0.001;
+    look.stand.show(
+      { x: root.x, y: root.y - 0.75 },
+      () => plantPaints({ root, height, curl, grow: look.grown, coil, lean, glow, droop: look.droop, time, slope }),
+      detail,
+      1,
+      idle ? Math.floor(this.time * IDLE_HZ) : null,
+    );
+  }
+
+  /** 묶인 토리의 몸통을 감은 줄기. root는 줄기가 올라오는 자리(없으면 null), mound는 뿌리에 밑동을 그릴지다. */
+  private showWrap(look: { back: PropSurface; front: PropSurface; held: number; squeeze: number }, root: Point | null, mound: boolean, height: number): void {
+    const { torso } = this.sim.toriLook();
+    const { detail } = this.config.look;
+    const radius = this.config.torso.thickness / 2;
+    let made: { back: Paint[]; front: Paint[] } | null = null;
+    const make = (): { back: Paint[]; front: Paint[] } =>
+      (made ??= wrapPaints({
+        root,
+        mound,
+        body: { x: torso.x, y: torso.y },
+        tilt: torso.angle,
+        radius,
+        from: -0.22,
+        to: 0.22,
+        height,
+        grow: look.held / PLANT.wrap,
+        squeeze: look.squeeze,
+        glow: 1,
+        time: this.time,
+      }));
+    const center = { x: torso.x, y: torso.y - 0.2 };
+    look.back.show(center, () => make().back, detail);
+    look.front.show(center, () => make().front, detail);
+  }
+
+  /** 날아온 덩굴에 묶인 동안. 땅에서 올라온 줄기 없이 몸통만 감는다. */
+  private drawBound(on: boolean, dt: number): void {
+    if (!on) {
+      this.boundFor = 0;
+      for (const surface of [this.bound.back, this.bound.front]) surface.hide();
+      return;
+    }
+    const squeeze = Math.max(0, 1 - this.boundFor / 0.25);
+    this.boundFor += dt;
+    this.showWrap({ ...this.bound, held: this.boundFor, squeeze }, null, false, 0.7);
   }
 
   // ---- 바위 ----
 
-  private drawBoulder(boulder: Boulder): void {
-    if (boulder.phase === 'gone') return;
-    const g = this.rock;
+  /**
+   * 구르는 바위. 깎인 면이 구르는 각에 따라 빛을 받고, 구르는 동안 땅에 닿은 자리 뒤로 먼지와 돌 조각이 인다.
+   * 토리를 깔고 멈추면 먼지가 가라앉는다.
+   */
+  private drawBoulder(boulder: Boulder, dt: number): void {
+    let look = this.rocks.get(boulder);
+    if (!look) {
+      look = { surface: new PropSurface(this.scene, ROCK.surface * boulder.radius, DEPTH.boulder), dust: 0, seed: this.rocks.size * 7 + 2 };
+      this.rocks.set(boulder, look);
+    }
+    if (boulder.phase === 'gone') {
+      look.surface.hide();
+      return;
+    }
+    const rock = look;
+    rock.dust = approach(rock.dust, boulder.phase === 'rolling' ? 1 : 0, dt / ROCK.dustSeconds);
     const r = boulder.radius;
-    const [cx, cy] = [boulder.x, boulder.y];
-    // 바닥의 그림자
-    g.fillStyle(ROCK.shadow, 0.3);
-    g.fillEllipse(toPx(cx), toPx(cy + r * 0.95), toPx(r * 1.9), toPx(r * 0.35));
-    // 테
-    g.fillStyle(ROCK.edge, 1);
-    g.fillCircle(toPx(cx), toPx(cy), toPx(r + 0.03));
-    // 둥근 면: 빛은 왼쪽 위에서 온다. 작아지는 원을 왼쪽 위로 옮기며 밝게 겹친다.
-    for (let i = 0; i < ROCK_LAYERS; i += 1) {
-      const t = i / (ROCK_LAYERS - 1);
-      const size = r * (1 - 0.72 * t);
-      const shift = r * 0.32 * t;
-      g.fillStyle(mix(ROCK.dark, ROCK.light, Math.pow(t, 0.8)), 1);
-      g.fillCircle(toPx(cx - shift), toPx(cy - shift), toPx(size));
-    }
-    // 금과 패인 자리. 바위와 함께 돈다.
-    const turn = (p: Point): Point => {
-      const [c, s] = [Math.cos(boulder.angle), Math.sin(boulder.angle)];
-      return { x: cx + (p.x * c - p.y * s) * r, y: cy + (p.x * s + p.y * c) * r };
-    };
-    g.lineStyle(toPx(0.035), ROCK.crack, 0.9);
-    for (const crack of CRACKS) strokeLine(g, crack.map(turn).map(px));
-    for (const [x, y, size] of PITS) {
-      const at = turn({ x, y });
-      g.fillStyle(ROCK.crack, 0.55);
-      g.fillCircle(toPx(at.x), toPx(at.y), toPx(size * r));
-      // 패인 자리의 아래쪽 가장자리는 빛을 받는다
-      g.fillStyle(ROCK.light, 0.35);
-      g.fillCircle(toPx(at.x + size * r * 0.25), toPx(at.y + size * r * 0.25), toPx(size * r * 0.45));
-    }
+    const back = boulder.data.direction > 0 ? -1 : 1;
+    const ground = boulder.y + r;
+    // 구르지 않고 먼지도 가라앉은 바위는 자리와 각이 그대로인 동안 다시 칠하지 않는다
+    const still = boulder.phase !== 'rolling' && rock.dust <= 0;
+    const stamp = still ? `${boulder.x.toFixed(3)},${boulder.y.toFixed(3)},${boulder.angle.toFixed(3)}` : null;
+    rock.surface.show(
+      { x: boulder.x + back * r * 0.9, y: boulder.y - r * 0.15 },
+      () => [
+        // 땅에 닿은 자리의 그늘
+        { kind: 'ellipse', x: boulder.x, y: ground - 0.01, rx: r * 0.95, ry: r * 0.14, fill: [[0, 0x000000, 0.5], [1, 0x000000, 0]] },
+        ...dustPaints(boulder.x + back * r * ROCK.behind, ground, r, rock.dust, this.time, back),
+        ...boulderPaints({ x: boulder.x, y: boulder.y, radius: r, angle: boulder.angle, seed: rock.seed }),
+      ],
+      this.config.look.detail,
+      1,
+      stamp,
+    );
   }
 
   // ---- 연타 표시 ----
@@ -351,31 +438,10 @@ export class HazardView {
   }
 }
 
-/** 바위의 금(바위 반지름에 대한 비율, 가운데 기준) */
-const CRACKS: readonly (readonly Point[])[] = [
-  [
-    { x: -0.55, y: -0.3 },
-    { x: -0.25, y: -0.15 },
-    { x: -0.1, y: 0.1 },
-    { x: 0.2, y: 0.18 },
-  ],
-  [
-    { x: 0.35, y: -0.6 },
-    { x: 0.3, y: -0.3 },
-    { x: 0.5, y: -0.1 },
-  ],
-  [
-    { x: -0.2, y: 0.55 },
-    { x: 0.05, y: 0.4 },
-    { x: 0.1, y: 0.62 },
-  ],
-];
-/** 패인 자리(x, y, 크기. 바위 반지름에 대한 비율) */
-const PITS: readonly (readonly [number, number, number])[] = [
-  [0.45, 0.35, 0.12],
-  [-0.5, 0.25, 0.09],
-  [0.05, -0.5, 0.07],
-];
+/** 값을 목표로 step만큼 옮긴다 */
+function approach(value: number, target: number, step: number): number {
+  return value < target ? Math.min(target, value + step) : Math.max(target, value - step);
+}
 
 /** 방 좌표의 점을 화면 px로 */
 export function px({ x, y }: Point): Point {
@@ -406,61 +472,6 @@ export function vine(g: Phaser.GameObjects.Graphics, points: readonly Point[], a
   );
 }
 
-/**
- * 땅에서 올라가 끝이 고사리 순처럼 안으로 말린 줄기. lean은 꼭대기가 옆으로 비킨 정도(높이에 대한 비)이고, curl은 말리는 쪽이다
- * (1이면 오른쪽으로 넘어가며 말린다). 앞의 STEM_POINTS개가 줄기이고 나머지가 말린 끝이다.
- */
-function fiddlehead(base: Point, height: number, lean: number, curl: 1 | -1): Point[] {
-  const points: Point[] = [];
-  for (let i = 0; i < STEM_POINTS; i += 1) {
-    const s = i / (STEM_POINTS - 1);
-    points.push({ x: base.x + lean * height * s * s, y: base.y - height * s });
-  }
-  const top = points[points.length - 1];
-  const radius = Math.max(0.035, 0.15 * Math.min(1, height / PLANT.high));
-  const center = { x: top.x + curl * radius, y: top.y };
-  const start = curl > 0 ? Math.PI : 0;
-  const turns = 1.35 * Math.PI * 2;
-  const steps = 16;
-  for (let i = 1; i <= steps; i += 1) {
-    const a = start + curl * (i / steps) * turns;
-    const r = radius * (1 - 0.72 * (i / steps));
-    points.push({ x: center.x + Math.cos(a) * r, y: center.y + Math.sin(a) * r });
-  }
-  return points;
-}
-
-/** 줄기의 아래쪽에 난 잎 둘. 양쪽으로 비스듬히 오르고, 위쪽 반은 빛을 받아 밝다. */
-export function leaves(g: Phaser.GameObjects.Graphics, stem: readonly Point[], alpha: number, seed: number): void {
-  const flip = seed % 2 === 0 ? 1 : -1;
-  for (const [k, side] of [
-    [2, 1],
-    [4, -1],
-  ] as const) {
-    const p = stem[k];
-    const dir = side * flip;
-    const length = 0.17;
-    const tip = { x: p.x + dir * length * 0.88, y: p.y - length * 0.48 };
-    const [dx, dy] = [tip.x - p.x, tip.y - p.y];
-    const norm = Math.hypot(dx, dy) || 1;
-    // 잎의 가운데에서 위아래로 부푼 자리
-    const mid = { x: p.x + dx * 0.45, y: p.y + dy * 0.45 };
-    const bulge = 0.045;
-    const up = { x: mid.x + (dy / norm) * bulge * dir, y: mid.y - (dx / norm) * bulge * dir };
-    const down = { x: mid.x - (dy / norm) * bulge * dir, y: mid.y + (dx / norm) * bulge * dir };
-    const [a, b, c, d] = [px(p), px(up), px(tip), px(down)];
-    g.fillStyle(VINE.edge, alpha);
-    g.fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
-    g.fillTriangle(a.x, a.y, d.x, d.y, c.x, c.y);
-    const inset = (q: Point): Point => ({ x: q.x + (mid.x - q.x) * 0.25, y: q.y + (mid.y - q.y) * 0.25 });
-    const [bi, ci, di] = [px(inset(up)), px(inset(tip)), px(inset(down))];
-    g.fillStyle(VINE.body, alpha);
-    g.fillTriangle(a.x, a.y, di.x, di.y, ci.x, ci.y);
-    g.fillStyle(mix(VINE.body, VINE.light, 0.55), alpha);
-    g.fillTriangle(a.x, a.y, bi.x, bi.y, ci.x, ci.y);
-  }
-}
-
 /** 덩굴의 가시. 마디마다 바깥쪽으로 작은 세모를 세운다. */
 export function thorns(g: Phaser.GameObjects.Graphics, points: readonly Point[], alpha: number): void {
   g.fillStyle(VINE.thorn, alpha);
@@ -482,14 +493,6 @@ export function thorns(g: Phaser.GameObjects.Graphics, points: readonly Point[],
       toPx(p.y + ny * side * tip),
     );
   }
-}
-
-/** 꺾은선 위의 자리(0~1) */
-function along(points: readonly Point[], t: number): Point {
-  const f = Math.min(points.length - 1, Math.max(0, t * (points.length - 1)));
-  const i = Math.min(points.length - 2, Math.floor(f));
-  const k = f - i;
-  return { x: points[i].x + (points[i + 1].x - points[i].x) * k, y: points[i].y + (points[i + 1].y - points[i].y) * k };
 }
 
 /** 두 색 사이 */
