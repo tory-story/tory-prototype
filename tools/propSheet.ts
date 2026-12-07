@@ -5,7 +5,7 @@ import { guardPaints } from '../src/art/guard';
 import type { GuardPose } from '../src/art/guard';
 import { creeperPaints, dartPaints, plantPaints, podPaints, wrapPaints } from '../src/art/plant';
 import type { PlantPose } from '../src/art/plant';
-import { PPM } from '../src/config/defaults';
+import { DEFAULTS, PPM } from '../src/config/defaults';
 import { GI_SECTION } from '../src/rooms/giSection';
 import type { Point } from '../src/rooms/rooms';
 import type { Paint, Stop } from '../src/tori/paint';
@@ -24,6 +24,8 @@ interface Cell {
   zoom: number;
   /** 토리 대신 세워 둘 몸통의 자리(있으면 초록 몸을 그린다). 감긴 줄기의 앞뒤를 볼 때 쓴다. */
   tori?: Point;
+  /** 디자인 담당이 그린 토리의 걷기 그림을 세울 자리(발밑)와 보는 쪽. 코드로 그린 것의 크기와 그림체를 토리 옆에서 볼 때 쓴다. */
+  frame?: { foot: Point; facing: 1 | -1 };
   /** 토리보다 먼저 그릴 것과 나중에 그릴 것 */
   back?: readonly Paint[];
   front?: readonly Paint[];
@@ -102,6 +104,17 @@ function standIn(at: Point): Paint[] {
   ];
 }
 
+/** 걷기 그림 첫 장의 크기(px). src/assets/tori/walk-01.png */
+const WALK_FRAME = { width: 868, height: 425 };
+
+/** 토리의 걷기 그림 첫 장을 게임과 같은 크기와 기울기로 놓는다(src/view/toriFrames.ts의 placeFrame과 같은 셈) */
+function frameSvg({ foot, facing }: { foot: Point; facing: 1 | -1 }, S: number): string {
+  const { width, centerX, footY1, levelDeg } = DEFAULTS.frames;
+  const [w, h] = [width * S, ((width * WALK_FRAME.height) / WALK_FRAME.width) * S];
+  const [ox, oy] = [(centerX / WALK_FRAME.width) * w, (footY1 / WALK_FRAME.height) * h];
+  return `<image href="../src/assets/tori/walk-01.png" x="${-ox}" y="${-oy}" width="${w}" height="${h}" transform="translate(${foot.x * S} ${foot.y * S}) rotate(${levelDeg * facing}) scale(${facing} 1)"/>`;
+}
+
 function cellSvg(cell: Cell): { svg: string; width: number; height: number } {
   const S = PPM * cell.zoom;
   const [w, h] = [cell.size[0] * S, cell.size[1] * S];
@@ -110,7 +123,7 @@ function cellSvg(cell: Cell): { svg: string; width: number; height: number } {
     .filter((b) => b.x < left + cell.size[0] && b.x + b.width > left && b.y < top + cell.size[1] && b.y + b.height > top)
     .map((b) => `<image href="../src/assets/backdrops/${b.file}.jpg" x="${b.x * S}" y="${b.y * S}" width="${b.width * S}" height="${b.height * S}" preserveAspectRatio="none"/>`)
     .join('');
-  const layers = [cell.back ?? [], cell.tori ? standIn(cell.tori) : [], cell.front ?? []].map((paints) => toSvg(paints, S)).join('');
+  const layers = [toSvg(cell.back ?? [], S), toSvg(cell.tori ? standIn(cell.tori) : [], S), cell.frame ? frameSvg(cell.frame, S) : '', toSvg(cell.front ?? [], S)].join('');
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${left * S} ${top * S} ${w} ${h}" style="background:#000">` +
     `${images}${layers}</svg>`;
@@ -259,39 +272,90 @@ function rockSheet(): Sheet {
   return { name: 'rock', cells, columns: 4 };
 }
 
+/** 경비 몬스터 칸의 보이는 범위. 꼬리 끝(뒤로 1.45m)과 달려든 머리(앞으로 1.3m), 펼친 목도리(위로 2.2m)가 다 들어온다. */
+const guardView = (data: { x: number; y: number; facing: number }, zoom: number): Pick<Cell, 'center' | 'size' | 'zoom'> => ({
+  center: { x: data.x + data.facing * 0.5, y: data.y - 1.2 },
+  size: [4.8, 3.2],
+  zoom,
+});
+/** 경비 몬스터 앞에 선 토리. 몸통 가운데가 앞면에서 1.1m다(밀치기가 닿는 1.3m 안). */
+const facingTori = (data: { x: number; y: number; facing: number }, away = 1.7): Cell['frame'] => ({ foot: { x: data.x + data.facing * away, y: data.y }, facing: data.facing >= 0 ? -1 : 1 });
+
+/** 판정 상자(꼬리가 닿으면 맞는 네모)와 밀치기가 닿는 거리(앞면에서 shoveReach)를 가는 선으로 그린다 */
+function guardBox(data: { x: number; y: number; width: number; height: number; facing: number }): Paint[] {
+  const [left, right, top] = [data.x - data.width / 2, data.x + data.width / 2, data.y - data.height];
+  const reach = data.x + data.facing * (data.width / 2 + DEFAULTS.guard.shoveReach);
+  return [
+    { kind: 'line', points: [{ x: left, y: data.y }, { x: left, y: top }, { x: right, y: top }, { x: right, y: data.y }], width: 0.012, color: 0xffffff, alpha: 0.7 },
+    { kind: 'line', points: [{ x: reach, y: data.y }, { x: reach, y: data.y - 0.5 }], width: 0.012, color: 0xff5050, alpha: 0.8 },
+  ];
+}
+
 function guardSheet(): Sheet {
-  const view = (data: { x: number; y: number }): Pick<Cell, 'center' | 'size' | 'zoom'> => ({ center: { x: data.x - 0.3, y: data.y - 1.05 }, size: [3.6, 2.8], zoom: 2 });
   const poses: [string, Partial<GuardPose>][] = [
     ['기다림', {}],
-    ['예고 0.3', { phase: 'windup', progress: 0.3 }],
-    ['예고 끝', { phase: 'windup', progress: 1 }],
-    ['밀침', { phase: 'recover', progress: 0.04 }],
+    ['예고 0.3: 입과 목도리를 벌림', { phase: 'windup', progress: 0.3, time: 0.82 }],
+    ['예고 0.8: 몸을 세움', { phase: 'windup', progress: 0.8, time: 0.82 }],
+    ['예고 끝: 달려듦', { phase: 'windup', progress: 1, time: 0.82 }],
     ['쉬는 틈(칠 때)', { phase: 'recover', progress: 0.5, time: 1.4 }],
     ['맞음', { phase: 'recover', progress: 0.5, hurt: 1 }],
     ['튕김', { phase: 'idle', blocked: 1 }],
-    ['쓰러지는 중', { phase: 'down', fall: 0.6 }],
+    ['쓰러짐', { phase: 'down', fall: 1 }],
   ];
-  const cells: Cell[] = poses.map(([title, over]) => ({ title: `경비 1: ${title} (2배)`, ...view(GUARD_1), back: guardPaints(guard(GUARD_1, over)) }));
+  const cells: Cell[] = poses.map(([title, over]) => ({ title: `경비 1: ${title} (2배)`, ...guardView(GUARD_1, 2), frame: facingTori(GUARD_1), back: guardPaints(guard(GUARD_1, over)) }));
+  // 판정 상자와 그림이 맞는지: 흰 선이 상자, 빨간 선이 밀치기가 닿는 끝(토리의 몸통 가운데 기준)
+  for (const [title, over] of [poses[0], poses[3], poses[4]]) {
+    cells.push({ title: `경비 1: ${title}, 판정 상자 (2배)`, ...guardView(GUARD_1, 2), frame: facingTori(GUARD_1), back: guardPaints(guard(GUARD_1, over)), front: guardBox(GUARD_1) });
+  }
   cells.push({
     title: '경비 1 게임 화면 크기',
     center: { x: GUARD_1.x - 2.5, y: GUARD_1.y - 1.8 },
     size: [12.8, 7.2],
     zoom: 1,
-    tori: { x: GUARD_1.x - 3.2, y: GUARD_1.y - 0.255 },
+    frame: facingTori(GUARD_1, 3.2),
     back: guardPaints(guard(GUARD_1)),
+  });
+  cells.push({
+    title: '경비 1 게임 화면 크기: 예고',
+    center: { x: GUARD_1.x - 2.5, y: GUARD_1.y - 1.8 },
+    size: [12.8, 7.2],
+    zoom: 1,
+    frame: facingTori(GUARD_1, 2),
+    back: guardPaints(guard(GUARD_1, { phase: 'windup', progress: 0.7, time: 0.82 })),
   });
   cells.push({
     title: '경비 2 게임 화면 크기',
     center: { x: GUARD_2.x + 1.5, y: GUARD_2.y - 2.2 },
     size: [12.8, 7.2],
     zoom: 1,
-    tori: { x: GUARD_2.x + 3.2, y: GUARD_2.y - 0.255 },
+    frame: facingTori(GUARD_2, 3.2),
     back: [...guardPaints(guard(GUARD_2)), ...plantPaints(plant({ x: TRAP_7.x, y: TRAP_7.y }, (TRAP_7.height ?? 0.5) + 0.1, { curl: -1 }))],
   });
-  return { name: 'guard', cells, columns: 4 };
+  cells.push({
+    title: '경비 2 게임 화면 크기: 쉬는 틈',
+    center: { x: GUARD_2.x + 1.5, y: GUARD_2.y - 2.2 },
+    size: [12.8, 7.2],
+    zoom: 1,
+    frame: facingTori(GUARD_2, 1.7),
+    back: [...guardPaints(guard(GUARD_2, { phase: 'recover', progress: 0.5, time: 1.4 })), ...plantPaints(plant({ x: TRAP_7.x, y: TRAP_7.y }, (TRAP_7.height ?? 0.5) + 0.1, { curl: -1 }))],
+  });
+  return { name: 'guard', cells, columns: 3 };
 }
 
-export const SHEETS: Record<string, () => Sheet> = { plant: plantSheet, rock: rockSheet, guard: guardSheet };
+/** 경비 몬스터의 움직임을 시간 순서로 늘어놓는다. 단계가 바뀌는 자리(예고 1.0과 쉬는 틈 0.0)에서 자세가 이어지는지 본다. */
+function guardMotionSheet(): Sheet {
+  const frames: [string, Partial<GuardPose>][] = [
+    ...[0, 0.1, 0.2, 0.3, 0.5, 0.7, 0.88, 0.94, 1].map((progress): [string, Partial<GuardPose>] => [`예고 ${progress}`, { phase: 'windup', progress, time: 0.3 + progress * 0.8 }]),
+    ...[0, 0.05, 0.1, 0.16, 0.26, 0.5, 0.9, 0.95, 1].map((progress): [string, Partial<GuardPose>] => [`쉬는 틈 ${progress}`, { phase: 'recover', progress, time: 1.1 + progress * 1.2 }]),
+    ...[0, 0.2, 0.4, 0.6, 0.8, 1].map((fall): [string, Partial<GuardPose>] => [`쓰러짐 ${fall}`, { phase: 'down', fall, hurt: Math.max(0, 1 - fall * 3.3) }]),
+    // 달려든 자세에서 맞아 쓰러질 때. 쓰러지기 바로 전의 자세에서 이어지는지 본다(번쩍임 없이)
+    ...[0, 0.2, 0.4, 0.6, 0.8, 1].map((fall): [string, Partial<GuardPose>] => [`달려든 채 쓰러짐 ${fall}`, { phase: 'down', fall, from: { phase: 'recover', progress: 0.03 } }]),
+  ];
+  const cells: Cell[] = frames.map(([title, over]) => ({ title, ...guardView(GUARD_2, 1.2), frame: facingTori(GUARD_2), back: guardPaints(guard(GUARD_2, over)) }));
+  return { name: 'guard-motion', cells, columns: 6 };
+}
+
+export const SHEETS: Record<string, () => Sheet> = { plant: plantSheet, rock: rockSheet, guard: guardSheet, 'guard-motion': guardMotionSheet };
 
 export async function makeSheets(outDir: string, only: readonly string[]): Promise<{ name: string; file: string; width: number; height: number }[]> {
   mkdirSync(outDir, { recursive: true });
