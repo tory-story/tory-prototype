@@ -395,6 +395,40 @@ export interface CrateData {
   size: number;
 }
 
+/**
+ * 꼬리 공격을 알려 주는 자리(PLAN 2.5, 2.8의 #1). 정리는 친구 인물이 "대화 및 간단한 인터랙션으로 기본 꼬리 공격"을 안내하고
+ * "우측 끝에 위치한 나무상자 대상으로 한번 해볼 수 있음"이라고 적었다. talker에게 말을 건 뒤 그 인물 위에, 그리고 crates의 상자 위에
+ * 공격 키 그림이 뜬다. 상자를 하나 부수면 배운 것으로 치고 더 띄우지 않는다(sim/hints.ts).
+ */
+export interface AttackLessonData {
+  /** 알려 주는 인물(TalkerData.id) */
+  talker: string;
+  /** 쳐 볼 나무상자(CrateData.id) */
+  crates: readonly string[];
+}
+
+/**
+ * 대시 점프를 알려 주는 자리(PLAN 2.2, 2.5). 정리는 회귀한 뒤 토리가 "덫의 기능을 기억해서 경사로 중앙에 멈춰서" 대시와 점프가 열린다고 적었다.
+ * 대시가 열린 뒤 scene 장면에서 trap의 앞에 오면 토리가 잠깐 멈춰 서고 머리 위에 대시와 점프의 키 그림이 뜬다.
+ * 몸통 중심이 doneX를 넘어 땅에 서면 배운 것으로 치고 더 띄우지 않는다(sim/hints.ts). 멈추는 자리와 시간은 config의 hint에 있다.
+ */
+export interface DashLessonData {
+  /** 넘어야 하는 덫(TrapData.id) */
+  trap: string;
+  /** 덫을 넘으면 굴러오는 바위(BoulderData.id). 있으면 이 바위까지 넘어야 다 넘은 것이다. */
+  boulder?: string;
+  /** 토리가 이 장면의 맵 그림 안에 있을 때만 알려 준다(known-issues 80번) */
+  scene: number;
+  /** 몸통 중심이 이 x를 넘어 땅에 서면 바위를 보지 않고도 다 넘은 것으로 친다. 바위가 나오는 자리로 잡는다. */
+  doneX: number;
+}
+
+/** 조작을 알려 주는 자리. 무엇을 띄울지는 sim/hints.ts가 정한다. */
+export interface LessonsData {
+  attack?: AttackLessonData;
+  dash?: DashLessonData;
+}
+
 export interface RoomData {
   /** 방 번호. 숫자 키와 주소의 ?room=, 상태의 room이 이 번호를 쓴다. 테스트용 방은 0이다. */
   number: number;
@@ -427,6 +461,8 @@ export interface RoomData {
   vineWalls?: readonly VineWallData[];
   /** 꼬리로 치면 부서지는 나무상자(PLAN 2.8의 #1). 없으면 상자가 없는 방이다. */
   crates?: readonly CrateData[];
+  /** 조작을 알려 주는 자리(PLAN 2.5). 없으면 인물과 무기 앞의 상호작용 키만 뜬다. */
+  lessons?: LessonsData;
   npcs: readonly NpcData[];
   decor: readonly DecorData[];
   /** 뒤에 까는 그림(PLAN 9.1). 없거나 그림 파일이 없으면 도형만 그린다. */

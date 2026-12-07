@@ -303,6 +303,14 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
   breakable: {
     flashSeconds: number;
   };
+  hint: {
+    enabled: boolean;
+    range: number;
+    weaponLift: number;
+    dashShowAhead: number;
+    dashStopAhead: number;
+    dashStopSeconds: number;
+  };
   ground: {
     friction: number;
     slipperyAccel: number;
@@ -756,6 +764,21 @@ export const DEFAULTS: GameConfig = {
   breakable: {
     flashSeconds: 0.2, // 덩굴 벽이 맞았을 때 흔들리며 밝아지는 시간
   },
+  // 조작 안내(PLAN 2.5, sim/hints.ts). 글 없이 키 그림만, 그 조작을 처음 사용해야 하는 자리에서 띄운다. 어느 인물과 상자, 어느 덫인지는
+  // 방 데이터(rooms.ts의 lessons)에 있다. 정리가 적은 것은 #1의 꼬리 공격 안내와 나무상자, #2에서 회귀한 뒤 토리가 멈춰 서고 대시와
+  // 점프가 열리는 것이다. 그것을 키 그림으로 알리는 것과, 멈추는 자리와 시간은 [제안]이고 자리값이다.
+  hint: {
+    enabled: true, // 끄면 키 그림을 띄우지 않고 멈춰 서지도 않는다
+    range: 3, // m. 알려 주는 인물과 쳐 볼 나무상자에 이만큼 가까이 오면 공격 키가 뜬다
+    weaponLift: 0.55, // m. 주울 수 있는 무기가 놓인 자리에서 이만큼 위에 키 그림을 띄운다. 떠 있는 무기와 그 둘레의 고리(0.52m)보다 위다
+    dashShowAhead: 4.5, // m. 회귀한 뒤 덫의 이만큼 앞에서부터 대시와 점프 키가 토리의 머리 위에 뜬다
+    // m. 덫의 이만큼 앞에 닿으면 멈춰 선다. #2의 덫은 대시를 먼저 누르면 줄기의 1.75~4.15m 앞, 점프를 먼저 누르면 1.05~3.85m 앞에서
+    // 뛰어야 넘는다(rooms/giSection.ts의 TRAP_PLANT). 멈춘 자리에서 바로 눌러도 넘도록 그 가운데로 잡았다(tests/hints.test.ts)
+    dashStopAhead: 3,
+    // 멈춰 서는 시간. 누르고 있던 방향 키로는 나아가지 않고, 대시나 점프를 누르거나 방향 키를 뗐다가 다시 누르면 바로 풀린다.
+    // 키 그림을 처음 보고 두 키를 찾아 누를 시간이다. 0이면 멈추지 않는다
+    dashStopSeconds: 1.2,
+  },
   // 튜닝 패널에서 경비 몬스터 뒤에 나오도록 여기에 둔다
   ...WEAPON_DEFAULTS,
   ground: {
@@ -1119,6 +1142,12 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'launcher.height': { label: '바닥에서 높이 (m)', min: 0.1, max: 2, step: 0.05 },
   'launcher.bindSeconds': { label: '묶이는 시간 (초)', min: 0.1, max: 6, step: 0.1 },
   'breakable.flashSeconds': { label: '덩굴 벽 맞은 흔들림 (초)', min: 0, max: 1, step: 0.01 },
+  'hint.enabled': { label: '키 그림 띄우기' },
+  'hint.range': { label: '공격 키가 뜨는 거리 (m)', min: 0.5, max: 8, step: 0.1 },
+  'hint.weaponLift': { label: '무기 위 키 높이 (m)', min: 0.2, max: 2, step: 0.05 },
+  'hint.dashShowAhead': { label: '대시 키가 뜨는 거리 (m)', min: 1, max: 10, step: 0.1 },
+  'hint.dashStopAhead': { label: '덫 앞에 멈추는 거리 (m)', min: 1, max: 6, step: 0.05 },
+  'hint.dashStopSeconds': { label: '덫 앞에 멈추는 시간 (초)', min: 0, max: 3, step: 0.05 },
   ...WEAPON_META,
   'hazard.trapSeconds': { label: '덫에 묶이는 시간 (초)', min: 0.2, max: 6, step: 0.1 },
   'hazard.trapAttackCut': { label: '공격 한 번에 줄기 (초)', min: 0, max: 2, step: 0.05 },
@@ -1236,6 +1265,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   guard: '경비 몬스터',
   launcher: '덩굴을 쏘는 장치',
   breakable: '나무상자와 덩굴 벽',
+  hint: '조작 안내',
   ...WEAPON_LABELS,
   ground: '바닥',
   props: '물건',

@@ -1,3 +1,4 @@
+import { LEARNED } from '../state/memory';
 import type { GameState } from '../state/schema';
 import { backdropAt } from './mapSheet';
 import type { Point, RoomData, SceneData } from './rooms';
@@ -38,6 +39,7 @@ export type ArrivalState = Pick<
   | 'wallsOpened'
   | 'rewinds'
   | 'sectionsLeft'
+  | 'memory'
 >;
 
 /**
@@ -48,6 +50,7 @@ export type ArrivalState = Pick<
  * 앞 장면의 결투는 이긴 것으로, 앞 장면의 열쇠는 얻은 것으로 적는다(묶음 파. #9부터는 #8의 결투를 이기고 열쇠를 지닌 상태다).
  * 앞 장면의 경비 몬스터는 쓰러뜨린 것으로, 앞 장면의 덩굴 벽은 연 것으로 적는다(묶음 거, 너). 무기는 앞 장면의 것을 길을 가는 순서대로 집은 것으로 본다. 마지막에 집은 것을
  * 달고 있고, 그 앞의 것은 다음 무기를 집을 때 그 자리에 놓고 왔다(바꿔 달면 달고 있던 것이 집은 무기의 자리에 놓인다).
+ * 앞 장면에서 알려 주는 조작(RoomData.lessons)은 배운 것으로 적어, 건너뛴 뒤에 되돌아가도 키 그림이 다시 뜨지 않는다.
  */
 export function arrivalState(room: RoomData, number: number, fullSections: number): ArrivalState | null {
   const scene = findScene(room, number);
@@ -66,7 +69,18 @@ export function arrivalState(room: RoomData, number: number, fullSections: numbe
     wallsOpened: (room.vineWalls ?? []).filter((wall) => before({ x: wall.x, y: wall.y - 0.5 })).map(({ id }) => id),
     rewinds,
     sectionsLeft: fullSections - rewinds,
+    memory: learnedBefore(room, number),
   };
+}
+
+/** 그 장면에 걸어서 왔을 때 이미 배운 조작. 알려 주는 자리가 그 장면보다 앞이면 배운 것이다(sim/hints.ts). */
+function learnedBefore(room: RoomData, number: number): GameState['memory'] {
+  const { attack, dash } = room.lessons ?? {};
+  const memory: GameState['memory'] = {};
+  const talker = attack && room.talkers.find(({ id }) => id === attack.talker);
+  if (talker && (sceneAt(room, { x: talker.x, y: talker.y - 0.5 })?.number ?? Infinity) < number) memory[LEARNED.attack] = true;
+  if (dash && dash.scene < number) memory[LEARNED.dashJump] = true;
+  return memory;
 }
 
 /**

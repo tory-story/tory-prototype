@@ -19,6 +19,7 @@ import type {
   LauncherData,
   VineWallData,
   CrateData,
+  LessonsData,
 } from './rooms';
 import { surfacesAt } from './mapSheet';
 
@@ -688,6 +689,15 @@ const CRATES: readonly CrateData[] = [
 ];
 
 /**
+ * 조작을 알려 주는 자리(PLAN 2.5, sim/hints.ts). #1에서는 친구 인물에게 말을 걸고 나면 그 인물과 나무상자 위에 꼬리 공격의 키 그림이 뜬다.
+ * #2에서는 회귀한 뒤 덫 앞에서 토리가 잠깐 멈춰 서고 머리 위에 대시와 점프의 키 그림이 뜬다. 덫 다음에 굴러오는 바위까지 넘으면 더 띄우지 않는다.
+ */
+const LESSONS: LessonsData = {
+  attack: { talker: 'scene-1-friend', crates: CRATES.map(({ id }) => id) },
+  dash: { trap: 'scene-2-trap', boulder: 'scene-2-boulder', scene: 2, doneX: m(-1830) },
+};
+
+/**
  * 장면이 끊기는 선(PLAN 10절 묶음 차, 2.9). 디자인 담당이 짚은 자리는 다리 그림(gi-hall-1)의 양쪽 끝이다. 왼쪽 끝은 마을 둘째 그림과
  * 만나는 곳으로, 기획 담당이 사진으로 짚고 디자인 담당이 장면 전환이 필요하다고 했다. 높이 범위는 맞닿은 두 그림의 위와 아래 끝이라,
  * 같은 x를 지나는 위층 왼쪽 끝 방에서는 끊기지 않는다. 다리 위에 있는 동안 화면은 두 선 사이(19.3m, 화면은 19.2m)에 머문다.
@@ -791,6 +801,7 @@ export const GI_SECTION: RoomData = {
   launchers: LAUNCHERS,
   vineWalls: VINE_WALLS,
   crates: CRATES,
+  lessons: LESSONS,
   keys: KEYS,
   keyDoors: KEY_DOORS,
   weapons: WEAPONS,

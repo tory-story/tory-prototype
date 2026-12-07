@@ -9,6 +9,7 @@ import { standDistance } from '../src/rooms/mapSheet';
 import { ROOMS, roomByNumber } from '../src/rooms/rooms';
 import type { Point, SceneData } from '../src/rooms/rooms';
 import { arrivalState, findScene, inSaveArea, savedArrival, sceneAt } from '../src/rooms/scenes';
+import { LEARNED } from '../src/state/memory';
 import { createInputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
 import { parseCheckpoint, serializeCheckpoint, takeCheckpoint } from '../src/state/checkpoints';
@@ -61,8 +62,11 @@ describe('장면 목록(방 5)', () => {
 
   it('걸어서 장면에 왔을 때의 상태: 지난 저장 지점, 앞 장면에서 연 문, 회귀 횟수', () => {
     const empty = { weapon: null, weaponSpots: {}, guardsDown: [], wallsOpened: [] };
-    expect(arrivalState(GI_SECTION, 1, FULL)).toEqual({ room: 5, checkpoints: [], talkedTo: [], duelsWon: [], keys: [], ...empty, rewinds: 0, sectionsLeft: FULL });
-    expect(arrivalState(GI_SECTION, 2, FULL)).toEqual({ room: 5, checkpoints: [2], talkedTo: [], duelsWon: [], keys: [], ...empty, rewinds: 0, sectionsLeft: FULL });
+    // 앞 장면에서 알려 주는 조작은 배운 것으로 적는다(#1의 꼬리 공격, #2의 대시 점프, sim/hints.ts)
+    const attack = { [LEARNED.attack]: true };
+    const both = { ...attack, [LEARNED.dashJump]: true };
+    expect(arrivalState(GI_SECTION, 1, FULL)).toEqual({ room: 5, checkpoints: [], talkedTo: [], duelsWon: [], keys: [], ...empty, rewinds: 0, sectionsLeft: FULL, memory: {} });
+    expect(arrivalState(GI_SECTION, 2, FULL)).toEqual({ room: 5, checkpoints: [2], talkedTo: [], duelsWon: [], keys: [], ...empty, rewinds: 0, sectionsLeft: FULL, memory: attack });
     // #2의 끝에서 첫 절단으로 한 번 회귀한 뒤 #3에 온다(PLAN 2.8). #4의 문은 #4에 들어설 때는 아직 닫혀 있다. #3의 덩굴 벽은 열고 왔다(묶음 너).
     expect(arrivalState(GI_SECTION, 3, FULL)).toMatchObject({ wallsOpened: [] });
     expect(arrivalState(GI_SECTION, 4, FULL)).toEqual({
@@ -75,6 +79,7 @@ describe('장면 목록(방 5)', () => {
       wallsOpened: ['scene-3-wall'],
       rewinds: 1,
       sectionsLeft: FULL - 1,
+      memory: both,
     });
     expect(arrivalState(GI_SECTION, 5, FULL)).toMatchObject({ checkpoints: [2], talkedTo: ['scene-4-boss'] });
     expect(arrivalState(GI_SECTION, 8, FULL)).toMatchObject({ checkpoints: [2, 7], talkedTo: ['scene-4-boss'], duelsWon: [], keys: [] });

@@ -28,6 +28,8 @@ import type { Duel, DuelEvent } from './duel';
 import { clearMomentary, createInputState } from './inputState';
 import type { InputState } from './inputState';
 import type { Hazards, HazardEvent } from './hazards';
+import { Hints } from './hints';
+import type { HintContext, HintMark } from './hints';
 import type { Keys, KeyEvent } from './keys';
 import type { Guards, GuardEvent } from './guards';
 import type { Breakables, BreakableEvent } from './breakables';
@@ -120,6 +122,8 @@ export class Simulation {
   private cutLatched = false;
   private physics!: PhysicsWorld;
   private room!: Room;
+  /** 조작 안내(PLAN 2.5). 방을 만들 때마다 새로 만든다. */
+  private hints!: Hints;
 
   /** initial로 새 판의 상태를 바꾼다(예: 남은 꼬리 구간). 방 번호는 roomData를 따른다. lookup은 출구가 가리키는 방을 찾는다. */
   constructor(
@@ -252,6 +256,11 @@ export class Simulation {
     return this.room.talkers.find((talker) => talker.hears(center, this.config)) ?? null;
   }
 
+  /** 지금 띄울 조작 안내의 키 그림(PLAN 2.5). 조작을 그대로 받는 때에만 있다(대화 중, 회귀 연출 중, 묶였거나 쓰러진 때에는 없다). */
+  get hintMarks(): HintMark[] {
+    return this.control() === 'free' ? this.hints.marks(this.hintContext()) : [];
+  }
+
   /** 대시가 열렸는지(PLAN 2.2, 2.7). 회귀 횟수가 dash.unlockRewinds 이상이면 열린다. 도움말의 대시 키 안내도 이것을 본다. */
   get dashUnlocked(): boolean {
     return this.state.rewinds >= this.config.dash.unlockRewinds;
@@ -375,6 +384,7 @@ export class Simulation {
     }
     if (this.room.hazards.beforeStep(this.tori, input, canCut(this.state))) this.cutTail();
     this.room.releaseHanging(this.tori.position.x);
+    this.hints.step(this.hintContext(), input, this.control() === 'free');
     const live = this.liveInput(input);
     const { tori, config } = this;
     tori.canDash = this.dashUnlocked;
@@ -567,18 +577,34 @@ export class Simulation {
   }
 
   /**
-   * 대화 중, 회귀 연출 중(눈을 다 뜰 때까지), 결투에서 맞아 경직됐거나 쓰러져 있을 때, 바위에 깔렸거나 맞아 입구로 돌아갈 때는
-   * 이동과 꼬리 입력을 막는다. 덫에 묶여 있으면 꼬리 공격만 받는다(PLAN 2.3).
+   * 조작을 얼마나 받는지. 대화 중, 회귀 연출 중(눈을 다 뜰 때까지), 결투에서 맞아 경직됐거나 쓰러져 있을 때, 바위에 깔렸거나 맞아
+   * 입구로 돌아갈 때는 막고(blocked), 덫에 묶여 있으면 꼬리 공격만 받는다(bound, PLAN 2.3).
+   */
+  private control(): 'free' | 'bound' | 'blocked' {
+    const held = this.room.duels.some((duel) => duel.holdsTori) || this.room.hazards.holdsTori;
+    if (this.dialogue || this.sequence.active || this.waking || held) return 'blocked';
+    return this.room.hazards.bound || this.room.duels.some((duel) => duel.bound) ? 'bound' : 'free';
+  }
+
+  /** 조작 안내가 보는 것 */
+  private hintContext(): HintContext {
+    const { tori, state } = this;
+    const { hazards, breakables } = this.room;
+    return { tori, state, hazards, crates: breakables.crates, nearTalker: this.nearTalker, nearWeapon: this.nearWeapon, dashUnlocked: this.dashUnlocked };
+  }
+
+  /**
+   * 토리에게 넘길 입력. 막는 때에는 이동과 꼬리 입력을 막고, 묶여 있으면 꼬리 공격만 넘긴다(control).
+   * 대시 점프를 알려 주는 자리에서 멈춰 서는 동안에는 좌우 이동만 막는다(sim/hints.ts).
    */
   private liveInput(input: InputState): InputState {
-    const held = this.room.duels.some((duel) => duel.holdsTori) || this.room.hazards.holdsTori;
-    const bound = this.room.hazards.bound || this.room.duels.some((duel) => duel.bound);
-    if (!this.dialogue && !this.sequence.active && !this.waking && !held && bound) {
+    const control = this.control();
+    if (control === 'bound') {
       this.boundInput.held.attack = input.held.attack;
       this.boundInput.pressed.attack = input.pressed.attack;
       return this.boundInput;
     }
-    if (!this.dialogue && !this.sequence.active && !this.waking && !held) return input;
+    if (control === 'free') return this.hints.halting ? { ...input, moveX: 0 } : input;
     const talking = this.dialogue !== null;
     this.blockedInput.held.grab = talking && this.keptGrab.grab;
     this.blockedInput.held.pointerGrab = talking && this.keptGrab.pointerGrab;
@@ -727,6 +753,7 @@ export class Simulation {
     // 남은 구간이 바뀌면 방을 다시 만들므로, 능력표도 여기서 다시 읽는다
     this.abilities = abilitiesFor(state.sectionsLeft);
     this.room = new Room(this.physics, this.roomData, config, state, this.abilities, (event) => this.events.push(event));
+    this.hints = new Hints(this.roomData, config);
     const surroundings = { surfaceOf: (c: RAPIER.Collider) => this.room.surfaceOf(c), grabbables: this.room.grabbables };
     this.tori = new Tori(this.physics, config, spawn, surroundings, state.sectionsLeft, facing);
     this.tori.applyAbilities(this.abilities);

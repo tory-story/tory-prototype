@@ -20,6 +20,7 @@ import { DebugDraw } from '../view/debugDraw';
 import { DuelView } from '../view/duelView';
 import { EventView } from '../view/eventView';
 import { HazardView } from '../view/hazardView';
+import { HintView } from '../view/hintView';
 import { GuardView } from '../view/guardView';
 import { BreakableView } from '../view/breakableView';
 import { InputReader } from '../view/inputReader';
@@ -73,6 +74,7 @@ export class RoomScene extends Phaser.Scene {
   private hazardView?: HazardView;
   private guardView?: GuardView;
   private breakableView?: BreakableView;
+  private hintView?: HintView;
   /** 도움말에 대시 키를 넣었는지 */
   private shownDash = false;
   private overlay?: TailOverlay;
@@ -192,6 +194,7 @@ export class RoomScene extends Phaser.Scene {
     this.toriView?.update(this.paused ? 0 : dt);
     // 꼬리 끝 무기는 이번 장의 토리 그림에 붙이므로 토리 다음에 그린다
     this.guardView?.update(this.paused ? 0 : dt);
+    this.hintView?.update(this.paused ? 0 : dt);
     this.overlay?.update(this.usesRelativeCursor());
     const { torso, head } = this.sim.toriLook();
     this.updateSceneChange(this.paused ? 0 : dt, torso);
@@ -403,6 +406,7 @@ export class RoomScene extends Phaser.Scene {
     this.hazardView?.destroy();
     this.guardView?.destroy();
     this.breakableView?.destroy();
+    this.hintView?.destroy();
     this.toriView?.destroy();
     this.overlay?.destroy();
     const { backdrop } = this.session.config.view;
@@ -416,6 +420,7 @@ export class RoomScene extends Phaser.Scene {
     // 배경 그림이 없는 자리는 검게 둔다(PLAN 9.1). 그림이 없는 방은 게임의 기본 배경색 그대로다.
     this.cameras.main.setBackgroundColor(this.roomView.silhouette ? '#000000' : 'rgba(0,0,0,0)');
     this.toriView = new ToriView(this, this.sim, this.session.config);
+    this.hintView = new HintView(this, this.sim);
     this.overlay = new TailOverlay(this, this.sim);
     this.follow.enterRoom(this.sim.roomData);
     this.viewAreas = viewAreas(this.sim.roomData);
