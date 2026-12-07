@@ -14,6 +14,7 @@
 - `npm run preview`: 빌드 결과 미리보기
 - `npm run ground`: 기 구간의 배경 그림 위에 충돌 선을 겹쳐 찍고 그림의 땅 윗변과의 차이를 `motion-sheets/ground.txt`에 적는다. 땅 선을 고치면 돌린다(`known-issues.md` 56번)
 - `npm run sheet`: 움직임을 프레임마다 그린 그림과 움직인 폭의 숫자를 `motion-sheets/`에 만든다. 움직임을 만들거나 고치면 이 그림을 직접 본다(`known-issues.md` 34번)
+- `npm run props`: 코드로 그린 길의 물건과 경비 몬스터(`src/art/`)를 배경 그림 위에 찍어 `motion-sheets/props-*`에 만든다. 이 그림들을 고치면 직접 본다(`known-issues.md` 91번). 생김새를 새로 정할 때는 그리기 전에 93번을 읽는다
 
 ## 스택
 
