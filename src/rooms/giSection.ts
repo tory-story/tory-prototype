@@ -573,36 +573,37 @@ const KEY_DOORS: readonly KeyDoorData[] = [
 ];
 
 
-/** #2의 덩굴 덫이 놓인 자리(피그마 x). 기획 담당이 맵 위에 짚은 오르막 가운데다(PLAN 2.8의 셋째 표, 54%). */
+/** #2의 덩굴 덫이 선 자리(피그마 x). 기획 담당이 맵 위에 짚은 오르막 가운데다(PLAN 2.8의 셋째 표, 54%). */
 const TRAP_2_X = -3120;
 /**
- * #2 덫의 폭(m, 495px). 그 자리의 오르막(21도)에서 보통 점프로는 넘지 못하고 대시 점프로는 넘는 값이라야 한다(PLAN 2.7).
- * 2026-12-06에 재니 그 오르막에서 보통 점프는 2.6m, 대시 점프는 4.2m를 갔다. 둘 사이에서 고른 자리값이다. tests/hazards.test.ts가 두 쪽을 다 잰다.
+ * 덫 식물 한 줄기의 걸리는 폭과 키(m). 눈에 보이는 식물은 이보다 조금 크다(view/plantArt.ts). 2026-12-07에 사용자가 "한 줄만 자라게"
+ * 해 달라고 다시 말해, 3.3m 띠였던 덫을 한 자리에 선 식물로 바꿨다(known-issues 86번).
+ * 키는 #2의 21도 오르막에서 보통 점프로는 넘지 못하고 대시 점프로는 넘는 값이라야 한다(PLAN 2.7). 그 오르막에서는 앞으로 뛰는 만큼
+ * 땅이 올라와, 재 보니 보통 점프는 키 0.7m까지 넘고 0.8m부터 넘지 못했다. 0.9m로 두면 대시 점프는 줄기 1.75~4.15m 앞에서 뛰면 넘고,
+ * 점프를 먼저 누르고 0.1초 뒤에 대시하면 1.05~3.85m 앞에서 넘는다. 자리값이다. tests/hazards.test.ts가 두 쪽을 다 잰다.
  */
-const TRAP_2_WIDTH = 3.3;
+const TRAP_PLANT = { width: 0.4, height: 0.9 };
 
 /**
- * #7 덫의 왼쪽 끝과 오른쪽 끝(피그마 x). 정리의 표시는 그림의 50%인데 그 자리는 계단이라, 아래층 바닥의 왼쪽 끝으로 읽었다(PLAN 2.8).
- * 아래층 바닥은 12.2m이고 경비 몬스터 2(5120)가 그 위에 서 있어서, 덫은 첫 턱(4835)에서 몬스터 몸 밑을 지나 앞면 0.3m(45px) 앞까지 깐다.
- * 쓰러뜨린 뒤에는 덫 너머 1.27m 턱으로 대시 점프해 오른다. 2026-12-07에 재니 몬스터 앞면까지(2.49m)만 깔면 보통 점프로 턱에 오르는
- * 뜀 자리가 하나 있었고, 0.3m 늘리자 없어졌다. 싸우는 동안 토리의 몸통 중심은 몬스터 앞면에서 0.44m보다 가까이 가지 못해 덫에 걸리지
- * 않는다. 대시 점프로는 덫 끝에서 0.25~2.45m 떨어진 곳에서 뛰어 넘는다(tests/hazards.test.ts). 자리값이다.
+ * #7 덫의 자리(피그마 x). 계단 첫 턱(4715~4835, 아래층 바닥에서 1.27m)의 오른쪽 끝에서 0.25m 안쪽에 선다. 정리의 표시(그림의 50%, 4526)는
+ * 계단 둘째 칸의 왼쪽 끝이고, 여기서 1.8m 오른쪽이다. 아래층 바닥에서 보통 점프(1.33m)로 첫 턱에 오르면 발이 턱 위 0.06m밖에 뜨지 않아
+ * 어디서 뛰어도 줄기에 걸리고, 대시 점프(2.4m)로는 줄기 위로 넘어 계단에 선다. 경비 몬스터 2(5120)는 줄기에서 2.1m 오른쪽 아래에 있어
+ * 싸우는 동안에는 걸리지 않는다. 턱 끝에서 0.25m보다 더 안쪽에 세우면 턱 끝에 내려선 뒤 보통 점프로 넘는 자리가 생긴다.
+ * 키(TRAP_7_HEIGHT)는 2026-12-07에 재니 0.5m면 대시 점프로 턱 끝에서 0.75~4.15m 떨어진 어디서 뛰어도 넘었고, 0.6m부터는 2.15m보다
+ * 가까이에서 뛰면 걸렸다(#2와 같은 0.9m면 2.65~3.65m에서만 넘는다). 그래서 #2의 줄기보다 작다. 자리값이다. tests/obstacles.test.ts가 잰다.
  */
-const TRAP_7_LEFT = 4835;
-const TRAP_7_RIGHT = 5120 + (GUARD_SIZE.width * FIGMA_PER_M) / 2 + 45;
+const TRAP_7_X = WEST_STEPS[WEST_STEPS.length - 1][1] - 0.25 * FIGMA_PER_M;
+const TRAP_7_Y = WEST_STEPS[WEST_STEPS.length - 1][2];
+const TRAP_7_HEIGHT = 0.5;
 
 /**
- * 길의 덩굴 덫(PLAN 2.3, 10절 묶음 타, 너). #2의 덫은 처음(회귀 0번)에는 숨어 있다가 밟으면 보이고, 회귀한 뒤에는 처음부터 보인다.
- * 첫 절단은 #2의 덫과 바위에서만 일어난다(firstCut). #7의 덫은 처음부터 보이고, 걸리면 2.5초 묶였다가 풀린다.
- * 보스전의 덫은 묶음 하의 결투가 맡는다. 덫은 그림이 올 때까지 코드로 그린 덩굴이다.
+ * 길의 덩굴 덫(PLAN 2.3, 10절 묶음 타, 너). 한 자리에서 위로 말려 자란 식물 한 줄기다. #2의 덫은 처음(회귀 0번)에는 숨어 있다가
+ * 그 자리에 들어서면 솟아 묶고, 회귀한 뒤에는 처음부터 보인다. 첫 절단은 #2의 덫과 바위에서만 일어난다(firstCut).
+ * #7의 덫은 처음부터 보이고, 걸리면 2.5초 묶였다가 풀린다. 보스전의 덫은 묶음 하의 결투가 맡는다. 덫은 그림이 올 때까지 코드로 그린 식물이다.
  */
 const TRAPS: readonly TrapData[] = [
-  { id: 'scene-2-trap', ...onGround(TRAP_2_X, 1329), width: TRAP_2_WIDTH, visibleFrom: 1, firstCut: true },
-  {
-    id: 'scene-7-trap',
-    ...onGround((TRAP_7_LEFT + TRAP_7_RIGHT) / 2, WEST_FLOOR),
-    width: m(TRAP_7_RIGHT - TRAP_7_LEFT),
-  },
+  { id: 'scene-2-trap', ...onGround(TRAP_2_X, 1329), ...TRAP_PLANT, visibleFrom: 1, firstCut: true },
+  { id: 'scene-7-trap', ...onGround(TRAP_7_X, TRAP_7_Y), width: TRAP_PLANT.width, height: TRAP_7_HEIGHT },
 ];
 
 /**
@@ -631,7 +632,7 @@ const BOULDERS: readonly BoulderData[] = [
     endX: m(-4441),
     diameter: 0.9,
     speed: 3,
-    trigger: { trap: 'scene-2-trap', pastX: m(TRAP_2_X) + TRAP_2_WIDTH / 2 },
+    trigger: { trap: 'scene-2-trap', pastX: m(TRAP_2_X) + TRAP_PLANT.width / 2 },
     scene: 2,
     firstCut: true,
   },

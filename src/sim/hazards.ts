@@ -14,7 +14,8 @@ import { Vine } from './vines';
 
 /**
  * 길의 위험(PLAN 2.3, 10절 묶음 타): 덩굴 덫과 구르는 바위, 그리고 #2의 첫 절단.
- * 길에는 체력이 없다. 덫은 토리를 묶고, 바위는 토리를 밀어내 장면 입구로 돌려보낸다. 회귀 0번에 #2에 들어서면 덫에 묶이고 바위에 깔려,
+ * 길에는 체력이 없다. 덫은 한 자리에서 위로 말려 자란 식물 한 줄기이고, 그 줄기에 들어서면 토리를 묶는다.
+ * 바위는 토리를 밀어내 장면 입구로 돌려보낸다. 회귀 0번에 #2에 들어서면 덫에 묶이고 바위에 깔려,
  * 결투의 버둥거림과 같은 게이지로 꼬리를 자른다(PLAN 2.2). 심판 카운트는 없고, 자를 때까지 깔린 채 기다린다.
  * 덫과 바위는 물리 바디가 아니다. 판정은 이 파일이 하고, 바위는 땅의 윗면(방 데이터의 지형)을 따라 코드가 옮긴다(CLAUDE.md 반드시 지킬 것 4번).
  * 방을 다시 만들면 처음 배치로 돌아간다. 그래서 회귀하거나 입구로 돌아가면 덫과 바위가 처음 자리에 있다.
@@ -40,6 +41,8 @@ export type BoulderPhase = 'waiting' | 'rolling' | 'resting' | 'gone';
 
 /** 덫이 덮은 땅을 재는 점의 수 */
 const TRAP_SAMPLES = 9;
+/** 풀린 식물은 토리가 걸리는 범위에서 이만큼(m) 더 떨어져야 다시 걸리기를 기다린다. 풀리자마자 한 걸음에 다시 묶이지 않게 한다. */
+const PLANT_REARM = 0.25;
 
 export class Trap {
   readonly data: TrapData;
@@ -67,6 +70,30 @@ export class Trap {
   /** 덫 위(가로 폭 안)에 있는지 */
   covers(x: number): boolean {
     return Math.abs(x - this.data.x) <= this.data.width / 2;
+  }
+
+  /** 한 자리에 서 있는 식물인지(TrapData.height). 아니면 땅에 깔린 띠다. */
+  get standing(): boolean {
+    return this.data.height !== undefined;
+  }
+
+  /** 뿌리의 자리. 가운데의 땅 윗면이다. */
+  get root(): Point {
+    return this.ground[(TRAP_SAMPLES - 1) / 2];
+  }
+
+  /**
+   * 서 있는 식물에 걸리는 자리인지. 몸통 가운데가 줄기의 폭 안으로 들어오고(지난 스텝의 자리 fromX에서 지금의 자리 x까지 지나온 것도 본다),
+   * 발(foot)이 줄기의 위 끝보다 낮으면 걸린다. 그래서 뛰어넘으려면 발이 줄기의 위 끝보다 높이 지나가야 한다.
+   * 머리가 줄기에 먼저 닿는 것으로 재면 21도 오르막의 0.9m 줄기를 대시 점프로 넘는 뜀 자리가 줄기 2.2m 앞부터였다. 눈에 보이는 식물보다
+   * 판정을 좁게 잡아 1.6m 앞에서 뛰어도 넘게 한다(2026-12-07 측정). margin만큼 폭을 양쪽으로 넓혀 잴 수 있다.
+   */
+  reaches(fromX: number, x: number, foot: number, reach: number, margin = 0): boolean {
+    const { width, height = 0 } = this.data;
+    const { y } = this.root;
+    if (foot <= y - height || foot > y + reach) return false;
+    const half = width / 2 + margin;
+    return Math.max(fromX, x) >= this.data.x - half && Math.min(fromX, x) <= this.data.x + half;
   }
 }
 
@@ -201,6 +228,8 @@ export class Hazards {
   returnScene: number | null = null;
   /** 바위에 맞은 뒤 지난 시간 */
   returnElapsed = 0;
+  /** 지난 스텝에 본 토리의 가로 자리. 서 있는 식물이 지나온 자리를 볼 때 쓴다. */
+  private lastX: number | null = null;
 
   private readonly config: GameConfig;
   private readonly emit: (event: HazardEvent) => void;
@@ -347,11 +376,15 @@ export class Hazards {
     const { hazard } = this.config;
     const { x, y } = tori.position;
     const foot = y + tori.standDistance;
+    // 지난 스텝의 자리. 대시는 한 스텝에 0.3m까지 가므로, 좁은 줄기를 건너뛰지 않게 지나온 자리도 본다
+    const from = this.lastX ?? x;
+    this.lastX = x;
     for (const trap of this.traps) {
       switch (trap.phase) {
         case 'armed':
-          // 땅에 디딘 채 덫 위에 오면 걸린다. 깔려 있거나 쓰러져 있으면 걸리지 않는다.
-          if (!tori.grounded || tori.downed || !trap.covers(x) || Math.abs(foot - trap.data.y) > hazard.trapReach) break;
+          // 서 있는 식물은 몸이 닿으면, 깔린 띠는 땅에 디딘 채 그 위에 오면 걸린다. 깔려 있거나 쓰러져 있으면 걸리지 않는다.
+          if (tori.downed) break;
+          if (trap.standing ? !trap.reaches(from, x, foot, hazard.trapReach) : !tori.grounded || !trap.covers(x) || Math.abs(foot - trap.data.y) > hazard.trapReach) break;
           trap.phase = 'holding';
           trap.remaining = hazard.trapSeconds;
           trap.revealed = true;
@@ -367,7 +400,7 @@ export class Hazards {
           if (trap.remaining <= 1e-9) this.release(trap);
           break;
         case 'spent':
-          if (!trap.covers(x)) trap.phase = 'armed';
+          if (trap.standing ? !trap.reaches(x, x, foot, hazard.trapReach, PLANT_REARM) : !trap.covers(x)) trap.phase = 'armed';
           break;
       }
     }
