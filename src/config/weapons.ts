@@ -1,23 +1,61 @@
 import type { ParamMeta } from './defaults';
 
 /**
- * 무기 넷의 값(PLAN 2.4, 7.9, 10절 묶음 거). 무기는 꼬리 끝에 하나만 단다. 공격 동작은 넷이 같고(2026-12-06 사용자 승인),
- * 피해, 닿는 거리, 빠르기, 덩굴을 한 번에 끊는지, 꼬리 끝 그림의 색만 다르다. 동작 목록은 config/moves.ts의 WEAPON_MOVES가 무기마다 가리킨다.
- * 숫자는 모두 자리값이고 튜닝 패널에 나온다. 무기의 이름은 화면에 띄우지 않는다(CLAUDE.md 말투 표). 코드에서는 PLAN 2.4의 이름으로 부른다.
+ * 무기 넷의 값(PLAN 2.4, 7.9, 10절 묶음 거와 "싸움의 압박과 손맛" 2단계). 무기는 꼬리 끝에 하나만 단다.
+ * 묶음 거(2026-12-06)에서는 피해, 닿는 거리, 빠르기, 덩굴을 한 번에 끊는지, 꼬리 끝 그림의 색만 달랐다. 2026-12-07 사용자가
+ * 무기끼리 무엇이 다른지 모르겠다고 해서, 데드 셀처럼 정리의 무기 설명에서 규칙을 하나씩 끌어내 붙였다(2단계).
+ * 숫자와 규칙은 모두 자리값이고 튜닝 패널에 나온다. 규칙은 값을 1, 0, 꺼짐으로 두면 꺼진다. 무기의 이름은 화면에 띄우지 않는다
+ * (CLAUDE.md 말투 표). 코드에서는 PLAN 2.4의 이름으로 부른다.
  *
- * | 무기 | 얻는 곳 | 피해 | 닿는 거리 | 빠르기 | 그 밖 |
- * | 없음(맨꼬리) | | 1 | 그대로 | 1 | |
- * | 숨은 무기(hidden) | #4 | 1.6배 | 0.2m 더 | 1 | |
- * | 근접 강타 무기(heavy) | #5 | 1.4배 | 0.1m 더 | 0.9배 | |
- * | 빠른 무기(quick) | #7 | 0.8배 | 0.3m 더 | 1.3배 | |
- * | 덩굴을 끊는 무기(cutter) | #9 | 1.2배 | 0.2m 더 | 1 | 덩굴을 한 번에 끊는다 |
+ * | 무기 | 얻는 곳 | 피해 | 닿는 거리 | 빠르기 | 히트스톱 | 규칙 |
+ * | 없음(맨꼬리) | | 1 | 그대로 | 1 | 0.05초(auto.hitStopSeconds) | |
+ * | 숨은 무기(hidden) | #4 | 1.6배 | 0.2m 더 | 1 | 0.08초 | 결투 상대가 굳은 동안과 피한 공격 뒤의 빈틈에 피해 1.5배 |
+ * | 근접 강타 무기(heavy) | #5 | 1.4배 | 0.1m 더 | 0.9배 | 0.12초 | 경비 몬스터의 방어구를 뚫음, 예고를 끊음, 맞힌 결투 상대를 0.8m 밀어냄, 느린 내리치기 한 번 |
+ * | 빠른 무기(quick) | #7 | 0.7배 | 0.6m 더 | 1.3배 | 0.03초 | 결투 상대에게 3초 동안 1초에 3씩 독, 짧고 빠른 여러 번 치기 |
+ * | 덩굴을 끊는 무기(cutter) | #9 | 1.2배 | 0.2m 더 | 1 | 0.06초 | 덩굴을 한 번에 끊음 |
+ *
+ * 2026-12-07에 PLAN 10절의 시작값(숨은 무기 빈틈 2배, 빠른 무기 피해 0.8배)에서 바꿨다. 그대로 두면 다가가 공격만 연타해도 숨은 무기는
+ * 토리 체력을 55~64, 빠른 무기는 55 남기고 이겼다(known-issues 81번의 기준은 절반 이하). 빠른 무기는 이어 치기로 1초에 맨꼬리의 두 배 가까이
+ * 치므로 한 타를 줄였다. 바꾼 값으로는 상대의 난수 시드 1~3에서 연타하면 모두 지거나 체력을 46 이하로 남긴다.
+ *
+ * 공격 동작은 config/moves.ts의 WEAPON_MOVES가 무기마다 가리킨다. weapon.ownMoves를 끄면 넷 모두 맨꼬리의 동작으로 친다(묶음 거).
  */
 
 export type WeaponId = 'hidden' | 'heavy' | 'quick' | 'cutter';
 export const WEAPON_IDS: readonly WeaponId[] = ['hidden', 'heavy', 'quick', 'cutter'];
 
+/**
+ * 꼬리 타격이 상대에게 붙이는 규칙(2단계). 결투 상대(sim/opponent.ts)와 경비 몬스터(sim/guards.ts)가 읽는다.
+ * 덩굴 벽과 나무상자는 규칙을 읽지 않는다. 체력이 숫자로 있는 상대는 결투 상대뿐이라, 독과 빈틈 피해는 결투 상대에게만 붙는다.
+ */
+export interface HitRules {
+  /** 결투 상대의 빈틈(공격 뒤, 굳음, 몰림)에 준 피해에 더 곱한다. 1이면 끈다. */
+  openingDamage: number;
+  /**
+   * 켜면 openingDamage를 토리가 피한 공격 뒤의 빈틈과 굳은 동안, 몰린 동안에만 곱한다. 토리를 맞힌 공격 뒤의 빈틈에는 곱하지 않는다.
+   * 모든 빈틈에 곱했더니 숨은 무기로 다가가 연타만 해도 체력을 55~64 남기고 이겼다(2026-12-07 측정). 맞고도 붙어서 치는 연타는 상대의 공격을 피하지 않는다.
+   */
+  openingNeedsMiss: boolean;
+  /** 경비 몬스터의 방어구를 뚫는다. 쉬는 틈이 아니어도 꼬리가 들어간다. */
+  piercesArmor: boolean;
+  /**
+   * 예고를 끊는다. 예고하는 동안 맞으면 결투 상대는 경직되고(opponents.ts의 windupBreakable이 켜진 상대만), 경비 몬스터는 밀치지 않고
+   * 쉬는 틈으로 간다. 결투 상대가 다시 경직될 수 없는 동안(staggerCooldownSeconds)과 예고를 끊은 뒤 windupBreakCooldownSeconds 동안은 끊지 못한다.
+   */
+  breaksWindup: boolean;
+  /** m. 맞힌 결투 상대를 정해 둔 곡선으로 이만큼 밀어낸다. 0이면 보통 밀기(마디 속도에 비례, duel.strikePush)다. 공격하거나 뛰는 상대는 밀리지 않는다. */
+  pushDistance: number;
+  /**
+   * 초. 결투 상대를 맞히면 이 시간 동안 독이 들어 체력이 준다. 다시 맞히면 남은 시간이 처음으로 돌아간다(겹치지 않는다). 0이면 끈다.
+   * 경비 몬스터는 체력이 타의 수로 정해져 있어 독이 들지 않는다.
+   */
+  poisonSeconds: number;
+  /** 독이 1초에 깎는 체력. 빈틈 밖에서 맞히면 타처럼 상대의 guardDamage를 곱한다(sim/opponent.ts) */
+  poisonDamage: number;
+}
+
 /** 무기 하나의 값 */
-export interface WeaponParams {
+export interface WeaponParams extends HitRules {
   /** 꼬리 공격의 피해에 곱한다(결투 상대, 보스, 경비 몬스터) */
   damage: number;
   /** m. 꼬리 끝의 판정을 이만큼 늘인다. 꼬리 끝 그림도 이 길이다. */
@@ -26,18 +64,28 @@ export interface WeaponParams {
   speed: number;
   /** 덫의 덩굴(묶인 동안 꼬리 공격 한 번에 풀린다)과 보스의 덩굴에 묶인 것을 한 번에 끊는다 */
   cutsVines: boolean;
+  /**
+   * 초. 이 무기로 빈틈에 친 보통 타의 히트스톱이다. 한 타의 세기를 무기의 피해 배율로 나눈 값에 곱해서, 줄어든 타는 짧게, 굳은 상대를 친 타는
+   * 길게 멈춘다(auto.hitStopMin과 auto.hitStopMax 사이). 사쿠라이 마사히로와 스트리트 파이터 5처럼 무거운 무기일수록 오래 멈춘다.
+   */
+  hitStop: number;
   /** 꼬리 끝과 땅에 놓인 모습의 색. 디자인 담당의 그림이 올 때까지 몸의 실루엣과 구분되는 밝은 색이다. */
   color: number;
 }
 
-/** 무기를 줍는 거리(E 키) */
-export interface WeaponPickup {
+/** 무기 공통. 줍는 거리(E 키)와 무기마다의 동작을 쓸지. */
+export interface WeaponCommon {
   range: number;
   height: number;
+  /**
+   * 근접 강타 무기와 빠른 무기가 자기 동작(느린 내리치기, 짧고 빠른 여러 번 치기)으로 치는지(2단계, [제안]). 끄면 넷 모두 맨꼬리의 동작
+   * (몸 돌려 후려치기와 엉덩이 들어 내려찍기)으로 친다. 2026-12-06에 사용자가 승인한 "무기 넷은 공격 동작이 같다"(PLAN 2.4)와 달라 팀에 알린다(11.6).
+   */
+  ownMoves: boolean;
 }
 
 export interface WeaponGroups {
-  weapon: WeaponPickup;
+  weapon: WeaponCommon;
   weaponHidden: WeaponParams;
   weaponHeavy: WeaponParams;
   weaponQuick: WeaponParams;
@@ -52,19 +100,56 @@ export const WEAPON_GROUP: Record<WeaponId, Exclude<keyof WeaponGroups, 'weapon'
   cutter: 'weaponCutter',
 };
 
+/** 규칙이 모두 꺼진 값 */
+export const NO_RULES: HitRules = {
+  openingDamage: 1,
+  openingNeedsMiss: false,
+  piercesArmor: false,
+  breaksWindup: false,
+  pushDistance: 0,
+  poisonSeconds: 0,
+  poisonDamage: 0,
+};
+
 export const WEAPON_DEFAULTS: WeaponGroups = {
   weapon: {
     range: 0.8, // m. 토리의 몸통 중심이 무기에서 가로로 이 안에 오면 E로 줍는다
     height: 1.2, // m. 몸통 중심과 무기의 발밑 사이의 높이가 이 안이어야 줍는다
+    ownMoves: true,
   },
-  weaponHidden: { damage: 1.6, reach: 0.2, speed: 1, cutsVines: false, color: 0xff5fa2 },
-  weaponHeavy: { damage: 1.4, reach: 0.1, speed: 0.9, cutsVines: false, color: 0xf4f1e8 },
-  weaponQuick: { damage: 0.8, reach: 0.3, speed: 1.3, cutsVines: false, color: 0x9dff5c },
-  weaponCutter: { damage: 1.2, reach: 0.2, speed: 1, cutsVines: true, color: 0x5ad8ff },
+  // 정리의 말 "첫 전투에서 사용할 수 있는 숨은 강한 무기". 돌진을 피해 굳은 상대를 칠 때 가장 세다
+  weaponHidden: { damage: 1.6, reach: 0.2, speed: 1, cutsVines: false, hitStop: 0.08, ...NO_RULES, openingDamage: 1.5, openingNeedsMiss: true, color: 0xff5fa2 },
+  // 정리의 말 "꼬리 칼날, 근접 강타". 방어구를 뚫고 예고를 끊으며 상대를 밀어낸다. 느리게 한 번 내리친다(moves.ts의 heavyChop)
+  weaponHeavy: {
+    damage: 1.4,
+    reach: 0.1,
+    speed: 0.9,
+    cutsVines: false,
+    hitStop: 0.12,
+    ...NO_RULES,
+    piercesArmor: true,
+    breaksWindup: true,
+    pushDistance: 0.8,
+    color: 0xf4f1e8,
+  },
+  // 정리의 말 "독침 느낌, 원거리와 속도형". 쏘지 않고 멀리 닿으며, 짧고 빠르게 여러 번 친다(moves.ts의 quickFlick). 닿는 거리는 0.3m에서 늘렸다
+  weaponQuick: {
+    damage: 0.7,
+    reach: 0.6,
+    speed: 1.3,
+    cutsVines: false,
+    hitStop: 0.03,
+    ...NO_RULES,
+    poisonSeconds: 3,
+    poisonDamage: 3,
+    color: 0x9dff5c,
+  },
+  // 2단계에서 바꾸지 않는다. 히트스톱은 2단계 전에 맨꼬리의 0.05초에 피해 배율을 곱해 멈추던 0.06초 그대로다
+  weaponCutter: { damage: 1.2, reach: 0.2, speed: 1, cutsVines: true, hitStop: 0.06, ...NO_RULES, color: 0x5ad8ff },
 };
 
-/** 맨꼬리. 값을 바꾸지 않는 기준이다. */
-export const BARE: WeaponParams = { damage: 1, reach: 0, speed: 1, cutsVines: false, color: 0xffffff };
+/** 맨꼬리. 값을 바꾸지 않는 기준이다. 히트스톱은 auto.hitStopSeconds를 쓴다(weaponStats). */
+export const BARE: WeaponParams = { damage: 1, reach: 0, speed: 1, cutsVines: false, hitStop: 0.05, ...NO_RULES, color: 0xffffff };
 
 /** 지금 꼬리 끝에 단 무기의 값. 무기가 없으면 맨꼬리다. */
 export interface WeaponStats extends WeaponParams {
@@ -75,8 +160,9 @@ export function isWeaponId(value: unknown): value is WeaponId {
   return typeof value === 'string' && (WEAPON_IDS as readonly string[]).includes(value);
 }
 
-export function weaponStats(config: WeaponGroups, id: string | null): WeaponStats {
-  if (!isWeaponId(id)) return { ...BARE, id: null };
+/** hitStopSeconds는 맨꼬리의 히트스톱(config의 auto.hitStopSeconds)이다 */
+export function weaponStats(config: WeaponGroups & { auto: { hitStopSeconds: number } }, id: string | null): WeaponStats {
+  if (!isWeaponId(id)) return { ...BARE, hitStop: config.auto.hitStopSeconds, id: null };
   return { ...config[WEAPON_GROUP[id]], id };
 }
 
@@ -85,6 +171,14 @@ const PARAMS_META: Record<keyof WeaponParams, ParamMeta> = {
   reach: { label: '더 닿는 거리 (m)', min: 0, max: 1, step: 0.01 },
   speed: { label: '빠르기 배율', min: 0.3, max: 3, step: 0.05 },
   cutsVines: { label: '덩굴을 한 번에 끊기' },
+  hitStop: { label: '히트스톱 (초)', min: 0, max: 0.3, step: 0.005 },
+  openingDamage: { label: '빈틈 피해 배율', min: 1, max: 5, step: 0.1 },
+  openingNeedsMiss: { label: '피한 공격 뒤에만 배율' },
+  piercesArmor: { label: '방어구 뚫기' },
+  breaksWindup: { label: '예고 끊기' },
+  pushDistance: { label: '밀어내는 거리 (m)', min: 0, max: 3, step: 0.05 },
+  poisonSeconds: { label: '독 시간 (초)', min: 0, max: 10, step: 0.1 },
+  poisonDamage: { label: '독 피해 (1초에)', min: 0, max: 30, step: 0.5 },
   color: { label: '꼬리 끝 색', min: 0, max: 0xffffff, step: 1, color: true },
 };
 
@@ -95,6 +189,7 @@ const prefixed = (group: string, meta: Record<string, ParamMeta>): Record<string
 export const WEAPON_META: Record<string, ParamMeta> = {
   'weapon.range': { label: '줍는 거리 (m)', min: 0.2, max: 3, step: 0.05 },
   'weapon.height': { label: '줍는 높이 (m)', min: 0.2, max: 3, step: 0.05 },
+  'weapon.ownMoves': { label: '무기마다 동작 따로' },
   ...prefixed('weaponHidden', PARAMS_META),
   ...prefixed('weaponHeavy', PARAMS_META),
   ...prefixed('weaponQuick', PARAMS_META),
@@ -103,7 +198,7 @@ export const WEAPON_META: Record<string, ParamMeta> = {
 
 /** 튜닝 패널의 묶음 이름. 패널은 개발 도구라 PLAN 2.4의 이름을 쓴다. */
 export const WEAPON_LABELS: Record<keyof WeaponGroups, string> = {
-  weapon: '무기 줍기',
+  weapon: '무기 공통',
   weaponHidden: '무기: 숨은 무기',
   weaponHeavy: '무기: 근접 강타',
   weaponQuick: '무기: 빠른 무기',

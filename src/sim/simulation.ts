@@ -34,6 +34,7 @@ import type { Breakables, BreakableEvent } from './breakables';
 import { reachableWeapon, takeWeapon } from './weapons';
 import type { GroundWeapon } from './weapons';
 import { weaponStats } from '../config/weapons';
+import type { WeaponStats } from '../config/weapons';
 import { spokenLines } from './talker';
 import type { Dialogue, Talker } from './talker';
 import type { EndingSide } from '../config/dialogue';
@@ -88,7 +89,7 @@ export class Simulation {
   /** 방을 다시 만들 때마다 1씩 커진다. 그리기 쪽은 이 값이 바뀌면 그림을 다시 만든다. */
   generation = 0;
   stepCount = 0;
-  /** 히트스톱으로 남은 멈춤 스텝 수. 꼬리가 상대를 맞히면 모두가 auto.hitStopSeconds 동안 멈춘다. */
+  /** 히트스톱으로 남은 멈춤 스텝 수. 꼬리가 상대를 맞히면 모두가 한 타의 세기와 단 무기에 따라 멈춘다(hitStop). */
   private frozen = 0;
   /** 마지막으로 들어선 출구가 가리킨, 아직 없는 방의 번호 */
   missingRoom: number | null = null;
@@ -404,10 +405,10 @@ export class Simulation {
       tori.knockback(facing, config.guard.blockPush, 0);
       this.controller.recoil?.();
     };
-    this.room.guards.strike(touches, swinging, power, this.state, config, guardMark);
+    this.room.guards.strike(touches, swinging, power, this.state, config, guardMark, tori.weapon);
     this.room.breakables.tick();
     this.room.breakables.strike(touches, swinging, power, this.state, config, mark);
-    this.hitStop(config);
+    this.hitStop(config, tori.weapon);
     for (const duel of this.room.duels) duel.afterStep(tori, this.state);
     this.duelLines();
     if (!this.sequence.active) this.room.hazards.afterStep(tori);
@@ -425,15 +426,23 @@ export class Simulation {
   }
 
   /**
-   * 히트스톱(사쿠라이 마사히로가 설명한 손맛의 무게). 이번 스텝에 친 타 가운데 가장 센 것의 세기에 비례해 멈추고, 최소와 최대 사이로 자른다.
-   * 빈틈이 아니라 피해가 줄어든 타는 짧게, 굳은 상대나 센 무기의 타는 길게 멈춰서, 체력바 없이도 한 타의 세기가 전해진다(2026-12-07).
-   * 세기가 auto.heavyHitFrom 이상이면 그리기 쪽이 화면을 흔들도록 'heavy-hit'을 알린다.
+   * 히트스톱(사쿠라이 마사히로가 설명한 손맛의 무게). 이번 스텝에 친 타 가운데 가장 오래 멈출 타만큼 멈추고, 최소와 최대 사이로 자른다.
+   * 무기마다 빈틈에 친 보통 타의 멈춤(weapon.hitStop, 맨꼬리는 auto.hitStopSeconds)이 있고, 한 타의 세기를 무기의 피해 배율로 나눈 값을 곱한다.
+   * 빈틈이 아니라 피해가 줄어든 타는 짧게, 굳은 상대를 친 타는 길게 멈춰서, 체력바 없이도 한 타의 세기가 전해진다(2026-12-07).
+   * 근접 강타 무기는 길게(0.12초), 빠른 무기는 짧게(0.03초) 멈춘다(10절 "싸움의 압박과 손맛" 2단계). 방어구에 튕긴 타는 무기와 상관없이
+   * auto.hitStopSeconds에 곱한다. 세기가 auto.heavyHitFrom 이상이면 그리기 쪽이 화면을 흔들도록 'heavy-hit'을 알린다.
    */
-  private hitStop({ auto }: GameConfig): void {
+  private hitStop({ auto }: GameConfig, weapon: WeaponStats): void {
     let strongest = 0;
-    for (const strike of this.strikes.recent) if (strike.step === this.stepCount) strongest = Math.max(strongest, strike.strength);
+    let longest = 0;
+    for (const strike of this.strikes.recent) {
+      if (strike.step !== this.stepCount || strike.strength <= 0) continue;
+      strongest = Math.max(strongest, strike.strength);
+      const perStrength = strike.damage > 0 ? weapon.hitStop / Math.max(weapon.damage, 1e-3) : auto.hitStopSeconds;
+      longest = Math.max(longest, perStrength * strike.strength);
+    }
     if (strongest <= 0) return;
-    const seconds = Math.min(auto.hitStopMax, Math.max(auto.hitStopMin, auto.hitStopSeconds * strongest));
+    const seconds = Math.min(auto.hitStopMax, Math.max(auto.hitStopMin, longest));
     this.frozen = Math.round(seconds / FIXED_DT);
     if (strongest >= auto.heavyHitFrom) this.events.push('heavy-hit');
   }

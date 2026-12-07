@@ -26,6 +26,16 @@ export interface FoeConfig {
   staggerCooldownSeconds: number;
   /** 켜면 예고와 공격 중에는 맞아도 경직되지 않는다(피해는 받는다) */
   armor: boolean;
+  /**
+   * 예고를 끊는 무기(config/weapons.ts의 breaksWindup, 근접 강타 무기)에 맞으면 방어구(armor)가 있어도 예고하는 동안 경직된다.
+   * 정리의 근접 강타 무기가 끊는 것은 첫 전투 상대의 예고라 보스는 끈다(PLAN 10절 "싸움의 압박과 손맛" 2단계). 자리값이다.
+   */
+  windupBreakable: boolean;
+  /**
+   * 예고를 끊는 무기로 예고를 끊은 뒤, 이 시간 동안은 예고가 다시 끊기지 않는다. 경직 뒤 다시 경직되지 않는 시간(staggerCooldownSeconds)만으로는
+   * 근접 강타 무기로 연타만 해도 예고 14번 중 13번이 끊겨 상대가 한 번도 치지 못하고 졌다(2026-12-07 측정). 자리값이다.
+   */
+  windupBreakCooldownSeconds: number;
   /** 빈틈(공격 뒤와 경직 중)이 아닐 때 받는 피해 배율. 방어구가 얼마나 막는지의 자리다(PLAN 7.7). 1이면 효과 없음 */
   guardDamage: number;
   /**
@@ -177,6 +187,8 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     staggerSeconds: 0.35,
     staggerCooldownSeconds: 0.8,
     armor: true,
+    windupBreakable: true,
+    windupBreakCooldownSeconds: 2.5,
     // 공격 뒤의 빈틈과 벽에 부딪혀 굳은 동안이 아니면 피해를 0.3배만 받는다. 1이던 때는 피하지 않고 다가가 공격만 연타해도
     // 맨꼬리와 무기 넷 모두 6.9~12.9초에 이겼다(2026-12-07 측정, known-issues 83번). 돌진을 대시로 지나가 벽에 부딪히게 한 뒤 치는 것이 이기는 길이 된다. 자리값이다.
     guardDamage: 0.3,
@@ -251,6 +263,8 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     staggerSeconds: 0.3,
     staggerCooldownSeconds: 0.8,
     armor: true, // 붙어서 공격만 눌러도 쏘기와 덫 깔기의 예고가 끊기지 않게 한다
+    windupBreakable: false,
+    windupBreakCooldownSeconds: 2.5,
     guardDamage: 0.25,
     staggerOpens: true, // 경직(0.3초)이 다시 때리는 간격(0.3초)과 같아 경직 중에 둘째 타가 들어가는 일이 거의 없다(묶음 하 세션이 잼)
     measureMinSeconds: 0.6,
@@ -387,6 +401,8 @@ const FOE_META: Record<keyof FoeConfig, ParamMeta> = {
   staggerSeconds: { label: '경직 (초)', min: 0, max: 2, step: 0.01 },
   staggerCooldownSeconds: { label: '다시 경직까지 (초)', min: 0, max: 3, step: 0.05 },
   armor: { label: '예고와 공격 중 경직 안 됨' },
+  windupBreakable: { label: '근접 강타에 예고 끊김' },
+  windupBreakCooldownSeconds: { label: '다시 끊기기까지 (초)', min: 0, max: 10, step: 0.1 },
   guardDamage: { label: '빈틈이 아닐 때 피해 배율', min: 0, max: 1, step: 0.05 },
   staggerOpens: { label: '경직도 빈틈으로 보기' },
   measureMinSeconds: { label: '거리 재기 최소 (초)', min: 0, max: 3, step: 0.05 },

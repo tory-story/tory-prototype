@@ -1,6 +1,8 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
+import { NO_RULES } from '../config/weapons';
+import type { HitRules } from '../config/weapons';
 import { collisionGroups } from '../physics/groups';
 import type { PhysicsWorld } from '../physics/world';
 import type { GuardData, Point } from '../rooms/rooms';
@@ -105,20 +107,23 @@ export class Guard {
   /**
    * 꼬리 타격을 본다. touching은 꼬리를 휘둘러 몸의 네모에 닿았는지, swinging은 꼬리로 칠 수 있는 구간인지다.
    * 한 번 휘두를 때 한 번만 친다. 꼬리가 들어가면(exposed) damage만큼 체력이 줄고, 아니면 방어구에 튕긴다.
+   * rules는 꼬리 끝에 단 무기의 규칙이다(config/weapons.ts). 방어구를 뚫는 무기는 언제나 들어가고, 예고를 끊는 무기에 예고 중에 맞으면
+   * 밀치지 않고 쉬는 틈으로 간다(근접 강타 무기, PLAN 10절 "싸움의 압박과 손맛" 2단계).
    */
-  strike(touching: boolean, swinging: boolean, damage: number, config: GameConfig): GuardStrike {
+  strike(touching: boolean, swinging: boolean, damage: number, config: GameConfig, rules: HitRules = NO_RULES): GuardStrike {
     if (this.phase === 'down') return null;
     if (!swinging) this.open = true;
     if (!swinging || !this.open || this.wait > 0 || !touching) return null;
     this.open = false;
     this.wait = config.duel.strikeCooldownSeconds;
-    if (!this.exposed(config)) {
+    if (!this.exposed(config) && !rules.piercesArmor) {
       this.blocked = config.guard.blockFlashSeconds;
       return 'blocked';
     }
     this.health -= damage;
     this.flash = config.guard.flashSeconds;
     if (this.health <= 1e-6) this.fall();
+    else if (rules.breaksWindup && this.phase === 'windup') this.enter('recover');
     return 'hit';
   }
 
@@ -180,7 +185,7 @@ export class Guards {
   /**
    * 꼬리 타격을 본 뒤(Strikes.after 뒤). touches는 꼬리를 휘둘러 그 네모에 닿았는지를 본다(sim/strike.ts의 Strikes.touches).
    * damage는 한 번에 깎는 체력(무기의 피해 배율 × 능력표의 whipPower)이다. hit은 친 자리, 결과(맞음, 튕김), 몬스터가 보는 쪽을 받는다
-   * (타격 자국, 히트스톱, 튕길 때 토리를 밀어내기).
+   * (타격 자국, 히트스톱, 튕길 때 토리를 밀어내기). rules는 꼬리 끝에 단 무기의 규칙이다.
    */
   strike(
     touches: (box: Box) => boolean,
@@ -189,11 +194,12 @@ export class Guards {
     state: GameState,
     config: GameConfig,
     hit: (at: Point, outcome: 'hit' | 'blocked', facing: number) => void,
+    rules: HitRules = NO_RULES,
   ): void {
     for (const guard of this.list) {
       if (guard.phase === 'down') continue;
       const touching = swinging && touches(guard.box);
-      const outcome = guard.strike(touching, swinging, damage, config);
+      const outcome = guard.strike(touching, swinging, damage, config, rules);
       if (!outcome) continue;
       const { left, right, top, bottom } = guard.box;
       hit({ x: guard.data.facing > 0 ? right : left, y: (top + bottom) / 2 }, outcome, guard.data.facing);

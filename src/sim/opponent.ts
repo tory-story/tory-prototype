@@ -3,6 +3,8 @@ import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
 import { readOpponent } from '../config/opponents';
 import type { Attack, OpponentData, OpponentKind } from '../config/opponents';
+import { NO_RULES } from '../config/weapons';
+import type { HitRules } from '../config/weapons';
 import { collisionGroups, Group } from '../physics/groups';
 import type { PhysicsWorld } from '../physics/world';
 import { seededRandom } from './random';
@@ -69,6 +71,14 @@ const LAND_CLEAR = 0.5;
 /** 벽을 찾는 가로 레이의 길이(m). 이 안에 벽이 없으면 이 거리에 벽이 있는 것으로 본다. */
 const FAR = 60;
 
+/** 밀려나는 곡선. away는 밀려나는 쪽(1 오른쪽, -1 왼쪽), speed는 처음 빠르기(m/s), decel은 감속(m/s²), elapsed는 지난 시간(초)이다. */
+interface Shove {
+  away: number;
+  speed: number;
+  decel: number;
+  elapsed: number;
+}
+
 /**
  * 결투 상대 하나. 회전을 잠근 상자 바디(충돌 그룹 Enemy)에 상대 전용 이동과 공격을 붙였다(PLAN 7.7의 가).
  * 값은 설정에서 스텝마다 읽어서 튜닝 패널에서 바꾼 것이 바로 반영된다. 크기와 질량만 방을 다시 만들 때 반영된다.
@@ -91,6 +101,8 @@ export class Opponent {
   attack: Attack | null = null;
   /** 이번 타로 토리를 맞혔는지. 여러 번 치는 공격은 타마다 다시 맞힐 수 있다. */
   landed = false;
+  /** 이번 공격의 어느 타로든 토리를 맞혔는지. 세 번 베기는 첫 타에 맞은 토리가 잠깐 무적이라 뒤의 타가 빗나가므로, 피했는지는 이 값으로 본다. */
+  landedAny = false;
   /** 이번 공격에서 몇 번째 타인지(0부터) */
   strike = 0;
   /** 체력이 이 밑으로 내려가지 않는다. 처음 한 번의 대본 사건이 일어나기 전에 1이 된다(PLAN 7.8). */
@@ -102,8 +114,16 @@ export class Opponent {
    * (PLAN 10절 묶음 하의 보스).
    */
   cornered = false;
+  /** 독이 남은 시간(초). 빠른 무기에 맞으면 생긴다(config/weapons.ts의 poisonSeconds). 그리기 쪽은 이 동안 초록으로 번쩍인다. */
+  poisoned = 0;
+  /** 꼬리에 맞아 체력이 준 횟수. 그리기 쪽은 이 값이 바뀌면 하얗게 번쩍인다. 독으로 준 체력은 세지 않는다. */
+  struck = 0;
   /** 이번 스텝에 시작한 쏘기나 덫 깔기. 결투(sim/duel.ts)가 takeFired로 꺼내 덩굴이나 덫을 만든다. */
   private fired: Attack | null = null;
+  /** 독이 1초에 깎는 체력 */
+  private poisonRate = 0;
+  /** 근접 강타 무기에 밀려나는 곡선(PLAN 10절 "싸움의 압박과 손맛" 2단계). 밀려나지 않을 때는 null이다. */
+  private shove: Shove | null = null;
 
   private readonly config: GameConfig;
   private readonly world: RAPIER.World;
@@ -111,6 +131,8 @@ export class Opponent {
   private measureFor = 0;
   /** 다시 경직될 수 있을 때까지 남은 시간 */
   private staggerWait = 0;
+  /** 예고를 끊는 무기에 예고가 다시 끊길 수 있을 때까지 남은 시간 */
+  private breakWait = 0;
   /** 벽에 몰린 채 지난 시간. 몰리지 않으면 0으로 돌아간다. cornerSeconds에 닿으면 뛰어 빠져나온다. */
   private cornerTime = 0;
   /** 뛴 자리(몸 가운데)와 내려설 x. 뛰는 동안만 쓴다. */
@@ -210,15 +232,17 @@ export class Opponent {
     const { body, attacks } = this.data;
     this.elapsed += FIXED_DT;
     this.staggerWait = Math.max(0, this.staggerWait - (this.phase === 'stagger' ? 0 : FIXED_DT));
+    this.breakWait = Math.max(0, this.breakWait - FIXED_DT);
     const gap = this.gapTo(toriX, toriHalf);
     const toward = Math.sign(toriX - this.x) || this.facing;
 
     if (this.phase === 'defeated') return;
-    // 뛰는 동안은 물러나라는 지시도 받지 않고 내려설 때까지 곡선을 따라간다
+    // 뛰는 동안은 물러나라는 지시도 받지 않고 내려설 때까지 곡선을 따라간다. 독도 내려설 때까지 멈춘다
     if (this.phase === 'leap') {
       this.flyLeap();
       return;
     }
+    if (this.poisoned > 0 && this.takePoison(toward)) return;
     const away = -toward;
     const crowded = order === 'fight' && body.keepAwayGap > 0 && gap < body.keepAwayGap;
     this.cornered = crowded && this.wallAt(away, CORNER_PROBE);
@@ -251,6 +275,7 @@ export class Opponent {
         if (choices.length > 0 && this.elapsed >= this.measureFor) {
           this.attack = choices[Math.floor(this.random() * choices.length)];
           this.strike = 0;
+          this.landedAny = false;
           this.aimX = toriX;
           this.enter('windup');
         }
@@ -290,34 +315,111 @@ export class Opponent {
         if (this.elapsed + 1e-9 >= body.leapWindupSeconds && !this.startLeap(toriX, toriHalf)) this.enterMeasure();
         break;
     }
+    if (this.shove) this.slide();
   }
 
   /**
    * 꼬리에 맞았다. 피해를 받고 토리 반대쪽으로 밀려나고, 경직될 수 있으면 경직된다. 실제로 받은 피해를 준다.
-   * push는 밀려나는 속도(m/s)이고 넉백 배율(knockbackTaken)을 여기서 곱한다.
+   * push는 밀려나는 속도(m/s)이고 넉백 배율(knockbackTaken)을 여기서 곱한다. rules는 꼬리 끝에 단 무기의 규칙이다(config/weapons.ts).
    */
-  hurt(damage: number, push: number, fromX: number): number {
+  hurt(damage: number, push: number, fromX: number, rules: HitRules = NO_RULES): number {
     // 뛰는 동안은 맞지 않는다. 몰린 자리에서 빠져나오는 움직임이다.
     if (this.phase === 'defeated' || this.phase === 'leap') return 0;
     const { body } = this.data;
-    const scale = this.phase === 'stunned' ? body.stunDamage : this.opening ? 1 : body.guardDamage;
+    // 빈틈(공격 뒤, 굳음, 몰림)에는 무기의 빈틈 피해 배율(숨은 무기 2)을 더 곱한다. openingNeedsMiss가 켜진 무기는 토리를 맞힌 공격 뒤의 빈틈에는 곱하지 않는다
+    const missed = !(this.phase === 'recover' && this.landedAny);
+    const bonus = this.opening && (missed || !rules.openingNeedsMiss) ? rules.openingDamage : 1;
+    const scale = (this.phase === 'stunned' ? body.stunDamage : this.opening ? 1 : body.guardDamage) * bonus;
     const dealt = Math.max(0, Math.min(this.health - this.minHealth, damage * scale));
     this.health -= dealt;
+    if (dealt > 0) this.struck += 1;
     const away = Math.sign(this.x - fromX) || -this.facing;
-    const speed = push * body.knockbackTaken;
-    const { x: vx } = this.body.linvel();
-    if (away * vx < speed) this.body.applyImpulse({ x: (away * speed - vx) * this.body.mass(), y: 0 }, true);
+    if (rules.poisonSeconds > 0 && rules.poisonDamage > 0) {
+      // 독도 타처럼 빈틈 밖에서는 guardDamage배만 든다. 그러지 않으면 독이 보스의 방어를 넘어 연타만 해도 이겼다(2026-12-07).
+      // 다시 맞히면 남은 시간이 처음으로 돌아가고, 겹쳐 쌓이지 않는다. 빈틈에 맞혀 든 센 독이 남아 있으면 빈틈 밖의 약한 독이 덮어쓰지 않는다.
+      const rate = rules.poisonDamage * (this.opening ? 1 : body.guardDamage);
+      if (this.poisoned <= 0 || rate >= this.poisonRate) {
+        this.poisoned = rules.poisonSeconds;
+        this.poisonRate = rate;
+      }
+    }
+    if (rules.pushDistance > 0) this.startShove(away, rules.pushDistance);
+    else {
+      const speed = push * body.knockbackTaken;
+      const { x: vx } = this.body.linvel();
+      if (away * vx < speed) this.body.applyImpulse({ x: (away * speed - vx) * this.body.mass(), y: 0 }, true);
+    }
 
     if (this.health <= 0) this.fall(away);
-    else if (this.canStagger()) this.enter('stagger');
+    else {
+      const how = this.staggerBy(rules.breaksWindup);
+      if (how === 'break') this.breakWait = body.windupBreakCooldownSeconds;
+      if (how) this.enter('stagger');
+    }
     return dealt;
   }
 
-  private canStagger(): boolean {
-    const { armor } = this.data.body;
+  /**
+   * 맞아서 경직되는지. 방어구가 막는 예고를 예고를 끊는 무기(근접 강타, breaksWindup)가 끊었으면 'break'다.
+   * 경직이 풀린 뒤 staggerCooldownSeconds 동안은 무엇에 맞아도 다시 경직되지 않고, 예고를 끊은 뒤 windupBreakCooldownSeconds 동안은 예고가 다시 끊기지 않는다.
+   * 둘 다 연타로 상대를 묶어 두지 못하게 하는 것이다(Dead Cells의 기절 면역과 같은 까닭).
+   */
+  private staggerBy(breaksWindup: boolean): 'stagger' | 'break' | null {
+    const { armor, windupBreakable } = this.data.body;
     // 벽에 부딪혀 굳은 동안은 맞아도 굳음이 풀리지 않는다. 뛰기 예고도 맞아서 끊기지 않는다.
-    if (this.phase === 'stagger' || this.phase === 'stunned' || this.phase === 'crouch' || this.staggerWait > 0) return false;
-    return !(armor && (this.phase === 'windup' || this.phase === 'attack'));
+    if (this.phase === 'stagger' || this.phase === 'stunned' || this.phase === 'crouch') return null;
+    if (this.staggerWait > 0) return null;
+    if (!(armor && (this.phase === 'windup' || this.phase === 'attack'))) return 'stagger';
+    if (this.phase === 'windup' && breaksWindup && windupBreakable && this.breakWait <= 0) return 'break';
+    return null;
+  }
+
+  /**
+   * 독(빠른 무기). 스텝마다 1초에 poisonRate씩 체력을 깎는다. 경직되거나 밀리지 않고, 히트스톱도 없다. 대본 사건 전의 바닥(minHealth)은 지킨다.
+   * 독으로 쓰러지면 true를 준다. toward는 토리가 있는 쪽이다.
+   */
+  private takePoison(toward: number): boolean {
+    const seconds = Math.min(FIXED_DT, this.poisoned);
+    this.poisoned = Math.max(0, this.poisoned - FIXED_DT);
+    this.health -= Math.max(0, Math.min(this.health - this.minHealth, this.poisonRate * seconds));
+    if (this.health > 1e-9) return false;
+    this.health = 0;
+    this.fall(-toward);
+    return true;
+  }
+
+  /**
+   * 근접 강타 무기에 맞아 distance(m)만큼 밀려나기 시작한다. 캐릭터의 움직임은 물리로 만들지 않으므로(CLAUDE.md 반드시 지킬 것 4번)
+   * 밀려날 때 감속(slideDecel)으로 고르게 느려지는 곡선을 정해 두고 따라간다. 공격하는 상대는 밀리지 않는다(돌진과 베기는 방어구로 버틴다).
+   */
+  private startShove(away: number, distance: number): void {
+    if (this.phase === 'attack') return;
+    const decel = Math.max(this.data.body.slideDecel, 0.1);
+    this.shove = { away, speed: Math.sqrt(2 * decel * distance), decel, elapsed: 0 };
+  }
+
+  /**
+   * 밀려나는 곡선을 한 스텝 따라간다. 이번 스텝에 곡선이 가는 거리만큼 가로 속도를 정해, 걷기나 거리 재기의 가속을 덮는다.
+   * 벽에 막히면 그 자리에 선다(따라잡으려고 빨라지지 않는다). 공격을 시작하거나 뛰면 그만 밀린다.
+   */
+  private slide(): void {
+    const shove = this.shove;
+    if (!shove) return;
+    if (this.phase === 'attack' || this.phase === 'leap' || this.phase === 'defeated') {
+      this.shove = null;
+      return;
+    }
+    const end = shove.speed / shove.decel;
+    const [t0, t1] = [shove.elapsed, Math.min(end, shove.elapsed + FIXED_DT)];
+    const moved = shove.speed * (t1 - t0) - (shove.decel * (t1 * t1 - t0 * t0)) / 2;
+    shove.elapsed = t1;
+    this.body.setLinvel({ x: (shove.away * moved) / FIXED_DT, y: this.body.linvel().y }, true);
+    if (t1 >= end - 1e-9) this.shove = null;
+  }
+
+  /** 근접 강타 무기에 밀려나는 중인지 */
+  get sliding(): boolean {
+    return this.shove !== null;
   }
 
   private enter(phase: FoePhase): void {
@@ -441,6 +543,9 @@ export class Opponent {
   /** 체력이 0이 되면 토리 반대쪽으로 넘어진다. 바닥에만 닿아서 토리가 넘어 지나갈 수 있다. */
   private fall(away: number): void {
     this.enter('defeated');
+    this.shove = null;
+    this.poisoned = 0;
+    this.body.setGravityScale(1, true);
     this.body.lockRotations(false, true);
     this.body.setAngvel(away * TOPPLE_SPIN, true);
     this.collider.setFriction(FALLEN_FRICTION);

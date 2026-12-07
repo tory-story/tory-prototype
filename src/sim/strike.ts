@@ -19,8 +19,9 @@ export interface Strike extends Point {
   /** 상대에게 준 피해. 물건을 쳤으면 0이다. */
   damage: number;
   /**
-   * 한 타의 세기. 히트스톱이 이것에 비례한다(config의 auto.hitStopSeconds가 세기 1). 결투 상대는 준 피해를 피해 상한(duel.maxDamage)으로
-   * 나눈 값, 경비 몬스터와 덩굴 벽, 나무상자는 깎은 체력(맨꼬리 1)이다. 물건을 쳤으면 0이라 멈추지 않는다.
+   * 한 타의 세기. 결투 상대는 준 피해를 피해 상한(duel.maxDamage)으로 나눈 값, 경비 몬스터와 덩굴 벽, 나무상자는 깎은 체력(맨꼬리 1)이다.
+   * 물건을 쳤으면 0이라 멈추지 않는다. 히트스톱은 세기를 무기의 피해 배율로 나눈 값에 무기의 히트스톱을 곱한다(Simulation.hitStop).
+   * 튕긴 타는 피해가 0이고 세기가 guard.blockStrength다.
    */
   strength: number;
 }
@@ -125,7 +126,8 @@ export class Strikes {
       const { speed, link } = fastest as { speed: number; link: number };
       const damage = Math.min(duel.maxDamage, duel.damagePerSpeed * speed) * whipPower;
       const push = Math.min(duel.maxPush, duel.strikePush * speed);
-      const dealt = foe.hurt(damage, push, tori.position.x);
+      // 꼬리 끝에 단 무기의 규칙(빈틈 피해, 예고 끊기, 밀어내기, 독)을 상대가 읽는다(config/weapons.ts)
+      const dealt = foe.hurt(damage, push, tori.position.x, tori.weapon);
       this.cooldown.set(foe, duel.strikeCooldownSeconds);
       this.remember({ ...links[link].center, speed, step, damage: dealt, strength: dealt / duel.maxDamage });
     });

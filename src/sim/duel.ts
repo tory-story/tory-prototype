@@ -470,6 +470,7 @@ export class Duel {
     if (!tori.colliders.some((collider) => boxOverlaps(collider, box))) return;
     const { duel } = this.config;
     opponent.landed = true;
+    opponent.landedAny = true;
     this.toriHealth = Math.max(this.guarding ? GUARD_HEALTH : 0, this.toriHealth - attack.damage);
     this.stagger = duel.hurtStaggerSeconds;
     this.invulnerable = duel.hurtInvulnSeconds;
