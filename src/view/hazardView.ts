@@ -10,10 +10,11 @@ import type { Boulder, Launcher, Trap } from '../sim/hazards';
 import type { Vine } from '../sim/vines';
 import type { Simulation } from '../sim/simulation';
 import type { Paint } from '../tori/paint';
+import { drawMashMark, PULSE_SECONDS } from './mashMark';
 import { PropSurface } from './propSurface';
 
 /**
- * 길의 위험을 그린다(PLAN 10절 묶음 타, 너). 덩굴 덫, 구르는 바위, #9의 덩굴을 쏘는 장치, 깔렸을 때 꼬리 위의 연타 표시다.
+ * 길의 위험을 그린다(PLAN 10절 묶음 타, 너). 덩굴 덫, 구르는 바위, #9의 덩굴을 쏘는 장치, #2의 첫 절단에서 꼬리 위에 뜨는 연타 표시다.
  * 디자인 담당의 그림이 올 때까지 코드로 그린 자리표시다. 덫 식물, 감긴 줄기, 바위, 날아가는 덩굴의 그림은 src/art/가 도형 목록으로
  * 만들고(배경 그림의 검은 실루엣과 가장자리의 가는 빛을 따른다, known-issues 91번), 여기서는 단계마다의 움직임을 정해 캔버스에 올린다.
  * 장치의 꼬투리, 예고 표시, 연타 표시는 Graphics로 그린다. 방을 다시 만들면 새로 만든다.
@@ -46,13 +47,6 @@ const SURFACE = { plant: 2.6, wrap: 2.6, creeper: 3.2, dart: 2.4, pod: 2.4 };
 const IDLE_HZ = 15;
 /** 바위의 캔버스 한 변과 먼지가 이는 자리(바위 반지름에 대한 비). 구르기 시작해 먼지가 다 이는 데 걸리는 시간(초) */
 const ROCK = { surface: 5.4, behind: 0.55, dustSeconds: 0.25 };
-/** 연타 표시. 고리는 결투의 버둥거림 게이지와 같고, 그 위에 키 그림 둘을 띄운다(m). */
-const GAUGE = { radius: 0.2, width: 0.07, lift: 0.5, back: 0x20262d, fill: 0xf2c14e, empty: 0x6a7480 };
-const KEY = { size: 0.26, gap: 0.08, lift: 0.95, depth: 0.05, top: 0xe9e3d6, side: 0x6b6358, edge: 0x1b1916, mark: 0x2a2622 };
-/** 키 그림 둘이 번갈아 눌리는 빠르기(초마다 바뀌는 번수) */
-const KEY_HZ = 4;
-/** 버둥거릴 때 고리가 커졌다 돌아오는 시간(초) */
-const PULSE_SECONDS = 0.15;
 /**
  * 보스의 예고 표시(묶음 하). 상대의 예고 깜빡임과 같은 주황이다. 덫 깔기는 땅에 깜빡이는 띠와 위로 솟는 가시를, 덩굴 쏘기는
  * 덩굴이 날아갈 높이에 점선을 띄운다. 끝으로 갈수록 진해진다. dash와 gap은 점선 한 칸과 빈칸(m), reach는 점선의 길이(m)다.
@@ -398,10 +392,13 @@ export class HazardView {
 
   // ---- 연타 표시 ----
 
-  /** 깔린 동안 꼬리의 잘릴 자리 위에 고리 게이지와 키 그림(← →, 키 하나 연타로 바꾸면 E)을 띄운다. 글은 쓰지 않는다(PLAN 2.5). */
+  /**
+   * #2의 첫 절단에서 덫에 묶인 순간부터(다 못 채우고 깔리면 깔린 채로도) 꼬리의 잘릴 자리 위에 고리 게이지와 E 키 그림을 띄운다.
+   * 정리의 "꼬리 부분에 E 연타 UI"다(PLAN 2.2). 이때 토리는 계산한 꼬리로 그려지므로(ToriView.tailBusy) 계산한 꼬리의 자리에 붙인다.
+   */
   private drawMash(dt: number): void {
     const { hazards, tori } = this.sim;
-    if (!hazards.pinnedBy) {
+    if (!hazards.mashing) {
       this.pulses = hazards.gauge.count;
       return;
     }
@@ -409,32 +406,14 @@ export class HazardView {
     this.pulses = hazards.gauge.count;
     this.pulse = Math.max(0, this.pulse - dt);
     const anchor = tori.tail.cutPoint;
-    const at = anchor ?? tori.tail.tip;
-    const value = hazards.cut ? 1 : hazards.gauge.value;
-    const g = this.mash;
-    const radius = toPx(GAUGE.radius * (1 + 0.3 * (this.pulse / PULSE_SECONDS)));
-    const [x, y] = [toPx(at.x), toPx(at.y - GAUGE.lift)];
-    g.lineStyle(toPx(GAUGE.width), GAUGE.back, 0.75);
-    g.strokeCircle(x, y, radius);
-    if (!anchor || value <= 0) {
-      g.lineStyle(toPx(GAUGE.width) * 0.4, GAUGE.empty, 0.9);
-      g.strokeCircle(x, y, radius);
-    } else {
-      g.lineStyle(toPx(GAUGE.width), GAUGE.fill, 1);
-      g.beginPath();
-      g.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + value * Math.PI * 2, false);
-      g.strokePath();
-    }
-    if (hazards.cut) return;
-    const beat = Math.floor(this.time * KEY_HZ) % 2;
-    const keyY = at.y - KEY.lift;
-    if (this.config.duel.struggleOneKey) {
-      keyCap(g, { x: at.x, y: keyY }, beat === 0, 'e');
-      return;
-    }
-    const offset = (KEY.size + KEY.gap) / 2;
-    keyCap(g, { x: at.x - offset, y: keyY }, beat === 0, 'left');
-    keyCap(g, { x: at.x + offset, y: keyY }, beat === 1, 'right');
+    drawMashMark(this.mash, this.config, {
+      at: anchor ?? tori.tail.tip,
+      value: hazards.cut ? 1 : hazards.gauge.value,
+      fillable: anchor !== null,
+      pulse: this.pulse,
+      keys: !hazards.cut,
+      time: this.time,
+    });
   }
 }
 
@@ -504,32 +483,3 @@ export function mix(a: number, b: number, t: number): number {
   return channel(16) | channel(8) | channel(0);
 }
 
-/** 키 그림 하나. 눌리면 윗면이 옆면 쪽으로 내려앉는다. mark는 윗면의 표시(화살표나 E)다. */
-function keyCap(g: Phaser.GameObjects.Graphics, center: Point, pressed: boolean, mark: 'left' | 'right' | 'e'): void {
-  const size = toPx(KEY.size);
-  const depth = toPx(KEY.depth);
-  const sink = pressed ? depth * 0.7 : 0;
-  const [left, top] = [toPx(center.x) - size / 2, toPx(center.y) - size / 2];
-  const corner = size * 0.18;
-  g.fillStyle(KEY.edge, 0.85);
-  g.fillRoundedRect(left - 2, top - 2, size + 4, size + depth + 4, corner);
-  g.fillStyle(KEY.side, 1);
-  g.fillRoundedRect(left, top + depth * 0.4, size, size + depth * 0.6, corner);
-  g.fillStyle(KEY.top, 1);
-  g.fillRoundedRect(left, top + sink, size, size, corner);
-  // 윗면 위쪽의 밝은 띠로 둥근 맛을 낸다
-  g.fillStyle(0xffffff, 0.35);
-  g.fillRoundedRect(left + size * 0.12, top + sink + size * 0.08, size * 0.76, size * 0.16, corner * 0.5);
-  const [cx, cy] = [left + size / 2, top + sink + size / 2];
-  g.fillStyle(KEY.mark, 1);
-  if (mark === 'e') {
-    const [w, h, t] = [size * 0.34, size * 0.46, size * 0.09];
-    g.fillRect(cx - w / 2, cy - h / 2, t, h);
-    for (const y of [cy - h / 2, cy - t / 2, cy + h / 2 - t]) g.fillRect(cx - w / 2, y, w, t);
-    return;
-  }
-  const dir = mark === 'left' ? -1 : 1;
-  const [head, stem, thick] = [size * 0.2, size * 0.2, size * 0.1];
-  g.fillTriangle(cx + dir * head, cy, cx - dir * head * 0.1, cy - head, cx - dir * head * 0.1, cy + head);
-  g.fillRect(dir > 0 ? cx - head * 0.1 - stem : cx + head * 0.1, cy - thick / 2, stem, thick);
-}

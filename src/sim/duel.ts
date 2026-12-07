@@ -181,6 +181,11 @@ export class Duel {
     return this.stagger > 0 || this.phase === 'downed' || this.phase === 'lost';
   }
 
+  /** 쓰러져서 연타로 게이지를 채우는 중인지. 그리는 쪽이 누를 키의 그림을 띄운다. 다시 깔려 자르지 않기로 한 때는 아니다. */
+  get mashing(): boolean {
+    return this.phase === 'downed' && !this.retrying;
+  }
+
   /** 보스의 덩굴이나 덫에 묶여 있는지. 묶인 동안은 꼬리 공격만 된다(PLAN 2.3). */
   get bound(): boolean {
     return this.vineBind > 0 || this.snares.some(({ trap }) => trap.phase === 'holding');

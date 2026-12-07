@@ -408,7 +408,7 @@ export class RoomScene extends Phaser.Scene {
     const { backdrop } = this.session.config.view;
     this.loadBackdrops(backdrop);
     this.roomView = new RoomView(this, this.sim, backdrop);
-    this.duelView = new DuelView(this, this.sim, this.roomView.silhouette);
+    this.duelView = new DuelView(this, this.sim, this.session.config, this.roomView.silhouette);
     this.eventView = new EventView(this, this.sim, this.session.config, this.roomView.silhouette);
     this.hazardView = new HazardView(this, this.sim, this.session.config);
     this.breakableView = new BreakableView(this, this.sim, this.session.config);

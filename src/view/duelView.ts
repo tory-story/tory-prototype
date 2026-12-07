@@ -1,10 +1,12 @@
 import type Phaser from 'phaser';
+import type { GameConfig } from '../config/defaults';
 import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
 import type { Duel } from '../sim/duel';
 import type { Box, Opponent } from '../sim/opponent';
 import type { Simulation } from '../sim/simulation';
 import { SILHOUETTE } from './backdrops';
+import { drawMashMark, PULSE_SECONDS } from './mashMark';
 
 /**
  * 상대의 자리표시 그림 색. 예고는 자세 변화(웅크리고 뒤로 젖힘)와 색 깜빡임으로 보여 준다(PLAN 7.7).
@@ -31,22 +33,19 @@ const FOE_EDGE = 0.03;
 const WALL_COLORS = { panel: 0x6b5240, frame: 0x45352a };
 /** 배경 그림이 깔렸을 때의 벽 색(PLAN 10절 묶음 마) */
 const SILHOUETTE_WALL = { panel: SILHOUETTE.panel, frame: SILHOUETTE.frame };
-/** 버둥거림 게이지. 잘릴 자리 위로 lift(m)만큼 띄운 고리다. */
-const GAUGE = { radius: 0.2, width: 0.07, lift: 0.5, back: 0x20262d, fill: 0xf2c14e, empty: 0x6a7480 };
 /** 예고 중 색이 바뀌는 빠르기(1초에 몇 번) */
 const WARN_HZ = 8;
 /** 예고 끝에 몸을 젖히는 거리와 웅크리는 높이, 공격할 때 앞으로 숙이는 거리(m) */
 const POSE = { windupLean: 0.16, windupCrouch: 0.14, attackLean: 0.2, recoverCrouch: 0.1, staggerLean: 0.14, leapCrouch: 0.3 };
 /** 밀치기의 팔 굵기와 붙는 높이(몸 높이에 대한 비율, 발밑 0, 머리 1) */
 const ARM = { thickness: 0.16, height: 0.55 };
-/** 맞았을 때 하얗게 깜빡이는 시간, 버둥거릴 때 게이지가 커졌다 돌아오는 시간(초) */
+/** 맞았을 때 하얗게 깜빡이는 시간(초) */
 const FLASH_SECONDS = 0.1;
 /**
  * 독(빠른 무기)이 든 동안 초록으로 번쩍이는 모습. 1초에 hz번, 그 가운데 share만큼 초록이다. 색은 빠른 무기의 꼬리 끝 색과 같아
  * 어느 무기의 독인지 글 없이 이어진다. 예고의 주황 깜빡임과 맞았을 때의 하양이 먼저다(PLAN 10절 "싸움의 압박과 손맛" 2단계).
  */
 const POISON = { color: 0x9dff5c, hz: 3, share: 0.4 };
-const PULSE_SECONDS = 0.15;
 const DEPTH = { wall: -6, foe: 4, gauge: 48 };
 
 /** 결투장의 벽, 상대, 버둥거림 게이지를 그린다. 방을 다시 만들면 새로 만든다. */
@@ -62,9 +61,12 @@ export class DuelView {
 
   private readonly wallColors: { panel: number; frame: number };
 
+  private readonly config: GameConfig;
+
   /** silhouette이면 벽을 배경 그림에 맞춘 어두운 색으로 그린다(RoomView.silhouette) */
-  constructor(scene: Phaser.Scene, sim: Simulation, silhouette: boolean) {
+  constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig, silhouette: boolean) {
     this.sim = sim;
+    this.config = config;
     this.wallColors = silhouette ? SILHOUETTE_WALL : WALL_COLORS;
     this.walls = scene.add.graphics().setDepth(DEPTH.wall);
     this.foes = scene.add.graphics().setDepth(DEPTH.foe);
@@ -170,7 +172,10 @@ export class DuelView {
 
   // ---- 버둥거림 게이지 ----
 
-  /** 쓰러져 있는 동안 꼬리에서 잘릴 자리 위에 띄운다. 자를 구간이 없으면 꼬리 끝 위에 빈 고리만 띄운다. */
+  /**
+   * 쓰러져 있는 동안 꼬리에서 잘릴 자리 위에 고리 게이지와 누를 키의 그림(E)을 띄운다. #2의 첫 절단과 같은 표시다(view/mashMark.ts).
+   * 자를 구간이 없으면 꼬리 끝 위에 빈 고리만 띄운다.
+   */
   private drawGauge(duel: Duel, dt: number): void {
     if (duel.phase !== 'downed' && duel.phase !== 'cut') {
       this.pulses = duel.gauge.count;
@@ -182,22 +187,14 @@ export class DuelView {
 
     const { tail } = this.sim.tori;
     const anchor = tail.cutPoint;
-    const at = anchor ?? tail.tip;
-    const value = duel.phase === 'cut' ? 1 : duel.gauge.value;
-    const radius = toPx(GAUGE.radius * (1 + 0.3 * (this.pulse / PULSE_SECONDS)));
-    const [x, y] = [toPx(at.x), toPx(at.y - GAUGE.lift)];
-    const g = this.gauge;
-    g.lineStyle(toPx(GAUGE.width), GAUGE.back, 0.75);
-    g.strokeCircle(x, y, radius);
-    if (!anchor || value <= 0) {
-      g.lineStyle(toPx(GAUGE.width) * 0.4, GAUGE.empty, 0.9);
-      g.strokeCircle(x, y, radius);
-      return;
-    }
-    g.lineStyle(toPx(GAUGE.width), GAUGE.fill, 1);
-    g.beginPath();
-    g.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + value * Math.PI * 2, false);
-    g.strokePath();
+    drawMashMark(this.gauge, this.config, {
+      at: anchor ?? tail.tip,
+      value: duel.phase === 'cut' ? 1 : duel.gauge.value,
+      fillable: anchor !== null,
+      pulse: this.pulse,
+      keys: duel.mashing,
+      time: this.time,
+    });
   }
 }
 
