@@ -178,7 +178,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     staggerCooldownSeconds: 0.8,
     armor: true,
     // 공격 뒤의 빈틈과 벽에 부딪혀 굳은 동안이 아니면 피해를 0.3배만 받는다. 1이던 때는 피하지 않고 다가가 공격만 연타해도
-    // 무기 다섯 가지 모두 6.9~12.9초에 이겼다(2026-12-07 측정). 돌진을 대시로 지나가 벽에 부딪히게 한 뒤 치는 것이 이기는 길이 된다. 자리값이다.
+    // 맨꼬리와 무기 넷 모두 6.9~12.9초에 이겼다(2026-12-07 측정, known-issues 83번). 돌진을 대시로 지나가 벽에 부딪히게 한 뒤 치는 것이 이기는 길이 된다. 자리값이다.
     guardDamage: 0.3,
     staggerOpens: false,
     measureMinSeconds: 0.5,
