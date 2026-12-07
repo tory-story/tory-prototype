@@ -8,7 +8,7 @@ import { GI_SECTION } from '../src/rooms/giSection';
 import type { RoomData } from '../src/rooms/rooms';
 import { findScene } from '../src/rooms/scenes';
 import type { GameState } from '../src/state/gameState';
-import { alternateKeys, Duelist } from './duelist';
+import { Duelist, mashE } from './duelist';
 
 beforeAll(() => initPhysics());
 
@@ -237,12 +237,11 @@ describe('#8의 첫 전투', () => {
     }
   });
 
-  it('쓰러진 뒤 좌우를 번갈아 눌러 자르면 #7의 입구로 회귀하고, 열쇠도 이긴 기록도 없다', () => {
+  it('쓰러진 뒤 E를 연타해 자르면 #7의 입구로 회귀하고, 열쇠도 이긴 기록도 없다', () => {
     const run = fighting(new Duelist('B', AT_8, { 'duel.toriHealth': 1 }, ARRIVED));
     run.until(() => run.duel.phase === 'downed', 30);
     expect(run.duel.phase).toBe('downed');
-    run.seconds(2.5, alternateKeys(run));
-    run.input.moveX = 0;
+    run.seconds(2.5, mashE(run));
     expect(run.events).toContain('cut');
     run.until(() => !run.sim.rewinding && !run.sim.waking, 10);
     const entry = findScene(GI_SECTION, 7)!.entry;

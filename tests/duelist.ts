@@ -102,7 +102,12 @@ export class Duelist {
   }
 }
 
-/** 좌우 이동 키를 0.1초마다 번갈아 누른다 */
+/** E 키를 0.1초마다 한 번 누른다. 쓰러졌을 때의 연타다(duel.struggleOneKey, 정리의 E 연타). */
+export const mashE = (run: Duelist) => (time: number): void => {
+  if (Math.round(time / FIXED_DT) % 6 === 0) run.input.pressed.interact = true;
+};
+
+/** 좌우 이동 키를 0.1초마다 번갈아 누른다. duel.struggleOneKey를 끈 때의 버둥거림이다. */
 export const alternateKeys = (run: Duelist) => (time: number): void => {
   run.input.moveX = Math.floor(time / 0.1) % 2 === 0 ? 1 : -1;
 };

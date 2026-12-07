@@ -189,10 +189,10 @@ describe('체험판의 흐름', () => {
       expect(duel.phase).not.toBe('waiting');
       for (let i = 0; i < 20 * 60 && !duel.pinned; i += 1) run.seconds(FIXED_DT);
       expect(duel.pinned).toBe(true);
+      // 깔린 채 E를 0.1초마다 눌러 연타한다. A 방식에서도 E 연타가 듣는다
       run.seconds(2.5, (time) => {
-        run.input.moveX = Math.floor(time / 0.1) % 2 === 0 ? 1 : -1;
+        if (Math.round(time / FIXED_DT) % 6 === 0) run.input.pressed.interact = true;
       });
-      run.input.moveX = 0;
       run.seconds(DEFAULTS.cut.rewindSeconds + wakeTotal(DEFAULTS.cut) + 0.2);
       expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1, checkpoints: [], talkedTo: [] });
       expect(Math.abs(run.center.x - stand.x)).toBeLessThan(0.5);

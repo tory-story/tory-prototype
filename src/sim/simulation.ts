@@ -473,10 +473,13 @@ export class Simulation {
 
   // ---- 대화하는 인물 ----
 
-  /** E를 누르면 가까운 인물에게 말을 걸고, 대화 중이면 다음 줄로 넘긴다. 마지막 줄에서 누르면 대사를 닫는다. */
+  /**
+   * E를 누르면 가까운 인물에게 말을 걸고, 대화 중이면 다음 줄로 넘긴다. 마지막 줄에서 누르면 대사를 닫는다.
+   * 묶였거나 깔렸거나 결투에서 쓰러져 있으면 E는 연타(버둥거림)로만 읽는다. 쓰러진 채 연타하다 옆의 무기를 줍지 않게 한다.
+   */
   private handleTalk(input: InputState): void {
     if (!input.pressed.interact || this.sequence.active || this.waking) return;
-    if (this.room.hazards.bound || this.room.hazards.holdsTori || this.room.duels.some((duel) => duel.bound)) return;
+    if (this.room.hazards.bound || this.room.hazards.holdsTori || this.room.duels.some((duel) => duel.bound || duel.holdsTori)) return;
     if (this.dialogue) {
       this.dialogue = this.dialogueRest.shift() ?? null;
       return;

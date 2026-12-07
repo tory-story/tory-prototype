@@ -8,7 +8,7 @@ import { Simulation } from '../src/sim/simulation';
 import { tailOverlaps } from '../src/sim/strike';
 import type { GameState } from '../src/state/gameState';
 import { wakeTotal } from '../src/state/rewind';
-import { alternateKeys, Duelist, duelRoom, faceToFace, PASSIVE, START } from './duelist';
+import { alternateKeys, Duelist, duelRoom, faceToFace, mashE, PASSIVE, START } from './duelist';
 import { ground, room } from './testRooms';
 import { linkCount } from '../src/tori/sections';
 
@@ -83,8 +83,8 @@ describe('꼬리 타격 피해', () => {
 
 describe('쓰러짐, 심판 카운트, 버둥거림', () => {
   /** 인물에게 말을 건 뒤 결투장으로 걸어가 한 번 맞고 쓰러진다(토리 체력 1) */
-  function knockedDown(scheme: Scheme, initial: Partial<GameState> = {}): Duelist {
-    const run = new Duelist(scheme, duelRoom(), { 'duel.toriHealth': 1 }, initial);
+  function knockedDown(scheme: Scheme, initial: Partial<GameState> = {}, config: Record<string, boolean | number> = {}): Duelist {
+    const run = new Duelist(scheme, duelRoom(), { 'duel.toriHealth': 1, ...config }, initial);
     run.pressE().pressE();
     run.input.moveX = 1;
     run.until(() => run.duel.phase !== 'waiting', 6);
@@ -96,15 +96,14 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
   }
 
   for (const scheme of ['A', 'B'] as const) {
-    it(`${scheme} 방식: 버둥거림 게이지가 차면 꼬리가 끊기고 처음 자리로 회귀한다(저장 지점이 없는 방)`, () => {
+    it(`${scheme} 방식: E를 연타해 버둥거림 게이지가 차면 꼬리가 끊기고 처음 자리로 회귀한다(저장 지점이 없는 방)`, () => {
       const run = knockedDown(scheme);
-      run.seconds(1, alternateKeys(run));
+      run.seconds(1, mashE(run));
       expect(run.duel.gauge.value).toBeGreaterThan(0.5);
-      run.seconds(1, alternateKeys(run));
+      run.seconds(1, mashE(run));
       expect(run.sim.rewinding).toBe(true);
       expect(run.events).toContain('cut');
       expect(run.sim.tori.tail.links.length).toBe(linkCount(DEFAULTS.tail, DEFAULTS.tail.sections - 1));
-      run.input.moveX = 0;
       run.seconds(DEFAULTS.cut.rewindSeconds + wakeTotal(DEFAULTS.cut) + 0.1);
       expect(run.events).toContain('rewind');
       expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });
@@ -115,6 +114,24 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
       expect(run.foe.health).toBe(run.foe.maxHealth);
     });
   }
+
+  it('쓰러진 채 E를 연타해도 옆의 인물에게 말을 걸지 않고, 좌우 키로는 게이지가 차지 않는다', () => {
+    const run = knockedDown('B');
+    run.seconds(1, alternateKeys(run));
+    expect(run.duel.gauge.value).toBe(0);
+    run.input.moveX = 0;
+    run.seconds(0.5, mashE(run));
+    expect(run.duel.gauge.value).toBeGreaterThan(0);
+    expect(run.sim.dialogue).toBeNull();
+  });
+
+  it('E 연타를 끄면(duel.struggleOneKey) 좌우 이동 키를 번갈아 눌러 게이지를 채우고, E로는 차지 않는다', () => {
+    const run = knockedDown('B', {}, { 'duel.struggleOneKey': false });
+    run.seconds(0.5, mashE(run));
+    expect(run.duel.gauge.value).toBe(0);
+    run.seconds(2, alternateKeys(run));
+    expect(run.events).toContain('cut');
+  });
 
   it('마우스를 흔들어도 게이지가 차서 회귀한다', () => {
     const run = knockedDown('A');
@@ -149,7 +166,7 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
     const run = knockedDown('B', { sectionsLeft: 0 });
     let fullest = 0;
     run.seconds(COUNT_SECONDS + 0.5, (time) => {
-      alternateKeys(run)(time);
+      mashE(run)(time);
       fullest = Math.max(fullest, run.duel.gauge.value);
     });
     expect(fullest).toBe(0);

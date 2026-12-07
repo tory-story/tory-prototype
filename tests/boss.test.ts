@@ -6,7 +6,7 @@ import { GI_SECTION } from '../src/rooms/giSection';
 import type { RoomData } from '../src/rooms/rooms';
 import { findScene } from '../src/rooms/scenes';
 import type { GameState } from '../src/state/gameState';
-import { alternateKeys, Duelist } from './duelist';
+import { Duelist, mashE } from './duelist';
 
 beforeAll(() => initPhysics());
 
@@ -297,16 +297,15 @@ describe('#10의 보스전', () => {
   it('자를 가시가 없으면 버둥거려도 자르지 못하고 진 쪽 엔딩으로 간다', () => {
     const run = fighting(new Duelist('B', AT_10, { 'duel.toriHealth': 1 }, { ...ARRIVED, sectionsLeft: 0, rewinds: 3 }));
     run.until(() => run.duel.phase === 'downed', 30);
-    run.seconds(DEFAULTS.duel.countTo * DEFAULTS.duel.countSeconds + 0.5, alternateKeys(run));
+    run.seconds(DEFAULTS.duel.countTo * DEFAULTS.duel.countSeconds + 0.5, mashE(run));
     expect(run.events).not.toContain('cut');
     expect(run.sim.ending).toBe('lost');
   });
 
-  it('쓰러진 뒤 좌우를 번갈아 눌러 자르면 #9의 입구로 회귀한다', () => {
+  it('쓰러진 뒤 E를 연타해 자르면 #9의 입구로 회귀한다', () => {
     const run = fighting(new Duelist('B', AT_10, { 'duel.toriHealth': 1 }, ARRIVED));
     run.until(() => run.duel.phase === 'downed', 30);
-    run.seconds(2.5, alternateKeys(run));
-    run.input.moveX = 0;
+    run.seconds(2.5, mashE(run));
     expect(run.events).toContain('cut');
     run.until(() => !run.sim.rewinding && !run.sim.waking, 10);
     const entry = findScene(GI_SECTION, 9)!.entry;

@@ -9,7 +9,7 @@ import type { EventPhase } from '../src/sim/scripted';
 import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
 import { wakeTotal } from '../src/state/rewind';
-import { alternateKeys, Duelist, duelRoom, PASSIVE, shakeMouse, START } from './duelist';
+import { Duelist, duelRoom, mashE, PASSIVE, shakeMouse, START } from './duelist';
 import { linkCount } from '../src/tori/sections';
 
 beforeAll(() => initPhysics());
@@ -114,7 +114,7 @@ describe('대본 사건', () => {
       const run = fight(scheme);
       watch(run, resolved, 12);
       expect(run.duel.pinned).toBe(true);
-      run.seconds(2.5, scheme === 'A' ? shakeMouse(run) : alternateKeys(run));
+      run.seconds(2.5, scheme === 'A' ? shakeMouse(run) : mashE(run));
       expect(run.events).toContain('cut');
       expect(run.sim.tori.tail.links.length).toBe(linkCount(DEFAULTS.tail, DEFAULTS.tail.sections - 1));
       run.input.moveX = 0;
@@ -133,8 +133,7 @@ describe('대본 사건', () => {
   it('회귀한 뒤에도 같은 계기에 같은 사건이 일어난다', () => {
     const run = fight('B');
     const first = watch(run, resolved, 12);
-    run.seconds(2.5, alternateKeys(run));
-    run.input.moveX = 0;
+    run.seconds(2.5, mashE(run));
     run.until(() => run.sim.state.rewinds === 1 && !run.sim.rewinding && !run.sim.waking, 8);
     expect(run.sim.scripted[0]).toMatchObject({ phase: 'waiting', first: false });
     // 회귀하면 말을 걸기 전의 처음 자리라 문이 다시 닫혀 있다. 다시 말을 걸고 대사를 닫은 뒤 들어간다.
@@ -211,8 +210,7 @@ describe('대본 사건', () => {
     watch(run, resolved, 12);
     expect(run.duel.pinned).toBe(true);
     expect(run.duel.count).toBeNull();
-    run.seconds(DEFAULTS.scripted.retrySeconds + 0.1, alternateKeys(run));
-    run.input.moveX = 0;
+    run.seconds(DEFAULTS.scripted.retrySeconds + 0.1, mashE(run));
     run.seconds(wakeTotal(DEFAULTS.cut));
     expect(run.events).not.toContain('cut');
     expect(run.events).toContain('rewind');

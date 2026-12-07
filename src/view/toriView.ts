@@ -150,10 +150,13 @@ export class ToriView {
   /**
    * 꼬리가 일하는 중인지. 공격 동작을 재생하거나, 무언가를 노리거나 잡고 있거나, 자르려고 키를 누르고 있을 때다.
    * 프레임에는 쉬는 꼬리가 그려져 있어서, 이때는 계산한 꼬리가 보이도록 코드로 그린다(frames.attack을 켜지 않았다면).
+   * #2의 첫 절단에서 덫에 묶여 연타하는 동안도 그렇다. 잘리는 것은 계산한 꼬리라, 그림 속 꼬리를 보여 주면 잘린 조각이
+   * 엉뚱한 자리에서 떨어진다(known-issues 78번).
    */
   private tailBusy(): boolean {
     const { controller, tori } = this.sim;
     const attacking = controller instanceof AutoTail && controller.move !== null;
+    if (this.sim.hazards.mashing) return true;
     return attacking || controller.target !== null || tori.grab.hooked || tori.grab.holding !== null || this.sim.cutHoldProgress > 0;
   }
 

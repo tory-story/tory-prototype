@@ -258,6 +258,10 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     trapAttackCut: number;
     trapReach: number;
     firstCutForced: boolean;
+    firstCutWhileBound: boolean;
+    firstCutPerInput: number;
+    boundWiggle: number;
+    cutStopSeconds: number;
     firstCutCounted: boolean;
     repinCuts: boolean;
     hitPush: number;
@@ -645,10 +649,11 @@ export const DEFAULTS: GameConfig = {
     hurtInvulnSeconds: 0.5, // 맞은 토리가 다시 맞지 않는 시간(PLAN 7.6)
     countSeconds: 1, // 심판 카운트의 숫자 하나(PLAN 7.6)
     countTo: 10, // 이 숫자까지 세면 탈락이다(PLAN 7.6)
-    struggleKeys: true, // 좌우 이동 키를 번갈아 누르면 버둥거린다(PLAN 2.2의 [제안])
+    struggleKeys: true, // struggleOneKey를 끈 때, 좌우 이동 키를 번갈아 누르면 버둥거린다(2026-11-30 회의의 방식)
     struggleMouse: true, // 마우스를 흔들면 버둥거린다(PLAN 2.2의 [제안])
-    // 켜면 좌우 키를 번갈아 누르는 대신 E 키 하나를 연타해 버둥거린다. 정리에는 E 연타로 적혀 있고, 답이 올 때까지 끈다(PLAN 11.5의 7번)
-    struggleOneKey: false,
+    // E 키 하나를 연타해 버둥거린다. 정리의 #2에 "꼬리 부분에 E 연타 UI"로 적혀 있다(PLAN 2.2). 2026-12-08까지는 꺼 두고 좌우 키를
+    // 번갈아 누르게 했는데, 정리와 다르다는 사용자 지적으로 켰다(known-issues 95번). 끄면 좌우 키를 번갈아 누른다.
+    struggleOneKey: true,
     strugglePerInput: 0.08, // 한 번 버둥거릴 때 차는 게이지(가득 차면 1). 13번이면 찬다
     struggleDecay: 0.2, // 가만히 있으면 1초에 주는 게이지
     struggleGraceSeconds: 0.4, // 버둥거린 뒤 게이지가 줄기 시작할 때까지
@@ -682,6 +687,15 @@ export const DEFAULTS: GameConfig = {
     trapAttackCut: 0.4, // 묶인 동안 꼬리 공격을 한 번 누를 때마다 줄어드는 시간
     trapReach: 0.6, // m. 발밑이 덫의 땅에서 위아래로 이 안이어야 걸린다. 덫 위를 뛰어 지나가면 걸리지 않는다
     firstCutForced: true, // 회귀 0번에는 덫에서 풀리지 않고, 바위에 맞으면 반드시 깔린다(PLAN 2.2의 첫 절단)
+    // 정리의 #2: 덫에 묶이고 바위가 굴러오는 동안 꼬리에 연타 표시가 뜨고, 그때 꼬리를 자른다. 켜면 묶인 순간부터 연타 게이지가 찬다.
+    // 바위가 닿을 때까지 다 채우지 못하면 깔린 채로 이어서 채운다(정리에 없는 자리라 [제안]이다). 끄면 2026-12-08 전처럼 깔린 뒤에만 찬다.
+    firstCutWhileBound: true,
+    // 첫 절단에서 한 번 누를 때 차는 게이지. 6번이면 찬다. 묶인 뒤 바위가 닿기까지 2.6초라(2026-12-08 측정), 1초 늦게 알아채고
+    // 1초에 4번을 눌러도(1 + 6/4 = 2.5초) 닿기 전에 찬다(tests/hazards.test.ts가 잰다). 8번이면 그 사람은 깔린 뒤에야 자른다.
+    // 결투에서 쓰러졌을 때는 duel.strugglePerInput(13번)을 쓴다. 자리값이다.
+    firstCutPerInput: 0.17,
+    boundWiggle: 0.4, // 묶인 채 서서 연타할 때 꼬리를 흔드는 폭. 쓰러져 버둥거릴 때(duel.struggleWiggleDeg)의 몇 배인지다
+    cutStopSeconds: 0.3, // 꼬리를 자른 뒤 굴러오던 바위가 느려지다 멈추는 데 걸리는 시간. 결투에서 자르면 상대가 멈추는 것과 같다
     // 깔린 동안 심판이 센다(결투의 duel.countTo와 countSeconds). 다 세도록 자르지 않으면 탈락이다. 끄면 자를 때까지 기다린다(PLAN 11.5의 [제안] 기본)
     firstCutCounted: false,
     repinCuts: false, // 회귀한 뒤 바위에 맞으면 처음처럼 깔려 꼬리를 자른다. 끄면 꼬리는 그대로 두고 장면 입구로 돌려보낸다(PLAN 2.2의 [제안])
@@ -1058,7 +1072,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'duel.hurtInvulnSeconds': { label: '맞은 뒤 무적 (초)', min: 0, max: 3, step: 0.05 },
   'duel.countSeconds': { label: '카운트 한 번 (초)', min: 0.2, max: 3, step: 0.1 },
   'duel.countTo': { label: '카운트 끝 숫자', min: 1, max: 20, step: 1 },
-  'duel.struggleKeys': { label: '키로 버둥거리기' },
+  'duel.struggleKeys': { label: '좌우 키로 버둥거리기' },
   'duel.struggleMouse': { label: '마우스로 버둥거리기' },
   'duel.struggleOneKey': { label: 'E 연타로 버둥거리기' },
   'duel.strugglePerInput': { label: '버둥거림 한 번에 차는 양', min: 0.01, max: 0.5, step: 0.01 },
@@ -1110,6 +1124,10 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'hazard.trapAttackCut': { label: '공격 한 번에 줄기 (초)', min: 0, max: 2, step: 0.05 },
   'hazard.trapReach': { label: '덫에 걸리는 높이 (m)', min: 0.05, max: 2, step: 0.05 },
   'hazard.firstCutForced': { label: '처음에는 반드시 깔림' },
+  'hazard.firstCutWhileBound': { label: '묶인 동안 연타로 자르기' },
+  'hazard.firstCutPerInput': { label: '첫 절단 한 번에 차는 양', min: 0.01, max: 0.5, step: 0.005 },
+  'hazard.boundWiggle': { label: '묶인 채 꼬리 흔들기 (배)', min: 0, max: 1.5, step: 0.05 },
+  'hazard.cutStopSeconds': { label: '자른 뒤 바위 멈춤 (초)', min: 0, max: 2, step: 0.05 },
   'hazard.firstCutCounted': { label: '깔리면 심판이 셈' },
   'hazard.repinCuts': { label: '다시 맞으면 자르기' },
   'hazard.hitPush': { label: '바위에 밀리기 (m/s)', min: 0, max: 10, step: 0.1 },
