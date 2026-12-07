@@ -1,4 +1,6 @@
 import type Phaser from 'phaser';
+import { ease } from '../art/ink';
+import { guardPaints } from '../art/guard';
 import type { GameConfig } from '../config/defaults';
 import type { WeaponId } from '../config/weapons';
 import { toPx } from '../physics/world';
@@ -6,36 +8,25 @@ import type { Point } from '../rooms/rooms';
 import type { Guard } from '../sim/guards';
 import type { Simulation } from '../sim/simulation';
 import { groundWeapons } from '../sim/weapons';
+import { PropSurface } from './propSurface';
 
 /**
- * 경비 몬스터와 무기를 그린다(PLAN 10절 묶음 거). 디자인 담당의 그림이 올 때까지의 자리표시 도형이다.
- * 몬스터는 결투 상대처럼 상자 몸에 어두운 테를 두르고, 예고는 주황 깜빡임과 뒤로 젖히는 자세로, 밀친 뒤 쉬는 동안(칠 때)은 흐린 색으로 보여 준다.
+ * 경비 몬스터와 무기를 그린다(PLAN 10절 묶음 거). 디자인 담당의 그림이 올 때까지의 자리표시다.
+ * 몬스터의 그림은 src/art/guard.ts가 도형 목록으로 만든다. 검은 덩치에 투구의 틈만 주황으로 빛나고, 예고하는 동안에는 눈과 주먹이
+ * 달아오르며 몸을 젖히고, 밀친 뒤 쉬는 동안(꼬리가 들어가는 때)에는 눈이 꺼지고 가슴의 판이 벌어져 그 안의 빛이 드러난다.
  * 무기는 땅에 놓인 모습과 꼬리 끝에 단 모습을 같은 도형으로 그린다. 종류마다 모양과 색이 달라 글 없이 구분된다(무기의 이름은 화면에 띄우지 않는다).
  * 방을 다시 만들면 새로 만든다.
  */
 
-/** 몬스터 색. 결투 상대(보라)와 보스(하늘색), 인물들과 겹치지 않는 벽돌색이다. */
-const GUARD_COLORS = {
-  body: 0xc77b58,
-  armor: 0x8c4a33,
-  warn: 0xff8a3d,
-  open: 0xe8c3ae,
-  hurt: 0xffffff,
-  /** 꼬리가 방어구에 튕겼을 때. 하얀 번쩍임(맞음)과 구분되는 회색이다. */
-  block: 0x8d9399,
-  fallen: 0x6e4a3c,
-  eye: 0x20262d,
-  edge: 0x14110f,
-};
-const EDGE = 0.035;
-/** 예고 중 색이 바뀌는 빠르기(1초에 몇 번). 결투 상대와 같다. */
-const WARN_HZ = 8;
-/** 예고 끝에 젖히는 거리와 웅크리는 높이, 밀칠 때 앞으로 숙이는 거리(m), 밀치는 자세를 보여 주는 시간(초) */
-const POSE = { windupLean: 0.2, windupCrouch: 0.16, shoveLean: 0.25, shoveSeconds: 0.25, hitLean: 0.12 };
-/** 밀치는 팔의 굵기, 붙는 높이(몸 높이에 대한 비율), 뻗는 길이(m) */
-const ARM = { thickness: 0.24, height: 0.55, reach: 0.7 };
 /** 쓰러져 넘어가는 시간과 그 뒤 흐려져 사라지는 시간(초) */
 const FALL = { topple: 0.5, fade: 1 };
+/**
+ * 몬스터의 캔버스 한 변(m)과 그 가운데의 자리. 서 있을 때는 내뻗은 팔까지 들어오게 몸 가운데에서 앞으로 ahead만큼, 발밑에서 위로
+ * 키의 up배만큼 옮긴 곳이 가운데이고, 뒤로 넘어가면 가운데도 뒤로 back만큼 따라간다.
+ */
+const CANVAS = { size: 3.8, ahead: 0.5, up: 0.58, back: 1.5 };
+/** 가만히 서서 숨 쉬는 동안 1초에 다시 칠하는 번수. 예고, 밀치기, 맞은 번쩍임은 프레임마다 칠한다. */
+const IDLE_HZ = 20;
 /**
  * 무기 도형. 길이는 꼬리 끝에서 앞으로 나간 거리(무기의 reach, 최소 min)이고 width는 가장 넓은 곳의 폭이다(m).
  * 땅에 놓이면 lift만큼 떠서 bob만큼 hz로 오르내리고, 주울 수 있으면 둘레에 고리를 띄운다.
@@ -46,7 +37,8 @@ const DEPTH = { guard: 15, ground: 16, tip: 21 };
 export class GuardView {
   private readonly sim: Simulation;
   private readonly config: GameConfig;
-  private readonly guards: Phaser.GameObjects.Graphics;
+  private readonly scene: Phaser.Scene;
+  private readonly bodies = new Map<Guard, PropSurface>();
   private readonly ground: Phaser.GameObjects.Graphics;
   private readonly tip: Phaser.GameObjects.Graphics;
   private time = 0;
@@ -57,95 +49,63 @@ export class GuardView {
     this.sim = sim;
     this.config = config;
     this.frameTip = frameTip;
-    this.guards = scene.add.graphics().setDepth(DEPTH.guard);
+    this.scene = scene;
     this.ground = scene.add.graphics().setDepth(DEPTH.ground);
     this.tip = scene.add.graphics().setDepth(DEPTH.tip);
   }
 
   update(dt: number): void {
     this.time += dt;
-    for (const g of [this.guards, this.ground, this.tip]) g.clear();
-    for (const guard of this.sim.guards.list) this.drawGuard(guard);
+    for (const g of [this.ground, this.tip]) g.clear();
+    this.sim.guards.list.forEach((guard, index) => this.drawGuard(guard, index));
     this.drawGroundWeapons();
     this.drawTipWeapon();
   }
 
   destroy(): void {
-    for (const g of [this.guards, this.ground, this.tip]) g.destroy();
+    for (const g of [this.ground, this.tip]) g.destroy();
+    for (const surface of this.bodies.values()) surface.destroy();
+    this.bodies.clear();
   }
 
   // ---- 경비 몬스터 ----
 
-  private drawGuard(guard: Guard): void {
+  /** 몬스터 하나. 단계가 지나간 정도와 번쩍임을 0~1로 바꿔 그림에 넘긴다. 쓰러지면 뒤로 넘어간 뒤 흐려져 사라진다. */
+  private drawGuard(guard: Guard, index: number): void {
     const { data, phase, elapsed } = guard;
-    const { width: w, height: h, facing } = data;
-    const { lean, crouch, color, arm } = this.look(guard);
-    let alpha = 1;
-    let fall = 0;
-    if (phase === 'down') {
-      fall = smooth(elapsed / FALL.topple);
-      alpha = 1 - Math.min(1, Math.max(0, (elapsed - FALL.topple) / FALL.fade));
-      if (alpha <= 0) return;
+    const { guard: values, look } = this.config;
+    let surface = this.bodies.get(guard);
+    if (!surface) {
+      surface = new PropSurface(this.scene, CANVAS.size, DEPTH.guard);
+      this.bodies.set(guard, surface);
     }
-    const place = placer(data.x, data.y, w, h, facing, lean, crouch, fall);
-    const g = this.guards;
-    g.fillStyle(GUARD_COLORS.edge, alpha);
-    fillPolygon(g, [place(-w / 2 - EDGE, -EDGE), place(w / 2 + EDGE, -EDGE), place(w / 2 + EDGE, h + EDGE), place(-w / 2 - EDGE, h + EDGE)]);
-    g.fillStyle(color, alpha);
-    fillPolygon(g, [place(-w / 2, 0), place(w / 2, 0), place(w / 2, h), place(-w / 2, h)]);
-    // 어깨를 덮은 갑옷과 허리띠. 쓰러지면 벗겨진 것처럼 뺀다
-    if (phase !== 'down') {
-      g.fillStyle(GUARD_COLORS.armor, alpha);
-      fillPolygon(g, [place(-w / 2, h * 0.62), place(w / 2, h * 0.62), place(w / 2, h * 0.86), place(-w / 2, h * 0.86)]);
-      fillPolygon(g, [place(-w / 2, h * 0.3), place(w / 2, h * 0.3), place(w / 2, h * 0.36), place(-w / 2, h * 0.36)]);
-    }
-    // 토리 쪽을 보는 눈 둘
-    g.fillStyle(GUARD_COLORS.eye, alpha);
-    for (const dx of [0.18, 0.36]) {
-      const eye = place(facing * w * dx, h * 0.93);
-      g.fillCircle(eye.x, eye.y, toPx(0.045));
-    }
-    if (arm !== 0) {
-      const front = (facing * w) / 2;
-      const y = h * ARM.height;
-      const half = ARM.thickness / 2;
-      const tip = front + facing * arm;
-      const back = front - facing * w * 0.45;
-      g.fillStyle(GUARD_COLORS.edge, alpha);
-      fillPolygon(g, [place(back, y - half - EDGE), place(tip + facing * EDGE, y - half - EDGE), place(tip + facing * EDGE, y + half + EDGE), place(back, y + half + EDGE)]);
-      g.fillStyle(GUARD_COLORS.armor, alpha);
-      fillPolygon(g, [place(back, y - half), place(tip, y - half), place(tip, y + half), place(back, y + half)]);
-    }
-  }
-
-  /**
-   * 단계마다의 자세와 색. 예고 동안 깜빡이며 젖히고, 밀칠 때 팔을 뻗고, 쉬는 동안은 흐린 색이다. 방어구(config의 guard.armor)를
-   * 두르면 흐린 색일 때만 꼬리가 들어간다. 맞으면 하얗게 번쩍이며 조금 젖히고, 꼬리가 튕기면 회색으로 번쩍이고 꿈쩍하지 않는다.
-   */
-  private look(guard: Guard): { lean: number; crouch: number; color: number; arm: number } {
-    const { phase, elapsed, flash, blocked, data } = guard;
-    const { guard: values } = this.config;
-    const hurt = flash > 0;
-    // 맞은 순간 뒤로 젖혔다가 번쩍임이 끝나며 돌아온다
-    const recoil = hurt ? -data.facing * POSE.hitLean * (flash / Math.max(values.flashSeconds, 1e-3)) : 0;
-    const tint = (color: number): number => (hurt ? GUARD_COLORS.hurt : blocked > 0 ? GUARD_COLORS.block : color);
-    switch (phase) {
-      case 'windup': {
-        const t = smooth(elapsed / Math.max(values.windupSeconds, 1e-3));
-        const on = Math.floor(elapsed * WARN_HZ * 2) % 2 === 0;
-        const color = tint(on ? GUARD_COLORS.warn : GUARD_COLORS.body);
-        return { lean: -data.facing * POSE.windupLean * t + recoil, crouch: POSE.windupCrouch * t, color, arm: -0.1 * t };
-      }
-      case 'recover': {
-        // 밀친 직후에는 앞으로 숙이며 팔을 뻗고, 그 뒤로는 쉰다. 쉬는 동안 내내 흐린 색이라 그때 치면 된다는 것이 보인다
-        const t = 1 - smooth(elapsed / POSE.shoveSeconds);
-        return { lean: data.facing * POSE.shoveLean * t + recoil, crouch: 0, color: tint(GUARD_COLORS.open), arm: ARM.reach * t };
-      }
-      case 'down':
-        return { lean: 0, crouch: 0, color: GUARD_COLORS.fallen, arm: 0 };
-      default:
-        return { lean: recoil, crouch: 0, color: tint(GUARD_COLORS.body), arm: 0 };
-    }
+    const down = phase === 'down';
+    const fall = down ? Math.min(1, elapsed / FALL.topple) : 0;
+    const alpha = down ? 1 - Math.min(1, Math.max(0, (elapsed - FALL.topple) / FALL.fade)) : 1;
+    const seconds = phase === 'windup' ? values.windupSeconds : phase === 'recover' ? values.recoverSeconds : 1;
+    const center = { x: data.x + data.facing * (CANVAS.ahead - CANVAS.back * ease(fall)), y: data.y - data.height * CANVAS.up };
+    surface.show(
+      center,
+      () =>
+        guardPaints({
+          x: data.x,
+          y: data.y,
+          width: data.width,
+          height: data.height,
+          facing: data.facing,
+          phase,
+          progress: Math.min(1, elapsed / Math.max(seconds, 1e-3)),
+          hurt: guard.flash / Math.max(values.flashSeconds, 1e-3),
+          blocked: guard.blocked / Math.max(values.blockFlashSeconds, 1e-3),
+          // 몬스터마다 숨 쉬는 박자가 어긋나게 한다
+          time: this.time + index * 1.7,
+          fall,
+          armored: values.armor,
+        }),
+      look.detail,
+      alpha,
+      phase === 'idle' && guard.flash <= 0 && guard.blocked <= 0 ? Math.floor(this.time * IDLE_HZ) : null,
+    );
   }
 
   // ---- 무기 ----
@@ -215,34 +175,6 @@ function drawWeapon(g: Phaser.GameObjects.Graphics, kind: WeaponId, from: Point,
   g.fillStyle(WEAPON_LOOK.edge, 1).fillCircle(knot.x, knot.y, toPx(0.035));
 }
 
-/**
- * 몬스터 몸 안의 점(가로는 몸 가운데에서, 세로는 발밑에서 위로 잰 m)을 그릴 자리(px)로 옮기는 함수.
- * 발밑은 그대로 두고 위로 갈수록 lean만큼 옆으로 밀고 crouch만큼 낮춘다. fall(0~1)만큼 등 쪽 발밑 모서리를 축으로 뒤로 넘어간다.
- */
-function placer(
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  facing: number,
-  lean: number,
-  crouch: number,
-  fall: number,
-): (px: number, py: number) => Point {
-  const angle = facing * (Math.PI / 2) * fall;
-  const pivot = { x: (-facing * width) / 2, y: 0 };
-  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
-  return (px, py) => {
-    const up = py / height;
-    const lx = px + lean * up - pivot.x;
-    const ly = py * (1 - crouch / height) - pivot.y;
-    // 위가 +인 몸 좌표를 돌린 뒤, 아래가 +인 방 좌표로 옮긴다
-    const rx = lx * cos - ly * sin + pivot.x;
-    const ry = lx * sin + ly * cos + pivot.y;
-    return { x: toPx(x + rx), y: toPx(y - ry) };
-  };
-}
-
 function fillPolygon(g: Phaser.GameObjects.Graphics, points: readonly Point[]): void {
   tracePath(g, points);
   g.fillPath();
@@ -257,10 +189,4 @@ function tracePath(g: Phaser.GameObjects.Graphics, points: readonly Point[]): vo
   g.beginPath();
   points.forEach(({ x, y }, i) => (i === 0 ? g.moveTo(x, y) : g.lineTo(x, y)));
   g.closePath();
-}
-
-/** 0~1을 처음과 끝이 느리게 잇는다 */
-function smooth(t: number): number {
-  const x = Math.min(1, Math.max(0, t));
-  return x * x * (3 - 2 * x);
 }
