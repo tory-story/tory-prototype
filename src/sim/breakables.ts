@@ -108,6 +108,12 @@ export class Crate {
     return { left: x - size / 2, right: x + size / 2, top: y - size, bottom: y };
   }
 
+  /** 꼬리가 닿으면 부서지는 네모. 상자보다 좌우와 위로 reach만큼 넓다(breakable.crateReach). */
+  hitBox(reach: number): Box {
+    const { left, right, top, bottom } = this.box;
+    return { left: left - reach, right: right + reach, top: top - reach, bottom };
+  }
+
   tick(): void {
     this.gate.tick();
   }
@@ -163,7 +169,7 @@ export class Breakables {
     }
     for (const crate of this.crates) {
       if (crate.broken) continue;
-      if (!crate.strike(swinging && touches(crate.box), swinging, config)) continue;
+      if (!crate.strike(swinging && touches(crate.hitBox(config.breakable.crateReach)), swinging, config)) continue;
       const { left, right, top, bottom } = crate.box;
       hit({ x: (left + right) / 2, y: (top + bottom) / 2 });
       this.emit('crate-break');

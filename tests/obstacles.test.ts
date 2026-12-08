@@ -552,4 +552,23 @@ describe('#1의 나무상자', () => {
     expect([first.broken, other.broken]).toEqual([true, false]);
     expect(run.count('crate-break')).toBe(1);
   });
+
+  // 꼬리 공격은 코끝에서 약 0.1m 앞까지만 닿는다(상자 중심이 토리 중심에서 1.13m 안). 처음 공격을 해 보는 자리라 상자만 넉넉하게 맞는다
+  const swingAt = (away: number, config: GameConfig = cloneConfig(DEFAULTS)): boolean => {
+    const run = Run.on(GI_SECTION, { x: crates[0].x - away, y: floor }, {}, config);
+    run.wait(0.3);
+    run.input.pressed.attack = true;
+    run.wait(1);
+    return run.sim.breakables.crates[0].broken;
+  };
+
+  it('상자에서 반 걸음 떨어져 서서 쳐도 부서지고(breakable.crateReach), 한 걸음 넘게 떨어지면 닿지 않는다', () => {
+    expect(DEFAULTS.breakable.crateReach).toBeGreaterThanOrEqual(0.3);
+    expect(swingAt(1.45)).toBe(true);
+    expect(swingAt(1.13 + DEFAULTS.breakable.crateReach + 0.3)).toBe(false);
+    const exact = cloneConfig(DEFAULTS);
+    exact.breakable.crateReach = 0;
+    expect(swingAt(1.45, exact)).toBe(false);
+    expect(swingAt(1.05, exact)).toBe(true);
+  });
 });

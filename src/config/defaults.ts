@@ -302,6 +302,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
   };
   breakable: {
     flashSeconds: number;
+    crateReach: number;
   };
   hint: {
     enabled: boolean;
@@ -763,6 +764,10 @@ export const DEFAULTS: GameConfig = {
   // 꼬리로 쳐서 부수거나 여는 것(PLAN 2.7, 10절 묶음 너). 나무상자와 덩굴 벽의 자리, 크기, 덩굴 벽의 체력은 방 데이터(rooms.ts의 crates, vineWalls)에 있다.
   breakable: {
     flashSeconds: 0.2, // 덩굴 벽이 맞았을 때 흔들리며 밝아지는 시간
+    // m. 나무상자가 맞는 네모를 상자보다 좌우와 위로 이만큼 넓힌다. 꼬리 공격은 코끝에서 약 0.1m 앞까지만 닿아서(디자인 담당의 공격 범위
+    // 30px), 0이면 상자에 코를 0.13m만 띄우고 눌러도 빗나갔다. 처음 꼬리 공격을 해 보는 자리라 반 걸음 앞에서 눌러도 부서지게 한다.
+    // 싸우는 상대와 덩굴 벽의 판정은 그대로다. 자리값이다
+    crateReach: 0.4,
   },
   // 조작 안내(PLAN 2.5, sim/hints.ts). 글 없이 키 그림만, 그 조작을 처음 사용해야 하는 자리에서 띄운다. 어느 인물과 상자, 어느 덫인지는
   // 방 데이터(rooms.ts의 lessons)에 있다. 정리가 적은 것은 #1의 꼬리 공격 안내와 나무상자, #2에서 회귀한 뒤 토리가 멈춰 서고 대시와
@@ -1142,6 +1147,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'launcher.height': { label: '바닥에서 높이 (m)', min: 0.1, max: 2, step: 0.05 },
   'launcher.bindSeconds': { label: '묶이는 시간 (초)', min: 0.1, max: 6, step: 0.1 },
   'breakable.flashSeconds': { label: '덩굴 벽 맞은 흔들림 (초)', min: 0, max: 1, step: 0.01 },
+  'breakable.crateReach': { label: '나무상자 맞는 여유 (m)', min: 0, max: 1.5, step: 0.05 },
   'hint.enabled': { label: '키 그림 띄우기' },
   'hint.range': { label: '공격 키가 뜨는 거리 (m)', min: 0.5, max: 8, step: 0.1 },
   'hint.weaponLift': { label: '무기 위 키 높이 (m)', min: 0.2, max: 2, step: 0.05 },
