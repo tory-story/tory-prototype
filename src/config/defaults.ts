@@ -272,6 +272,19 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     pinLift: number;
     pinAhead: number;
   };
+  road: {
+    health: number;
+    guardDamage: number;
+    boulderDamage: number;
+    cutWhenDown: boolean;
+  };
+  crisis: {
+    enabled: boolean;
+    warnBelow: number;
+    dangerBelow: number;
+    foeWornBelow: number;
+    foeBrokenBelow: number;
+  };
   key: {
     pickupRange: number;
     pickupHeight: number;
@@ -718,6 +731,29 @@ export const DEFAULTS: GameConfig = {
     returnFadeSeconds: 0.35, // 입구로 돌아간 뒤 화면이 밝아지는 시간
     pinLift: 0.15, // m. 토리를 깐 바위의 아랫면이 땅에서 뜬 높이. 납작해진 토리 위에 얹힌다
     pinAhead: 0.3, // m. 토리를 깐 바위의 가운데가 토리보다 앞(보는 쪽)에 있는 거리. 꼬리가 바위 뒤로 나온다
+  },
+  // 길의 체력(PLAN 2.3, 2026-12-08). 디자인 담당이 길에도 체력을 두어 더 자주 쓰러지게 하자고 했고, 기획 담당이 "경비 몬스터한테는 한 8번
+  // 맞으면" 쓰러지게 하자며 값은 디자인 담당과 개발 담당에게 맡겼다(PLAN 11.7). 체력은 화면에 띄우지 않고 붉은 화면(crisis)으로만 알린다.
+  // 저장 지점(#2, #7, #9의 입구)을 처음 지날 때와 회귀한 뒤에 다시 꽉 찬다. 첫 전투와 보스전의 체력(duel.toriHealth)은 따로다. 모두 자리값이다.
+  road: {
+    health: 8, // 길에서 맞아도 되는 횟수. 0이면 길에 체력이 없다(2026-12-07까지의 동작. 묶이거나 밀려나기만 한다)
+    guardDamage: 1, // 경비 몬스터의 밀치기에 맞으면 깎이는 양
+    // 회귀한 뒤 구르는 바위에 맞으면 깎이는 양. 맞으면 예전처럼 그 장면의 입구로 돌아간다. 기획 담당의 글("회귀 후에도 실패하면
+    // 빠른 엔딩")대로 해 보려면 이 값을 health 이상으로 두고 cutWhenDown을 끈다
+    boulderDamage: 1,
+    // 다 깎여 쓰러지면 첫 전투에서 쓰러졌을 때처럼 심판이 세는 동안 E 연타로 꼬리를 잘라 회귀한다. 다 세도록 자르지 않으면 빠른 엔딩이다.
+    // 끄면 쓰러지자마자 빠른 엔딩으로 간다
+    cutWhenDown: true,
+  },
+  // 체력바를 대신하는 위기 표현(PLAN 2.3의 [결정], 10절 "싸움의 압박과 손맛" 3단계). 토리의 체력 비율이 warnBelow 아래면 화면 가장자리가
+  // 붉어지고 dangerBelow 아래면 짙어지며 천천히 뛴다. 길에서는 길의 체력을, 싸움에서는 싸움의 체력을 본다. 상대는 체력 비율이
+  // foeWornBelow와 foeBrokenBelow 아래로 내려갈 때마다 몸에 금이 한 단계씩 늘고, 둘째 단계에서는 비틀거린다. 모두 자리값이다.
+  crisis: {
+    enabled: true,
+    warnBelow: 0.5,
+    dangerBelow: 0.25,
+    foeWornBelow: 2 / 3,
+    foeBrokenBelow: 1 / 3,
   },
   // 열쇠와 열쇠 문(PLAN 2.4, 10절 묶음 파). 열쇠와 문의 자리는 방 데이터(rooms.ts의 keys, keyDoors)에 있다. 모두 자리값이다.
   key: {
@@ -1176,6 +1212,15 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'hazard.returnFadeSeconds': { label: '돌아간 뒤 밝아지기 (초)', min: 0, max: 2, step: 0.05 },
   'hazard.pinLift': { label: '깐 바위 뜬 높이 (m)', min: 0, max: 0.6, step: 0.01 },
   'hazard.pinAhead': { label: '깐 바위 앞으로 (m)', min: -1, max: 1, step: 0.05 },
+  'road.health': { label: '길의 체력 (맞는 횟수)', min: 0, max: 20, step: 1 },
+  'road.guardDamage': { label: '밀치기에 깎이는 양', min: 0, max: 20, step: 1 },
+  'road.boulderDamage': { label: '바위에 깎이는 양', min: 0, max: 20, step: 1 },
+  'road.cutWhenDown': { label: '쓰러지면 연타로 자르기' },
+  'crisis.enabled': { label: '붉은 화면과 상대의 금' },
+  'crisis.warnBelow': { label: '붉어지는 체력 비율', min: 0, max: 1, step: 0.05 },
+  'crisis.dangerBelow': { label: '짙어지는 체력 비율', min: 0, max: 1, step: 0.05 },
+  'crisis.foeWornBelow': { label: '상대 금 1단계 비율', min: 0, max: 1, step: 0.01 },
+  'crisis.foeBrokenBelow': { label: '상대 금 2단계 비율', min: 0, max: 1, step: 0.01 },
   'ground.friction': { label: '바닥 마찰 (물건, 꼬리)', min: 0, max: 2, step: 0.01 },
   'ground.slipperyAccel': { label: '미끄러운 바닥 가속 배율', min: 0.02, max: 1, step: 0.02 },
   'ground.slipperyDecel': { label: '미끄러운 바닥 감속 배율', min: 0.02, max: 1, step: 0.02 },
@@ -1272,6 +1317,8 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   ...OPPONENT_LABELS,
   scripted: '대본 사건',
   hazard: '덫과 바위',
+  road: '길의 체력',
+  crisis: '위기 표현',
   key: '열쇠와 열쇠 문',
   guard: '경비 몬스터',
   launcher: '덩굴을 쏘는 장치',

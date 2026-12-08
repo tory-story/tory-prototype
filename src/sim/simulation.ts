@@ -24,6 +24,8 @@ import { AutoTail } from '../tori/controllers/autoTail';
 import { MouseTail } from '../tori/controllers/mouseTail';
 import type { ToriLook } from '../tori/pose';
 import type { SeveredTail } from '../tori/tail';
+import { crisisStage } from './crisis';
+import type { CrisisStage } from './crisis';
 import type { Duel, DuelEvent } from './duel';
 import { clearMomentary, createInputState } from './inputState';
 import type { InputState } from './inputState';
@@ -39,7 +41,7 @@ import { weaponStats } from '../config/weapons';
 import type { WeaponStats } from '../config/weapons';
 import { spokenLines } from './talker';
 import type { Dialogue, Talker } from './talker';
-import type { EndingSide } from '../config/dialogue';
+import type { EarlyEndingKind, EndingSide } from '../config/dialogue';
 import { Room } from './roomBuilder';
 import type { SimObject } from './roomBuilder';
 import type { ScriptedEvent } from './scripted';
@@ -60,6 +62,7 @@ export type SimEvent =
   | 'back-to-entry'
   | 'weapon-taken'
   | 'heavy-hit'
+  | 'road-hurt'
   | DuelEvent
   | HazardEvent
   | KeyEvent
@@ -83,6 +86,12 @@ export class Simulation {
   private dialogueRest: Dialogue[] = [];
   /** 떼어 내 꿈틀거리는 꼬리. 방을 다시 만들 때 사라진다. */
   severed: SeveredTail[] = [];
+  /**
+   * 길의 체력(config의 road.health, PLAN 2.3). 경비 몬스터의 밀치기와 구르는 바위에 맞으면 깎이고, 저장 지점을 처음 지날 때와 회귀한 뒤에
+   * 다시 꽉 찬다. 방을 다시 만들어도(맞아서 장면 입구로 돌아가도) 남는다. 다 깎이면 쓰러진다(Hazards.collapse). 화면에는 띄우지 않고
+   * 위기 단계(danger)로만 알린다.
+   */
+  roadHealth: number;
   tori!: Tori;
   controller!: TailController;
   strikes!: Strikes;
@@ -141,6 +150,7 @@ export class Simulation {
     this.fullSections = config.tail.sections;
     this.state = createGameState({ sectionsLeft: config.tail.sections, ...initial, room: roomData.number });
     this.checkpoint = takeCheckpoint(this.state);
+    this.roadHealth = config.road.health;
     this.build(roomData.spawn);
   }
 
@@ -216,9 +226,31 @@ export class Simulation {
     return this.room.duels.find((duel) => duel.active || duel.phase === 'cut' || duel.phase === 'lost') ?? null;
   }
 
-  /** 결투에서 지거나, #2에서 깔린 채 심판이 다 셀 때까지 자르지 않아(hazard.firstCutCounted) 탈락했는지. 배드엔딩 화면을 띄운다(PLAN 7.6). */
+  /**
+   * 탈락했는지. 첫 전투에서 쓰러진 채, 길에서 쓰러진 채(road.health), #2에서 깔린 채(hazard.firstCutCounted) 심판이 다 셀 때까지
+   * 자르지 않았을 때다. 빠른 엔딩 화면을 띄운다(PLAN 2.2, 7.6).
+   */
   get eliminated(): boolean {
-    return this.room.duels.some((duel) => duel.phase === 'lost' && !duel.data.finale) || this.room.hazards.lost;
+    return this.eliminatedOn !== null;
+  }
+
+  /** 탈락한 자리. 길에서 쓰러졌으면 road, 첫 전투에서 쓰러졌으면 duel이다. 빠른 엔딩의 글이 자리마다 다르다(config/dialogue.ts). */
+  get eliminatedOn(): EarlyEndingKind | null {
+    if (this.room.hazards.lost) return 'road';
+    return this.room.duels.some((duel) => duel.phase === 'lost' && !duel.data.finale) ? 'duel' : null;
+  }
+
+  /**
+   * 토리의 위기 단계(PLAN 2.3의 [결정]). 남은 체력 비율이 crisis.warnBelow 아래면 1, dangerBelow 아래면 2다. 싸우는 동안에는 싸움의
+   * 체력을, 길에서는 길의 체력을 본다. 그리기 쪽이 화면 가장자리를 붉게 칠한다. 설정(crisis.enabled)을 끄면 늘 0이다.
+   */
+  get danger(): CrisisStage {
+    const { crisis, road } = this.config;
+    if (!crisis.enabled) return 0;
+    const duel = this.room.duels.find((each) => each.active);
+    const onRoad = road.health > 0 ? Math.min(1, this.roadHealth / road.health) : 1;
+    const ratio = duel ? duel.toriHealth / duel.toriMaxHealth : onRoad;
+    return crisisStage(ratio, crisis.warnBelow, crisis.dangerBelow);
   }
 
   /** 디버그 그리기용 Rapier 월드 */
@@ -304,6 +336,7 @@ export class Simulation {
     this.state = createGameState(arrival);
     const saved = savedArrival(this.roomData, number, this.fullSections);
     this.checkpoint = takeCheckpoint(createGameState(saved ?? { room: this.roomData.number }));
+    this.roadHealth = this.config.road.health;
     this.stepper.reset();
     this.rebuildWorld(this.entryOf(scene), scene.entry.facing);
     return true;
@@ -320,6 +353,7 @@ export class Simulation {
     this.fullSections = this.config.tail.sections;
     this.state = createGameState({ sectionsLeft: this.fullSections, room: this.roomData.number });
     this.checkpoint = takeCheckpoint(this.state);
+    this.roadHealth = this.config.road.health;
     this.stepper.reset();
     this.rebuildWorld(this.roomData.spawn);
   }
@@ -378,9 +412,13 @@ export class Simulation {
     this.handleTalk(input);
     this.stepDuels(input);
     if (!this.sequence.active && !this.waking) {
-      // 밀치기에 맞으면 바위에 맞았을 때처럼 장면 입구로 돌아간다(config의 guard.sendBack)
-      const back = this.room.guards.act(this.tori, this.config);
-      if (back !== null) this.room.hazards.sendBack(back);
+      // 밀치기에 맞으면 길의 체력이 깎이고(road.guardDamage), 바위에 맞았을 때처럼 장면 입구로 돌아간다(config의 guard.sendBack).
+      // 체력이 다 깎여 쓰러졌으면 돌아가지 않는다(Hazards.sendBack이 넘긴다)
+      const shove = this.room.guards.act(this.tori, this.config);
+      if (shove) {
+        this.hurtOnRoad(this.config.road.guardDamage, shove.side);
+        if (shove.back !== null) this.room.hazards.sendBack(shove.back);
+      }
     }
     if (this.room.hazards.beforeStep(this.tori, input, canCut(this.state))) this.cutTail();
     this.room.releaseHanging(this.tori.position.x);
@@ -421,7 +459,12 @@ export class Simulation {
     this.hitStop(config, tori.weapon);
     for (const duel of this.room.duels) duel.afterStep(tori, this.state);
     this.duelLines();
-    if (!this.sequence.active) this.room.hazards.afterStep(tori);
+    if (!this.sequence.active) {
+      this.room.hazards.afterStep(tori);
+      // 구르는 바위에 맞았으면 길의 체력이 깎인다(road.boulderDamage). 다 깎이면 입구로 돌아가지 않고 쓰러진다
+      const struck = this.room.hazards.takeStruck();
+      if (struck !== null) this.hurtOnRoad(config.road.boulderDamage, struck);
+    }
     if (!this.sequence.active) this.room.keys.step(tori.position, this.state, config);
     this.passSavePoints();
     this.advanceWake();
@@ -533,7 +576,21 @@ export class Simulation {
       if (state.checkpoints.includes(scene.number) || !inSaveArea(scene, center)) continue;
       state.checkpoints.push(scene.number);
       this.checkpoint = takeCheckpoint(state);
+      // 저장 지점을 처음 지나면 길의 체력이 다시 꽉 찬다(PLAN 2.3)
+      this.roadHealth = this.config.road.health;
     }
+  }
+
+  /**
+   * 길에서 맞았다. 길의 체력을 amount만큼 깎고, 다 깎이면 쓰러뜨린다(PLAN 2.3). 길에 체력이 없으면(road.health가 0) 아무 일도 없다.
+   * side는 밀려난 쪽이다. 첫 전투와 보스전의 체력은 결투가 따로 센다(sim/duel.ts).
+   */
+  private hurtOnRoad(amount: number, side: number): void {
+    const { road } = this.config;
+    if (road.health <= 0 || amount <= 0 || this.room.hazards.collapsed) return;
+    this.roadHealth = Math.max(0, Math.min(this.roadHealth, road.health) - amount);
+    this.events.push('road-hurt');
+    if (this.roadHealth <= 0) this.room.hazards.collapse(this.tori, side);
   }
 
 
@@ -632,6 +689,7 @@ export class Simulation {
   private finishRewind(): void {
     this.sequence.stop();
     rewindState(this.state, this.checkpoint);
+    this.roadHealth = this.config.road.health;
     this.backToCheckpoint();
   }
 
@@ -641,6 +699,7 @@ export class Simulation {
    */
   private retry(): void {
     restoreCheckpoint(this.state, this.checkpoint);
+    this.roadHealth = this.config.road.health;
     this.backToCheckpoint();
   }
 

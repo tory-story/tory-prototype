@@ -16,6 +16,12 @@ export type GuardEvent = 'guard-hit' | 'guard-block' | 'guard-shove' | 'guard-do
 /** 꼬리 타격 한 번의 결과. 맞았다, 방어구에 튕겼다. 치지 않았으면 null이다. */
 export type GuardStrike = 'hit' | 'blocked' | null;
 
+/** 이번 스텝에 맞은 밀치기. side는 토리가 밀려난 쪽이고, back은 돌아갈 장면 번호다(없으면 밀려나기만 한다). */
+export interface GuardShove {
+  side: 1 | -1;
+  back: number | null;
+}
+
 /** 서 있기 → 밀칠 예고 → 밀친 뒤 쉬기 → 서 있기로 돈다. 체력이 다하면 쓰러진다. */
 export type GuardPhase = 'idle' | 'windup' | 'recover' | 'down';
 
@@ -161,17 +167,20 @@ export class Guards {
   }
 
   /**
-   * 물리 스텝 직전. 몬스터마다 밀칠 예고를 하고 밀쳐 낸다. 밀치기에 맞은 토리가 장면 입구로 돌아가야 하면(config의 guard.sendBack)
-   * 그 장면 번호를 준다. 돌려보내는 것은 Simulation이 바위와 같은 길(Hazards.sendBack)로 한다.
+   * 물리 스텝 직전. 몬스터마다 밀칠 예고를 하고 밀쳐 낸다. 밀치기가 맞았으면 토리가 밀려난 쪽과, 장면 입구로 돌아가야 하면
+   * (config의 guard.sendBack) 그 장면 번호를 준다. 길의 체력을 깎는 것과 돌려보내는 것(바위와 같은 길인 Hazards.sendBack)은
+   * Simulation이 한다.
    */
-  act(tori: Tori, config: GameConfig): number | null {
+  act(tori: Tori, config: GameConfig): GuardShove | null {
+    let side: 1 | -1 | null = null;
     let back: number | null = null;
     for (const guard of this.list) {
       if (!guard.act(tori, config)) continue;
       this.emit('guard-shove');
+      side = guard.data.facing;
       if (config.guard.sendBack && guard.data.scene !== undefined) back = guard.data.scene;
     }
-    return back;
+    return side === null ? null : { side, back };
   }
 
   /** 몬스터마다 남은 체력. 방을 다시 만들어도 깎인 체력을 이어 가려고 Simulation이 쓴다(config의 guard.healOnReturn). */

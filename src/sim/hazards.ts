@@ -30,6 +30,7 @@ export type HazardEvent =
   | 'boulder-hit'
   | 'pinned'
   | 'struggle'
+  | 'down'
   | 'launcher-shot'
   | 'vine-cut'
   | 'vine-bind';
@@ -228,6 +229,10 @@ export class Hazards {
   private countElapsed = 0;
   /** 심판이 다 세도록 자르지 않아 탈락했는지 */
   lost = false;
+  /** 길의 체력이 다 깎여 쓰러져 있는지(road.health, PLAN 2.3). 심판이 세는 동안 연타하면 게이지가 차서 꼬리를 자른다. */
+  collapsed = false;
+  /** 이번 스텝에 토리를 밀어낸 바위가 굴러가던 쪽. Simulation이 길의 체력을 깎으며 꺼내 간다(takeStruck). */
+  private struck: number | null = null;
   /** 바위에 맞아 돌아갈 장면. 돌아가기 전까지 화면이 어두워진다. */
   returnScene: number | null = null;
   /** 바위에 맞은 뒤 지난 시간 */
@@ -276,12 +281,13 @@ export class Hazards {
    * 정리의 #2는 묶이고 바위가 굴러오는 "피할 수 없는 상황"에 표시가 뜨고 그때 자른다고 적었다(PLAN 2.2).
    */
   get mashing(): boolean {
-    return this.pinnedBy !== null || (this.config.hazard.firstCutWhileBound && this.firstBind);
+    if (this.lost) return false;
+    return this.pinnedBy !== null || this.collapsed || (this.config.hazard.firstCutWhileBound && this.firstBind);
   }
 
-  /** 입력을 모두 막아야 하는지(깔렸거나, 바위에 맞아 입구로 돌아가는 중) */
+  /** 입력을 모두 막아야 하는지(깔렸거나, 길에서 쓰러졌거나, 바위에 맞아 입구로 돌아가는 중) */
   get holdsTori(): boolean {
-    return this.pinnedBy !== null || this.returnScene !== null;
+    return this.pinnedBy !== null || this.collapsed || this.returnScene !== null;
   }
 
   /** 입구로 돌아갈 때가 됐는지. Simulation이 스텝 끝에서 보고 방을 다시 만든다. */
@@ -291,12 +297,38 @@ export class Hazards {
 
   /**
    * 길의 다른 것(경비 몬스터의 밀치기)에 맞아 바위에 맞았을 때처럼 장면 입구로 돌아간다. 화면이 어두워지는 동안 입력을 막고,
-   * returnSeconds 뒤에 Simulation이 방을 다시 만든다. 이미 돌아가는 중이면 그대로 둔다.
+   * returnSeconds 뒤에 Simulation이 방을 다시 만든다. 이미 돌아가는 중이면 그대로 두고, 길에서 쓰러졌으면 돌아가지 않는다.
    */
   sendBack(scene: number): void {
-    if (this.returnScene !== null) return;
+    if (this.returnScene !== null || this.collapsed) return;
     this.returnScene = scene;
     this.returnElapsed = 0;
+  }
+
+  /** 이번 스텝에 구르는 바위가 토리를 밀어냈으면 바위가 굴러가던 쪽을 주고 지운다. 아니면 null이다. */
+  takeStruck(): number | null {
+    const side = this.struck;
+    this.struck = null;
+    return side;
+  }
+
+  /**
+   * 길의 체력이 다 깎여 쓰러진다(road.health, PLAN 2.3). 첫 전투에서 쓰러졌을 때처럼 배를 위로 하고 눕고, 심판이 세는 동안 E를 연타하면
+   * 게이지가 차서 꼬리를 자른다(자르는 것은 Simulation이 한다). 다 세도록 자르지 않으면 탈락이고 빠른 엔딩으로 간다.
+   * road.cutWhenDown을 끄면 쓰러지자마자 탈락이다. 입구로 돌아가던 중이면 돌아가지 않는다. side는 밀려난 쪽이다.
+   */
+  collapse(tori: Tori, side: number): void {
+    if (this.collapsed) return;
+    for (const trap of this.traps) this.release(trap);
+    this.vineBind = 0;
+    this.returnScene = null;
+    this.collapsed = true;
+    this.countElapsed = 0;
+    this.gauge.reset();
+    tori.motion.stopDash();
+    tori.knockDown(side);
+    if (!this.config.road.cutWhenDown) this.lost = true;
+    this.emit('down');
   }
 
   /**
@@ -322,7 +354,7 @@ export class Hazards {
 
   /** 물리 스텝 직후. 날아가는 덩굴과 굴러가는 바위가 토리의 몸통이나 머리에 닿았는지 본다. */
   afterStep(tori: Tori): void {
-    if (this.pinnedBy || this.returnScene !== null) return;
+    if (this.pinnedBy || this.collapsed || this.returnScene !== null) return;
     this.hitVines(tori);
     for (const boulder of this.boulders) {
       if (boulder.phase !== 'rolling' || !touches(tori, boulder)) continue;
@@ -493,24 +525,32 @@ export class Hazards {
     tori.knockback(boulder.data.direction, hazard.hitPush, hazard.hitLift);
     this.returnScene = boulder.data.scene;
     this.returnElapsed = 0;
+    this.struck = boulder.data.direction;
     this.emit('boulder-hit');
   }
 
-  /** 심판 카운트(1부터). 세지 않으면 null이다. 결투의 카운트와 같은 값으로 센다. 깔린 뒤에만 센다. */
+  /** 심판이 세는 때인지. 길에서 쓰러졌으면 늘 세고, 바위에 깔렸으면 설정(hazard.firstCutCounted)을 켰을 때만 센다. */
+  private get counted(): boolean {
+    return this.collapsed || (this.config.hazard.firstCutCounted && this.pinnedBy !== null);
+  }
+
+  /** 심판 카운트(1부터). 세지 않으면 null이다. 결투의 카운트와 같은 값으로 센다. 쓰러지거나 깔린 뒤에만 센다. */
   get count(): number | null {
-    if (!this.config.hazard.firstCutCounted || !this.pinnedBy || this.cut || this.lost) return null;
+    if (!this.counted || this.cut || this.lost) return null;
     const { countSeconds, countTo } = this.config.duel;
     return Math.min(countTo, Math.floor(this.countElapsed / Math.max(countSeconds, FIXED_DT)) + 1);
   }
 
   /**
-   * 첫 절단의 덫에 묶였거나 바위에 깔려 있을 때. 연타하면 게이지가 차고, 다 차면 true를 준다. 심판 카운트는 없다(PLAN 2.2).
+   * 첫 절단의 덫에 묶였거나 바위에 깔렸거나 길에서 쓰러져 있을 때. 연타하면 게이지가 차고, 다 차면 true를 준다.
+   * 첫 절단에는 심판 카운트가 없고(PLAN 2.2), 길에서 쓰러졌을 때는 결투처럼 센다. 다 세면 탈락이다.
    * 깔렸는데 자를 구간이 없으면 게이지가 차지 않으므로, 잠시 뒤 장면 입구로 돌려보내 갇히지 않게 한다.
+   * 쓰러졌는데 자를 구간이 없으면 결투에서처럼 카운트가 끝나 탈락한다.
    */
   private struggle(tori: Tori, input: InputState, canCut: boolean): boolean {
     if (this.lost) return false;
     const { hazard, duel } = this.config;
-    if (hazard.firstCutCounted && this.pinnedBy) {
+    if (this.counted) {
       this.countElapsed += FIXED_DT;
       const { countSeconds, countTo } = duel;
       if (this.countElapsed + 1e-9 >= countTo * countSeconds) {
@@ -519,7 +559,7 @@ export class Hazards {
       }
     }
     // 첫 절단(묶였을 때와 그 바위에 깔렸을 때)은 바위가 닿기 전에 다 채울 수 있게 한 번에 차는 양이 따로 있다
-    const first = this.pinnedBy ? this.pinnedBy.first : true;
+    const first = this.collapsed ? false : this.pinnedBy ? this.pinnedBy.first : true;
     const full = this.gauge.step(input, this.config, canCut, first ? hazard.firstCutPerInput : duel.strugglePerInput);
     if (this.gauge.pulses > 0) {
       tori.struggle(this.gauge.count % 2 === 0 ? 1 : -1);

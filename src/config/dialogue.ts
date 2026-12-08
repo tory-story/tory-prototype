@@ -136,3 +136,33 @@ export const ENDINGS: readonly EndingData[] = [
 export function endingsFor(side: EndingSide): readonly EndingData[] {
   return ENDINGS.filter((ending) => ending.side === side);
 }
+
+/** 탈락한 자리. 길(덫, 바위, 경비 몬스터)에서 쓰러져 자르지 않았으면 road, 첫 전투에서 그랬으면 duel이다(PLAN 2.2). */
+export type EarlyEndingKind = 'road' | 'duel';
+
+/**
+ * 탈락했을 때의 빠른 엔딩 하나(PLAN 2.2). title이 큰 글씨로 깜빡인 뒤 화면이 어두워지고, story가 뜨고, 그 뒤에 note가 흰 글씨로 뜬다.
+ * note가 비어 있으면 띄우지 않는다.
+ */
+export interface EarlyEndingData {
+  title: string;
+  story: string;
+  note: string;
+}
+
+/**
+ * 빠른 엔딩의 글. 기획 담당이 2026-12-08에 피그마의 답글(#2와 전체)에 적은 글을 그대로 옮겼다. "약간 이런 느낌 어떤가요"라고 물으며 적은
+ * 초안이라, 글이 정해지면 이 줄만 바꾼다. 제목은 답글에 소문자로 적혀 있고, 화면에서는 스타일로 대문자로 띄운다.
+ * 답글에 있는 사이렌 소리와 흐린 병원 장면은 소리와 그림이 올 때까지 없다.
+ * 첫 전투에서 쓰러진 뒤 자르지 않았을 때의 글은 정리에 없다. 길의 글은 "참전하지 못하여"라 그 자리에 맞지 않아서 자리표시로 둔다
+ * (CLAUDE.md의 반드시 지킬 것 1번).
+ */
+export const EARLY_ENDINGS: Record<EarlyEndingKind, EarlyEndingData> = {
+  road: {
+    title: 'game over',
+    story:
+      '토리는 중상을 입었지만, 그 뒤로 빠르게 회복되었고 비록 부상 때문에 드라코 게임은 참전하지 못하여 날개는 얻지 못했지만 지금 삶에 충분히 만족하고 행복을 느끼며 남은 생을 보냈다',
+    note: "우린 매번 더 나은 선택을 할걸.. 하고 과거를 후회합니다. 하지만 지금도 충분히 괜찮은 삶이고, 여러분이 살고 있는 ‘지금'에 충실하세요!!",
+  },
+  duel: { title: 'game over', story: '배드엔딩 글 1', note: '' },
+};

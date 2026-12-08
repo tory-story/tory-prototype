@@ -258,6 +258,8 @@ describe('#8의 첫 전투', () => {
     run.seconds(DEFAULTS.duel.countTo * DEFAULTS.duel.countSeconds + 0.5);
     expect(run.duel.phase).toBe('lost');
     expect(run.sim.eliminated).toBe(true);
+    // 첫 전투에서 탈락했을 때의 글은 정리에 없어 자리표시가 뜬다(config/dialogue.ts의 EARLY_ENDINGS.duel)
+    expect(run.sim.eliminatedOn).toBe('duel');
     expect(run.events).not.toContain('cut');
   });
 
