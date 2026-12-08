@@ -1,15 +1,14 @@
 import { DEMO, surveyLink } from '../config/demo';
-import { endingsFor, TALKER_NAMES } from '../config/dialogue';
-import type { EndingData, EndingSide } from '../config/dialogue';
+import { EARLY_ENDINGS, endingsFor, TALKER_NAMES } from '../config/dialogue';
+import type { EarlyEndingKind, EndingData, EndingSide } from '../config/dialogue';
 import type { Scheme } from '../config/presets';
+import type { CrisisStage } from '../sim/crisis';
 import type { Dialogue } from '../sim/talker';
 import type { SystemCommands } from '../view/inputReader';
 import { commonKeys, keyList, SCHEME_GUIDES, systemKeys } from './controlsGuide';
 import { button as makeButton, element } from './dom';
 
 const TOAST_MS = 2500;
-/** 탈락했을 때의 글. 엔딩 글은 기획이 정하므로 자리표시다(CLAUDE.md의 반드시 지킬 것 1번). */
-const BAD_ENDING_TEXT = '배드엔딩 글 1';
 
 /**
  * 전광판에 띄울 것. 앞이 토리, 뒤가 상대다. 체력(0~1)은 개발자가 튜닝 패널에서 켤 때만 있다(duel.healthBars).
@@ -47,11 +46,14 @@ export class Hud {
   private readonly boardFills = [element('div', 'score-fill'), element('div', 'score-fill')] as const;
   private readonly boardBars = [element('div', 'score-bar'), element('div', 'score-bar')] as const;
   private readonly count = element('div', 'referee-count');
-  private readonly ending = element('div', 'bad-ending');
+  private readonly danger = element('div', 'danger');
+  private readonly ending = element('div', 'bad-ending early');
   private readonly finale = element('div', 'bad-ending finale');
   private readonly commands: SystemCommands;
   /** 띄운 엔딩 화면의 쪽. 고른 뒤에도 같은 쪽이면 다시 그리지 않는다. */
   private shownFinale: EndingSide | null = null;
+  private shownEnding: EarlyEndingKind | null = null;
+  private shownDanger: CrisisStage = 0;
   private shownDialogue: Dialogue | null = null;
   private shownBoard = '';
   private shownCount: number | null = null;
@@ -114,12 +116,15 @@ export class Hud {
     // 심판 카운트는 숫자 하나만 크게 띄운다(PLAN 7.6)
     this.count.hidden = true;
     this.count.setAttribute('aria-live', 'assertive');
-    this.ending.append(element('p', '', BAD_ENDING_TEXT), makeButton('처음부터', 'hud-button', () => commands.restartRoom()));
     this.ending.hidden = true;
+    this.ending.setAttribute('aria-live', 'polite');
+    // 붉은 가장자리는 보기만 하는 장식이라 화면 읽기 프로그램에는 알리지 않는다
+    this.danger.setAttribute('aria-hidden', 'true');
     this.finale.hidden = true;
     this.finale.setAttribute('aria-live', 'polite');
 
     root.replaceChildren(
+      this.danger,
       bar,
       this.board,
       this.count,
@@ -161,10 +166,38 @@ export class Hud {
     this.count.classList.add('pop');
   }
 
-  /** 탈락했을 때의 배드엔딩 화면(PLAN 7.6). 3단계 전까지는 자리표시 글과 처음부터 단추만 둔다. */
-  showEnding(shown: boolean): void {
-    if (this.ending.hidden !== shown) return;
-    this.ending.hidden = !shown;
+  /**
+   * 토리의 위기 단계(PLAN 2.3). 1이면 화면 가장자리가 옅게 붉어지고, 2면 짙어져 천천히 뛴다. 0이면 걷힌다.
+   * 프레임마다 불러도 단계가 바뀔 때만 고친다.
+   */
+  showDanger(stage: CrisisStage): void {
+    if (stage === this.shownDanger) return;
+    this.shownDanger = stage;
+    this.danger.dataset.stage = String(stage);
+  }
+
+  /**
+   * 탈락했을 때의 빠른 엔딩 화면(PLAN 2.2, 7.6). 제목이 큰 글씨로 깜빡인 뒤 화면이 어두워지고, 글과 "처음부터" 단추가 차례로 뜬다.
+   * 차례는 style.css의 .early 아래에 있다. kind가 null이면 닫는다. 프레임마다 불러도 바뀔 때만 다시 그린다.
+   */
+  showEnding(kind: EarlyEndingKind | null): void {
+    if (kind === this.shownEnding) return;
+    this.shownEnding = kind;
+    this.ending.hidden = kind === null;
+    if (!kind) {
+      this.ending.replaceChildren();
+      return;
+    }
+    const { title, story, note } = EARLY_ENDINGS[kind];
+    const restart = makeButton('처음부터', 'hud-button early-restart', () => this.commands.restartRoom());
+    // 단추가 다 뜬 뒤에 포커스를 줘서, 뜨기 전에 누르고 있던 키로 눌리지 않게 한다
+    restart.addEventListener('animationend', () => restart.focus(), { once: true });
+    const text = element('div', 'early-text');
+    text.append(element('p', 'early-story', story));
+    if (note) text.append(element('p', 'early-note', note));
+    // 흰 글씨의 글이 있으면 단추는 그 글과 함께 뜬다(style.css의 --early-last-at)
+    this.ending.classList.toggle('has-note', note !== '');
+    this.ending.replaceChildren(element('p', 'early-title', title), text, restart);
   }
 
   /**

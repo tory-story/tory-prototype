@@ -235,7 +235,7 @@ export class RoomScene extends Phaser.Scene {
     const camera = this.cameras.main;
     for (const event of this.sim.drainEvents()) {
       if (event === 'cut') camera.shake(CUT_SHAKE.ms, CUT_SHAKE.intensity);
-      else if (event === 'tori-hurt' || event === 'boulder-hit') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
+      else if (event === 'tori-hurt' || event === 'boulder-hit' || event === 'road-hurt') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
       else if (event === 'heavy-hit') camera.shake(HEAVY_HIT_SHAKE.ms, HEAVY_HIT_SHAKE.intensity);
       else if (event === 'down') camera.shake(DOWN_SHAKE.ms, DOWN_SHAKE.intensity);
       else if (event === 'pinned' || event === 'event-land' || event === 'guard-down' || event === 'wall-open')
@@ -244,9 +244,9 @@ export class RoomScene extends Phaser.Scene {
     }
   }
 
-  /** 결투 중에는 전광판을, 쓰러져 있으면 심판 카운트를, 탈락하면 배드엔딩 화면을 띄운다 */
+  /** 결투 중에는 전광판을, 쓰러져 있으면 심판 카운트를, 탈락하면 빠른 엔딩 화면을 띄운다. 체력이 줄면 화면 가장자리를 붉게 한다. */
   private showDuel(): void {
-    const { duel, eliminated } = this.sim;
+    const { duel } = this.sim;
     const board = duel?.active
       ? {
           numbers: duel.data.numbers,
@@ -258,7 +258,8 @@ export class RoomScene extends Phaser.Scene {
       : null;
     this.hud.showScoreboard(board);
     this.hud.showCount(duel?.count ?? this.sim.hazards.count);
-    this.hud.showEnding(eliminated);
+    this.hud.showEnding(this.sim.eliminatedOn);
+    this.hud.showDanger(this.sim.danger);
   }
 
   /** 엔딩이 정해지고 잠깐 뒤에 엔딩의 선택지를 띄운다(PLAN 10절 묶음 하). 화면이 떠 있으면 true를 준다. */

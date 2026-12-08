@@ -2,10 +2,13 @@ import type Phaser from 'phaser';
 import type { GameConfig } from '../config/defaults';
 import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
+import { crisisStage } from '../sim/crisis';
+import type { CrisisStage } from '../sim/crisis';
 import type { Duel } from '../sim/duel';
 import type { Box, Opponent } from '../sim/opponent';
 import type { Simulation } from '../sim/simulation';
 import { SILHOUETTE } from './backdrops';
+import { strokeLine } from './hazardView';
 import { drawMashMark, PULSE_SECONDS } from './mashMark';
 
 /**
@@ -46,6 +49,39 @@ const FLASH_SECONDS = 0.1;
  * 어느 무기의 독인지 글 없이 이어진다. 예고의 주황 깜빡임과 맞았을 때의 하양이 먼저다(PLAN 10절 "싸움의 압박과 손맛" 2단계).
  */
 const POISON = { color: 0x9dff5c, hz: 3, share: 0.4 };
+/**
+ * 체력바 대신 상대의 겉모습으로 남은 체력을 알린다(PLAN 2.3의 [결정]). 체력이 crisis.foeWornBelow 아래로 내려가면 가슴의 방어구에 금이 가고,
+ * foeBrokenBelow 아래로 내려가면 방어구의 앞쪽이 떨어져 나가고 금이 온몸으로 번지며, 서 있는 동안 몸이 좌우로 흔들린다.
+ * 점은 몸의 폭과 높이에 대한 비율이다(가운데가 0, 바라보는 쪽이 +x, 아래가 +y). 그림이 올 때까지의 자리표시다.
+ */
+const WEAR = {
+  /** 금의 굵기(m). 어두운 금의 아래에 밝은 줄을 겹쳐 금의 턱을 만든다 */
+  width: 0.03,
+  /** 1단계부터 있는 금 */
+  worn: [
+    [[0.5, -0.27], [0.3, -0.2], [0.36, -0.1], [0.14, -0.03], [0.2, 0.07]],
+    [[0.3, -0.2], [0.1, -0.24]],
+  ],
+  /** 2단계에 더해지는 금 */
+  broken: [
+    [[-0.5, -0.4], [-0.28, -0.35], [-0.34, -0.24], [-0.12, -0.19]],
+    [[0.14, -0.03], [-0.06, 0.1], [0.04, 0.2], [-0.18, 0.3], [-0.1, 0.42]],
+    [[0.04, 0.2], [0.26, 0.27]],
+  ],
+  /** 2단계에 방어구에서 떨어져 나간 조각의 자리. 몸의 색으로 덮는다 */
+  chip: [[0.5, -0.3], [0.26, -0.3], [0.18, -0.17], [0.3, -0.05], [0.5, -0.05]],
+  /** 2단계에 서 있는 동안 머리가 좌우로 흔들리는 폭(m)과 빠르기(1초에 몇 번) */
+  sway: 0.05,
+  swayHz: 1.4,
+} satisfies {
+  width: number;
+  worn: readonly WearLine[];
+  broken: readonly WearLine[];
+  chip: WearLine;
+  sway: number;
+  swayHz: number;
+};
+type WearLine = readonly (readonly [number, number])[];
 const DEPTH = { wall: -6, foe: 4, gauge: 48 };
 
 /** 결투장의 벽, 상대, 버둥거림 게이지를 그린다. 방을 다시 만들면 새로 만든다. */
@@ -100,7 +136,9 @@ export class DuelView {
     this.flash.set(duel, flash);
 
     const colors = foe.kind === 'boss' ? BOSS_COLORS : FOE_COLORS;
-    const { lean, crouch, color } = this.look(foe, colors);
+    const { crisis } = this.config;
+    const wear = crisis.enabled ? crisisStage(foe.health / foe.maxHealth, crisis.foeWornBelow, crisis.foeBrokenBelow) : 0;
+    const { lean, crouch, color } = this.look(foe, colors, wear);
     const place = posePlacer(this.sim.poseOf(foe.body), foe, lean, crouch);
     const g = this.foes;
     const { width: w, height: h, facing } = foe;
@@ -108,21 +146,51 @@ export class DuelView {
     g.fillStyle(colors.edge);
     fillPolygon(g, [place(-ew, eh), place(ew, eh), place(ew, -eh), place(-ew, -eh)]);
     const poisonOn = foe.poisoned > 0 && color !== colors.warn && (this.time * POISON.hz) % 1 < POISON.share;
-    g.fillStyle(flash.left > 0 ? colors.hurt : poisonOn ? POISON.color : color);
+    const fill = flash.left > 0 ? colors.hurt : poisonOn ? POISON.color : color;
+    g.fillStyle(fill);
     fillPolygon(g, [place(-w / 2, h / 2), place(w / 2, h / 2), place(w / 2, -h / 2), place(-w / 2, -h / 2)]);
     // 방어구를 두른 가슴
     if (!foe.defeated) {
       g.fillStyle(colors.armor);
       fillPolygon(g, [place(-w / 2, -h * 0.05), place(w / 2, -h * 0.05), place(w / 2, -h * 0.3), place(-w / 2, -h * 0.3)]);
     }
+    this.drawWear(foe, wear, place, fill, colors);
     // 바라보는 쪽의 눈
     const eye = place(facing * w * 0.28, -h / 2 + 0.2);
     g.fillStyle(colors.eye).fillCircle(eye.x, eye.y, toPx(0.05));
     this.drawArm(foe, place);
   }
 
-  /** 단계마다의 자세와 색. 예고 동안 색이 깜빡이고, 끝으로 갈수록 더 웅크리고 젖힌다. */
-  private look(foe: Opponent, colors: typeof FOE_COLORS): { lean: number; crouch: number; color: number } {
+  /** 남은 체력에 따라 몸에 가는 금. 2단계에는 방어구의 앞쪽 조각이 떨어져 나간 자리를 그 순간의 몸 색(fill)으로 덮는다. */
+  private drawWear(
+    foe: Opponent,
+    wear: CrisisStage,
+    place: (x: number, y: number) => Point,
+    fill: number,
+    colors: typeof FOE_COLORS,
+  ): void {
+    if (wear === 0) return;
+    const g = this.foes;
+    const { width: w, height: h, facing } = foe;
+    const at = ([x, y]: readonly [number, number], drop = 0): Point => place(facing * x * w, y * h + drop);
+    if (wear === 2 && !foe.defeated) {
+      g.fillStyle(fill);
+      fillPolygon(g, WEAR.chip.map((point) => at(point)));
+    }
+    for (const crack of wear === 2 ? [...WEAR.worn, ...WEAR.broken] : WEAR.worn) {
+      // 금의 아래쪽 턱이 빛을 받는다. 밝은 줄을 먼저 긋고 어두운 금을 그 위에 긋는다
+      g.lineStyle(toPx(WEAR.width * 0.6), colors.open, 0.7);
+      strokeLine(g, crack.map((point) => at(point, WEAR.width * 0.7)));
+      g.lineStyle(toPx(WEAR.width), colors.edge, 1);
+      strokeLine(g, crack.map((point) => at(point)));
+    }
+  }
+
+  /**
+   * 단계마다의 자세와 색. 예고 동안 색이 깜빡이고, 끝으로 갈수록 더 웅크리고 젖힌다.
+   * 금이 2단계(wear)면 서 있거나 걷는 동안 머리가 좌우로 흔들린다. 예고와 공격의 자세는 그대로 둬서 읽는 데 방해하지 않는다.
+   */
+  private look(foe: Opponent, colors: typeof FOE_COLORS, wear: CrisisStage): { lean: number; crouch: number; color: number } {
     const { facing, phase, attack, elapsed } = foe;
     const FOE_COLORS = colors;
     switch (phase) {
@@ -152,8 +220,10 @@ export class DuelView {
       case 'defeated':
         return { lean: 0, crouch: 0, color: FOE_COLORS.fallen };
       // 거리를 벌리는 보스가 벽에 몰려 물러나지 못하면 빈틈과 같은 흐린 색이다
-      default:
-        return { lean: 0, crouch: 0, color: foe.cornered ? FOE_COLORS.open : FOE_COLORS.body };
+      default: {
+        const sway = wear === 2 ? Math.sin(this.time * WEAR.swayHz * Math.PI * 2) * WEAR.sway : 0;
+        return { lean: sway, crouch: 0, color: foe.cornered ? FOE_COLORS.open : FOE_COLORS.body };
+      }
     }
   }
 

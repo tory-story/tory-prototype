@@ -125,7 +125,7 @@ kbd {
 }
 
 /* 전체 맵 보기(디버그)가 열려 있는 동안 게임 화면 위의 것을 가린다. 알림과 버전은 남긴다. */
-.map-open > :is(.hud-bar, .hud-help, .dialogue, .scoreboard, .referee-count, .bad-ending, .hud-pause) {
+.map-open > :is(.hud-bar, .hud-help, .dialogue, .scoreboard, .referee-count, .bad-ending, .hud-pause, .danger) {
   display: none !important;
 }
 
@@ -345,7 +345,33 @@ kbd {
   }
 }
 
-/* 탈락했을 때의 배드엔딩 자리표시 화면 */
+/* 토리의 위기 표현(PLAN 2.3). 체력바 대신 화면 가장자리가 붉어진다. 1단계(체력 절반 아래)는 모서리의 불투명도가 약 0.35,
+   2단계(4분의 1 아래)는 0.56~0.7 사이를 1.1초마다 한 번 뛴다. 가운데 45%는 늘 비워 둬서 싸움을 가리지 않는다. */
+.danger {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(ellipse at center, rgb(190 24 28 / 0%) 45%, rgb(190 24 28 / 70%) 100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease-out;
+}
+
+.danger[data-stage='1'] {
+  opacity: 0.5;
+}
+
+.danger[data-stage='2'] {
+  opacity: 1;
+  animation: danger-beat 1.1s ease-in-out infinite;
+}
+
+@keyframes danger-beat {
+  50% {
+    opacity: 0.8;
+  }
+}
+
+/* 탈락 화면과 엔딩 화면이 함께 쓰는 틀 */
 .bad-ending {
   position: fixed;
   inset: 0;
@@ -374,6 +400,106 @@ kbd {
 .bad-ending .hud-button {
   padding: 8px 20px;
   font-size: 15px;
+}
+
+/* 탈락했을 때의 빠른 엔딩 화면(PLAN 2.2). 차례는 기획 담당의 답글(2026-12-08)을 따른다. 제목이 큰 글씨로 네 번 깜빡이고(2.4초),
+   화면이 검게 어두워지고(0.8초), 글이 뜨고, 2.5초 뒤에 흰 글씨의 글과 "처음부터" 단추가 뜬다. 흰 글씨의 글이 없으면 단추는 글과 함께 뜬다.
+   깜빡임은 1초에 두 번을 넘지 않게 한다(WCAG 2.3.1). 글이 화면보다 길면 위에서부터 보이고 스크롤된다. */
+.early {
+  --early-blink: 0.6s;
+  --early-blinks: 4;
+  --early-dark: 0.8s;
+  --early-note-after: 2.5s;
+  --early-title-end: calc(var(--early-blink) * var(--early-blinks));
+  --early-text-at: calc(var(--early-title-end) + var(--early-dark));
+  --early-last-at: var(--early-text-at);
+
+  justify-content: flex-start;
+  gap: 28px;
+  padding-top: 24px;
+  padding-bottom: 24px;
+  overflow-y: auto;
+  background: rgb(10 12 15 / 60%);
+  animation: early-dark var(--early-dark) ease-in var(--early-title-end) both;
+}
+
+.early.has-note {
+  --early-last-at: calc(var(--early-text-at) + var(--early-note-after));
+}
+
+@keyframes early-dark {
+  to {
+    background: #000000;
+  }
+}
+
+.bad-ending .early-title {
+  position: absolute;
+  top: 50%;
+  right: 20px;
+  left: 20px;
+  color: #ffffff;
+  font-size: clamp(40px, 12vw, 132px);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: translateY(-50%);
+  animation:
+    early-blink var(--early-blink) linear var(--early-blinks),
+    early-out var(--early-dark) ease-in var(--early-title-end) forwards;
+}
+
+@keyframes early-blink {
+  50%,
+  100% {
+    opacity: 0.15;
+  }
+}
+
+@keyframes early-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@keyframes early-in {
+  from {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+.early-text {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: min(100%, 36em);
+  margin-top: auto;
+  text-align: left;
+}
+
+.bad-ending .early-story,
+.bad-ending .early-note {
+  font-size: 18px;
+  line-height: 1.8;
+  animation: early-in 0.8s ease-out var(--early-text-at) both;
+}
+
+.bad-ending .early-story {
+  color: #c9d1d9;
+}
+
+.bad-ending .early-note {
+  color: #ffffff;
+  animation-delay: var(--early-last-at);
+}
+
+.bad-ending .early-restart {
+  margin-bottom: auto;
+  animation: early-in 0.8s ease-out var(--early-last-at) both;
 }
 
 /* 엔딩 화면(묶음 하). 배드엔딩 화면과 같은 틀에 선택지 단추 둘, 고른 엔딩의 글, 설문 단추와 열릴 주소를 둔다.
@@ -486,6 +612,15 @@ kbd {
 /* OS의 움직임 줄이기 설정이 켜져 있으면 깜빡이지 않고 그대로 둔다. */
 @media (prefers-reduced-motion: reduce) {
   .title-screen.ready .title-press {
+    animation: none;
+  }
+
+  /* 탈락 화면의 제목은 깜빡이지 않고 같은 시간 동안 떠 있다가 사라지고, 붉은 가장자리는 뛰지 않는다 */
+  .bad-ending .early-title {
+    animation: early-out var(--early-dark) ease-in var(--early-title-end) forwards;
+  }
+
+  .danger[data-stage='2'] {
     animation: none;
   }
 }
