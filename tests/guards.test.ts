@@ -355,15 +355,19 @@ describe('무기(묶음 거)', () => {
     return weapon;
   };
 
-  it('무기 넷이 정리의 장면(#4, #5, #7, #9)에 하나씩 있고 땅 위에 놓인다', () => {
+  it('무기 셋이 정리의 장면(#4, #5, #9)에 하나씩 있고 땅 위에 놓인다. #7의 빠른 무기는 2026-12-08에 뺐다', () => {
     const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', AFTER_CUT);
     hold(sim, 1, () => undefined);
-    const scenes = WEAPON_IDS.map((kind) => {
+    const kinds = (GI_SECTION.weapons ?? []).map(({ kind }) => kind);
+    expect(kinds).toEqual(['hidden', 'heavy', 'cutter']);
+    const scenes = kinds.map((kind) => {
       const { x, y } = weaponAt(kind);
       expect(sim.groundBelow(x, y - 0.05, 0.2)).not.toBeNull();
       return [4, 5, 6, 7, 8, 9, 10].find((scene) => arrivalState(GI_SECTION, scene + 1, FULL)?.weapon === kind);
     });
-    expect(scenes).toEqual([4, 5, 7, 9]);
+    expect(scenes).toEqual([4, 5, 9]);
+    // #8의 첫 전투에는 근접 강타 무기를 달고 간다
+    expect(arrivalState(GI_SECTION, 8, FULL)?.weapon).toBe('heavy');
     // #6에 오면 근접 강타 무기를 달고, 숨은 무기는 근접 강타 무기의 자리에 놓고 왔다
     const heavy = weaponAt('heavy');
     expect(arrivalState(GI_SECTION, 6, FULL)).toMatchObject({ weapon: 'heavy', weaponSpots: { hidden: { room: 5, x: heavy.x, y: heavy.y } } });
@@ -453,13 +457,15 @@ describe('무기(묶음 거)', () => {
   });
 
   it('회귀하면 저장한 때의 무기를 달고 있고, 저장한 뒤에 얻은 무기와 쓰러뜨린 몬스터는 처음 자리로 돌아온다', () => {
-    const quick = weaponAt('quick');
-    const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B');
+    // 빠른 무기는 방에서 뺐지만(2026-12-08) 값과 동작은 남아 있어, #7의 지붕에 다시 놓은 방으로 본다
+    const quick = { kind: 'quick', x: m(3700), y: m(-3238) } as const;
+    const room: RoomData = { ...GI_SECTION, weapons: [...(GI_SECTION.weapons ?? []), quick] };
+    const sim = new Simulation(cloneConfig(DEFAULTS), room, 'B');
     expect(sim.skipToScene(7)).toBe(true);
     expect(sim.state.weapon).toBe('heavy');
     // #7을 지나 빠른 무기를 집고 2를 쓰러뜨린 것으로 둔다
     sim.state.guardsDown.push(GUARD_2.id);
-    sim.enterRoom(GI_SECTION, { x: quick.x + 0.3, y: quick.y - 0.5 });
+    sim.enterRoom(room, { x: quick.x + 0.3, y: quick.y - 0.5 });
     hold(sim, 30, () => undefined);
     hold(sim, 2, (input, i) => (input.pressed.interact = i === 0));
     expect(sim.state.weapon).toBe('quick');
@@ -468,7 +474,7 @@ describe('무기(묶음 거)', () => {
     expect(sim.rewinding).toBe(false);
     expect(sim.state.weapon).toBe('heavy');
     expect(sim.tori.weapon.id).toBe('heavy');
-    expect(groundWeapons(GI_SECTION, sim.state)).toContainEqual({ kind: 'quick', x: quick.x, y: quick.y });
+    expect(groundWeapons(room, sim.state)).toContainEqual({ kind: 'quick', x: quick.x, y: quick.y });
     expect(sim.state.guardsDown).not.toContain(GUARD_2.id);
     expect(sim.guards.list.map(({ data }) => data.id)).toContain(GUARD_2.id);
   });

@@ -519,17 +519,17 @@ const DUELS: readonly DuelData[] = [
 ];
 
 /**
- * 무기 넷(PLAN 2.4, 2.8, 10절 묶음 거). 자리는 기획 담당이 맵 화면 위에 얹은 표시에서 어림한 값이고 모두 자리값이다.
+ * 길에 놓인 무기 셋(PLAN 2.4, 2.8, 10절 묶음 거). 자리는 기획 담당이 맵 화면 위에 얹은 표시에서 어림한 값이고 모두 자리값이다.
  * - 숨은 무기(#4): 큰 방을 오르는 임시 발판(GIANT_ROOM_RUNGS)의 맨 위 칸 가운데다. 정리의 표시(2460~3390, y -1001 근처)가 이 칸이다.
  * - 근접 강타 무기(#5): 등이 달린 방 바닥의 구멍(7226~7956) 건너편 바닥(7956~8459)의 가운데쯤이다. 구멍(4.9m)을 대시 점프로 건너 얻고, 대시 점프로 돌아온다.
- * - 빠른 무기(#7): 세로 통로 왼쪽 위 방의 지붕, 그림의 22%(3700)다.
+ * - 빠른 무기(#7)는 2026-12-08에 기획 담당이 빼기로 해서 방에 놓지 않는다(PLAN 11.7). 세로 통로 왼쪽 위 방의 지붕, 그림의 22%(3700)에
+ *   있었다. 무기의 값과 동작(config/weapons.ts, moves.ts)은 남겨 두어, 다시 넣으려면 아래에 { kind: 'quick', ...onGround(3700, -3238) }을 더한다.
  * - 덩굴을 끊는 무기(#9): 위층 복도 둘째 그림의 85%(13900)다.
  */
 const TOP_RUNG = GIANT_ROOM_RUNGS[GIANT_ROOM_RUNGS.length - 1];
 const WEAPONS: readonly WeaponData[] = [
   { kind: 'hidden', ...at((TOP_RUNG[0] + TOP_RUNG[1]) / 2, TOP_RUNG[2]) },
   { kind: 'heavy', ...onGround(8200, 738) },
-  { kind: 'quick', ...onGround(3700, -3238) },
   { kind: 'cutter', ...onGround(13900, UPPER_FLOOR) },
 ];
 
