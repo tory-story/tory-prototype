@@ -49,6 +49,13 @@ const BUBBLE_COLOR = 0xe8ecf0;
 const KEY_LOOK = { fill: 0xf2c14e, edge: 0x3a2a08, ring: 0.13, hole: 0.055, shaft: 0.34, thick: 0.07, lift: 0.55, bob: 0.06, hz: 0.8 };
 /** 열쇠 문의 색. 말을 걸어 여는 문과 갈리게 금색 띠를 두른다. */
 const KEY_DOOR_COLORS = { panel: 0x5a4a3a, frame: 0x2e241b, band: 0xf2c14e };
+/**
+ * 열쇠 문에 걸린 자물쇠(m). 두 띠 사이, 토리의 눈높이에 그린다. 놓인 열쇠와 같은 금색과 테라서 그 열쇠로 여는 문이라는 것이 보인다.
+ * 2026-12-08에 기획 담당이 #9로 그냥 지나가진다고 적어서, 길이 막힌 까닭이 화면에서 읽히게 넣었다. 문이 열리면 문과 함께 사라진다.
+ * bottom은 몸통의 아래 끝이 바닥에서 뜬 높이, shackle은 고리의 반지름, bar는 고리의 굵기, hole은 열쇠 구멍의 반지름, edge는 테의 두께다.
+ * 몸통은 문(0.3m)보다 넓어 문 앞에 걸린 것으로 보이고, 고리의 위 끝(바닥 위 1.45m)은 위쪽 띠(1.55m부터) 밑에 든다.
+ */
+const PADLOCK = { width: 0.4, height: 0.3, bottom: 0.98, shackle: 0.11, bar: 0.06, hole: 0.05, edge: 0.025, shade: 0xc9952f };
 
 /** 대화하는 인물의 자리표시 그림의 치수(m, 자리값) */
 const TALKER_SIZE = { width: 0.5, height: 1.1, head: 0.2 };
@@ -301,7 +308,28 @@ function drawKeyDoor(scene: Phaser.Scene, door: DoorData): Phaser.GameObjects.Gr
   g.fillStyle(KEY_DOOR_COLORS.band);
   // 띠는 토리 눈높이 근처(바닥 위 0.8m와 1.6m)에 둔다. 문이 화면보다 높아 위쪽은 잘 보이지 않는다.
   for (const h of [0.8, 1.6]) g.fillRect(left - 4, toPx(y - h) - 5, w + 8, 10);
+  drawPadlock(g, x, y);
   return g;
+}
+
+/** 열쇠 문의 자물쇠. 고리, 몸통, 열쇠 구멍을 어두운 테 위에 금색으로 그린다. (x, y)는 문의 발밑 가운데다. */
+function drawPadlock(g: Phaser.GameObjects.Graphics, x: number, y: number): void {
+  const { width, height, bottom, shackle, bar, hole, edge, shade } = PADLOCK;
+  const [cx, top] = [toPx(x), toPx(y - bottom - height)];
+  const [left, w, h, e] = [toPx(x - width / 2), toPx(width), toPx(height), toPx(edge)];
+  const corner = toPx(0.05);
+  // 고리는 몸통의 위 끝에 걸친 반원이다. 화면의 y는 아래로 늘어서, 각도 π에서 2π로 돌면 위쪽 반원이 그려진다
+  for (const [thick, color] of [[toPx(bar + edge * 2), KEY_LOOK.edge], [toPx(bar), KEY_LOOK.fill]] as const) {
+    g.lineStyle(thick, color, 1).beginPath().arc(cx, top, toPx(shackle), Math.PI, Math.PI * 2).strokePath();
+  }
+  g.fillStyle(KEY_LOOK.edge).fillRoundedRect(left - e, top - e, w + e * 2, h + e * 2, corner + e);
+  g.fillStyle(KEY_LOOK.fill).fillRoundedRect(left, top, w, h, corner);
+  // 몸통의 아래 3분의 1은 그늘이다
+  g.fillStyle(shade).fillRoundedRect(left, top + (h * 2) / 3, w, h / 3, { tl: 0, tr: 0, bl: corner, br: corner });
+  // 열쇠 구멍은 둥근 머리와 아래로 벌어지는 자루다
+  const holeY = top + h * 0.42;
+  g.fillStyle(KEY_LOOK.edge).fillCircle(cx, holeY, toPx(hole));
+  g.fillTriangle(cx, holeY - toPx(hole * 0.4), cx - toPx(hole * 0.8), holeY + toPx(hole * 2.2), cx + toPx(hole * 0.8), holeY + toPx(hole * 2.2));
 }
 
 /** 놓인 열쇠 하나. 고리와 자루, 이 둘로 그리고 위아래로 오르내린다. */
