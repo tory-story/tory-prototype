@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import type { GameConfig } from '../src/config/defaults';
+import { EARLY_ENDINGS } from '../src/config/dialogue';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
 import type { GuardData, RoomData } from '../src/rooms/rooms';
@@ -129,6 +130,16 @@ describe('길의 체력(2026-12-08)', () => {
     expect(idle.eliminated).toBe(true);
     // 길에서 탈락하면 기획 담당이 적은 병원 엔딩의 글이 뜬다(config/dialogue.ts의 EARLY_ENDINGS.road)
     expect(idle.eliminatedOn).toBe('road');
+    // 글은 줄이 꺾일 자리에서 나눠 적었고, 이어 붙이면 기획 담당이 2026-12-08에 적은 글자 그대로다
+    expect(EARLY_ENDINGS.road.title).toBe('game over');
+    expect(EARLY_ENDINGS.road.story.join(' ')).toBe(
+      '토리는 중상을 입었지만, 그 뒤로 빠르게 회복되었고 비록 부상 때문에 드라코 게임은 참전하지 못하여 날개는 얻지 못했지만 지금 삶에 충분히 만족하고 행복을 느끼며 남은 생을 보냈다',
+    );
+    expect(EARLY_ENDINGS.road.note.join(' ')).toBe(
+      "우린 매번 더 나은 선택을 할걸.. 하고 과거를 후회합니다. 하지만 지금도 충분히 괜찮은 삶이고, 여러분이 살고 있는 ‘지금'에 충실하세요!!",
+    );
+    // 첫 전투에서 탈락했을 때의 글은 정리에 없어 자리표시다
+    expect(EARLY_ENDINGS.duel.story).toEqual(['배드엔딩 글 1']);
     expect(idle.hazards.count).toBeNull();
     expect(idle.hazards.mashing).toBe(false);
 

@@ -492,6 +492,11 @@ kbd {
   color: #c9d1d9;
 }
 
+/* 글은 구와 절의 묶음마다 감싸 두고(hud.ts의 phrased), 줄은 묶음 사이에서만 바꾼다 */
+.early-text .phrase {
+  display: inline-block;
+}
+
 .bad-ending .early-note {
   color: #ffffff;
   animation-delay: var(--early-last-at);

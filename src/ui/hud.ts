@@ -193,10 +193,10 @@ export class Hud {
     // 단추가 다 뜬 뒤에 포커스를 줘서, 뜨기 전에 누르고 있던 키로 눌리지 않게 한다
     restart.addEventListener('animationend', () => restart.focus(), { once: true });
     const text = element('div', 'early-text');
-    text.append(element('p', 'early-story', story));
-    if (note) text.append(element('p', 'early-note', note));
+    text.append(phrased('early-story', story));
+    if (note.length > 0) text.append(phrased('early-note', note));
     // 흰 글씨의 글이 있으면 단추는 그 글과 함께 뜬다(style.css의 --early-last-at)
-    this.ending.classList.toggle('has-note', note !== '');
+    this.ending.classList.toggle('has-note', note.length > 0);
     this.ending.replaceChildren(element('p', 'early-title', title), text, restart);
   }
 
@@ -311,4 +311,17 @@ export class Hud {
       this.toast.hidden = true;
     }, TOAST_MS);
   }
+}
+
+/**
+ * 묶음마다 따로 감싼 문단. 줄은 묶음 사이에서만 바뀌어서, 화면 폭이 달라져도 구절 가운데에서 꺾이지 않는다(style.css의 .phrase).
+ * 묶음 사이에는 빈칸 하나를 둬서 글 전체는 원문과 같다.
+ */
+function phrased(className: string, phrases: readonly string[]): HTMLParagraphElement {
+  const paragraph = element('p', className);
+  phrases.forEach((phrase, i) => {
+    if (i > 0) paragraph.append(' ');
+    paragraph.append(element('span', 'phrase', phrase));
+  });
+  return paragraph;
 }

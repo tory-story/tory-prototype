@@ -142,12 +142,13 @@ export type EarlyEndingKind = 'road' | 'duel';
 
 /**
  * 탈락했을 때의 빠른 엔딩 하나(PLAN 2.2). title이 큰 글씨로 깜빡인 뒤 화면이 어두워지고, story가 뜨고, 그 뒤에 note가 흰 글씨로 뜬다.
- * note가 비어 있으면 띄우지 않는다.
+ * note가 비어 있으면 띄우지 않는다. story와 note는 줄이 꺾여도 되는 자리(구와 절의 경계)에서 나눠 적은 묶음들이고, 빈칸 하나로 이어 붙이면
+ * 원래의 글이다. 화면은 묶음 사이에서만 줄을 바꾼다. 묶음 하나는 폭 320px의 화면(글 폭 280px)에서 한 줄에 들어가는 길이다.
  */
 export interface EarlyEndingData {
   title: string;
-  story: string;
-  note: string;
+  story: readonly string[];
+  note: readonly string[];
 }
 
 /**
@@ -160,9 +161,24 @@ export interface EarlyEndingData {
 export const EARLY_ENDINGS: Record<EarlyEndingKind, EarlyEndingData> = {
   road: {
     title: 'game over',
-    story:
-      '토리는 중상을 입었지만, 그 뒤로 빠르게 회복되었고 비록 부상 때문에 드라코 게임은 참전하지 못하여 날개는 얻지 못했지만 지금 삶에 충분히 만족하고 행복을 느끼며 남은 생을 보냈다',
-    note: "우린 매번 더 나은 선택을 할걸.. 하고 과거를 후회합니다. 하지만 지금도 충분히 괜찮은 삶이고, 여러분이 살고 있는 ‘지금'에 충실하세요!!",
+    story: [
+      '토리는 중상을 입었지만,',
+      '그 뒤로 빠르게 회복되었고',
+      '비록 부상 때문에',
+      '드라코 게임은 참전하지 못하여',
+      '날개는 얻지 못했지만',
+      '지금 삶에 충분히 만족하고',
+      '행복을 느끼며',
+      '남은 생을 보냈다',
+    ],
+    note: [
+      '우린 매번 더 나은 선택을 할걸..',
+      '하고 과거를 후회합니다.',
+      '하지만 지금도',
+      '충분히 괜찮은 삶이고,',
+      '여러분이 살고 있는',
+      "‘지금'에 충실하세요!!",
+    ],
   },
-  duel: { title: 'game over', story: '배드엔딩 글 1', note: '' },
+  duel: { title: 'game over', story: ['배드엔딩 글 1'], note: [] },
 };
