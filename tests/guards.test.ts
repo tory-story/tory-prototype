@@ -348,6 +348,65 @@ describe('경비 몬스터(묶음 거)', () => {
   });
 });
 
+describe('#4의 작은 경비 몬스터 셋(2026-12-08)', () => {
+  /** 큰 방을 오르는 임시 발판의 셋째, 여섯째, 아홉째 칸(왼쪽 끝, 오른쪽 끝, 윗면의 피그마 px) */
+  const RUNGS = [
+    { rung: 3, left: 2460, right: 2820, top: 203 },
+    { rung: 6, left: 3030, right: 3390, top: -313 },
+    { rung: 9, left: 2460, right: 2820, top: -829 },
+  ];
+  const small = RUNGS.map(({ rung }) => guardData(`scene-4-guard-${rung}`));
+
+  it('셋이 임시 발판의 셋째, 여섯째, 아홉째 칸의 먼 쪽 끝에 서서 올라오는 쪽을 본다. 방어구가 없고 장면 입구로 돌려보내지 않는다', () => {
+    const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', AFTER_CUT);
+    hold(sim, 1, () => undefined);
+    for (const [i, guard] of small.entries()) {
+      const { left, right, top } = RUNGS[i];
+      expect(guard.y).toBeCloseTo(m(top), 6);
+      expect(sim.groundBelow(guard.x, guard.y - 0.05, 0.2)).not.toBeNull();
+      // 몸이 칸 안에 들고, 올라서는 쪽에 1.5m 넘게 남는다
+      expect(guard.x - guard.width / 2).toBeGreaterThanOrEqual(m(left));
+      expect(guard.x + guard.width / 2).toBeLessThanOrEqual(m(right));
+      const room = guard.facing > 0 ? m(right) - frontOf(guard) : frontOf(guard) - m(left);
+      expect(room).toBeGreaterThan(1.5);
+      // 왼쪽 줄의 칸에는 오른쪽 줄에서 올라오고, 오른쪽 줄의 칸에는 왼쪽 줄에서 올라온다
+      expect(guard.facing).toBe(left === 2460 ? 1 : -1);
+      expect(guard).toMatchObject({ width: 0.72, height: 1.1, blockHeight: 1.1, health: 1, armor: false });
+      expect(guard.scene).toBeUndefined();
+      expect(guardIn(sim, guard.id).armored(DEFAULTS)).toBe(false);
+    }
+    expect(guardIn(sim, GUARD_1.id).armored(DEFAULTS)).toBe(true);
+    // 장면 건너뛰기로 #5부터 오면 셋을 쓰러뜨리고 숨은 무기를 얻은 것으로 본다
+    expect(arrivalState(GI_SECTION, 5, FULL)?.guardsDown).toEqual(small.map(({ id }) => id));
+    expect(arrivalState(GI_SECTION, 4, FULL)?.guardsDown).toEqual([]);
+  });
+
+  for (const guard of small) {
+    it(`${guard.id}: 칸의 바깥쪽 끝에 서 있으면 밀치기가 닿지 않고, 한 걸음 들어가 서 있으면 칸의 끝으로 밀려난다`, () => {
+      const edge = inFront(guard, 1.45, AFTER_CUT, NO_HAZARDS);
+      const calm = { hits: 0, blocks: 0, shoves: 0, backs: 0 };
+      hold(edge, Math.round(5 / FIXED_DT), () => count(edge, calm));
+      expect(calm).toEqual({ hits: 0, blocks: 0, shoves: 0, backs: 0 });
+      expect(edge.tori.position.y).toBeLessThan(guard.y);
+      const near = inFront(guard, 0.9, AFTER_CUT, NO_HAZARDS);
+      const tally = { hits: 0, blocks: 0, shoves: 0, backs: 0 };
+      hold(near, Math.round(3 / FIXED_DT), () => count(near, tally));
+      // 0.6m 밀려나 밀치기가 닿지 않는 끝에 선다. 칸에서 떨어지지 않고, 장면 입구로 돌아가지도 않는다(guard.sendBack이 켜져 있어도 장면 번호가 없다)
+      expect(tally).toEqual({ hits: 0, blocks: 0, shoves: 1, backs: 0 });
+      expect(gap(near, guard)).toBeGreaterThan(DEFAULTS.guard.shoveReach + 0.1);
+      expect(near.tori.position.y).toBeLessThan(guard.y);
+      expect(near.state.guardsDown).toEqual([]);
+    });
+
+    it(`${guard.id}: 다가가 맨꼬리로 한 번 치면 밀치기 전에 쓰러진다`, () => {
+      const sim = inFront(guard, 1.45, AFTER_CUT, NO_HAZARDS);
+      expect(mash(sim, guard, 3)).toEqual({ hits: 1, blocks: 0, shoves: 0, backs: 0 });
+      expect(sim.state.guardsDown).toEqual([guard.id]);
+      expect(guardIn(sim, guard.id).blocking).toBe(false);
+    });
+  }
+});
+
 describe('무기(묶음 거)', () => {
   const weaponAt = (kind: WeaponId) => {
     const weapon = GI_SECTION.weapons?.find((each) => each.kind === kind);

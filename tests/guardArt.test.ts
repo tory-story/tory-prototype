@@ -106,8 +106,9 @@ function gap(a: readonly Paint[], b: readonly Paint[]): number | null {
 const label = (each: GuardPose): string => `${each.phase} ${each.progress.toFixed(2)} fall ${each.fall.toFixed(2)} hurt ${each.hurt} blocked ${each.blocked} facing ${each.facing}`;
 
 describe('경비 몬스터의 그림', () => {
-  it('방 데이터의 몬스터 둘이 서로 다른 쪽을 본다(양쪽을 모두 훑는다)', () => {
-    expect(GUARDS.map((guard) => guard.facing).sort()).toEqual([-1, 1]);
+  it('방 데이터의 몬스터들이 양쪽을 다 보고, 큰 것과 작은 것이 다 있다(양쪽과 두 크기를 모두 훑는다)', () => {
+    expect([...new Set(GUARDS.map((guard) => guard.facing))].sort()).toEqual([-1, 1]);
+    expect([...new Set(GUARDS.map((guard) => guard.height))].sort()).toEqual([1.1, 1.8]);
   });
 
   it('어느 순간에도 그림이 캔버스에서 잘리지 않는다', () => {

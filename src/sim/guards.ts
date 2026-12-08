@@ -99,9 +99,14 @@ export class Guard {
     }
   }
 
-  /** 꼬리가 들어가는지. 방어구(config의 guard.armor)를 두르면 밀친 뒤 쉬는 동안만이다. 그리기 쪽은 이때 흐린 색으로 칠한다. */
-  exposed({ guard }: GameConfig): boolean {
-    return !guard.armor || this.phase === 'recover';
+  /** 방어구를 둘렀는지. 설정(config의 guard.armor)이 켜져 있어도 방 데이터가 끈 몬스터(#4의 작은 경비 몬스터)는 두르지 않는다. */
+  armored({ guard }: GameConfig): boolean {
+    return guard.armor && this.data.armor !== false;
+  }
+
+  /** 꼬리가 들어가는지. 방어구를 두르면 밀친 뒤 쉬는 동안만이다. 그리기 쪽은 이때 흐린 색으로 칠한다. */
+  exposed(config: GameConfig): boolean {
+    return !this.armored(config) || this.phase === 'recover';
   }
 
   /**

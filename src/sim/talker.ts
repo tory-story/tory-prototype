@@ -61,9 +61,12 @@ export class Talker {
     this.door = null;
   }
 
-  /** 토리의 몸통 중심이 감지 영역 안에 있는지 */
+  /**
+   * 토리의 몸통 중심이 감지 영역 안에 있는지. 인물의 발밑보다 talkBelow 넘게 아래에 있으면 아니다. #4의 인물은 발판 위에 서 있어서,
+   * 아래 바닥에서 뛰어오르며 말을 걸지 못하게 한다(2026-12-08).
+   */
   hears({ x, y }: Point, { talk }: GameConfig): boolean {
-    return Math.abs(x - this.data.x) <= talk.talkRange && Math.abs(y - this.data.y) <= talk.talkHeight;
+    return Math.abs(x - this.data.x) <= talk.talkRange && this.data.y - y <= talk.talkHeight && y - this.data.y <= talk.talkBelow;
   }
 
   /** 이 인물의 대사를 처음 줄부터 차례로. 줄마다 이름 칸이 따로다(config/dialogue.ts). */

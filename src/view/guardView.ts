@@ -112,7 +112,7 @@ export class GuardView {
           // 몬스터마다 숨 쉬는 박자가 어긋나게 한다
           time: this.time + index * 1.7,
           fall,
-          armored: values.armor,
+          armored: guard.armored(this.config),
           from: this.before.get(guard),
         }),
       look.detail,

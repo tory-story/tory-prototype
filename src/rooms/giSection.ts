@@ -385,16 +385,20 @@ const DOOR_AHEAD = 180;
  * 오차가 1m쯤이고, 모두 자리값이다. 디자인 담당이 맵 그림을 고치면 다시 놓는다. 인물은 그림이 올 때까지 역할마다 색이 다른 도형이다.
  * 말을 걸어도 저장하지 않는다. #4와 #10에서는 말을 걸어야 문이 열린다. 이름과 대사는 config/dialogue.ts에 있다.
  *
- * #4의 문은 큰 방의 위 끝(-2058)까지 막는다. 문 왼쪽에 큰 방을 오르는 임시 발판(GIANT_ROOM_RUNGS, 꼭대기가 바닥에서 11.5m)이 있어,
- * 2.8m짜리 문은 발판에서 오른쪽으로 뛰어내리면 넘어간다. 정리의 표시는 3960인데 문이 맵 그림 안(오른쪽 끝 4138)에 보이도록
- * 인물을 30px 왼쪽에 두었다. 그림의 오른쪽은 그림이 없는 검은 자리라 어두운 문이 보이지 않는다.
+ * #4의 인물은 2026-12-08에 기획 담당이 큰 방을 오르는 임시 발판(GIANT_ROOM_RUNGS)의 둘째 칸 위로 옮겼다(디자인 담당의 의견, PLAN 11.7).
+ * 길 한가운데에 서 있으면 플레이어가 위로 올라가 보지 않는다는 것이 이유다. 정리의 표시는 둘째 칸(3030~3390, 바닥에서 2.3m)의
+ * 오른쪽 3분의 1쯤(3270)이다. 복도 바닥이나 첫째 칸에서는 말을 걸 수 없고(talk.talkBelow, talkRange), 둘째 칸에 올라야 걸 수 있다.
+ * 문은 예전 자리(4110) 그대로이고 큰 방의 위 끝(-2058)까지 막는다. 문 왼쪽에 임시 발판(꼭대기가 바닥에서 11.5m)이 있어,
+ * 2.8m짜리 문은 발판에서 오른쪽으로 뛰어내리면 넘어간다. 문은 맵 그림 안(오른쪽 끝 4138)에 있어야 보인다. 그림의 오른쪽은
+ * 그림이 없는 검은 자리라 어두운 문이 보이지 않는다.
  * #10의 인물과 문은 12월 5일까지 기록관과 문이 있던 자리 그대로다. 결투장 윗단에 서서, 결투장 바닥으로 내려서는 길을 문으로 막는다.
  * 인물은 결투장 왼쪽 끝에서 450px(3m), 문은 270px(1.8m) 앞이고, 문은 윗단의 오른쪽 끝에서 120px 앞이다.
  */
 const FRIEND_X = -7030;
 const BOSS_2_X = -4330;
 const FAMILY_X = -1100;
-const BOSS_4_X = 3930;
+const BOSS_4_X = 3270;
+const DOOR_4_X = 4110;
 const HOST_X = ARENA_LEFT - 450;
 const TALKERS: readonly TalkerData[] = [
   { id: 'scene-1-friend', role: 'friend', ...onGround(FRIEND_X, 1813), lines: 'scene-1-friend', door: null },
@@ -403,9 +407,9 @@ const TALKERS: readonly TalkerData[] = [
   {
     id: 'scene-4-boss',
     role: 'boss',
-    ...onGround(BOSS_4_X, 719),
+    ...at(BOSS_4_X, GIANT_ROOM_RUNGS[1][2]),
     lines: 'scene-4-boss',
-    door: { ...at(BOSS_4_X + DOOR_AHEAD, 719), width: DOOR.width, height: m(719 - FAR_WEST_BOTTOM) },
+    door: { ...at(DOOR_4_X, 719), width: DOOR.width, height: m(719 - FAR_WEST_BOTTOM) },
   },
   {
     id: 'scene-10-host',
@@ -534,7 +538,7 @@ const WEAPONS: readonly WeaponData[] = [
 ];
 
 /**
- * 경비 몬스터 둘(PLAN 2.1, 2.8, 10절 묶음 거). 덩치가 커서 몸이 1.18m × 1.8m다. 체력은 맨꼬리로 1은 6번, 2는 3번 맞으면 쓰러지는 값이다(11.5의 5번).
+ * 큰 경비 몬스터 둘(PLAN 2.1, 2.8, 10절 묶음 거). 덩치가 커서 몸이 1.18m × 1.8m다. 체력은 맨꼬리로 1은 6번, 2는 3번 맞으면 쓰러지는 값이다(11.5의 5번).
  * 정수(6, 3)로 두면 근접 강타 무기(1.4배)로도 2를 3번 쳐야 해서(3 ÷ 1.4 = 2.1) 무기를 단 맛이 없다. 그래서 끝을 조금 깎아 맨꼬리로는
  * 6번째와 3번째에 쓰러지고, 근접 강타 무기로는 4번과 2번, 숨은 무기(1.6배)로도 4번과 2번, 빠른 무기(0.8배)로는 7번과 4번에 쓰러지게 했다.
  * - 1(#5): 정리의 표시는 긴 발판의 오른쪽, 사다리 앞(6750~6926)인데, 거기에 서면 사다리 첫 칸(바로 위 1.1m) 밑에 들고, 몬스터 왼쪽에서
@@ -544,7 +548,30 @@ const WEAPONS: readonly WeaponData[] = [
  * - 2(#7): 세로 통로 왼쪽 위 방의 아래층, 그림의 70%(5120)다. 오른쪽에서 오는 토리를 본다. 막는 높이는 문과 같은 4.2m다.
  */
 const GUARD_SIZE = { width: 1.18, height: 1.8 };
+/**
+ * #4의 작은 경비 몬스터 셋(2026-12-08, PLAN 2.3과 11.7). 디자인 담당이 이쯤에 작은 몬스터 두세 마리가 나오면 좋겠다고 했고, 기획 담당이
+ * 인물 위로 오르는 길에 경비 몬스터 3마리를 놓자고 했다. 정리의 작은 세모는 임시 발판(GIANT_ROOM_RUNGS)의 셋째, 여섯째, 아홉째 칸 위다.
+ * 큰 것과 같은 그림을 0.61배로 그린다(키 1.1m, 폭 0.72m). 숨은 무기로 가는 길에만 있어서, 가야 하는 길은 막지 않는다.
+ * - 칸의 먼 쪽 끝(토리가 올라오는 줄의 반대쪽)에서 0.1m 안쪽에 서서 올라오는 쪽을 본다. 세모는 칸의 가운데쯤(2682, 3233, 약 2752)인데,
+ *   가운데에 세우면 올라서는 쪽에 0.84m만 남아 내려설 자리가 없다. 먼 쪽 끝에 세우면 1.58m가 남는다. 세모와 0.6~1.5m 다르다.
+ * - 칸에 올라서면 예고를 시작하고(guard.noticeRange 1.6m), 밀치기에 맞으면 올라온 쪽으로 0.6m 밀려나 칸의 끝에 선다(2026-12-08에 잰 값).
+ *   칸의 바깥쪽 끝 0.28m는 밀치기가 닿지 않는다. 길에 체력이 있으면(road.health) 맞을 때마다 한 칸 깎인다.
+ * - 방어구가 없고(armor: false) 맨꼬리 한 번에 쓰러진다. 처음 만나는 적이라, 예고를 보고 치는 것만 익히면 되게 했다.
+ * - 장면 번호를 적지 않아 밀치기에 맞아도 입구로 돌아가지 않는다.
+ * - 막는 높이는 몸의 키라, 넘어가거나 머리 위에 설 수는 있다. 모두 자리값이다.
+ */
+const SMALL_GUARD = { width: 0.72, height: 1.1, blockHeight: 1.1, health: 1, armor: false };
+/** 작은 경비 몬스터 하나. rung은 GIANT_ROOM_RUNGS의 몇째 칸인지(1부터)다. 왼쪽 줄의 칸에서는 오른쪽을, 오른쪽 줄의 칸에서는 왼쪽을 본다. */
+function smallGuard(rung: number): GuardData {
+  const [left, right, top] = GIANT_ROOM_RUNGS[rung - 1];
+  const onLeftColumn = left === GIANT_ROOM_RUNGS[0][0];
+  const inset = (SMALL_GUARD.width / 2 + 0.1) * FIGMA_PER_M;
+  return { id: `scene-4-guard-${rung}`, ...at(onLeftColumn ? left + inset : right - inset, top), ...SMALL_GUARD, facing: onLeftColumn ? 1 : -1 };
+}
 const GUARDS: readonly GuardData[] = [
+  smallGuard(3),
+  smallGuard(6),
+  smallGuard(9),
   {
     id: 'scene-5-guard',
     ...at(6002 + (GUARD_SIZE.width * FIGMA_PER_M) / 2, LONG_PLATFORM.top),

@@ -649,7 +649,7 @@ describe('대시 점프로 넘지 말아야 할 것', () => {
 const PATH_ONLY: RoomData = { ...GI_SECTION, traps: [], boulders: [] };
 
 describe('처음부터 #4까지', () => {
-  it('시작 자리에서 걸어 #2에서 첫 절단을 겪고, 회귀한 뒤 대시 점프로 덫과 바위를 넘어 #4의 인물 앞에 닿는다', () => {
+  it('시작 자리에서 걸어 #2에서 첫 절단을 겪고, 회귀한 뒤 대시 점프로 덫과 바위를 넘어 #4의 문 앞에 닿는다', () => {
     const run = new Run(GI_SECTION);
     run.input.moveX = 1;
     expect(run.until(40, () => run.sim.hazards.bound)).toBe(true);
@@ -666,9 +666,17 @@ describe('처음부터 #4까지', () => {
     expect(run.dashJumpOverBoulder()).toBe(true);
     // 다리 끝의 덩굴 벽을 꼬리로 쳐서 연다(묶음 너)
     expect(run.openWall()).toBe(true);
+    // #4의 인물은 임시 발판 위에 서 있어(2026-12-08) 복도 바닥을 걸어서는 말을 걸 자리에 들지 않고, 문 앞까지 간다
     const boss = GI_SECTION.talkers.find(({ id }) => id === 'scene-4-boss')!;
     run.input.moveX = 1;
-    expect(run.until(40, () => run.sim.nearTalker?.id === boss.id)).toBe(true);
+    let heard = false;
+    expect(
+      run.until(40, () => {
+        heard ||= run.sim.nearTalker?.id === boss.id;
+        return run.sim.tori.position.x >= boss.door!.x - 1;
+      }),
+    ).toBe(true);
+    expect(heard).toBe(false);
     expect(run.events).not.toContain('boulder-hit');
   });
 });

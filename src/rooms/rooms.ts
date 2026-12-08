@@ -249,6 +249,8 @@ export interface GuardData {
   facing: 1 | -1;
   /** 밀치기에 맞으면 돌아갈 장면 번호(config의 guard.sendBack). 없으면 밀려나기만 한다. */
   scene?: number;
+  /** false면 설정(guard.armor)이 켜져 있어도 방어구를 두르지 않아 언제든 꼬리가 들어간다. #4의 작은 경비 몬스터가 그렇다. */
+  armor?: boolean;
 }
 
 /**

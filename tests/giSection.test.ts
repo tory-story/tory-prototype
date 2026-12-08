@@ -465,6 +465,30 @@ describe('기 구간(방 5)', () => {
     expect(run.walk(1, 6, () => run.center.x > door.x)).toBe(false);
   });
 
+  it('#4의 인물은 임시 발판의 둘째 칸 위에 서 있어, 복도 바닥이나 첫째 칸에서는 말을 걸 수 없고 둘째 칸에 올라야 걸 수 있다', () => {
+    const boss = GI_SECTION.talkers[3];
+    expect(boss.id).toBe('scene-4-boss');
+    const [first, second] = GIANT_UP;
+    expect(boss.y).toBeCloseTo(second.top, 6);
+    expect(boss.x).toBeGreaterThan(second.left + 0.5);
+    expect(boss.x).toBeLessThan(second.right - 0.5);
+    // 인물 바로 밑의 복도 바닥에서는 서 있어도, 뛰어올라 발판 밑면에 머리가 닿아도 걸 수 없다. 발판 오른쪽 옆에서 뛰어도 마찬가지다
+    for (const x of [boss.x, second.right + 0.4, second.left - 0.4]) {
+      const run = new Walker({ ...WAY, spawn: { x, y: m(719) - 0.5 } });
+      expect(run.walk(0, 0.5, () => run.sim.nearTalker !== null)).toBe(false);
+      run.input.pressed.jump = true;
+      run.input.held.jump = true;
+      expect({ x, heard: run.walk(0, 1.5, () => run.sim.nearTalker !== null) }).toEqual({ x, heard: false });
+    }
+    // 첫째 칸의 오른쪽 끝에서도 걸 수 없다(가로로 3m 떨어져 있다)
+    const below = new Walker({ ...WAY, spawn: { x: first.right - 0.2, y: first.top - 0.5 } });
+    expect(below.walk(0, 0.5, () => below.sim.nearTalker !== null)).toBe(false);
+    // 둘째 칸의 왼쪽 끝에 올라서서 인물 쪽으로 걸으면 걸 수 있다
+    const on = new Walker({ ...WAY, spawn: { x: second.left + 0.3, y: second.top - 0.5 } });
+    expect(on.walk(1, 2, () => on.sim.nearTalker?.id === boss.id)).toBe(true);
+    expect(on.center.x).toBeLessThan(boss.x);
+  });
+
   it('정해 둔 입력으로 시작 자리에서 #4의 인물과 결투장 앞의 인물을 지나 결투장에 내려서면 보스의 대사가 뜨고, 닫으면 보스전이 시작된다', () => {
     // 열쇠를 지닌 채 시작해 #7과 #8을 들르지 않는다. #8의 싸움과 열쇠 문은 아래 "첫 전투와 열쇠"의 경로 테스트가 본다.
     const run = new Walker(PATH_ONLY, { keys: ['scene-8-key'] });
@@ -472,10 +496,14 @@ describe('기 구간(방 5)', () => {
     // 마을을 지나 다리 끝의 덩굴 벽을 꼬리로 쳐서 연다(묶음 너). 열기 전에는 벽에 막혀 지나가지 못한다.
     expect(run.openWall()).toBe(true);
     expect(run.sim.state.wallsOpened).toEqual(['scene-3-wall']);
-    // 가운데 복도를 걸어 #4의 인물 앞에 닿는다. #2의 입구를 지나며 저장된다. 말을 걸기 전에는 문에 막힌다.
-    expect(run.walk(1, 60, () => run.sim.nearTalker?.id === boss.id)).toBe(true);
+    // 가운데 복도를 걸어 #4의 문 앞에 닿는다. #2의 입구를 지나며 저장된다. 말을 걸기 전에는 문에 막힌다.
+    expect(run.walk(1, 60, () => run.center.x >= boss.door!.x - 1)).toBe(true);
     expect(run.sim.state.checkpoints).toEqual([2]);
     expect(run.walk(1, 3, () => run.center.x > boss.door!.x)).toBe(false);
+    // 인물은 임시 발판의 둘째 칸 위에 서 있다(2026-12-08). 돌아가 두 칸을 올라 말을 건다
+    expect(run.walk(-1, 20, () => run.center.x <= GIANT_UP[0].left - 1.5)).toBe(true);
+    climbRoute(run, GIANT_UP.slice(0, 2), GIANT_UP[0].left - 1.5);
+    expect(run.walk(1, 3, () => run.sim.nearTalker?.id === boss.id)).toBe(true);
     run.input.moveX = 0;
     run.talk();
     expect(run.sim.dialogue).toMatchObject({ talker: boss.id, speaker: '나루' });

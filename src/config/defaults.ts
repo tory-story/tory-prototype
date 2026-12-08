@@ -213,6 +213,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
   talk: {
     talkRange: number;
     talkHeight: number;
+    talkBelow: number;
   };
   duel: {
     toriHealth: number;
@@ -642,7 +643,10 @@ export const DEFAULTS: GameConfig = {
   },
   talk: {
     talkRange: 1.4, // 인물의 발밑에서 토리 몸통 중심까지 가로로 이 안이면 말을 걸 수 있다
-    talkHeight: 1.5, // 세로로 이 안이면 말을 걸 수 있다. 발판 위아래에 있으면 걸지 못한다
+    talkHeight: 1.5, // 토리의 몸통 중심이 인물의 발밑보다 위로 이 안이면 말을 걸 수 있다. 위 발판에 있으면 걸지 못한다
+    // m. 몸통 중심이 인물의 발밑보다 아래로 이 안이어야 말을 걸 수 있다. 같은 땅에 서면 중심이 발밑보다 0.5m 위이고, 21도 비탈의
+    // 아래쪽 1.4m에 서도 0.04m 아래일 뿐이다. #4의 인물이 선 발판(바닥에서 2.3m) 밑에서 뛰어 발판 밑면에 머리가 닿을 때는 0.5m 아래라 걸지 못한다
+    talkBelow: 0.3,
   },
   duel: {
     toriHealth: 100, // 토리의 체력 상한. 능력표의 maxHealth를 곱한다(PLAN 7.6)
@@ -1087,6 +1091,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'cut.friction': { label: '잘린 꼬리 마찰', min: 0, max: 2, step: 0.01 },
   'talk.talkRange': { label: '말 거는 가로 거리 (m)', min: 0.3, max: 4, step: 0.05 },
   'talk.talkHeight': { label: '말 거는 세로 거리 (m)', min: 0.3, max: 4, step: 0.05 },
+  'talk.talkBelow': { label: '인물보다 아래에서 말 거는 거리 (m)', min: 0, max: 2, step: 0.05 },
   'duel.toriHealth': { label: '토리 체력', min: 1, max: 500, step: 1, rebuild: true },
   'duel.regenPerSecond': { label: '체력 회복 (1초에)', min: 0, max: 20, step: 0.5 },
   'duel.startSeconds': { label: '싸움 시작까지 (초)', min: 0, max: 5, step: 0.1 },
