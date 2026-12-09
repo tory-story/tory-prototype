@@ -46,9 +46,19 @@ function holdOf(move: Move, config: GameConfig): number {
   return move.hold === undefined ? 0 : Math.max(0, config.auto.lashHoldSeconds);
 }
 
-/** 동작 하나의 길이(초). 멈추는 시간을 더하고, 빠르기 배율(auto.attackSpeed, 무기의 speed)로 나누기 전이다. */
+/** 1타만 더 빨리 재생하는 배율(auto.lashSpeed). hold가 있는 동작이 1타다(Move.hold). */
+function lashRateOf(move: Move, config: GameConfig): number {
+  return move.hold === undefined ? 1 : Math.max(config.auto.lashSpeed, 0.05);
+}
+
+/** 동작 하나의 길이(초). 멈추는 시간을 더하고, 빠르기 배율(auto.attackSpeed, auto.lashSpeed, 무기의 speed)로 나누기 전이다. */
 export function moveSeconds(move: Move, config: GameConfig): number {
   return (move.keys[move.keys.length - 1]?.at ?? 0) + holdOf(move, config);
+}
+
+/** 동작 하나가 실제로 걸리는 시간(초). moveSeconds를 공격 빠르기와 1타 빠르기 배율로 나눈다. 무기의 speed는 나누지 않는다. */
+export function playSeconds(move: Move, config: GameConfig): number {
+  return moveSeconds(move, config) / Math.max(config.auto.attackSpeed * lashRateOf(move, config), 0.05);
 }
 
 /**
@@ -104,7 +114,7 @@ export class MovePlayer {
 
   /** 스텝 하나를 진행한다. rate는 단 무기의 빠르기 배율이다(config/weapons.ts). 동작이 끝났으면 null이다. */
   step(dt: number, config: GameConfig, rate = 1): MoveFrame | null {
-    const speed = Math.max(config.auto.attackSpeed * rate, 0.05);
+    const speed = Math.max(config.auto.attackSpeed * rate * lashRateOf(this.move, config), 0.05);
     this.time += dt * speed;
     this.holdSeconds = holdOf(this.move, config);
     const { chain } = this.move;

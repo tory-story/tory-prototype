@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import type { GameConfig } from '../src/config/defaults';
 import { attackMove, MOVES } from '../src/config/moves';
-import { moveSeconds } from '../src/tori/moves';
+import { playSeconds } from '../src/tori/moves';
 import { WEAPON_IDS, weaponStats } from '../src/config/weapons';
 import type { WeaponId } from '../src/config/weapons';
 import { initPhysics } from '../src/physics/world';
@@ -483,7 +483,7 @@ describe('무기(묶음 거)', () => {
       });
       return steps * FIXED_DT;
     };
-    const length = (weapon: WeaponId | null): number => moveSeconds(MOVES[attackMove(weapon, true)], config);
+    const length = (weapon: WeaponId | null): number => playSeconds(MOVES[attackMove(weapon, true)], config);
     const bare = duration(null);
     expect(bare).toBeCloseTo(length(null), 1);
     for (const kind of ['heavy', 'quick'] as const) {

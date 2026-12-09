@@ -22,7 +22,7 @@ import {
 } from '../src/view/toriFrames';
 import { cutAway } from '../src/view/frameCut';
 import { MOVES, WEAPON_MOVES } from '../src/config/moves';
-import { moveSeconds } from '../src/tori/moves';
+import { playSeconds } from '../src/tori/moves';
 import { AutoTail } from '../src/tori/controllers/autoTail';
 import type { FramePlace, GroundProbe, MotionInput, ToriMotion } from '../src/view/toriFrames';
 import { GI_SECTION } from '../src/rooms/giSection';
@@ -436,8 +436,8 @@ describe('꼬리 공격 1타의 프레임', () => {
     // 같은 장이 이어지는 것을 하나로 접으면 1번부터 6번 장, 평소 프레임 순서다
     const order = shown.filter((index, i) => i === 0 || index !== shown[i - 1]);
     expect(order).toEqual([0, 1, 2, 3, 4, 5, null]);
-    // 동작은 MOVES의 길이에 웅크려 멈추는 시간을 더한 만큼 이어진다. 평소 프레임으로 돌아온 뒤에도 남은 동작이 있다
-    expect(shown.length * FIXED_DT).toBeCloseTo(moveSeconds(MOVES[STRIKE_MOVE], DEFAULTS), 1);
+    // 동작은 MOVES의 길이에 웅크려 멈추는 시간을 더하고 빠르기 배율로 나눈 만큼 이어진다. 평소 프레임으로 돌아온 뒤에도 남은 동작이 있다
+    expect(shown.length * FIXED_DT).toBeCloseTo(playSeconds(MOVES[STRIKE_MOVE], DEFAULTS), 1);
     // 판정은 그림을 그린 팀원이 정한 5번 장부터다(2026-12-09)
     expect(striking).toEqual(new Set([4, 5]));
   });

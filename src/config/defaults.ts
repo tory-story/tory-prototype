@@ -163,6 +163,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
   };
   auto: {
     attackSpeed: number;
+    lashSpeed: number;
     lashHoldSeconds: number;
     strikePower: number;
     lungeScale: number;
@@ -600,7 +601,11 @@ export const DEFAULTS: GameConfig = {
   auto: {
     // 공격 동작의 자세는 src/config/moves.ts에 있다(2026-11-30 밤, 몸 돌려 후려치기와 엉덩이 들어 내려찍기). 아래는 동작 전체에 곱하는 값이다.
     attackSpeed: 1, // 공격 동작을 재생하는 빠르기 배율. 1보다 크면 빨리 친다. 능력표의 swingSpeed가 여기에 곱해질 자리다
-    // 1타(몸 돌려 후려치기)에서 웅크린 채 멈췄다가 도는 시간(초, 위 배율을 곱하기 전). 1타 그림이 1초에 10장일 때 0.1이면 5번 장에서,
+    // 1타(몸 돌려 후려치기)만 더 빨리 재생하는 배율. 위 배율에 곱한다. 1타 그림도 이 배율로 넘어가 1초에 frames.attack1Fps × 이 값만큼 넘긴다.
+    // 1이었는데, 2026-12-09에 1타 그림 여섯 장을 본 팀이 공격을 조금 빠르게 해 달라고 해서 1.2로 올렸다. 그림은 1초에 12장(그린 팀원이
+    // 처음에 낸 12장과 8장 가운데 하나)이 되고, 판정은 그대로 5번 장(누르고 약 0.36초)이며, 1타 전체는 0.8초다. 2타와 무기 동작은 그대로다
+    lashSpeed: 1.2,
+    // 1타(몸 돌려 후려치기)에서 웅크린 채 멈췄다가 도는 시간(초, 위 배율들을 곱하기 전). 1타 그림이 1초에 10장일 때 0.1이면 5번 장에서,
     // 0이면 4번 장에서 맞는다. 판정을 5번 장부터로 한 것은 그림을 그린 팀원의 답이고(2026-12-09), 어색하면 4번 장으로 하자고 했다(config/moves.ts의 spinLash)
     lashHoldSeconds: 0.1,
     strikePower: 3.5, // 공격하는 동안 꼬리가 따라가는 빠르기 배율. 클수록 꼬리가 몸을 바짝 따라온다. 끝은 밑동보다 늦어 채찍처럼 휜다
@@ -964,6 +969,7 @@ export const DEFAULTS: GameConfig = {
     // 꼬리를 자른 뒤의 1타 그림은 없어서, 자른 뒤에는 예전처럼 코드로 그린다. 그림 속 꼬리 끝(무기를 다는 자리)은 view/toriFrames.ts의 ATTACK1_TIPS에 있다
     attack1: true,
     // 1타를 1초에 몇 장 넘기는지. 그림을 그린 팀원이 10으로 정했고, 판정은 5번 장(0.4~0.5초)부터라고 했다(2026-12-09, auto.lashHoldSeconds).
+    // 동작과 함께 1타 빠르기 배율(auto.lashSpeed)만큼 빨리 넘어간다. 배율 1.2에서는 1초에 12장이고 5번 장은 0.33~0.42초다.
     // 여섯 장을 다 넘긴 뒤에는 몸이 칠 쪽을 등지고 있는 동안 마지막 장에 머문다(view/toriFrames.ts의 strikeIndex)
     attack1Fps: 10,
     // 1타 캔버스(1030×425px)에서 몸통 가운데로 삼는 x(그림 px). 1번 장의 가까운 뒷다리(x 445쯤)와 6번 장의 가까운 뒷다리(x 480쯤) 사이다.
@@ -1112,6 +1118,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'mouse.relative': { label: '상대 커서 (포인터 잠금)' },
   'mouse.sensitivity': { label: '상대 커서 감도', min: 0.2, max: 4, step: 0.05 },
   'auto.attackSpeed': { label: '공격 빠르기 배율', min: 0.3, max: 3, step: 0.05 },
+  'auto.lashSpeed': { label: '1타 빠르기 배율', min: 0.5, max: 2, step: 0.05 },
   'auto.lashHoldSeconds': { label: '1타 웅크려 멈춤 (초)', min: 0, max: 0.4, step: 0.05 },
   'auto.strikePower': { label: '공격 중 꼬리 빠르기 배율', min: 0.5, max: 5, step: 0.1 },
   'auto.lungeScale': { label: '공격하며 내밀기 배율', min: 0, max: 3, step: 0.1 },

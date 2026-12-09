@@ -293,7 +293,7 @@ describe('B 방식 휘두르기', () => {
     });
   }
 
-  it('남은 구간 3: 몸 앞 0.8m의 상대를 5번 장 동안(누르고 0.4~0.5초) 맞히고, 상대가 바짝 붙어 있어도 몸이 고꾸라지지 않는다', () => {
+  it('남은 구간 3: 몸 앞 0.8m의 상대를 1타 그림의 5번 장 동안 맞히고, 상대가 바짝 붙어 있어도 몸이 고꾸라지지 않는다', () => {
     const hitTime = (face: number): { at: number | null; tilt: number } => {
       const run = new Duelist('B', faceToFace(face), PASSIVE).seconds(1.5);
       const before = run.foe.health;
@@ -308,8 +308,11 @@ describe('B 방식 휘두르기', () => {
     };
     const far = hitTime(0.8);
     expect(far.at).not.toBeNull();
-    expect(far.at as number).toBeGreaterThanOrEqual(0.4 - 1e-9);
-    expect(far.at as number).toBeLessThanOrEqual(0.5 + 1e-9);
+    // 그림 한 장의 시간. 1타 그림은 동작과 함께 빠르기 배율만큼 빨리 넘어간다(1.2배에서 5번 장은 누르고 0.33~0.42초)
+    const { frames, auto } = DEFAULTS;
+    const frame = 1 / (frames.attack1Fps * auto.attackSpeed * auto.lashSpeed);
+    expect(far.at as number).toBeGreaterThanOrEqual(4 * frame - 1e-9);
+    expect(far.at as number).toBeLessThanOrEqual(5 * frame + 1e-9);
     for (const face of [0.6, 0.7]) expect(hitTime(face).tilt, `${face}`).toBeLessThan(45);
   });
 });
