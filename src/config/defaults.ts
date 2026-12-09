@@ -402,6 +402,8 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     cutX3: number;
     fold: boolean;
     fps: number;
+    naruIdle: boolean;
+    naruCenterX: number;
     walkSpeed: number;
     width: number;
     centerX: number;
@@ -943,6 +945,10 @@ export const DEFAULTS: GameConfig = {
     cutX3: 320,
     fold: false, // 끄면 방향 키를 누른 순간 한 번에 뒤집힌다. 켜면 코드로 그린 토리처럼 move.turnSeconds 동안 가로로 접히며 넘어가는데, 그동안 그림이 찌그러져 보인다
     fps: 6, // 걷기를 1초에 몇 장 넘기는지. 디자인 담당 지정(2026-12-02). 걷는 빠르기와 상관없이 시간으로 넘긴다
+    // 나루(보스)가 서 있는 동안 디자인 담당의 그림(src/assets/naru/idle.png, 2026-12-09)을 쓴다. 끄면 예전처럼 코드로 그린다(view/naruArt.ts)
+    naruIdle: true,
+    // 그림에서 몸 가운데(뒷다리와 앞다리 사이)의 x(px, 오른쪽을 보는 그림). 이 자리가 보스의 판정 상자 가운데에 온다. 그림 높이는 판정 상자의 키와 같게 맞춘다. 눈으로 맞춘 임시값이다
+    naruCenterX: 390,
     walkSpeed: 0.15, // 땅에서 이 빠르기(m/s)보다 빠르게 움직이면 걷는 것으로 본다. 걸음 박자(src/tori/pose.ts)가 도는 빠르기와 같다
     width: 1.57, // 프레임 캔버스의 가로(868px)를 이만큼(m)으로 놓는다. 그림 속 토리(가로 약 810px)가 디자인 담당이 지정한 220px(150px이 1m)이 되는 값이다
     centerX: 434, // 캔버스에서 몸통 가운데로 삼는 x(그림 px). 캔버스 가로의 가운데다. 이 줄을 축으로 좌우를 뒤집는다
@@ -1312,6 +1318,8 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'frames.cutTail': { label: '자른 꼬리에 프레임' },
   'frames.fold': { label: '돌아설 때 접기' },
   'frames.fps': { label: '걷기 1초에 몇 장', min: 1, max: 30, step: 1 },
+  'frames.naruIdle': { label: '나루 서 있기에 그림' },
+  'frames.naruCenterX': { label: '나루 몸 가운데 (그림 px)', min: 0, max: 537, step: 1 },
   'frames.walkSpeed': { label: '걷기로 보는 빠르기 (m/s)', min: 0, max: 2, step: 0.05 },
   'frames.width': { label: '그림 가로 (m)', min: 0.5, max: 4, step: 0.01 },
   'frames.centerX': { label: '몸통 가운데 (그림 px)', min: 0, max: 868, step: 1 },

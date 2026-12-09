@@ -1,4 +1,4 @@
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import type { GameConfig } from '../config/defaults';
 import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
@@ -10,6 +10,7 @@ import type { Simulation } from '../sim/simulation';
 import { SILHOUETTE } from './backdrops';
 import { strokeLine } from './hazardView';
 import { drawMashMark, PULSE_SECONDS } from './mashMark';
+import { NARU_IDLE_KEY, NARU_IDLE_SIZE, STANDING } from './naruArt';
 
 /**
  * 상대의 자리표시 그림 색. 예고는 자세 변화(웅크리고 뒤로 젖힘)와 색 깜빡임으로 보여 준다(PLAN 7.7).
@@ -98,11 +99,15 @@ export class DuelView {
   private readonly wallColors: { panel: number; frame: number };
 
   private readonly config: GameConfig;
+  private readonly scene: Phaser.Scene;
+  /** 결투마다 나루의 서 있는 그림(view/naruArt.ts). 보스가 아니거나 그림이 없으면 만들지 않는다 */
+  private readonly naru = new Map<Duel, Phaser.GameObjects.Image>();
 
   /** silhouette이면 벽을 배경 그림에 맞춘 어두운 색으로 그린다(RoomView.silhouette) */
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig, silhouette: boolean) {
     this.sim = sim;
     this.config = config;
+    this.scene = scene;
     this.wallColors = silhouette ? SILHOUETTE_WALL : WALL_COLORS;
     this.walls = scene.add.graphics().setDepth(DEPTH.wall);
     this.foes = scene.add.graphics().setDepth(DEPTH.foe);
@@ -122,7 +127,7 @@ export class DuelView {
   }
 
   destroy(): void {
-    for (const object of [this.walls, this.foes, this.gauge]) object.destroy();
+    for (const object of [this.walls, this.foes, this.gauge, ...this.naru.values()]) object.destroy();
   }
 
   // ---- 상대 ----
@@ -134,6 +139,7 @@ export class DuelView {
     flash.left = foe.struck !== flash.struck ? FLASH_SECONDS : Math.max(0, flash.left - dt);
     flash.struck = foe.struck;
     this.flash.set(duel, flash);
+    if (this.drawNaru(duel, flash.left > 0)) return;
 
     const colors = foe.kind === 'boss' ? BOSS_COLORS : FOE_COLORS;
     const { crisis } = this.config;
@@ -159,6 +165,36 @@ export class DuelView {
     const eye = place(facing * w * 0.28, -h / 2 + 0.2);
     g.fillStyle(colors.eye).fillCircle(eye.x, eye.y, toPx(0.05));
     this.drawArm(foe, place);
+  }
+
+  /**
+   * 나루가 서 있는 동안이면 디자인 담당의 그림을 놓고 true를 낸다. 발을 판정 상자의 밑변에, 몸 가운데(frames.naruCenterX)를
+   * 상자 가운데에 두고, 그림 높이를 상자의 키에 맞춘다. 맞은 순간에는 코드로 그릴 때처럼 하얗게 번쩍인다.
+   * 그 밖의 단계에서는 그림을 숨기고 false를 내, 지금처럼 코드로 그리게 한다.
+   */
+  private drawNaru(duel: Duel, hurt: boolean): boolean {
+    const foe = duel.opponent;
+    const { frames } = this.config;
+    const use = foe.kind === 'boss' && frames.naruIdle && STANDING.has(foe.phase) && this.scene.textures.exists(NARU_IDLE_KEY);
+    let image = this.naru.get(duel);
+    if (!use) {
+      image?.setVisible(false);
+      return false;
+    }
+    if (!image) {
+      image = this.scene.add.image(0, 0, NARU_IDLE_KEY).setDepth(DEPTH.foe);
+      this.naru.set(duel, image);
+    }
+    const pose = this.sim.poseOf(foe.body);
+    const scale = toPx(foe.height) / NARU_IDLE_SIZE.height;
+    image
+      .setVisible(true)
+      .setOrigin(frames.naruCenterX / NARU_IDLE_SIZE.width, 1)
+      .setScale(scale * foe.facing, scale)
+      .setPosition(toPx(pose.x), toPx(pose.y + foe.height / 2));
+    if (hurt) image.setTint(FOE_COLORS.hurt).setTintMode(Phaser.TintModes.FILL);
+    else image.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+    return true;
   }
 
   /** 남은 체력에 따라 몸에 가는 금. 2단계에는 방어구의 앞쪽 조각이 떨어져 나간 자리를 그 순간의 몸 색(fill)으로 덮는다. */
