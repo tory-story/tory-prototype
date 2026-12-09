@@ -4,8 +4,25 @@ import { initPhysics } from '../src/physics/world';
 import type { Point } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
-import { cutLine, drawsFrame, FrameClock, FrameSettle, footLine, measureFooting, motionOf, orderFrames, placeFrame } from '../src/view/toriFrames';
+import {
+  ATTACK1_TIPS,
+  cutLine,
+  drawsFrame,
+  drawsStrike,
+  FrameClock,
+  FrameSettle,
+  footLine,
+  measureFooting,
+  motionOf,
+  orderFrames,
+  placeFrame,
+  placeStrike,
+  STRIKE_MOVE,
+  strikeIndex,
+} from '../src/view/toriFrames';
 import { cutAway } from '../src/view/frameCut';
+import { MOVES, WEAPON_MOVES } from '../src/config/moves';
+import { AutoTail } from '../src/tori/controllers/autoTail';
 import type { FramePlace, GroundProbe, MotionInput, ToriMotion } from '../src/view/toriFrames';
 import { GI_SECTION } from '../src/rooms/giSection';
 import { ground, room } from './testRooms';
@@ -35,6 +52,9 @@ describe('움직임 프레임', () => {
       '../assets/tori/idle-01.png',
       '../assets/tori/walk-3.png',
       '../assets/tori/walk-01-copy.png',
+      '../assets/tori/attack1-02.png',
+      '../assets/tori/attack1-01.png',
+      '../assets/tori/attack2-01.png',
     ];
     expect(orderFrames(paths, 'walk')).toEqual([
       '../assets/tori/walk-01.png',
@@ -43,6 +63,8 @@ describe('움직임 프레임', () => {
       '../assets/tori/walk-10.png',
     ]);
     expect(orderFrames(paths, 'jump')).toEqual([]);
+    // 1타와 2타는 이름이 다른 움직임이다
+    expect(orderFrames(paths, 'attack1')).toEqual(['../assets/tori/attack1-01.png', '../assets/tori/attack1-02.png']);
   });
 
   it('땅에서 움직이면 걷기, 멈추면 서 있기, 발이 떨어지면 공중이고, 꼬리가 일하거나 쓰러지면 그쪽이 먼저다', () => {
@@ -323,6 +345,103 @@ describe('프레임을 땅에 붙이기', () => {
 });
 
 // 자른 꼬리를 프레임에서 지우는 계산(src/view/frameCut.ts). 그림 파일 대신 작은 도형으로 잰다(위의 주석과 같은 까닭이다).
+describe('꼬리 공격 1타의 프레임', () => {
+  /** 2026-12-09에 받은 1타 프레임의 캔버스(px) */
+  const STRIKE_CANVAS = { width: 1030, height: 425 };
+
+  it('세 장은 지난 시간으로 1초에 attack1Fps장씩 넘어가고, 다 넘긴 뒤에는 몸이 칠 쪽을 등진 동안만 마지막 장에 머문다', () => {
+    const fps = 8;
+    // 돌아서는 중에 쳐서 칠 쪽으로 먼저 돌아서는 동안은 첫 장이다
+    expect(strikeIndex(-0.1, fps, 3, false)).toBe(0);
+    expect(strikeIndex(0, fps, 3, false)).toBe(0);
+    expect(strikeIndex(0.12, fps, 3, false)).toBe(0);
+    expect(strikeIndex(0.13, fps, 3, true)).toBe(1);
+    expect(strikeIndex(0.26, fps, 3, true)).toBe(2);
+    expect(strikeIndex(0.5, fps, 3, true)).toBe(2);
+    expect(strikeIndex(0.5, fps, 3, false)).toBeNull();
+    // 1초에 넘기는 장 수가 적어 세 장이 동작보다 길면, 몸이 되돌아서도 세 장을 다 넘길 때까지 그린다
+    expect(strikeIndex(0.5, 4, 3, false)).toBe(2);
+    expect(strikeIndex(0.3, 2, 3, false)).toBe(0);
+    expect(strikeIndex(0.2, fps, 0, true)).toBeNull();
+  });
+
+  it('1타는 자르지 않은 꼬리일 때만 프레임으로 그리고, 끄거나 A 방식이면 코드로 그린다. 1타로 치는 무기는 맨꼬리, 숨은 무기, 덩굴을 끊는 무기다', () => {
+    const { frames } = DEFAULTS;
+    expect(drawsStrike(frames, FULL_TAIL)).toBe(true);
+    // 자른 꼬리의 1타 그림은 없어 코드로 그린다
+    for (const cuts of [1, 2, 3]) expect(drawsStrike(frames, { manualTail: false, cuts }), String(cuts)).toBe(false);
+    expect(drawsStrike(frames, { manualTail: true, cuts: 0 })).toBe(false);
+    expect(drawsStrike({ ...frames, attack1: false }, FULL_TAIL)).toBe(false);
+    expect(drawsStrike({ ...frames, enabled: false }, FULL_TAIL)).toBe(false);
+    const strikers = Object.entries(WEAPON_MOVES)
+      .filter(([, move]) => move === STRIKE_MOVE)
+      .map(([weapon]) => weapon);
+    expect(strikers).toEqual(['bare', 'hidden', 'cutter']);
+  });
+
+  it('1타 그림은 걷기 그림과 같은 축척으로, 발 줄이 땅에 오고 숙이지 않으며, 왼쪽을 치면 뒤집힌다', () => {
+    const { frames } = DEFAULTS;
+    const body = { x: 3, y: -1 };
+    const place = placeStrike(frames, STRIKE_CANVAS, CANVAS.width, body, STAND, 1);
+    // 두 그림의 같은 px가 같은 m다(1px이 약 0.00181m). 눈의 흰자 높이가 두 그림에서 모두 약 80px이다(2026-12-09 측정)
+    expect(place.width / STRIKE_CANVAS.width).toBeCloseTo(frames.width / CANVAS.width, 9);
+    expect(place.height / STRIKE_CANVAS.height).toBeCloseTo(frames.width / CANVAS.width, 9);
+    expect(place.x).toBe(body.x);
+    expect(place.y).toBeCloseTo(body.y + STAND, 9);
+    expect(place.originX * STRIKE_CANVAS.width).toBeCloseTo(frames.attack1CenterX, 6);
+    expect(place.originY * STRIKE_CANVAS.height).toBeCloseTo(frames.attack1FootY, 6);
+    expect(place.rotation).toBe(0);
+    expect(place.flip).toBe(1);
+    expect(placeStrike(frames, STRIKE_CANVAS, CANVAS.width, body, STAND, -1).flip).toBe(-1);
+    // 땅에 붙일 때는 걷기 그림처럼 땅의 기울기만큼 돌리고 땅까지 내린다
+    const settled = placeStrike(frames, STRIKE_CANVAS, CANVAS.width, body, STAND, 1, { offset: 0.02, angle: 0.3 });
+    expect(settled.rotation).toBeCloseTo(0.3, 9);
+    expect(settled.y).toBeCloseTo(body.y + STAND + 0.02, 9);
+  });
+
+  it('장마다 재 둔 꼬리 끝은 그림 안에 있고, 끝에서 꼬리를 따라 30~50px 들어간 점과 짝이다', () => {
+    expect(ATTACK1_TIPS).toHaveLength(3);
+    for (const { tip, back } of ATTACK1_TIPS) {
+      for (const point of [tip, back]) {
+        expect(point.x).toBeGreaterThanOrEqual(0);
+        expect(point.x).toBeLessThan(STRIKE_CANVAS.width);
+        expect(point.y).toBeGreaterThanOrEqual(0);
+        expect(point.y).toBeLessThan(STRIKE_CANVAS.height);
+      }
+      const gap = Math.hypot(tip.x - back.x, tip.y - back.y);
+      expect(gap).toBeGreaterThan(30);
+      expect(gap).toBeLessThan(50);
+    }
+  });
+
+  it('맨꼬리로 1타를 치면 세 장이 차례로 나오고, 꼬리가 칠 수 있는 때는 둘째와 셋째 장 동안이며, 동작이 끝나기 전에 평소 프레임으로 돌아온다', () => {
+    const sim = new Simulation(cloneConfig(DEFAULTS), { ...room([ground(0, 12)]), spawn: { x: 6, y: -0.5 } }, 'B');
+    const input = createInputState();
+    for (let step = 0; step < 60; step += 1) sim.step(input);
+    const controller = sim.controller as AutoTail;
+    const shown: (number | null)[] = [];
+    const striking = new Set<number | null>();
+    for (let step = 0; step < 90; step += 1) {
+      input.pressed.attack = step === 0;
+      sim.step(input);
+      const swing = controller.playing;
+      if (!swing) break;
+      expect(swing.name).toBe(STRIKE_MOVE);
+      const index = strikeIndex(swing.elapsed, DEFAULTS.frames.attack1Fps, ATTACK1_TIPS.length, sim.toriLook().turn * swing.side < 0);
+      shown.push(index);
+      if (controller.swinging) striking.add(index);
+    }
+    // 같은 장이 이어지는 것을 하나로 접으면 첫째, 둘째, 셋째 장, 평소 프레임 순서다
+    const order = shown.filter((index, i) => i === 0 || index !== shown[i - 1]);
+    expect(order).toEqual([0, 1, 2, null]);
+    // 동작은 MOVES의 길이만큼 이어진다. 평소 프레임으로 돌아온 뒤에도 남은 동작이 있다
+    expect(shown.length * FIXED_DT).toBeCloseTo(MOVES[STRIKE_MOVE].keys.at(-1)?.at ?? 0, 1);
+    expect(striking.has(1)).toBe(true);
+    expect(striking.has(2)).toBe(true);
+    expect(striking.has(null)).toBe(false);
+  });
+});
+
 describe('자른 꼬리를 프레임에서 지우기', () => {
   const [W, H] = [60, 30];
   /** 오른쪽을 보는 작은 토리. 몸통, 왼쪽으로 뻗은 꼬리, 꼬리 끝에서 말려 올라가 오른쪽으로 꺾인 끝, 몸에서 내려와 왼쪽으로 뻗은 발, 따로 떨어진 점 */

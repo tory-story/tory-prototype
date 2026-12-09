@@ -4,6 +4,7 @@ import type { InputState } from '../../sim/inputState';
 import { TailGrab } from '../grab';
 import type { Grabbable } from '../grab';
 import { attackMove } from '../../config/moves';
+import type { MoveName } from '../../config/moves';
 import { MovePlayer } from '../moves';
 import type { TailCommand } from '../tail';
 import { aimPose, restCommand } from './aim';
@@ -31,6 +32,15 @@ export class AutoTail implements TailController {
   /** 지금 재생 중인 공격 동작의 이름. 없으면 null이다. */
   get move(): string | null {
     return this.player?.name ?? null;
+  }
+
+  /**
+   * 재생 중인 공격 동작의 이름, 시작한 뒤 지난 시간(초), 칠 쪽. 없으면 null이다. 그리는 쪽이 공격 프레임의 장을 고를 때 쓴다(view/toriView.ts).
+   * 지난 시간은 동작의 시간이라 빠르기 배율이 곱해져 있고, 돌아서는 중에 쳐서 칠 쪽으로 먼저 돌아서는 동안은 음수다.
+   */
+  get playing(): { name: MoveName; elapsed: number; side: 1 | -1 } | null {
+    const { player } = this;
+    return player ? { name: player.name, elapsed: player.elapsed, side: player.side } : null;
   }
 
   private striking = false;

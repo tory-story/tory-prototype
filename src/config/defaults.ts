@@ -415,6 +415,10 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     maxSlopeDeg: number;
     landSeconds: number;
     tiltSeconds: number;
+    attack1: boolean;
+    attack1Fps: number;
+    attack1CenterX: number;
+    attack1FootY: number;
   };
 }
 
@@ -905,14 +909,14 @@ export const DEFAULTS: GameConfig = {
     colorSpotRim: 0x007293, // 켜진 비늘의 테두리
     colorSpotOff: 0x24443d, // 꺼진 비늘
   },
-  // 디자인 담당이 그린 움직임 프레임(src/assets/tori/, docs/art-spec.md의 "캐릭터 움직임 프레임"). 2026-12-02에 걷기 4장을 받았다.
+  // 디자인 담당이 그린 움직임 프레임(src/assets/tori/, docs/art-spec.md의 "캐릭터 움직임 프레임"). 2026-12-02에 걷기 4장을, 2026-12-09에 1타 3장을 받았다.
   // 1초에 6장은 디자인 담당의 지정이고, 나머지는 디자인 담당의 답이 오기 전의 임시값이다. 놓는 계산은 src/view/toriFrames.ts에 있다.
   frames: {
     enabled: true, // 끄면 예전처럼 언제나 코드로 그린다
     walk: true, // 걷기. 받은 프레임을 순서대로 돌린다
     idle: true, // 서 있기. 그림이 아직 없어, 마지막에 보인 걷기 프레임에서 멈춘다
     air: true, // 점프와 떨어짐. 그림이 아직 없어, 마지막에 보인 걷기 프레임에서 멈춘다
-    attack: false, // 공격처럼 꼬리가 일하는 동안. 그림이 없어 코드로 그린다. 켜면 걷기 프레임에 멈춘 채로 친다
+    attack: false, // 공격처럼 꼬리가 일하는 동안. 1타는 아래 attack1이 정하고, 그림이 없는 2타와 무기의 동작, 자른 꼬리의 1타는 코드로 그린다. 켜면 걷기 프레임에 멈춘 채로 친다
     downed: false, // 결투에서 쓰러진 모습과 버둥거림. 그림이 없어 코드로 그린다
     pinned: false, // 구조물에 깔린 모습. 그림이 없어 코드로 그린다
     // 꼬리를 자른 뒤에도 프레임으로 그린다. 그림의 꼬리는 자르지 않은 길이라서, 자른 횟수의 세로선(아래 cutX1~3)에서 꼬리를 끊고
@@ -947,6 +951,19 @@ export const DEFAULTS: GameConfig = {
     maxSlopeDeg: 50, // 이보다 가파르게 재진 땅은 턱이나 낭떠러지로 보고 기울기를 재는 데 쓰지 않는다. 맵의 가장 가파른 비탈은 44도다
     landSeconds: 0.15, // 뛰거나 내려앉을 때, 판정 몸을 따르는 공중 자리와 땅에 붙인 자리 사이를 옮겨 가는 시간(초)
     tiltSeconds: 0.3, // 뛰어오르면 땅의 기울기에서 수평으로, 내려앉으면 수평에서 땅의 기울기로 돌아가는 시간(초)
+    // 꼬리 공격 1타(몸 돌려 후려치기, config/moves.ts의 spinLash)의 프레임 세 장(attack1-01~03.png, 2026-12-09에 받음).
+    // 1번 장은 꼬리를 몸 아래로 감은 웅크림, 2번 장은 몸을 돌리는 중간, 3번 장은 칠 쪽을 등지고 꼬리를 칠 쪽 위로 휘두른 모습이다.
+    // 꼬리를 자른 뒤의 1타 그림은 없어서, 자른 뒤에는 예전처럼 코드로 그린다. 그림 속 꼬리 끝(무기를 다는 자리)은 view/toriFrames.ts의 ATTACK1_TIPS에 있다
+    attack1: true,
+    // 1타를 1초에 몇 장 넘기는지. 자리값이다. 그림을 그린 팀원의 답이 오면 이 줄만 고친다. 8이면 세 장이 지금 1타의 시간표에 맞는다
+    // (0.12초까지 웅크리고 0.24초에 등을 돌린다). 세 장을 다 넘긴 뒤에는 몸이 칠 쪽을 등지고 있는 동안 마지막 장에 머문다(view/toriFrames.ts의 strikeIndex)
+    attack1Fps: 8,
+    // 1타 캔버스(1030×425px)에서 몸통 가운데로 삼는 x(그림 px). 1번 장의 가까운 뒷다리(x 445쯤)와 3번 장의 가까운 뒷다리(x 480쯤) 사이다.
+    // 걷기 프레임은 몸통 가운데가 가까운 뒷다리 위라서, 1타가 시작하고 끝날 때 그림이 옆으로 튀는 폭을 양쪽 모두 20px 안으로 줄이는 값이다(2026-12-09 측정)
+    attack1CenterX: 460,
+    // 1타 캔버스에서 땅에 닿는 줄(그림 px). 2번과 3번 장의 디딘 발 맨 아래(약 389~395)이고, 걷기 프레임을 숙인 뒤의 발 줄(382~395)과 같은 높이다.
+    // 세 장에 한 줄을 쓴다. 1번 장은 뒷발이 이 줄보다 약 30px 위에 있고 감은 꼬리가 약 25px 아래로 내려온 채 그려져 있다
+    attack1FootY: 390,
   },
 };
 
@@ -1297,6 +1314,10 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'frames.maxSlopeDeg': { label: '기울기로 보는 한계 (도)', min: 10, max: 80, step: 1 },
   'frames.landSeconds': { label: '뛰고 내려앉을 때 옮기기 (초)', min: 0.02, max: 0.5, step: 0.01 },
   'frames.tiltSeconds': { label: '뛰고 내려앉을 때 돌기 (초)', min: 0.02, max: 1, step: 0.01 },
+  'frames.attack1': { label: '1타에 공격 프레임' },
+  'frames.attack1Fps': { label: '1타 1초에 몇 장', min: 1, max: 30, step: 1 },
+  'frames.attack1CenterX': { label: '1타 몸통 가운데 (그림 px)', min: 0, max: 1030, step: 1 },
+  'frames.attack1FootY': { label: '1타 발 줄 (그림 px)', min: 0, max: 425, step: 1 },
 };
 
 /** 튜닝 패널의 묶음 이름. 키는 DEFAULTS의 첫 단계 이름이다. */

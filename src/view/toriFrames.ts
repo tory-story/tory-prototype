@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import type { GameConfig } from '../config/defaults';
+import type { MoveName } from '../config/moves';
 import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
 import { Follow, Glide } from '../tori/follow';
@@ -7,13 +8,13 @@ import { cutAway } from './frameCut';
 
 /**
  * 디자인 담당이 그린 토리의 움직임 프레임을 화면에 올린다(docs/art-spec.md의 "캐릭터 움직임 프레임").
- * src/assets/tori/에 `walk-01.png`처럼 "움직임 이름-번호"로 넣은 그림을 번호 순서대로 돌린다. 지금 읽는 움직임은 걷기(walk)뿐이다.
+ * src/assets/tori/에 `walk-01.png`처럼 "움직임 이름-번호"로 넣은 그림을 번호 순서대로 돌린다. 지금 읽는 움직임은 걷기(walk)와 꼬리 공격 1타(attack1)다.
  * 그림은 고치지 않는다. 어느 움직임을 프레임으로 그릴지, 몇 장을 1초에 넘길지, 어디에 얼마나 크게 놓을지는 모두 설정값(config.frames)이고,
  * 프레임이 없는 움직임은 지금처럼 코드로 그린다(view/toriView.ts).
  */
 
 // 빌드할 때 있는 파일만 목록에 들어온다. 없는 파일을 불러 404를 내지 않기 위해서다(backdrops.ts와 같은 방식).
-const FILES = import.meta.glob<string>('../assets/tori/walk-*.png', {
+const FILES = import.meta.glob<string>(['../assets/tori/walk-*.png', '../assets/tori/attack1-*.png'], {
   eager: true,
   query: '?url&no-inline',
   import: 'default',
@@ -34,12 +35,90 @@ export function orderFrames(paths: readonly string[], motion: string): string[] 
   return numbered.sort((a, b) => a.order - b.order || a.path.localeCompare(b.path)).map(({ path }) => path);
 }
 
-/** 걷기 프레임의 텍스처 키와 주소(번호 순서) */
-const WALK = orderFrames(Object.keys(FILES), 'walk').map((path) => ({ key: `tori-${baseName(path)}`, url: FILES[path] }));
+/** 프레임을 읽는 움직임. 파일 이름의 앞부분이다. */
+export type FrameSet = 'walk' | 'attack1';
 
-/** 걷기 프레임을 불러오기 목록에 넣는다. 게임을 열 때 한 번 부른다(scenes/BootScene.ts). */
+/** 움직임마다 프레임의 텍스처 키와 주소(번호 순서) */
+const SETS: Record<FrameSet, { key: string; url: string }[]> = {
+  walk: frameFiles('walk'),
+  attack1: frameFiles('attack1'),
+};
+
+function frameFiles(motion: FrameSet): { key: string; url: string }[] {
+  return orderFrames(Object.keys(FILES), motion).map((path) => ({ key: `tori-${baseName(path)}`, url: FILES[path] }));
+}
+
+/** 프레임을 불러오기 목록에 넣는다. 게임을 열 때 한 번 부른다(scenes/BootScene.ts). */
 export function queueToriFrames(scene: Phaser.Scene): void {
-  for (const { key, url } of WALK) if (!scene.textures.exists(key)) scene.load.image(key, url);
+  for (const { key, url } of [...SETS.walk, ...SETS.attack1]) if (!scene.textures.exists(key)) scene.load.image(key, url);
+}
+
+// ---- 꼬리 공격 1타의 프레임 ----
+
+/**
+ * 1타 프레임을 쓰는 동작. 2026-12-09에 받은 세 장은 몸을 돌려 꼬리로 후려치는 1타다(config/moves.ts).
+ * 맨꼬리, 숨은 무기, 덩굴을 끊는 무기가 이 동작으로 친다. 2타(rearChop)와 근접 강타 무기, 빠른 무기의 동작은 그림이 없어 코드로 그린다.
+ */
+export const STRIKE_MOVE: MoveName = 'spinLash';
+
+/**
+ * 1타 프레임 속 꼬리 끝과, 그 끝에서 꼬리를 따라 40px쯤 들어간 점(그림 px, 오른쪽을 칠 때의 그림). 꼬리 끝에 단 무기를 이 자리에 그린다(guardView.ts).
+ * 걷기 프레임은 꼬리 끝이 그림의 가장 왼쪽이라 코드가 재지만(tailTipOf), 1타의 꼬리는 장마다 다른 쪽으로 휘어 있어 장마다 재 두었다(2026-12-09).
+ * 1번 장은 몸 아래로 감아 앞으로 뻗은 꼬리의 끝, 2번 장은 칠 쪽 위로 휘두르며 말려 올라간 끝, 3번 장은 칠 쪽 위로 곧게 뻗은 끝이다.
+ * 그림을 다시 받으면 이 자리도 다시 잰다.
+ */
+export const ATTACK1_TIPS: readonly FrameTailTip[] = [
+  { tip: { x: 560, y: 371 }, back: { x: 520, y: 385 } },
+  { tip: { x: 793, y: 111 }, back: { x: 826, y: 128 } },
+  { tip: { x: 956, y: 15 }, back: { x: 916, y: 43 } },
+];
+
+/**
+ * 1타 프레임 가운데 지금 보일 장(0부터). 동작이 시작된 뒤 지난 시간(elapsed, 초)으로 1초에 fps장씩 넘긴다.
+ * 마지막 장까지 넘긴 뒤에는 몸이 칠 쪽을 등지고 있는 동안(backTurned) 마지막 장에 머물고, 다 넘겼고 몸이 되돌아섰으면 null이다.
+ * null이면 남은 동작 동안은 평소의 프레임(서 있기, 걷기, 공중)으로 그린다. 그림이 칠 쪽을 등진 채로 동작이 끝날 때까지 남지 않게 하려는 것이다.
+ * elapsed가 음수(돌아서는 중에 쳐서 칠 쪽으로 먼저 돌아서는 동안)이면 첫 장이다.
+ */
+export function strikeIndex(elapsed: number, fps: number, count: number, backTurned: boolean): number | null {
+  if (count <= 0) return null;
+  const index = Math.floor(Math.max(0, elapsed) * Math.max(0, fps));
+  if (index < count) return index;
+  return backTurned ? count - 1 : null;
+}
+
+/**
+ * 1타를 프레임으로 그릴지. 아니면 동작이 끝날 때까지 코드로 그린다. 1타 그림은 자르지 않은 꼬리뿐이라,
+ * 꼬리를 자른 뒤에는 코드로 그린다(자른 꼬리의 1타를 어떻게 그릴지는 그림을 그린 팀원에게 물을 일이다, docs/art-spec.md).
+ */
+export function drawsStrike(frames: GameConfig['frames'], { manualTail, cuts }: FrameUse): boolean {
+  return frames.enabled && frames.attack1 && !manualTail && cuts === 0;
+}
+
+/**
+ * 1타 프레임을 놓는 자리. 걷기 프레임과 같은 축척(걷기 캔버스의 가로 walkWidth px가 frames.width m)으로 놓고,
+ * attack1FootY 줄이 땅에, attack1CenterX 줄이 몸통 가운데에 온다. 1타 그림은 자세가 기울어 있는 것이라 숙이지 않고(levelDeg를 쓰지 않는다)
+ * 땅의 기울기만큼만 돌린다. side는 칠 쪽이고, 그림은 오른쪽을 칠 때의 모습이라 왼쪽을 치면 뒤집는다.
+ */
+export function placeStrike(
+  frames: GameConfig['frames'],
+  canvas: { width: number; height: number },
+  walkWidth: number,
+  body: Point,
+  standDistance: number,
+  side: number,
+  settle: Settle = LEVEL,
+): FramePlace {
+  const perPx = frames.width / walkWidth;
+  return {
+    x: body.x,
+    y: body.y + standDistance + settle.offset,
+    originX: frames.attack1CenterX / canvas.width,
+    originY: frames.attack1FootY / canvas.height,
+    width: canvas.width * perPx,
+    height: canvas.height * perPx,
+    flip: side,
+    rotation: settle.angle,
+  };
 }
 
 // ---- 어느 움직임인지와, 그 움직임을 프레임으로 그릴지 ----
@@ -395,7 +474,7 @@ function reducedCopy(scene: Phaser.Scene, key: string, width: number, height: nu
 }
 
 /**
- * 걷기 프레임을 보여 주는 그림 하나. 원본(868×425px)은 화면에 놓이는 크기(약 157×77px)보다 다섯 배쯤 커서,
+ * 한 움직임(걷기나 1타)의 프레임을 보여 주는 그림 하나. 원본(걷기 868×425px)은 화면에 놓이는 크기(약 157×77px)보다 다섯 배쯤 커서,
  * 그대로 줄여 그리면 손그림의 결이 자글거린다. 그래서 원본은 그대로 두고, 화면에 놓일 크기의 detail배로 줄인 사본을 만들어 그 사본을 그린다.
  * detail은 코드로 그리는 토리의 캔버스와 같은 값(look.detail)이다.
  */
@@ -404,14 +483,20 @@ export class FrameSprite {
   private readonly depth: number;
   /** 불러온 프레임의 키(번호 순서). 불러오지 못한 장은 빠진다. */
   private readonly keys: readonly string[];
+  /** 장마다 재 둔 꼬리 끝(1타). 없으면 그림에서 잰다(걷기, tailTipOf). */
+  private readonly tips: readonly FrameTailTip[] | null;
   private image: Phaser.GameObjects.Image | null = null;
   /** 마지막으로 놓은 장의 꼬리 끝(그림 px)과 놓은 자리. 숨기면 null이다. */
   private shown: { tip: FrameTailTip; place: FramePlace; canvas: { width: number; height: number } } | null = null;
 
-  constructor(scene: Phaser.Scene, depth: number) {
+  constructor(scene: Phaser.Scene, depth: number, set: FrameSet = 'walk') {
     this.scene = scene;
     this.depth = depth;
-    this.keys = WALK.map(({ key }) => key).filter((key) => sourceOf(scene, key) !== null);
+    // 불러오지 못한 장이 있으면 남은 장의 번호와 재 둔 꼬리 끝이 어긋나므로, 1타는 세 장이 다 있을 때만 쓴다
+    const all = SETS[set].map(({ key }) => key);
+    const loaded = all.filter((key) => sourceOf(scene, key) !== null);
+    this.tips = set === 'attack1' ? ATTACK1_TIPS : null;
+    this.keys = set === 'attack1' && loaded.length < all.length ? [] : loaded;
   }
 
   /** 프레임의 장 수. 0이면 프레임 없이 코드로 그린다. */
@@ -436,8 +521,7 @@ export class FrameSprite {
       this.hide();
       return;
     }
-    const tipSource = cut > 0 ? cutSource(source, key, cut, seed) : source;
-    const tip = tipSource ? tailTipOf(tipSource, `${key}#${cut}`) : null;
+    const tip = this.tips ? this.fixedTip(index, cut) : this.measuredTip(source, key, cut, seed);
     this.shown = tip ? { tip, place, canvas: { width: source.width, height: source.height } } : null;
     // 사본은 원본보다 크게 만들지 않는다. 돌아서며 접히는 동안에도 크기는 같다(flip은 화면에 놓을 때만 곱한다).
     const scale = Math.max(1, detail);
@@ -462,6 +546,17 @@ export class FrameSprite {
   hide(): void {
     this.image?.setVisible(false);
     this.shown = null;
+  }
+
+  /** 재 둔 꼬리 끝(1타). 자르지 않은 꼬리의 것이라 잘랐으면 없다. 없으면 무기는 계산한 꼬리 끝에 붙는다(guardView.ts). */
+  private fixedTip(index: number, cut: number): FrameTailTip | null {
+    return this.tips && cut === 0 ? (this.tips[index % Math.max(1, this.keys.length)] ?? null) : null;
+  }
+
+  /** 그림에서 잰 꼬리 끝(걷기). 꼬리를 끊은 그림이면 끊긴 자리다. */
+  private measuredTip(source: HTMLImageElement | HTMLCanvasElement, key: string, cut: number, seed: Point): FrameTailTip | null {
+    const tipSource = cut > 0 ? cutSource(source, key, cut, seed) : source;
+    return tipSource ? tailTipOf(tipSource, `${key}#${cut}`) : null;
   }
 
   /**
