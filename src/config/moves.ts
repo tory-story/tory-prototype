@@ -28,6 +28,11 @@ export interface Move {
   strike: readonly [number, number];
   /** from~to 사이에 공격 키를 누르면, at에 이르렀을 때 next로 넘어간다(콤보) */
   chain?: { from: number; to: number; at: number; next: MoveName };
+  /**
+   * 이 시간(초)의 자세에서 설정의 auto.lashHoldSeconds만큼 멈췄다가 이어 간다. 1타만 쓴다.
+   * keys, strike, chain의 시간은 멈추는 시간을 뺀 것이라, 이 시간 뒤의 것은 모두 멈춘 만큼 늦게 온다(src/tori/moves.ts의 MovePlayer).
+   */
+  hold?: number;
 }
 
 export type MoveName = 'spinLash' | 'rearChop' | 'heavyChop' | 'quickFlick' | 'quickFlick2';
@@ -54,23 +59,31 @@ export function attackMove(weapon: keyof typeof WEAPON_MOVES | null, ownMoves: b
 export const REST_KEY: Required<Omit<MoveKey, 'at' | 'push'>> = { face: 1, dy: 0, pitch: 0, arch: 0, head: 0, root: -18, curl: 2 };
 
 export const MOVES: Record<MoveName, Move> = {
-  // 1타. 몸을 C자로 말며 웅크리는 동안 반 바퀴 돌아 엉덩이를 칠 쪽으로 돌리고, 꼬리를 머리 위로 휘둘러 칠 쪽으로 곧게 내리친 뒤 되돌아선다.
+  // 1타. 몸을 C자로 말며 웅크렸다가 반 바퀴 돌아 엉덩이를 칠 쪽으로 돌리고, 꼬리를 머리 위로 휘둘러 칠 쪽으로 곧게 내리친 뒤 되돌아선다.
   // 실제 왕도마뱀과 이구아나는 몸을 틀어 꼬리로 친다. 꼬리 밑동이 몸 뒤에 있어 머리 위로 넘겨서는 코끝을 넘지 못한다(2026-11-30 밤에 잰 것).
   // 도는 시간(0.24초)은 머리가 한 프레임에 0.18m 넘게 옮겨지지 않는 짧은 값이다(tests/motion.test.ts). 꼬리는 웅크릴 때 미리 들어 늦지 않게 한다.
   // 후려칠 때 꼬리를 6도 아래로 뻗어, 큰 상대의 몸과 바닥의 0.3m 상자를 함께 친다(꼬리 끝이 바닥에서 0.2m쯤).
+  // 2026-12-09에 1타 그림 여섯 장(1초에 10장)을 받으며 그림을 그린 팀원이 판정을 5번 장(0.4~0.5초)부터로 정했다(어색하면 4번 장).
+  // 예전에는 웅크리면서 돌아 누르고 0.2초에 맞았다. 칠 수 있는 구간만 늦추면 꼬리가 그 전에 상대를 지나가 아예 맞지 않아서,
+  // 웅크린 자세(0.12초)에서 auto.lashHoldSeconds(0.1초)만큼 멈췄다가 돈다. 맞는 것은 돌기 시작하고 약 0.2초 뒤라 누르고 약 0.42초에
+  // 5번 장에서 맞는다. 멈추는 시간을 0으로 하면 약 0.32초에 4번 장에서 맞는다. 도는 빠르기는 예전과 같아 피해도 같다.
+  // 아래 시간은 멈추는 시간을 뺀 것이다(Move.hold). 기본값이면 등을 다 돌리는 때가 0.46초, 되돌아서기 시작하는 때가 0.64초, 끝이 0.96초다.
   spinLash: {
     keys: [
       { at: 0, ...REST_KEY },
       { at: 0.08, dy: 0.033, pitch: -4, head: -10 },
       { at: 0.1, root: 25, curl: -2 },
-      { at: 0.12, arch: 12 },
-      { at: 0.24, face: -1, dy: 0.025, pitch: 0, arch: 4, head: 5, root: -6, curl: 0, push: 1.4 },
-      { at: 0.42, face: -1, root: -2 },
-      { at: 0.66, face: 1, dy: 0.008, arch: 0, head: 0, root: -18, curl: 2 },
-      { at: 0.74, dy: 0 },
+      { at: 0.12, face: 1, dy: 0.033, pitch: -4, arch: 12, head: -10 },
+      { at: 0.22, root: 25, curl: -2 },
+      { at: 0.24, arch: 12 },
+      { at: 0.36, face: -1, dy: 0.025, pitch: 0, arch: 4, head: 5, root: -6, curl: 0, push: 1.4 },
+      { at: 0.54, face: -1, root: -2 },
+      { at: 0.78, face: 1, dy: 0.008, arch: 0, head: 0, root: -18, curl: 2 },
+      { at: 0.86, dy: 0 },
     ],
-    strike: [0.12, 0.46],
-    chain: { from: 0.1, to: 0.56, at: 0.42, next: 'rearChop' },
+    hold: 0.12,
+    strike: [0.3, 0.58],
+    chain: { from: 0.1, to: 0.68, at: 0.54, next: 'rearChop' },
   },
   // 2타. 1타로 등을 돌린 채 엉덩이를 들어 등을 휘고, 꼬리를 치켜들었다가 칠 쪽 바닥으로 내려찍은 뒤 되돌아선다.
   rearChop: {

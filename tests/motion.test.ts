@@ -312,15 +312,16 @@ describe('B 방식 공격은 몸 전체로 한다', () => {
   }
 
   // 2026-12-02에 몸 치수를 걷기 프레임에 맞추며 꼬리 밑동이 몸 가운데 가까이 와서(tail.hipX 0.37에서 0.02), 0.3초 안에 닿는 곳이
-  // 몸통 가운데 앞 1.0m 넘던 것에서 0.91m(코끝 head.reach 0.71m보다 약 0.2m 앞)로 줄었다. 예전 기대는 1.0m였다
-  it('1타는 누른 뒤 0.3초 안에 꼬리가 처음 몸통 가운데에서 코끝보다 0.17m 넘게 앞까지 닿는다', () => {
-    const { looks, startX } = attack([0], 18);
+  // 몸통 가운데 앞 1.0m 넘던 것에서 0.91m(코끝 head.reach 0.71m보다 약 0.2m 앞)로 줄었다. 예전 기대는 1.0m였다.
+  // 2026-12-09에 1타가 누르고 0.42초에 맞게 되어(그림의 5번 장, config/moves.ts의 spinLash) 0.3초를 5번 장이 끝나는 0.5초로 늘렸다
+  it('1타는 누른 뒤 0.5초 안에 꼬리가 처음 몸통 가운데에서 코끝보다 0.17m 넘게 앞까지 닿는다', () => {
+    const { looks, startX } = attack([0], 30);
     const reach = Math.max(...looks.flatMap((look) => look.tail.map((p) => p.x - startX)));
     expect(reach - DEFAULTS.head.reach).toBeGreaterThan(0.17);
   });
 
   it('1타 동안 몸이 반 바퀴 돌았다가 돌아오고, 몸통이 낮아지며 등이 휜다', () => {
-    const { looks } = attack([0], 50);
+    const { looks } = attack([0], 60);
     const turns = looks.map((look) => look.turn);
     expect(Math.min(...turns)).toBeLessThan(-0.9);
     expect(turns[turns.length - 1]).toBeGreaterThan(0.99);

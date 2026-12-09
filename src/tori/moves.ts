@@ -41,6 +41,16 @@ type Channel = 'dy' | 'pitch' | 'arch' | 'head' | 'root' | 'curl';
 const LEAD_SECONDS = 0.25;
 const CHANNELS: readonly Channel[] = ['dy', 'pitch', 'arch', 'head', 'root', 'curl'];
 
+/** 동작의 hold에서 멈추는 시간(초). hold가 없는 동작은 멈추지 않는다. */
+function holdOf(move: Move, config: GameConfig): number {
+  return move.hold === undefined ? 0 : Math.max(0, config.auto.lashHoldSeconds);
+}
+
+/** 동작 하나의 길이(초). 멈추는 시간을 더하고, 빠르기 배율(auto.attackSpeed, 무기의 speed)로 나누기 전이다. */
+export function moveSeconds(move: Move, config: GameConfig): number {
+  return (move.keys[move.keys.length - 1]?.at ?? 0) + holdOf(move, config);
+}
+
 /**
  * 공격 동작(src/config/moves.ts)을 재생한다(PLAN 7.3). Phaser도 Rapier도 쓰지 않는다.
  * 값마다 키 사이를 최소 저크 곡선(처음과 끝이 느린 곡선)으로 잇고, 받는 쪽(pose.ts, tail.ts)이 2차 추종으로 한 번 더 고른다. 콤보 구간에 공격 키를 다시 누르면 지금 동작의 잇는 자리에서 다음 동작으로 넘어간다.
@@ -55,6 +65,8 @@ export class MovePlayer {
   private lead: number;
   /** 콤보 구간에 공격 키를 다시 눌렀는지 */
   private queued = false;
+  /** 동작의 hold에서 멈추는 시간(초). 스텝마다 설정(auto.lashHoldSeconds)에서 읽는다. */
+  private holdSeconds = 0;
   private fired = new Set<number>();
   name: MoveName;
 
@@ -67,7 +79,7 @@ export class MovePlayer {
     this.time = -this.lead;
   }
 
-  /** 지금 동작이 시작된 뒤 지난 시간(초) */
+  /** 지금 동작이 시작된 뒤 지난 시간(초). 멈춘 시간도 센다. 1타 그림이 이 시간으로 장을 넘긴다(view/toriFrames.ts). */
   get elapsed(): number {
     return this.time;
   }
@@ -86,17 +98,19 @@ export class MovePlayer {
   /** 공격 키를 다시 눌렀다. 콤보 구간이면 다음 동작을 예약한다. */
   press(): void {
     const { chain } = this.move;
-    if (chain && this.time >= chain.from && this.time <= chain.to) this.queued = true;
+    const time = this.keyTime();
+    if (chain && time >= chain.from && time <= chain.to) this.queued = true;
   }
 
   /** 스텝 하나를 진행한다. rate는 단 무기의 빠르기 배율이다(config/weapons.ts). 동작이 끝났으면 null이다. */
   step(dt: number, config: GameConfig, rate = 1): MoveFrame | null {
     const speed = Math.max(config.auto.attackSpeed * rate, 0.05);
     this.time += dt * speed;
+    this.holdSeconds = holdOf(this.move, config);
     const { chain } = this.move;
-    if (this.queued && chain && this.time >= chain.at) {
+    if (this.queued && chain && this.keyTime() >= chain.at) {
       // 앞 동작의 잇는 자리에서 다음 동작의 첫 키로 넘어간다. 다음 동작의 첫 키가 그 자세와 같게 적혀 있다.
-      const over = this.time - chain.at;
+      const over = this.keyTime() - chain.at;
       this.startTurn = this.turnAt(chain.at);
       this.lead = 0;
       this.name = chain.next;
@@ -104,24 +118,26 @@ export class MovePlayer {
       this.time = over;
       this.queued = false;
       this.fired = new Set();
+      this.holdSeconds = holdOf(this.move, config);
     }
+    const time = this.keyTime();
     const keys = this.move.keys;
     const last = keys[keys.length - 1];
-    if (this.time > last.at) return null;
+    if (time > last.at) return null;
 
     let push = 0;
     keys.forEach((key, i) => {
-      if (key.push && !this.fired.has(i) && this.time >= key.at) {
+      if (key.push && !this.fired.has(i) && time >= key.at) {
         this.fired.add(i);
         push = key.push * config.auto.lungeScale;
       }
     });
-    const values = this.sample(this.time);
+    const values = this.sample(time);
     const [from, to] = this.move.strike;
     return {
       body: {
         side: this.side,
-        turn: this.turnAt(this.time),
+        turn: this.turnAt(time),
         dy: values.dy,
         pitch: values.pitch,
         arch: values.arch,
@@ -131,8 +147,18 @@ export class MovePlayer {
       },
       root: values.root,
       curl: values.curl,
-      striking: this.time >= from && this.time <= to,
+      striking: time >= from && time <= to,
     };
+  }
+
+  /**
+   * 키의 시간. 동작에 hold가 있으면 그 자세에서 holdSeconds만큼 멈췄다가 이어 가므로, 그 뒤로는 지난 시간에서 멈춘 시간을 뺀다.
+   * 돌아서는 동안의 음수 시간은 그대로다.
+   */
+  private keyTime(): number {
+    const { hold } = this.move;
+    if (hold === undefined || this.time <= hold) return this.time;
+    return Math.max(hold, this.time - this.holdSeconds);
   }
 
   /** 꼬리 목표 자세(관절 각, 라디안). raisedPose와 같은 꼴이다. turn은 몸이 지금 돈 정도다. */

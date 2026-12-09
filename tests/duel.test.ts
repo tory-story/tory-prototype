@@ -276,12 +276,13 @@ describe('B 방식 휘두르기', () => {
     return { front, tilt };
   }
 
+  // 1타는 누르고 0.4초 뒤(그림의 5번 장)부터 맞는다(2026-12-09, config/moves.ts의 spinLash). 예전에는 0.3초 안이었다
   for (const sectionsLeft of [3, 2]) {
-    it(`남은 구간 ${sectionsLeft}: 키를 누른 뒤 0.3초 안에 몸 앞을 친다`, () => {
+    it(`남은 구간 ${sectionsLeft}: 키를 누른 뒤 0.5초 안에 몸 앞을 친다`, () => {
       for (const facing of [1, -1] as const) {
         const { front } = swing(sectionsLeft, facing);
         expect(front, `${facing}`).not.toBeNull();
-        expect(front as number, `${facing}`).toBeLessThanOrEqual(0.3 + 1e-9);
+        expect(front as number, `${facing}`).toBeLessThanOrEqual(0.5 + 1e-9);
       }
     });
   }
@@ -292,7 +293,7 @@ describe('B 방식 휘두르기', () => {
     });
   }
 
-  it('남은 구간 3: 몸 앞 0.8m의 상대를 0.3초 안에 맞히고, 상대가 바짝 붙어 있어도 몸이 고꾸라지지 않는다', () => {
+  it('남은 구간 3: 몸 앞 0.8m의 상대를 5번 장 동안(누르고 0.4~0.5초) 맞히고, 상대가 바짝 붙어 있어도 몸이 고꾸라지지 않는다', () => {
     const hitTime = (face: number): { at: number | null; tilt: number } => {
       const run = new Duelist('B', faceToFace(face), PASSIVE).seconds(1.5);
       const before = run.foe.health;
@@ -307,7 +308,8 @@ describe('B 방식 휘두르기', () => {
     };
     const far = hitTime(0.8);
     expect(far.at).not.toBeNull();
-    expect(far.at as number).toBeLessThanOrEqual(0.3 + 1e-9);
+    expect(far.at as number).toBeGreaterThanOrEqual(0.4 - 1e-9);
+    expect(far.at as number).toBeLessThanOrEqual(0.5 + 1e-9);
     for (const face of [0.6, 0.7]) expect(hitTime(face).tilt, `${face}`).toBeLessThan(45);
   });
 });

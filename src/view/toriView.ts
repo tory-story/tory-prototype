@@ -101,7 +101,7 @@ export class ToriView {
     const use = { manualTail, cuts };
     // 1타를 프레임으로 그리는 중이면 그 동작의 지난 시간과 칠 쪽. 1타가 아니거나 1타를 코드로 그리면(자른 꼬리 등) null이다
     const swing = canvas && this.strike.count > 0 && drawsStrike(frames, use) ? this.swing() : null;
-    // 1타 프레임의 장. 세 장을 다 넘기고 몸이 되돌아섰으면 null이고, 남은 동작 동안은 평소의 프레임으로 그린다
+    // 1타 프레임의 장. 마지막 장까지 넘기고 몸이 되돌아섰으면 null이고, 남은 동작 동안은 평소의 프레임으로 그린다
     const strikeAt = swing ? strikeIndex(swing.elapsed, frames.attack1Fps, this.strike.count, look.turn * swing.side < 0) : null;
     const motion = motionOf(
       {
@@ -208,7 +208,7 @@ export class ToriView {
    * 프레임에는 쉬는 꼬리가 그려져 있어서, 이때는 계산한 꼬리가 보이도록 코드로 그린다(frames.attack을 켜지 않았다면).
    * #2의 첫 절단에서 덫에 묶여 연타하는 동안도 그렇다. 잘리는 것은 계산한 꼬리라, 그림 속 꼬리를 보여 주면 잘린 조각이
    * 엉뚱한 자리에서 떨어진다(known-issues 78번).
-   * 1타를 프레임으로 그리면(strikeFramed) 꼬리는 1타 그림에 있고, 세 장을 넘긴 뒤의 남은 동작은 평소의 프레임으로 그리므로 공격으로 치지 않는다.
+   * 1타를 프레임으로 그리면(strikeFramed) 꼬리는 1타 그림에 있고, 마지막 장을 넘긴 뒤의 남은 동작은 평소의 프레임으로 그리므로 공격으로 치지 않는다.
    */
   private tailBusy(strikeFramed: boolean): boolean {
     const { controller, tori } = this.sim;

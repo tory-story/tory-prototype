@@ -91,9 +91,11 @@ describe('#10의 보스전', () => {
   it('날아오는 덩굴을 꼬리로 치면 끊어지고 맞지 않는다', () => {
     const run = fighting(new Duelist('B', AT_10, SHOT_ONLY, ARRIVED));
     run.until(() => run.duel.vines.length > 0, 10);
-    run.until(() => nearestVine(run) < 0.9, 4);
+    // 1타는 누르고 0.4초 뒤(그림의 5번 장)부터 맞아(2026-12-09), 덩굴이 몸 앞 2.8~3.6m에 있을 때 눌러야 끊긴다(1초에 7m라 약 0.1초 폭).
+    // 예전에는 0.9~2.0m였다
+    run.until(() => nearestVine(run) < 3.2, 4);
     run.input.pressed.attack = true;
-    run.seconds(0.5);
+    run.seconds(0.7);
     expect(run.events).toContain('vine-cut');
     expect(run.events).not.toContain('tori-hurt');
   });

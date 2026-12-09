@@ -291,8 +291,11 @@ describe('#9의 덩굴을 쏘는 장치', () => {
     cut.input.moveX = 1;
     cut.step();
     cut.input.moveX = 0;
-    // 덩굴의 앞 끝이 몸 앞 0.9m 안에 오면 친다(보스의 덩굴과 같다, tests/boss.test.ts)
-    expect(cut.until(4, () => cut.sim.hazards.vines.some(({ tipX }) => tipX - cut.x - TORSO_HALF < 0.9))).toBe(true);
+    // 1타는 누르고 0.4초 뒤(그림의 5번 장)부터 맞는다(2026-12-09). 이 자리의 덩굴은 몸 앞 약 2m에서 나와 0.3초 만에 닿아,
+    // 나온 것을 보고 누르면 늦고 예고가 끝나 가는 때(나오기 0.07~0.17초 전)에 눌러야 끊긴다. 예전에는 나오고 0.03~0.2초 뒤였다
+    const [launcher] = cut.sim.hazards.launchers;
+    const { windupSeconds } = DEFAULTS.launcher;
+    expect(cut.until(4, () => launcher.phase === 'windup' && launcher.elapsed + 1e-9 >= windupSeconds - 0.12)).toBe(true);
     cut.input.pressed.attack = true;
     cut.wait(0.6);
     expect(cut.events).toContain('vine-cut');

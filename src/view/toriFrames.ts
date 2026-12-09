@@ -56,7 +56,7 @@ export function queueToriFrames(scene: Phaser.Scene): void {
 // ---- 꼬리 공격 1타의 프레임 ----
 
 /**
- * 1타 프레임을 쓰는 동작. 2026-12-09에 받은 세 장은 몸을 돌려 꼬리로 후려치는 1타다(config/moves.ts).
+ * 1타 프레임을 쓰는 동작. 2026-12-09에 받은 여섯 장은 몸을 돌려 꼬리로 후려치는 1타다(config/moves.ts).
  * 맨꼬리, 숨은 무기, 덩굴을 끊는 무기가 이 동작으로 친다. 2타(rearChop)와 근접 강타 무기, 빠른 무기의 동작은 그림이 없어 코드로 그린다.
  */
 export const STRIKE_MOVE: MoveName = 'spinLash';
@@ -64,12 +64,16 @@ export const STRIKE_MOVE: MoveName = 'spinLash';
 /**
  * 1타 프레임 속 꼬리 끝과, 그 끝에서 꼬리를 따라 40px쯤 들어간 점(그림 px, 오른쪽을 칠 때의 그림). 꼬리 끝에 단 무기를 이 자리에 그린다(guardView.ts).
  * 걷기 프레임은 꼬리 끝이 그림의 가장 왼쪽이라 코드가 재지만(tailTipOf), 1타의 꼬리는 장마다 다른 쪽으로 휘어 있어 장마다 재 두었다(2026-12-09).
- * 1번 장은 몸 아래로 감아 앞으로 뻗은 꼬리의 끝, 2번 장은 칠 쪽 위로 휘두르며 말려 올라간 끝, 3번 장은 칠 쪽 위로 곧게 뻗은 끝이다.
+ * 1번 장은 몸 아래로 감아 앞으로 뻗은 꼬리의 끝, 2번 장은 칠 쪽 위로 비스듬히 뻗은 끝, 3번 장은 칠 쪽 위로 휘두르며 말려 올라간 끝,
+ * 4~6번 장은 칠 쪽 위로 곧게 뻗은 끝이다(세 장의 꼬리는 같은 그림이다).
  * 그림을 다시 받으면 이 자리도 다시 잰다.
  */
 export const ATTACK1_TIPS: readonly FrameTailTip[] = [
   { tip: { x: 560, y: 371 }, back: { x: 520, y: 385 } },
-  { tip: { x: 793, y: 111 }, back: { x: 826, y: 128 } },
+  { tip: { x: 833, y: 262 }, back: { x: 793, y: 289 } },
+  { tip: { x: 796, y: 104 }, back: { x: 826, y: 128 } },
+  { tip: { x: 956, y: 15 }, back: { x: 916, y: 43 } },
+  { tip: { x: 956, y: 15 }, back: { x: 916, y: 43 } },
   { tip: { x: 956, y: 15 }, back: { x: 916, y: 43 } },
 ];
 
@@ -492,7 +496,7 @@ export class FrameSprite {
   constructor(scene: Phaser.Scene, depth: number, set: FrameSet = 'walk') {
     this.scene = scene;
     this.depth = depth;
-    // 불러오지 못한 장이 있으면 남은 장의 번호와 재 둔 꼬리 끝이 어긋나므로, 1타는 세 장이 다 있을 때만 쓴다
+    // 불러오지 못한 장이 있으면 남은 장의 번호와 재 둔 꼬리 끝이 어긋나므로, 1타는 여섯 장이 다 있을 때만 쓴다
     const all = SETS[set].map(({ key }) => key);
     const loaded = all.filter((key) => sourceOf(scene, key) !== null);
     this.tips = set === 'attack1' ? ATTACK1_TIPS : null;

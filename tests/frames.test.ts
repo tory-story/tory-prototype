@@ -22,6 +22,7 @@ import {
 } from '../src/view/toriFrames';
 import { cutAway } from '../src/view/frameCut';
 import { MOVES, WEAPON_MOVES } from '../src/config/moves';
+import { moveSeconds } from '../src/tori/moves';
 import { AutoTail } from '../src/tori/controllers/autoTail';
 import type { FramePlace, GroundProbe, MotionInput, ToriMotion } from '../src/view/toriFrames';
 import { GI_SECTION } from '../src/rooms/giSection';
@@ -349,19 +350,20 @@ describe('꼬리 공격 1타의 프레임', () => {
   /** 2026-12-09에 받은 1타 프레임의 캔버스(px) */
   const STRIKE_CANVAS = { width: 1030, height: 425 };
 
-  it('세 장은 지난 시간으로 1초에 attack1Fps장씩 넘어가고, 다 넘긴 뒤에는 몸이 칠 쪽을 등진 동안만 마지막 장에 머문다', () => {
-    const fps = 8;
+  it('여섯 장은 지난 시간으로 1초에 attack1Fps장씩 넘어가고, 다 넘긴 뒤에는 몸이 칠 쪽을 등진 동안만 마지막 장에 머문다', () => {
+    const fps = 10;
     // 돌아서는 중에 쳐서 칠 쪽으로 먼저 돌아서는 동안은 첫 장이다
-    expect(strikeIndex(-0.1, fps, 3, false)).toBe(0);
-    expect(strikeIndex(0, fps, 3, false)).toBe(0);
-    expect(strikeIndex(0.12, fps, 3, false)).toBe(0);
-    expect(strikeIndex(0.13, fps, 3, true)).toBe(1);
-    expect(strikeIndex(0.26, fps, 3, true)).toBe(2);
-    expect(strikeIndex(0.5, fps, 3, true)).toBe(2);
-    expect(strikeIndex(0.5, fps, 3, false)).toBeNull();
-    // 1초에 넘기는 장 수가 적어 세 장이 동작보다 길면, 몸이 되돌아서도 세 장을 다 넘길 때까지 그린다
-    expect(strikeIndex(0.5, 4, 3, false)).toBe(2);
-    expect(strikeIndex(0.3, 2, 3, false)).toBe(0);
+    expect(strikeIndex(-0.1, fps, 6, false)).toBe(0);
+    expect(strikeIndex(0, fps, 6, false)).toBe(0);
+    expect(strikeIndex(0.09, fps, 6, false)).toBe(0);
+    expect(strikeIndex(0.11, fps, 6, false)).toBe(1);
+    expect(strikeIndex(0.41, fps, 6, true)).toBe(4);
+    expect(strikeIndex(0.55, fps, 6, true)).toBe(5);
+    expect(strikeIndex(0.7, fps, 6, true)).toBe(5);
+    expect(strikeIndex(0.7, fps, 6, false)).toBeNull();
+    // 1초에 넘기는 장 수가 적어 여섯 장이 동작보다 길면, 몸이 되돌아서도 여섯 장을 다 넘길 때까지 그린다
+    expect(strikeIndex(0.7, 4, 6, false)).toBe(2);
+    expect(strikeIndex(0.3, 2, 6, false)).toBe(0);
     expect(strikeIndex(0.2, fps, 0, true)).toBeNull();
   });
 
@@ -400,7 +402,7 @@ describe('꼬리 공격 1타의 프레임', () => {
   });
 
   it('장마다 재 둔 꼬리 끝은 그림 안에 있고, 끝에서 꼬리를 따라 30~50px 들어간 점과 짝이다', () => {
-    expect(ATTACK1_TIPS).toHaveLength(3);
+    expect(ATTACK1_TIPS).toHaveLength(6);
     for (const { tip, back } of ATTACK1_TIPS) {
       for (const point of [tip, back]) {
         expect(point.x).toBeGreaterThanOrEqual(0);
@@ -414,7 +416,7 @@ describe('꼬리 공격 1타의 프레임', () => {
     }
   });
 
-  it('맨꼬리로 1타를 치면 세 장이 차례로 나오고, 꼬리가 칠 수 있는 때는 둘째와 셋째 장 동안이며, 동작이 끝나기 전에 평소 프레임으로 돌아온다', () => {
+  it('맨꼬리로 1타를 치면 여섯 장이 차례로 나오고, 꼬리가 칠 수 있는 때는 5번 장부터이며, 동작이 끝나기 전에 평소 프레임으로 돌아온다', () => {
     const sim = new Simulation(cloneConfig(DEFAULTS), { ...room([ground(0, 12)]), spawn: { x: 6, y: -0.5 } }, 'B');
     const input = createInputState();
     for (let step = 0; step < 60; step += 1) sim.step(input);
@@ -431,14 +433,13 @@ describe('꼬리 공격 1타의 프레임', () => {
       shown.push(index);
       if (controller.swinging) striking.add(index);
     }
-    // 같은 장이 이어지는 것을 하나로 접으면 첫째, 둘째, 셋째 장, 평소 프레임 순서다
+    // 같은 장이 이어지는 것을 하나로 접으면 1번부터 6번 장, 평소 프레임 순서다
     const order = shown.filter((index, i) => i === 0 || index !== shown[i - 1]);
-    expect(order).toEqual([0, 1, 2, null]);
-    // 동작은 MOVES의 길이만큼 이어진다. 평소 프레임으로 돌아온 뒤에도 남은 동작이 있다
-    expect(shown.length * FIXED_DT).toBeCloseTo(MOVES[STRIKE_MOVE].keys.at(-1)?.at ?? 0, 1);
-    expect(striking.has(1)).toBe(true);
-    expect(striking.has(2)).toBe(true);
-    expect(striking.has(null)).toBe(false);
+    expect(order).toEqual([0, 1, 2, 3, 4, 5, null]);
+    // 동작은 MOVES의 길이에 웅크려 멈추는 시간을 더한 만큼 이어진다. 평소 프레임으로 돌아온 뒤에도 남은 동작이 있다
+    expect(shown.length * FIXED_DT).toBeCloseTo(moveSeconds(MOVES[STRIKE_MOVE], DEFAULTS), 1);
+    // 판정은 그림을 그린 팀원이 정한 5번 장부터다(2026-12-09)
+    expect(striking).toEqual(new Set([4, 5]));
   });
 });
 

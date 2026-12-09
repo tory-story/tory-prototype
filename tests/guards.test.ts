@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import type { GameConfig } from '../src/config/defaults';
 import { attackMove, MOVES } from '../src/config/moves';
+import { moveSeconds } from '../src/tori/moves';
 import { WEAPON_IDS, weaponStats } from '../src/config/weapons';
 import type { WeaponId } from '../src/config/weapons';
 import { initPhysics } from '../src/physics/world';
@@ -251,12 +252,14 @@ describe('경비 몬스터(묶음 거)', () => {
     for (const healOnReturn of [false, true]) {
       const sim = inFront(GUARD_2, 2, AFTER_CUT, NO_HAZARDS, { healOnReturn });
       expect(fight(sim, GUARD_2, 10, () => guardIn(sim, GUARD_2.id).health < GUARD_2.health).hits).toBe(1);
-      const left = guardIn(sim, GUARD_2.id).health;
-      // 키를 놓고 서 있으면 쉬는 틈이 끝난 뒤 예고하고 밀친다
+      let left = guardIn(sim, GUARD_2.id).health;
+      // 키를 놓고 서 있으면 쉬는 틈이 끝난 뒤 예고하고 밀친다. 그 전에 누른 2타가 쉬는 틈 안에 한 번 더 맞을 수 있어,
+      // 밀쳐 나기 직전의 체력과 견준다
       const tally = { hits: 0, blocks: 0, shoves: 0, backs: 0 };
       for (let i = 0; i < Math.round(4 / FIXED_DT) && tally.backs === 0; i += 1) {
         hold(sim, 1, () => undefined);
         count(sim, tally);
+        if (tally.shoves === 0) left = guardIn(sim, GUARD_2.id).health;
       }
       expect(tally).toMatchObject({ shoves: 1, backs: 1 });
       expect(guardIn(sim, GUARD_2.id).health).toBe(healOnReturn ? GUARD_2.health : left);
@@ -480,7 +483,7 @@ describe('무기(묶음 거)', () => {
       });
       return steps * FIXED_DT;
     };
-    const length = (weapon: WeaponId | null): number => MOVES[attackMove(weapon, true)].keys.at(-1)?.at ?? 0;
+    const length = (weapon: WeaponId | null): number => moveSeconds(MOVES[attackMove(weapon, true)], config);
     const bare = duration(null);
     expect(bare).toBeCloseTo(length(null), 1);
     for (const kind of ['heavy', 'quick'] as const) {
