@@ -8,6 +8,7 @@ import { GI_SECTION } from '../src/rooms/giSection';
 import type { RoomData } from '../src/rooms/rooms';
 import { findScene } from '../src/rooms/scenes';
 import type { GameState } from '../src/state/gameState';
+import { scoreboardFor } from '../src/ui/hud';
 import { Duelist, mashE } from './duelist';
 
 beforeAll(() => initPhysics());
@@ -275,7 +276,12 @@ describe('#8의 첫 전투', () => {
     expect(run.duel.active).toBe(false);
   });
 
-  it('전광판에 체력바를 띄우지 않는 것이 기본값이다(튜닝 패널에서만 켠다)', () => {
-    expect(DEFAULTS.duel.healthBars).toBe(false);
+  it('전광판은 디버그 모드에서만 번호와 체력바를 함께 띄우고, 평소에는 띄우지 않는다(duel.scoreboard를 켜면 번호만 띄운다)', () => {
+    // 2026-12-09 사용자 결정. 체력은 화면에 띄우지 않고(PLAN 2.3) 번호는 자리표시라, 체력바 없는 전광판은 내용 없는 띠로만 보였다.
+    const health = [0.5, 0.75] as const;
+    expect(DEFAULTS.duel.scoreboard).toBe(false);
+    expect(scoreboardFor(DUEL.numbers, health, DEFAULTS.duel.scoreboard, false)).toBeNull();
+    expect(scoreboardFor(DUEL.numbers, health, DEFAULTS.duel.scoreboard, true)).toEqual({ numbers: DUEL.numbers, health });
+    expect(scoreboardFor(DUEL.numbers, health, true, false)).toEqual({ numbers: DUEL.numbers, health: null });
   });
 });

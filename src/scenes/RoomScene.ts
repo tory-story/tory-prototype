@@ -12,7 +12,7 @@ import { clampViewX, SceneChange } from '../rooms/sceneCuts';
 import { confineView, viewAreas } from '../rooms/viewAreas';
 import { WALL_WIDTH } from '../sim/duel';
 import { Simulation } from '../sim/simulation';
-import { Hud } from '../ui/hud';
+import { Hud, scoreboardFor } from '../ui/hud';
 import { TuningPanel } from '../ui/tuningPanel';
 import { queueBackdrops, releaseBackdrops } from '../view/backdrops';
 import { duelHold, FollowCamera } from '../view/camera';
@@ -243,17 +243,20 @@ export class RoomScene extends Phaser.Scene {
     }
   }
 
-  /** 결투 중에는 전광판을, 쓰러져 있으면 심판 카운트를, 탈락하면 빠른 엔딩 화면을 띄운다. 체력이 줄면 화면 가장자리를 붉게 한다. */
+  /**
+   * 결투 중에는 전광판을(디버그 모드에서만 체력바와 함께, scoreboardFor), 쓰러져 있으면 심판 카운트를, 탈락하면 빠른 엔딩 화면을 띄운다.
+   * 체력이 줄면 화면 가장자리를 붉게 한다.
+   */
   private showDuel(): void {
     const { duel } = this.sim;
+    const { config, debug } = this.session;
     const board = duel?.active
-      ? {
-          numbers: duel.data.numbers,
-          // 체력바는 개발자가 튜닝 패널에서 켤 때만 띄운다(duel.healthBars, PLAN 2.3)
-          health: this.session.config.duel.healthBars
-            ? ([duel.toriHealth / duel.toriMaxHealth, duel.opponent.health / duel.opponent.maxHealth] as const)
-            : null,
-        }
+      ? scoreboardFor(
+          duel.data.numbers,
+          [duel.toriHealth / duel.toriMaxHealth, duel.opponent.health / duel.opponent.maxHealth],
+          config.duel.scoreboard,
+          debug,
+        )
       : null;
     this.hud.showScoreboard(board);
     this.hud.showCount(duel?.count ?? this.sim.hazards.count);

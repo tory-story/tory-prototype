@@ -630,7 +630,7 @@ kbd {
   }
 }
 
-/* 체력바는 개발자가 튜닝 패널에서 켤 때만 뜬다(PLAN 2.3, duel.healthBars) */
+/* 체력바는 디버그 모드(주소의 ?debug=1)에서만 뜬다(PLAN 2.3, ui/hud.ts의 scoreboardFor) */
 .score-bar[hidden] {
   display: none;
 }

@@ -240,7 +240,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     struggleWiggleDeg: number;
     struggleWiggleSeconds: number;
     downRollDeg: number;
-    healthBars: boolean;
+    scoreboard: boolean;
   };
   scripted: {
     warnSeconds: number;
@@ -688,8 +688,10 @@ export const DEFAULTS: GameConfig = {
     struggleWiggleDeg: 25, // 한 번 버둥거릴 때 꼬리 관절마다 흔드는 폭
     struggleWiggleSeconds: 0.2, // 한 번 버둥거릴 때 꼬리를 흔드는 시간
     downRollDeg: 180, // 쓰러질 때 밀려난 쪽으로 몸이 도는 각. 180이면 배가 위로 가고, 0이면 엎드린 채 쓰러진다
-    // 켜면 전광판에 두 참가자의 체력바를 띄운다. 체력은 화면에 띄우지 않으므로(PLAN 2.3) 값을 맞추는 개발자만 켠다
-    healthBars: false,
+    // 켜면 디버그 모드(주소의 ?debug=1)가 아닐 때도 싸우는 동안 전광판에 두 참가자의 번호를 띄운다. 디버그 모드에서는 이 값과 상관없이
+    // 번호와 체력바를 함께 띄운다(ui/hud.ts의 scoreboardFor). 체력은 화면에 띄우지 않고(PLAN 2.3) 번호는 자리표시라, 체력바 없는 전광판은
+    // 있을 이유가 없다고 2026-12-09에 사용자가 정해 껐다. 켜면 팀 회의에서 정한 번호만의 전광판(PLAN 7.6)이 돌아온다
+    scoreboard: false,
   },
   // 튜닝 패널에서 결투 묶음 바로 뒤에 나오도록 여기에 둔다
   ...OPPONENT_DEFAULTS,
@@ -1152,7 +1154,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'duel.struggleWiggleDeg': { label: '버둥거림 꼬리 폭 (도)', min: 0, max: 35, step: 1 },
   'duel.struggleWiggleSeconds': { label: '버둥거림 꼬리 시간 (초)', min: 0.05, max: 1, step: 0.01 },
   'duel.downRollDeg': { label: '쓰러질 때 도는 각 (도)', min: 0, max: 180, step: 5 },
-  'duel.healthBars': { label: '체력바 보기 (개발용)' },
+  'duel.scoreboard': { label: '전광판 보기 (번호만)' },
   ...OPPONENT_META,
   'scripted.warnSeconds': { label: '예고 시간 (초)', min: 0.2, max: 5, step: 0.1 },
   'scripted.aimSpeed': { label: '예고 중 따라오기 (m/s)', min: 0, max: 10, step: 0.1 },

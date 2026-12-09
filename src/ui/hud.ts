@@ -10,13 +10,25 @@ import { button as makeButton, element } from './dom';
 
 const TOAST_MS = 2500;
 
-/**
- * 전광판에 띄울 것. 앞이 토리, 뒤가 상대다. 체력(0~1)은 개발자가 튜닝 패널에서 켤 때만 있다(duel.healthBars).
- * 체력은 화면에 띄우지 않으므로(PLAN 2.3) 평소에는 번호만 뜬다.
- */
+/** 전광판에 띄울 것. 앞이 토리, 뒤가 상대다. 체력(0~1)은 디버그 모드에서만 있다(scoreboardFor). */
 export interface Scoreboard {
   numbers: readonly [string, string];
   health: readonly [number, number] | null;
+}
+
+/**
+ * 싸우는 동안 띄울 전광판. 디버그 모드(주소의 ?debug=1)에서는 두 참가자의 번호와 체력바를 띄운다. 디버그 모드가 아니면 띄우지 않고,
+ * 튜닝 값 duel.scoreboard를 켰을 때만 번호를 띄운다. 체력은 화면에 띄우지 않고(PLAN 2.3) 번호는 자리표시라, 체력바 없는 전광판은
+ * 내용 없는 띠로만 보였다(2026-12-09 사용자 결정).
+ */
+export function scoreboardFor(
+  numbers: readonly [string, string],
+  health: readonly [number, number],
+  shown: boolean,
+  debug: boolean,
+): Scoreboard | null {
+  if (debug) return { numbers, health };
+  return shown ? { numbers, health: null } : null;
 }
 
 type ToggleName = 'debug' | 'panel' | 'help';
