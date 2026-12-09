@@ -15,7 +15,7 @@ import { Simulation } from '../sim/simulation';
 import { Hud } from '../ui/hud';
 import { TuningPanel } from '../ui/tuningPanel';
 import { queueBackdrops, releaseBackdrops } from '../view/backdrops';
-import { FollowCamera } from '../view/camera';
+import { duelHold, FollowCamera } from '../view/camera';
 import { DebugDraw } from '../view/debugDraw';
 import { DuelView } from '../view/duelView';
 import { EventView } from '../view/eventView';
@@ -200,9 +200,8 @@ export class RoomScene extends Phaser.Scene {
     this.updateSceneChange(this.paused ? 0 : dt, torso);
     const cuts = this.sim.roomData.sceneCuts ?? [];
     const { shown } = this.sceneChange;
-    const duel = this.sim.duel?.active ? this.sim.duel.data : null;
-    const hold = duel && { left: duel.left, right: duel.right };
     const { config } = this.session;
+    const hold = duelHold(this.sim.duel?.active ? this.sim.duel.data : null, config.torso);
     if (tori.grounded) this.standY = torso.y;
     const anchor = { x: torso.x, y: this.standY };
     this.follow.update(
