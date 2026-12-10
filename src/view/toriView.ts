@@ -11,14 +11,20 @@ import { LegRig } from './legs';
 import { PaintSurface } from './paintSurface';
 import {
   cutLine,
+  drawsFang,
   drawsFrame,
   drawsStrike,
+  FANG_MOVE,
+  fangCut,
+  fangIndex,
+  fangSeed,
   footLine,
   FrameClock,
   FrameSettle,
   FrameSprite,
   measureFooting,
   motionOf,
+  placeFang,
   placeFrame,
   placeStrike,
   STRIKE_MOVE,
@@ -40,8 +46,8 @@ const GROUND_SEARCH = 1.3;
 const DASH_LOOK_SECONDS = 0.08;
 
 /**
- * 토리를 그린다. 디자인 담당이 그린 프레임이 있는 움직임(걷기, 걷기 프레임에 멈춰 서는 서 있기와 공중, 자르지 않은 꼬리의 1타)은
- * 그 프레임을 놓고(view/toriFrames.ts), 프레임이 없는 움직임(1타 밖의 공격, 쓰러짐, 깔림)은 코드로 그린다.
+ * 토리를 그린다. 디자인 담당이 그린 프레임이 있는 움직임(걷기, 걷기 프레임에 멈춰 서는 서 있기와 공중, 자르지 않은 꼬리의 1타,
+ * 숨은 무기의 독니 공격)은 그 프레임을 놓고(view/toriFrames.ts), 프레임이 없는 움직임(그 밖의 공격, 쓰러짐, 깔림)은 코드로 그린다.
  * 코드로 그릴 때 무엇을 어디에 칠할지는 src/tori/drawing.ts가 디자인 담당의 그림에서 옮긴 도형과 명암으로 정하고,
  * 여기서는 걸음 계산(LegRig)을 돌리고 그 도형 목록을 캔버스(PaintSurface)에 칠해 화면에 올린다.
  * 어느 움직임을 프레임으로 그릴지는 설정값(config.frames)이 정하고, 통째로 끄면 언제나 코드로 그린다.
@@ -55,6 +61,8 @@ export class ToriView {
   private readonly frames: FrameSprite;
   /** 꼬리 공격 1타의 프레임 */
   private readonly strike: FrameSprite;
+  /** 숨은 무기의 독니 공격 프레임 */
+  private readonly fang: FrameSprite;
   private readonly clock = new FrameClock();
   private readonly settle = new FrameSettle();
   private readonly severed: PaintSurface[] = [];
@@ -68,6 +76,7 @@ export class ToriView {
     this.body = new PaintSurface(scene, SURFACE.body, DEPTH.body);
     this.frames = new FrameSprite(scene, DEPTH.body);
     this.strike = new FrameSprite(scene, DEPTH.body, 'attack1');
+    this.fang = new FrameSprite(scene, DEPTH.body, 'fang');
   }
 
   update(dt: number): void {
@@ -100,29 +109,44 @@ export class ToriView {
     const manualTail = !(this.sim.controller instanceof AutoTail);
     const use = { manualTail, cuts };
     // 1타를 프레임으로 그리는 중이면 그 동작의 지난 시간과 칠 쪽. 1타가 아니거나 1타를 코드로 그리면(자른 꼬리 등) null이다
-    const swing = canvas && this.strike.count > 0 && drawsStrike(frames, use) ? this.swing() : null;
+    const swing = canvas && this.strike.count > 0 && drawsStrike(frames, use) ? this.playingMove(STRIKE_MOVE) : null;
     // 1타 프레임의 장. 마지막 장까지 넘기고 몸이 되돌아섰으면 null이고, 남은 동작 동안은 평소의 프레임으로 그린다
     const strikeAt = swing ? strikeIndex(swing.elapsed, frames.attack1Fps, this.strike.count, look.turn * swing.side < 0) : null;
+    // 독니 공격을 프레임으로 그리는 중이면 그 동작의 지난 시간과 무는 쪽, 그리고 지금 보일 장. 자른 꼬리도 프레임에서 끊어 그린다
+    const bite = canvas && this.fang.count > 0 && drawsFang(frames, use) ? this.playingMove(FANG_MOVE) : null;
+    const fangAt = bite ? fangIndex(bite.elapsed, frames.fangFps, this.fang.count) : null;
+    const fangLine = fangAt === null ? null : fangCut(frames, fangAt, cuts);
     const motion = motionOf(
       {
         pinned: tori.pinned,
         downed: tori.downed,
-        tailBusy: this.tailBusy(swing !== null),
+        tailBusy: this.tailBusy(swing !== null || bite !== null),
         grounded: tori.grounded,
         speed: Math.abs(tori.velocity.x),
       },
       frames.walkSpeed,
     );
     // 걷는 동안에만 걷기 프레임을 넘긴다. 코드나 1타 프레임으로 그리는 동안에는 넘기지 않아, 돌아왔을 때 보던 장에서 잇는다.
-    this.clock.advance(dt, motion === 'walk' && strikeAt === null, frames.fps);
+    this.clock.advance(dt, motion === 'walk' && strikeAt === null && fangAt === null, frames.fps);
     const strikeCanvas = this.strike.canvas;
-    if (swing && strikeAt !== null && canvas && strikeCanvas) {
+    const fangCanvas = this.fang.canvas;
+    if (bite && fangAt !== null && fangLine !== null && canvas && fangCanvas) {
+      // 독니 공격 그림은 무는 쪽을 보는 모습이다. 동작이 시작될 때의 무는 쪽으로 뒤집는다
+      const body = this.sim.poseOf(tori.torso);
+      const settle = this.settleOn(dt, canvas, body, bite.side);
+      const place = this.dashPlace(placeFang(frames, fangCanvas, canvas.width, body, tori.standDistance, bite.side, fangAt, settle), dt);
+      this.fang.draw(fangAt, place, config.look.detail, fangLine, fangSeed());
+      this.frames.hide();
+      this.strike.hide();
+      this.body.hide();
+    } else if (swing && strikeAt !== null && canvas && strikeCanvas) {
       // 1타 그림은 칠 쪽을 보는 모습에서 시작해 몸을 돌리므로, 돌아서기와 상관없이 동작이 시작될 때의 칠 쪽으로 뒤집는다
       const body = this.sim.poseOf(tori.torso);
       const settle = this.settleOn(dt, canvas, body, swing.side);
       const place = this.dashPlace(placeStrike(frames, strikeCanvas, canvas.width, body, tori.standDistance, swing.side, settle), dt);
       this.strike.draw(strikeAt, place, config.look.detail);
       this.frames.hide();
+      this.fang.hide();
       this.body.hide();
     } else if (canvas && drawsFrame(frames, motion, use)) {
       // 프레임은 보는 쪽이 바뀐 순간 한 번에 뒤집는다. frames.fold를 켜면 코드 그림처럼 돌아서기의 진행을 따라 접힌다.
@@ -135,10 +159,12 @@ export class ToriView {
       const seed = { x: frames.centerX, y: footLine(frames, index) - (0.2 * canvas.width) / frames.width };
       this.frames.draw(index, place, config.look.detail, cutLine(frames, cuts) ?? 0, seed);
       this.strike.hide();
+      this.fang.hide();
       this.body.hide();
     } else {
       this.frames.hide();
       this.strike.hide();
+      this.fang.hide();
       const paints = toriPaint(config, {
         torso: pose,
         head: look.head,
@@ -179,13 +205,14 @@ export class ToriView {
    * 코드로 그리는 동안에는 null이고, 그때는 계산한 꼬리의 끝이 보이는 꼬리 끝이다.
    */
   frameTailTip(): { tip: Point; back: Point } | null {
-    return this.strike.tailTip() ?? this.frames.tailTip();
+    return this.strike.tailTip() ?? this.fang.tailTip() ?? this.frames.tailTip();
   }
 
   destroy(): void {
     for (const surface of [this.body, ...this.severed]) surface.destroy();
     this.frames.destroy();
     this.strike.destroy();
+    this.fang.destroy();
   }
 
   /** 땅에 있으면 뒷발과 앞발 아래의 땅을 재서, 프레임을 땅의 기울기만큼 돌리고 땅까지 내리는 양(PLAN 10절 묶음 자). 걷기 캔버스의 발 자리로 잰다. */
@@ -196,11 +223,11 @@ export class ToriView {
     return this.settle.update(dt, frames, footing, tori.grounded, body.y + tori.standDistance);
   }
 
-  /** 재생 중인 1타(몸 돌려 후려치기)의 지난 시간과 칠 쪽. 1타가 아니거나 공격하지 않으면 null이다. */
-  private swing(): { elapsed: number; side: 1 | -1 } | null {
+  /** 재생 중인 공격 동작이 name이면 그 동작의 지난 시간과 칠 쪽. 다른 동작이거나 공격하지 않으면 null이다. */
+  private playingMove(name: string): { elapsed: number; side: 1 | -1 } | null {
     const { controller } = this.sim;
     const playing = controller instanceof AutoTail ? controller.playing : null;
-    return playing && playing.name === STRIKE_MOVE ? playing : null;
+    return playing && playing.name === name ? playing : null;
   }
 
   /**
@@ -208,7 +235,7 @@ export class ToriView {
    * 프레임에는 쉬는 꼬리가 그려져 있어서, 이때는 계산한 꼬리가 보이도록 코드로 그린다(frames.attack을 켜지 않았다면).
    * #2의 첫 절단에서 덫에 묶여 연타하는 동안도 그렇다. 잘리는 것은 계산한 꼬리라, 그림 속 꼬리를 보여 주면 잘린 조각이
    * 엉뚱한 자리에서 떨어진다(known-issues 78번).
-   * 1타를 프레임으로 그리면(strikeFramed) 꼬리는 1타 그림에 있고, 마지막 장을 넘긴 뒤의 남은 동작은 평소의 프레임으로 그리므로 공격으로 치지 않는다.
+   * 1타나 독니 공격을 프레임으로 그리면(strikeFramed) 꼬리는 그 그림에 있고, 마지막 장을 넘긴 뒤의 남은 동작은 평소의 프레임으로 그리므로 공격으로 치지 않는다.
    */
   private tailBusy(strikeFramed: boolean): boolean {
     const { controller, tori } = this.sim;

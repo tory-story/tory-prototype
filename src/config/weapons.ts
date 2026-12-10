@@ -120,8 +120,23 @@ export const WEAPON_DEFAULTS: WeaponGroups = {
     height: 1.2, // m. 몸통 중심과 무기의 발밑 사이의 높이가 이 안이어야 줍는다
     ownMoves: true,
   },
-  // 정리의 말 "첫 전투에서 사용할 수 있는 숨은 강한 무기". 돌진을 피해 굳은 상대를 칠 때 가장 세다
-  weaponHidden: { damage: 1.6, reach: 0.2, speed: 1, cutsVines: false, hitStop: 0.08, ...NO_RULES, openingDamage: 1.5, openingNeedsMiss: true, color: 0xff5fa2 },
+  // 정리의 말 "첫 전투에서 사용할 수 있는 숨은 강한 무기". 돌진을 피해 굳은 상대를 칠 때 가장 세다.
+  // 2026-12-10 정리의 이름표는 "이빨에 끼울 수 있는 독침, 독사의 송곳니"이고, 사용자가 물어서 치는 것으로 정했다. 꼬리 끝에 달지 않고
+  // 독니 공격(moves.ts의 fang)으로 입 앞을 문다. 닿는 거리(reach)는 꼬리 끝에 달 때의 값이라 무는 동안에는 쓰지 않고, 무는 자리는 설정의 fang이 정한다.
+  // 독(3초 동안 1초에 3)은 PLAN 11.10의 기본값대로 빠른 무기의 것을 옮겨 붙였다. 자리값이다
+  weaponHidden: {
+    damage: 1.6,
+    reach: 0.2,
+    speed: 1,
+    cutsVines: false,
+    hitStop: 0.08,
+    ...NO_RULES,
+    openingDamage: 1.5,
+    openingNeedsMiss: true,
+    poisonSeconds: 3,
+    poisonDamage: 3,
+    color: 0xff5fa2,
+  },
   // 정리의 말 "꼬리 칼날, 근접 강타". 방어구를 뚫고 예고를 끊으며 상대를 밀어낸다. 느리게 한 번 내리친다(moves.ts의 heavyChop)
   weaponHeavy: {
     damage: 1.4,

@@ -26,8 +26,10 @@ export interface MoveFrame {
   /** 꼬리 밑동이 등 뒤쪽 수평에서 든 각과 관절마다 말리는 각(도) */
   root: number;
   curl: number;
-  /** 꼬리로 칠 수 있는 구간인지 */
+  /** 꼬리로 칠 수 있는 구간인지. 입으로 무는 동작(mouth)이면 입으로 물 수 있는 구간이다. */
   striking: boolean;
+  /** 입으로 무는 동작인지(config/moves.ts의 Move.mouth) */
+  mouth: boolean;
 }
 
 /** 0~1을 처음과 끝의 속도와 가속이 0이게 잇는다(최소 저크 곡선) */
@@ -158,6 +160,7 @@ export class MovePlayer {
       root: values.root,
       curl: values.curl,
       striking: time >= from && time <= to,
+      mouth: this.move.mouth === true,
     };
   }
 

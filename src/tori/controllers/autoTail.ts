@@ -65,7 +65,15 @@ export class AutoTail implements TailController {
     this.striking = frame?.striking ?? false;
     if (frame) {
       const pose = MovePlayer.tailPose(frame, tori.tail.links.length, frame.body.turn);
-      return { pose, strength: config.auto.strikePower, grab: input.held.grab, idle: false, strike: frame.striking, body: frame.body };
+      return {
+        pose,
+        strength: config.auto.strikePower,
+        grab: input.held.grab,
+        idle: false,
+        strike: frame.striking,
+        mouth: frame.mouth,
+        body: frame.body,
+      };
     }
     if (tori.grab.holding) return this.aim(this.carryPoint(context), input.held.grab, context);
     // 끝이 아니라 밑동에서 가까운 점을 노린다. 끝에서 가까운 점은 끝이 지나칠 때 함께 밀려간다.

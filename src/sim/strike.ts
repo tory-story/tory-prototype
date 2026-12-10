@@ -35,6 +35,8 @@ export class Strikes {
   readonly recent: Strike[] = [];
   private readonly cooldown = new Map<SimObject | Opponent, number>();
   private readonly flying = new Set<SimObject>();
+  /** 이번에 무는 동안 이미 문 결투 상대. 무는 구간이 끝나면 비운다. */
+  private readonly bitten = new Set<Opponent>();
   private torsoVelocity: Point = { x: 0, y: 0 };
   private objectVelocity: Point[] = [];
   private foeVelocity: Point[] = [];
@@ -131,6 +133,29 @@ export class Strikes {
       this.cooldown.set(foe, duel.strikeCooldownSeconds);
       this.remember({ ...links[link].center, speed, step, damage: dealt, strength: dealt / duel.maxDamage });
     });
+  }
+
+  /**
+   * 입으로 무는 공격(config/moves.ts의 fang). box는 지금 무는 판정의 사각형(fangBox)이고, 물 수 있는 구간이 아니면 null이다.
+   * 한 번 무는 동안 한 상대는 한 번만 문다. 피해는 꼬리로 친 한 타의 상한(duel.maxDamage)에 fang.strength와 whipPower를 곱한 것이고,
+   * 무기의 규칙(빈틈 피해, 독)은 꼬리로 칠 때처럼 상대가 읽는다. 문 뒤에는 꼬리의 타와 같은 되때리기 간격(duel.strikeCooldownSeconds)을 건다.
+   */
+  bite(tori: Tori, config: GameConfig, step: number, foes: readonly Opponent[], whipPower: number, box: Box | null): void {
+    if (!box) {
+      this.bitten.clear();
+      return;
+    }
+    const { duel, fang, hit } = config;
+    for (const foe of foes) {
+      if (foe.defeated || this.bitten.has(foe) || !boxTouches(box, foe.collider)) continue;
+      this.bitten.add(foe);
+      const dealt = foe.hurt(duel.maxDamage * fang.strength * whipPower, duel.maxPush * fang.push, tori.position.x, tori.weapon);
+      this.cooldown.set(foe, duel.strikeCooldownSeconds);
+      // 자국은 판정 사각형에서 상대의 가운데에 가장 가까운 점에 남긴다
+      const at = foe.body.translation();
+      const mark = { x: Math.min(box.right, Math.max(box.left, at.x)), y: Math.min(box.bottom, Math.max(box.top, at.y)) };
+      this.remember({ ...mark, speed: hit.minSpeed, step, damage: dealt, strength: dealt / duel.maxDamage });
+    }
   }
 
   /** 꼬리가 물건이나 상대 밖의 것(경비 몬스터)을 맞혔다. 타격 자국과 히트스톱이 이것을 본다. */
@@ -232,6 +257,28 @@ export function tailOverlaps(tori: Tori, config: GameConfig, collider: RAPIER.Co
 /** 꼬리는 물리 바디가 아니므로(PLAN 2.9) 접촉 대신 두 도형이 겹치는지를 본다 */
 function overlapping({ shape, center, angle }: LinkShape, other: RAPIER.Collider): boolean {
   return other.intersectsShape(shape, center, angle);
+}
+
+/** 방 좌표의 사각형이 콜라이더에 닿았는지 */
+function boxTouches({ left, right, top, bottom }: Box, other: RAPIER.Collider): boolean {
+  const shape = new RAPIER.Cuboid((right - left) / 2, (bottom - top) / 2);
+  return other.intersectsShape(shape, { x: (left + right) / 2, y: (top + bottom) / 2 }, 0);
+}
+
+/** 두 사각형(방 좌표)이 겹치는지 */
+export function boxesOverlap(a: Box, b: Box): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/**
+ * 입으로 무는 판정의 사각형(방 좌표, config/moves.ts의 fang). 몸통 가운데에서 보는 쪽으로 fang.back~fang.front,
+ * 발(몸통 가운데에서 standDistance 아래)에서 fang.bottom~fang.top 위다. 무는 동안 몸은 무는 쪽을 보고 돌지 않는다.
+ */
+export function fangBox(tori: Tori, { fang }: GameConfig): Box {
+  const { x, y } = tori.position;
+  const feet = y + tori.standDistance;
+  const [near, far] = [x + tori.facing * fang.back, x + tori.facing * fang.front];
+  return { left: Math.min(near, far), right: Math.max(near, far), top: feet - fang.top, bottom: feet - fang.bottom };
 }
 
 function launch(object: SimObject, velocity: Point, speed: number, tori: Tori, hit: GameConfig['hit']): void {

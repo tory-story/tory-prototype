@@ -33,6 +33,8 @@ export interface TailCommand {
   idle: boolean;
   /** 꼬리로 칠 수 있는지. 없으면 쉬지 않을 때 친다. B 방식의 공격 동작은 정해 둔 구간에서만 친다(src/config/moves.ts). */
   strike?: boolean;
+  /** 입으로 무는 동작인지. 그러면 strike 구간에 꼬리가 아니라 몸 앞의 사각형이 친다(sim/strike.ts의 fangBox). */
+  mouth?: boolean;
   /** 공격 동작이 몸에 시키는 것(몸을 돌리고, 낮추고, 휘고, 내민다). 없으면 몸은 평소대로 움직인다. */
   body?: BodyMove;
 }

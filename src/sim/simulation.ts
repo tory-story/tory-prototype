@@ -45,7 +45,7 @@ import type { EarlyEndingKind, EndingSide } from '../config/dialogue';
 import { Room } from './roomBuilder';
 import type { SimObject } from './roomBuilder';
 import type { ScriptedEvent } from './scripted';
-import { Strikes } from './strike';
+import { boxesOverlap, fangBox, Strikes } from './strike';
 import type { Box } from './opponent';
 
 /** 엔딩이 갈리는 결투를 이긴 뒤 이긴 뒤 대사를 띄울 때까지(초). 상대가 쓰러지는 것을 보여 준다. 자리값이다. */
@@ -435,10 +435,14 @@ export class Simulation {
     this.physics.step();
     this.stepCount += 1;
     const swinging = command.strike ?? !command.idle;
+    // 숨은 무기의 독니 공격은 꼬리가 아니라 입 앞의 사각형이 문다(config/moves.ts의 fang, config.fang). 그동안 꼬리는 치지 않는다
+    const bite = swinging && command.mouth ? fangBox(tori, config) : null;
+    const lashing = swinging && !command.mouth;
     // 꼬리 공격의 피해에는 능력표의 whipPower와 단 무기의 피해 배율을 곱한다(PLAN 7.5, 7.9)
     const power = this.abilities.whipPower * tori.weapon.damage;
-    this.strikes.after(this.world, tori, this.objects, config, this.stepCount, foes, power, swinging);
-    const touches = (box: Box): boolean => this.strikes.touches(tori, config, box, swinging);
+    this.strikes.after(this.world, tori, this.objects, config, this.stepCount, foes, power, lashing);
+    this.strikes.bite(tori, config, this.stepCount, foes, power, bite);
+    const touches = (box: Box): boolean => (bite ? boxesOverlap(bite, box) : this.strikes.touches(tori, config, box, lashing));
     // 보스의 덩굴과 #9의 장치가 쏜 덩굴은 꼬리를 휘둘러 닿으면 끊어진다(PLAN 2.1의 보스전, 2.3)
     for (const duel of this.room.duels) duel.cutVines(touches);
     this.room.hazards.cutVines(touches);

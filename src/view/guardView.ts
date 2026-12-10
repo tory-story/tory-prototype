@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import { ease } from '../art/ink';
 import { guardPaints } from '../art/guard';
 import type { GameConfig } from '../config/defaults';
+import { bitesWith } from '../config/moves';
 import type { WeaponId } from '../config/weapons';
 import { toPx } from '../physics/world';
 import type { GuardData, Point } from '../rooms/rooms';
@@ -143,10 +144,13 @@ export class GuardView {
     }
   }
 
-  /** 꼬리 끝에 단 무기. 꼬리 끝 마디의 방향으로 무기의 닿는 거리만큼 뻗는다(판정과 같은 길이, sim/strike.ts). */
+  /**
+   * 꼬리 끝에 단 무기. 꼬리 끝 마디의 방향으로 무기의 닿는 거리만큼 뻗는다(판정과 같은 길이, sim/strike.ts).
+   * 입으로 무는 무기(숨은 무기의 독니)는 꼬리 끝에 그리지 않는다. 독니는 아직 그림이 없다(2026-12-10 디자인 담당).
+   */
   private drawTipWeapon(): void {
     const { weapon } = this.sim.tori;
-    if (!weapon.id || this.sim.tori.tail.links.length === 0) return;
+    if (!weapon.id || this.sim.tori.tail.links.length === 0 || bitesWith(weapon.id, this.config.weapon.ownMoves)) return;
     // 걷기 프레임이 보이는 동안에는 그림 속 꼬리 끝에 단다. 계산한 꼬리는 그때 숨어 있고 그림의 꼬리와 자리가 다르다
     const tail = this.sim.toriLook().tail;
     const framed = this.frameTip();

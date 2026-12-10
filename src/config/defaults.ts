@@ -188,6 +188,14 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     cooldownSeconds: number;
     minTailLength: number;
   };
+  fang: {
+    front: number;
+    back: number;
+    top: number;
+    bottom: number;
+    strength: number;
+    push: number;
+  };
   cut: {
     holdSeconds: number;
     rewindSeconds: number;
@@ -417,6 +425,8 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     attack1Fps: number;
     attack1CenterX: number;
     attack1FootY: number;
+    fang: boolean;
+    fangFps: number;
   };
 }
 
@@ -634,6 +644,20 @@ export const DEFAULTS: GameConfig = {
     // 기본값은 자르지 않은 꼬리의 길이(10마디)라서, 자른 꼬리의 1타도 자르기 전과 같은 거리(몸 가운데에서 0.5~0.8m)에서 맞는다.
     // 자를수록 닿는 거리를 줄일지는 기획이 정한다. 그때까지의 자리값이다
     minTailLength: 0.83,
+  },
+  // 숨은 무기의 독니 공격(config/moves.ts의 fang, 2026-12-10 사용자 결정). 입을 다 벌린 동안 몸 앞의 이 사각형에 닿은 상대, 경비 몬스터,
+  // 나무상자, 덩굴을 한 번 문다. 사각형은 그림(fang-05.png)에서 잰 벌린 입의 자리다. 입 앞 끝이 몸통 가운데에서 약 1.04m, 위턱 끝이 발에서
+  // 약 1.2m 위다. 아래 끝을 땅(0)까지 내린 것은 바닥의 나무상자와 작은 경비 몬스터도 물어 길이 막히지 않게 하려는 것이다. 모두 자리값이다.
+  fang: {
+    front: 1.05, // m. 몸통 가운데에서 무는 쪽으로 판정의 앞 끝까지
+    back: 0.4, // m. 몸통 가운데에서 무는 쪽으로 판정의 뒤 끝까지
+    top: 1.25, // m. 발에서 판정의 위 끝까지
+    bottom: 0, // m. 발에서 판정의 아래 끝까지
+    // 한 번 무는 피해를 꼬리로 친 한 타의 상한(duel.maxDamage)의 몇 배로 할지. 1이면 맨꼬리로 세게 친 타와 같고, 여기에 무기의 피해 배율과
+    // 빈틈 피해, 독이 붙는다(config/weapons.ts의 weaponHidden). 꼬리의 1타는 언제나 상한에 닿으므로 1이면 예전의 숨은 무기와 피해가 같다
+    strength: 1,
+    // 문 상대를 밀어내는 빠르기를 꼬리로 친 타의 상한(duel.maxPush)의 몇 배로 할지
+    push: 0.6,
   },
   cut: {
     holdSeconds: 1, // 디버그 키 Q를 이만큼 누르고 있으면 자른다(PLAN 7.10)
@@ -971,6 +995,11 @@ export const DEFAULTS: GameConfig = {
     // 1타 캔버스에서 땅에 닿는 줄(그림 px). 오전의 세 장에서 디딘 발 맨 아래(약 389~395)로 잡았고, 걷기 프레임을 숙인 뒤의 발 줄(382~395)과 같은 높이다.
     // 오후의 여섯 장은 4~6번 장의 앞발 맨 아래가 391, 뒷발이 380~382라 그대로 둔다. 여섯 장에 한 줄을 쓴다. 1번 장은 뒷발이 이 줄보다 약 30px 위에 있고 감은 꼬리가 약 25px 아래로 내려온 채 그려져 있다
     attack1FootY: 390,
+    // 숨은 무기의 독니 공격(config/moves.ts의 fang) 프레임 일곱 장(fang-01~07.png, 2026-12-10). 1번 장은 걷기 1번 장과 같은 그림이고,
+    // 몸을 세우며 입을 크게 벌린다. 꼬리를 자른 뒤에도 그림에서 꼬리를 끊어 프레임으로 그린다. 장마다 잰 발 줄과 자르는 선은 view/toriFrames.ts의 FANG_FRAMES에 있다
+    fang: true,
+    // 독니 공격을 1초에 몇 장 넘기는지. 그린 사람에게 아직 묻지 못해 1타와 같은 10으로 두었다. 보여 주는 차례(9장)가 0.9초라 동작의 길이와 같다
+    fangFps: 10,
   },
 };
 
@@ -1132,6 +1161,12 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'hit.pushMass': { label: '이보다 무거우면 덜 튕김 (kg)', min: 0.1, max: 5, step: 0.1 },
   'hit.cooldownSeconds': { label: '같은 물건 다시 칠 때까지 (초)', min: 0.05, max: 1, step: 0.05 },
   'hit.minTailLength': { label: '자른 꼬리 판정 최소 길이 (m)', min: 0, max: 1.2, step: 0.01 },
+  'fang.front': { label: '무는 판정 앞 끝 (m)', min: 0.3, max: 2, step: 0.01 },
+  'fang.back': { label: '무는 판정 뒤 끝 (m)', min: 0, max: 1, step: 0.01 },
+  'fang.top': { label: '무는 판정 위 끝 (발에서 m)', min: 0.3, max: 2, step: 0.01 },
+  'fang.bottom': { label: '무는 판정 아래 끝 (발에서 m)', min: 0, max: 1, step: 0.01 },
+  'fang.strength': { label: '한 번 무는 피해 (꼬리 최대의 배)', min: 0, max: 3, step: 0.05 },
+  'fang.push': { label: '문 상대 밀어내기 (꼬리 최대의 배)', min: 0, max: 2, step: 0.05 },
   'cut.holdSeconds': { label: 'Q 길게 눌러 자르는 시간 (초)', min: 0.1, max: 3, step: 0.1 },
   'cut.rewindSeconds': { label: '자른 뒤 회귀까지 (초)', min: 0.2, max: 5, step: 0.1 },
   'cut.fadeSeconds': { label: '회귀 전 어두워지는 시간 (초)', min: 0, max: 3, step: 0.05 },
@@ -1324,6 +1359,8 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'frames.attack1Fps': { label: '1타 1초에 몇 장', min: 1, max: 30, step: 1 },
   'frames.attack1CenterX': { label: '1타 몸통 가운데 (그림 px)', min: 0, max: 1030, step: 1 },
   'frames.attack1FootY': { label: '1타 발 줄 (그림 px)', min: 0, max: 425, step: 1 },
+  'frames.fang': { label: '독니 공격 프레임 사용' },
+  'frames.fangFps': { label: '독니 공격 1초에 몇 장', min: 1, max: 30, step: 1 },
 };
 
 /** 튜닝 패널의 묶음 이름. 키는 DEFAULTS의 첫 단계 이름이다. */
@@ -1339,6 +1376,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   mouse: 'A 방식 (마우스)',
   auto: '꼬리 공격',
   hit: '꼬리 타격 판정',
+  fang: '독니 공격 (숨은 무기)',
   cut: '꼬리 자르기와 회귀',
   talk: '말 걸기',
   duel: '결투 공통',

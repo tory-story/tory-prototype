@@ -2,6 +2,7 @@
  * B 방식의 공격 동작(PLAN 7.3). 동작 하나는 시간마다 몸과 꼬리의 자세를 적은 키의 목록이고, src/tori/moves.ts가 이 목록을 재생한다.
  * 2026-11-30 밤에 사용자가 "몸 돌려 후려치기"와 그 2타 "엉덩이 들어 내려찍기"를 골랐다. 무기는 꼬리 끝에 달고,
  * 무기마다 움직임이 달라야 하므로(사용자) 무기가 생기면 무기마다 이 목록을 따로 둔다. 숫자는 모두 자리값이다.
+ * 숨은 무기(독니)만 입에 끼워 물어서 친다(2026-12-10 사용자 결정). 그 동작(fang)은 꼬리가 아니라 입 앞의 판정이 친다(Move.mouth).
  *
  * 키의 값은 정해 둔 것만 바뀌고 나머지는 앞 키의 값을 이어 쓴다. 각은 도, 길이는 m다.
  * - face: 몸이 보는 쪽. 1이면 칠 쪽(누른 순간 보던 쪽), -1이면 등을 돌려 엉덩이와 꼬리가 칠 쪽을 본다. 키 사이를 천천히 출발해 천천히 멈추며 돈다.
@@ -33,18 +34,23 @@ export interface Move {
    * keys, strike, chain의 시간은 멈추는 시간을 뺀 것이라, 이 시간 뒤의 것은 모두 멈춘 만큼 늦게 온다(src/tori/moves.ts의 MovePlayer).
    */
   hold?: number;
+  /**
+   * 입으로 무는 동작인지. 그러면 strike 구간에 꼬리가 아니라 몸 앞의 사각형(설정의 fang)이 치고, 꼬리는 빨리 움직여도 치지 않는다.
+   */
+  mouth?: boolean;
 }
 
-export type MoveName = 'spinLash' | 'rearChop' | 'heavyChop' | 'quickFlick' | 'quickFlick2';
+export type MoveName = 'spinLash' | 'rearChop' | 'heavyChop' | 'quickFlick' | 'quickFlick2' | 'fang';
 
 /**
  * 무기마다 공격 키를 눌렀을 때 시작하는 동작(PLAN 2.4, 7.9). 키는 무기의 종류(config/weapons.ts의 WeaponId)이고 bare는 맨꼬리다.
  * 2026-12-06에는 넷이 모두 같은 동작이었다(사용자 승인). 2026-12-07의 "싸움의 압박과 손맛" 2단계에서 근접 강타 무기는 느린 내리치기 한 번,
  * 빠른 무기는 짧고 빠른 여러 번 치기를 가리키게 했다. 설정의 weapon.ownMoves를 끄면 넷 모두 bare의 동작이다(attackMove).
+ * 2026-12-10에 사용자가 숨은 무기(독니)를 물어서 치는 것으로 정해, 숨은 무기는 독니 공격(fang)을 가리킨다.
  */
 export const WEAPON_MOVES: Record<'bare' | 'hidden' | 'heavy' | 'quick' | 'cutter', MoveName> = {
   bare: 'spinLash',
-  hidden: 'spinLash',
+  hidden: 'fang',
   heavy: 'heavyChop',
   quick: 'quickFlick',
   cutter: 'spinLash',
@@ -53,6 +59,11 @@ export const WEAPON_MOVES: Record<'bare' | 'hidden' | 'heavy' | 'quick' | 'cutte
 /** 공격 키를 눌렀을 때 시작하는 동작. ownMoves는 설정의 weapon.ownMoves다. */
 export function attackMove(weapon: keyof typeof WEAPON_MOVES | null, ownMoves: boolean): MoveName {
   return ownMoves ? WEAPON_MOVES[weapon ?? 'bare'] : WEAPON_MOVES.bare;
+}
+
+/** 이 무기로 공격하면 입으로 무는지(Move.mouth). 그러면 무기를 꼬리 끝에 그리지 않는다(view/guardView.ts). */
+export function bitesWith(weapon: keyof typeof WEAPON_MOVES | null, ownMoves: boolean): boolean {
+  return MOVES[attackMove(weapon, ownMoves)].mouth === true;
 }
 
 /** 쉬는 자세의 값. 동작의 첫 키와 끝 키에 쓴다. */
@@ -150,5 +161,21 @@ export const MOVES: Record<MoveName, Move> = {
     ],
     strike: [0.04, 0.22],
     chain: { from: 0, to: 0.46, at: 0.4, next: 'quickFlick2' },
+  },
+  // 숨은 무기의 독니 공격(2026-12-10). 디자인 담당의 그림 일곱 장(1초에 10장, view/toriFrames.ts의 FANG_ORDER)을 따라 몸을 낮췄다가
+  // 세우며 입을 크게 벌리고, 벌린 채 0.3초 버틴 뒤 돌아온다. 무는 판정은 입을 다 벌린 5~7번 장(0.4~0.7초) 동안 몸 앞의 사각형이다(설정의 fang).
+  // 그림에 입을 다무는 장이 없고 디자인 담당이 독니가 날아갈 수도 있다고 해서(팀이 아직 정하지 않음), 입을 벌린 동안 닿은 상대를 한 번 문다.
+  // 몸을 세울 때 무는 쪽으로 조금 내민다. 꼬리는 그림처럼 위로 말아 올린다. 코드로 그릴 때(프레임을 끄면)는 머리를 드는 모습으로 보인다.
+  fang: {
+    keys: [
+      { at: 0, ...REST_KEY },
+      { at: 0.1, dy: 0.03, pitch: -4, head: -6, root: -10 },
+      { at: 0.3, dy: -0.01, pitch: 12, arch: -4, head: 16, root: 24, curl: 6, push: 0.8 },
+      { at: 0.7, dy: -0.01, pitch: 12, arch: -4, head: 16, root: 24, curl: 6 },
+      { at: 0.82, dy: 0.02, pitch: 4, arch: 0, head: 4, root: 0, curl: 3 },
+      { at: 0.9, ...REST_KEY },
+    ],
+    strike: [0.4, 0.7],
+    mouth: true,
   },
 };

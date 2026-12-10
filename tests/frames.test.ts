@@ -7,14 +7,21 @@ import { Simulation } from '../src/sim/simulation';
 import {
   ATTACK1_TIPS,
   cutLine,
+  drawsFang,
   drawsFrame,
   drawsStrike,
+  FANG_FRAMES,
+  FANG_MOVE,
+  FANG_ORDER,
+  fangCut,
+  fangIndex,
   FrameClock,
   FrameSettle,
   footLine,
   measureFooting,
   motionOf,
   orderFrames,
+  placeFang,
   placeFrame,
   placeStrike,
   STRIKE_MOVE,
@@ -367,7 +374,7 @@ describe('꼬리 공격 1타의 프레임', () => {
     expect(strikeIndex(0.2, fps, 0, true)).toBeNull();
   });
 
-  it('1타는 자르지 않은 꼬리일 때만 프레임으로 그리고, 끄거나 A 방식이면 코드로 그린다. 1타로 치는 무기는 맨꼬리, 숨은 무기, 덩굴을 끊는 무기다', () => {
+  it('1타는 자르지 않은 꼬리일 때만 프레임으로 그리고, 끄거나 A 방식이면 코드로 그린다. 1타로 치는 무기는 맨꼬리와 덩굴을 끊는 무기다', () => {
     const { frames } = DEFAULTS;
     expect(drawsStrike(frames, FULL_TAIL)).toBe(true);
     // 자른 꼬리의 1타 그림은 없어 코드로 그린다
@@ -378,7 +385,7 @@ describe('꼬리 공격 1타의 프레임', () => {
     const strikers = Object.entries(WEAPON_MOVES)
       .filter(([, move]) => move === STRIKE_MOVE)
       .map(([weapon]) => weapon);
-    expect(strikers).toEqual(['bare', 'hidden', 'cutter']);
+    expect(strikers).toEqual(['bare', 'cutter']);
   });
 
   it('1타 그림은 걷기 그림과 같은 축척으로, 발 줄이 땅에 오고 숙이지 않으며, 왼쪽을 치면 뒤집힌다', () => {
@@ -443,6 +450,67 @@ describe('꼬리 공격 1타의 프레임', () => {
   });
 });
 
+describe('숨은 무기의 독니 공격 프레임', () => {
+  const FANG_CANVAS = { width: 1030, height: 823 };
+  /** 놓은 그림 속 한 점(그림 px)의 방 좌표. FrameSprite.tailTip과 같은 계산이다 */
+  const toRoom = (place: FramePlace, canvas: { width: number; height: number }, x: number, y: number): Point => {
+    const dx = (x / canvas.width - place.originX) * place.width * place.flip;
+    const dy = (y / canvas.height - place.originY) * place.height;
+    const [cos, sin] = [Math.cos(place.rotation), Math.sin(place.rotation)];
+    return { x: place.x + dx * cos - dy * sin, y: place.y + dx * sin + dy * cos };
+  };
+
+  it('숨은 무기가 독니 공격으로 물고, 자른 꼬리도 프레임에서 끊어 그리며, 끄거나 A 방식이면 코드로 그린다', () => {
+    expect(WEAPON_MOVES.hidden).toBe(FANG_MOVE);
+    expect(MOVES[FANG_MOVE].mouth).toBe(true);
+    const { frames } = DEFAULTS;
+    for (const cuts of [0, 1, 2, 3]) expect(drawsFang(frames, { manualTail: false, cuts }), String(cuts)).toBe(true);
+    expect(drawsFang(frames, { manualTail: false, cuts: 4 })).toBe(false);
+    expect(drawsFang(frames, { manualTail: true, cuts: 0 })).toBe(false);
+    expect(drawsFang({ ...frames, fang: false }, FULL_TAIL)).toBe(false);
+    expect(drawsFang({ ...frames, enabled: false }, FULL_TAIL)).toBe(false);
+    expect(drawsFang({ ...frames, cutTail: false }, { manualTail: false, cuts: 1 })).toBe(false);
+  });
+
+  it('일곱 장을 몸을 세워 입을 벌리고 거꾸로 돌아오는 차례로 넘기고, 차례의 길이가 동작의 길이와 같다', () => {
+    const fps = DEFAULTS.frames.fangFps;
+    expect([0, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85].map((t) => fangIndex(t, fps, 7))).toEqual([0, 1, 2, 3, 4, 5, 6, 3, 1]);
+    expect(fangIndex(0.95, fps, 7)).toBeNull();
+    expect(fangIndex(-0.1, fps, 7)).toBe(0);
+    // 장이 모자라면 자르는 선과 장이 어긋나므로 그리지 않는다
+    expect(fangIndex(0.3, fps, 6)).toBeNull();
+    expect(FANG_ORDER.length / fps).toBeCloseTo(playSeconds(MOVES[FANG_MOVE], DEFAULTS), 9);
+    // 무는 판정은 입을 다 벌린 5~7번 장(차례의 다섯째~일곱째) 동안이다
+    const [from, to] = MOVES[FANG_MOVE].strike;
+    expect([fangIndex(from + 0.01, fps, 7), fangIndex(to - 0.01, fps, 7)]).toEqual([4, 6]);
+  });
+
+  it('첫 장은 걷기 1번 장과 같은 축척과 자리에 놓이고 같은 선으로 꼬리를 끊으며, 왼쪽을 물면 뒤집힌다', () => {
+    const { frames } = DEFAULTS;
+    const body = { x: 3, y: -1 };
+    const walk = placeFrame(frames, CANVAS, body, STAND, 1, 0);
+    const fang = placeFang(frames, FANG_CANVAS, CANVAS.width, body, STAND, 1, 0);
+    expect(fang.width / FANG_CANVAS.width).toBeCloseTo(walk.width / CANVAS.width, 9);
+    // 독니 캔버스는 걷기 캔버스를 위로 398px 넓힌 것이라, 걷기 그림의 점을 398px 내린 점이 같은 자리에 온다
+    for (const [x, y] of [
+      [700, 202],
+      [120, 160],
+    ]) {
+      const [a, b] = [toRoom(fang, FANG_CANVAS, x, y + 398), toRoom(walk, CANVAS, x, y)];
+      expect(a.x).toBeCloseTo(b.x, 6);
+      expect(a.y).toBeCloseTo(b.y, 6);
+    }
+    expect(fangCut(frames, 0, 2)).toBe(frames.cutX2);
+    expect(fangCut(frames, 4, 0)).toBe(0);
+    expect(fangCut(frames, 4, 4)).toBeNull();
+    expect(fangCut(frames, 4, 1)).toBe(FANG_FRAMES[4].cuts?.[0]);
+    const right = placeFang(frames, FANG_CANVAS, CANVAS.width, body, STAND, 1, 4);
+    const left = placeFang(frames, FANG_CANVAS, CANVAS.width, body, STAND, -1, 4);
+    expect([right.flip, left.flip]).toEqual([1, -1]);
+    expect(left.rotation).toBeCloseTo(-right.rotation, 9);
+  });
+});
+
 describe('자른 꼬리를 프레임에서 지우기', () => {
   const [W, H] = [60, 30];
   /** 오른쪽을 보는 작은 토리. 몸통, 왼쪽으로 뻗은 꼬리, 꼬리 끝에서 말려 올라가 오른쪽으로 꺾인 끝, 몸에서 내려와 왼쪽으로 뻗은 발, 따로 떨어진 점 */
@@ -487,6 +555,36 @@ describe('자른 꼬리를 프레임에서 지우기', () => {
     const erase = cutAway(lizard(), W, H, 25, SEED);
     expect(at(erase, 8, 11)).toBe(1);
     expect(at(erase, 28, 11)).toBe(0);
+  });
+
+  it('돌린 선은 비스듬히 올라간 꼬리를 꼬리 방향에 맞춰 끊고, 몸에서 이어진 다른 곳이 선 너머에 있어도 지우지 않는다', () => {
+    // 꼬리가 몸에서 왼쪽으로 가다 왼쪽 위로 비스듬히 올라간다. 세로에서 45도 돈 선(x + y = 33)으로 비스듬한 곳을 끊는다.
+    // 몸에서 위로 솟은 뿔은 끝(30, 2)이 선의 꼬리 끝 쪽에 있지만 꼬리 끝과 이어지지 않아 남는다
+    const [w, h] = [60, 40];
+    const alpha = new Uint8Array(w * h);
+    const paint = (x0: number, x1: number, y0: number, y1: number) => {
+      for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) alpha[y * w + x] = 255;
+    };
+    paint(30, 55, 25, 35); // 몸통
+    paint(15, 29, 28, 33); // 꼬리 밑동
+    for (let k = 0; k <= 10; k += 1) paint(12 - k, 16 - k, 25 - k, 29 - k); // 왼쪽 위로 올라간 꼬리
+    paint(30, 31, 2, 24); // 뿔
+    const erase = cutAway(alpha, w, h, { x: 10, y: 23, deg: 45 }, { x: 45, y: 30 });
+    const on = (x: number, y: number) => erase[y * w + x];
+    expect([on(3, 16), on(7, 20)]).toEqual([1, 1]); // 선 너머의 꼬리
+    expect([on(13, 27), on(20, 30), on(45, 30)]).toEqual([0, 0, 0]); // 선 앞의 꼬리, 밑동, 몸통
+    expect(on(30, 2)).toBe(0); // 뿔 끝
+  });
+
+  it('꼬리를 끊으면 사각형 안의 떨어진 획도 지우되, 사각형 안이라도 남길 몸은 지우지 않는다', () => {
+    const strays = [
+      { left: 2, top: 23, right: 5, bottom: 26 },
+      { left: 44, top: 13, right: 46, bottom: 15 },
+    ];
+    const erase = cutAway(lizard(), W, H, { x: 25, strays }, SEED);
+    expect(at(erase, 3, 24)).toBe(1); // 따로 떨어진 점
+    expect(at(erase, 45, 14)).toBe(0); // 몸통
+    expect(cutAway(lizard(), W, H, { x: 0, strays }, SEED).some((v) => v === 1)).toBe(false);
   });
 
   it('몸 안의 점이 비어 있거나 세로선이 그림 밖이면 아무것도 지우지 않는다', () => {

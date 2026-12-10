@@ -5,16 +5,18 @@ import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
 import { Follow, Glide } from '../tori/follow';
 import { cutAway } from './frameCut';
+import type { CutLine } from './frameCut';
 
 /**
  * 디자인 담당이 그린 토리의 움직임 프레임을 화면에 올린다(docs/art-spec.md의 "캐릭터 움직임 프레임").
- * src/assets/tori/에 `walk-01.png`처럼 "움직임 이름-번호"로 넣은 그림을 번호 순서대로 돌린다. 지금 읽는 움직임은 걷기(walk)와 꼬리 공격 1타(attack1)다.
+ * src/assets/tori/에 `walk-01.png`처럼 "움직임 이름-번호"로 넣은 그림을 번호 순서대로 돌린다. 지금 읽는 움직임은 걷기(walk), 꼬리 공격 1타(attack1),
+ * 숨은 무기의 독니 공격(fang)이다.
  * 그림은 고치지 않는다. 어느 움직임을 프레임으로 그릴지, 몇 장을 1초에 넘길지, 어디에 얼마나 크게 놓을지는 모두 설정값(config.frames)이고,
  * 프레임이 없는 움직임은 지금처럼 코드로 그린다(view/toriView.ts).
  */
 
 // 빌드할 때 있는 파일만 목록에 들어온다. 없는 파일을 불러 404를 내지 않기 위해서다(backdrops.ts와 같은 방식).
-const FILES = import.meta.glob<string>(['../assets/tori/walk-*.png', '../assets/tori/attack1-*.png'], {
+const FILES = import.meta.glob<string>(['../assets/tori/walk-*.png', '../assets/tori/attack1-*.png', '../assets/tori/fang-*.png'], {
   eager: true,
   query: '?url&no-inline',
   import: 'default',
@@ -36,12 +38,13 @@ export function orderFrames(paths: readonly string[], motion: string): string[] 
 }
 
 /** 프레임을 읽는 움직임. 파일 이름의 앞부분이다. */
-export type FrameSet = 'walk' | 'attack1';
+export type FrameSet = 'walk' | 'attack1' | 'fang';
 
 /** 움직임마다 프레임의 텍스처 키와 주소(번호 순서) */
 const SETS: Record<FrameSet, { key: string; url: string }[]> = {
   walk: frameFiles('walk'),
   attack1: frameFiles('attack1'),
+  fang: frameFiles('fang'),
 };
 
 function frameFiles(motion: FrameSet): { key: string; url: string }[] {
@@ -50,7 +53,7 @@ function frameFiles(motion: FrameSet): { key: string; url: string }[] {
 
 /** 프레임을 불러오기 목록에 넣는다. 게임을 열 때 한 번 부른다(scenes/BootScene.ts). */
 export function queueToriFrames(scene: Phaser.Scene): void {
-  for (const { key, url } of [...SETS.walk, ...SETS.attack1]) if (!scene.textures.exists(key)) scene.load.image(key, url);
+  for (const { key, url } of [...SETS.walk, ...SETS.attack1, ...SETS.fang]) if (!scene.textures.exists(key)) scene.load.image(key, url);
 }
 
 // ---- 꼬리 공격 1타의 프레임 ----
@@ -122,6 +125,144 @@ export function placeStrike(
     height: canvas.height * perPx,
     flip: side,
     rotation: settle.angle,
+  };
+}
+
+// ---- 숨은 무기의 독니 공격 프레임 ----
+
+/**
+ * 독니 공격 프레임을 쓰는 동작(config/moves.ts의 fang). 2026-12-10 오후에 받은 일곱 장(fang-01~07.png)은 토리가 몸을 세우며 입을 크게 벌리는 그림이고,
+ * 디자인 담당은 "독니 기술"이라고 했다. 사용자가 숨은 무기를 무는 공격으로 정해(2026-12-10) 숨은 무기가 이 동작으로 문다.
+ * 캔버스(1030×823px)는 걷기 캔버스를 위로 398px, 오른쪽으로 162px 넓힌 것이고 축척이 같다. 1번 장은 걷기 1번 장과 같은 그림이다.
+ */
+export const FANG_MOVE: MoveName = 'fang';
+
+/** 걷기 캔버스 위에 더한 높이(그림 px). 1번 장의 발 줄은 걷기 1번 장의 발 줄(frames.footY1)에 이만큼 더한 것이다. */
+const FANG_PAD_TOP = 398;
+
+/**
+ * 독니 공격에서 장을 보여 주는 차례(0부터, 1초에 frames.fangFps장). 1번 장에서 2~4번 장을 거치며 몸을 세워 입을 벌리고,
+ * 5~7번 장에서 입을 벌린 채 버틴다. 입을 다물고 돌아오는 장은 없어서 4번 장과 2번 장을 거꾸로 거쳐 서 있기로 돌아온다
+ * (3번 장에는 몸을 세우며 휘두른 자국이 있어 거꾸로 쓰지 않는다). 동작의 길이(config/moves.ts의 fang, 0.9초)가 이 차례의 길이다.
+ */
+export const FANG_ORDER: readonly number[] = [0, 1, 2, 3, 4, 5, 6, 3, 1];
+
+/** 몸 안의 한 점(그림 px). 일곱 장 모두 이 점이 불투명한 몸통 안이다. 꼬리를 끊은 뒤에 남길 쪽을 정한다. */
+const FANG_SEED: Point = { x: 434, y: 674 };
+
+/** 독니 공격 프레임 한 장을 놓고 꼬리를 끊는 데 쓰는, 그림에서 잰 값(그림 px). 그림을 다시 받으면 다시 잰다(2026-12-10). */
+interface FangFrame {
+  /** 디딘 발이 닿는 줄. null이면 걷기 1번 장의 발 줄을 옮긴 것이다. 뒷발 맨 아래에 걷기 1번 장과 같은 여유(5px)를 더했다. */
+  footY: number | null;
+  /**
+   * 걷기 프레임을 수평에 맞추는 각(frames.levelDeg)에 더할 각(도). 뒷발과 앞발 맨 아래를 잇는 선이 걷기 1번 장(5.2도)보다
+   * 덜 기운 만큼 뺀다. 몸을 세울수록 그림이 수평에 가깝게 그려져 있다.
+   */
+  level: number;
+  /**
+   * 꼬리를 한 번, 두 번, 세 번 자른 뒤에 끊는 선. null이면 걷기 프레임의 선(frames.cutX1~3)을 쓴다.
+   * 걷기 프레임처럼 첫째 선은 꼬리 끝 가시와 둘째 가시 사이, 둘째 선은 둘째와 셋째 가시 사이, 셋째 선은 셋째 가시 바로 뒤에 둔다.
+   * 몸을 세운 장은 꼬리가 둘째 가시 앞에서 위로 휘어 올라가서, 첫째 선을 꼬리 방향에 맞춰 돌렸다. 세로로 끊으면 끝이 걷기 그림의 1.6배 두께로 남았다.
+   */
+  cuts: readonly [CutLine, CutLine, CutLine] | null;
+}
+
+/** 3번 장과 5~7번 장에서 꼬리 끝 옆에 떨어져 그린 획(휘두른 자국). 꼬리를 자르면 함께 지운다. */
+const FANG_STRAYS = {
+  rear: [{ left: 140, top: 297, right: 185, bottom: 350 }],
+  open: [{ left: 278, top: 120, right: 339, bottom: 172 }],
+} as const;
+
+const FANG_OPEN: FangFrame = {
+  footY: 792,
+  level: -3.5,
+  cuts: [
+    { x: 184, y: 536, deg: 45, strays: FANG_STRAYS.open },
+    { x: 244, strays: FANG_STRAYS.open },
+    { x: 335, strays: FANG_STRAYS.open },
+  ],
+};
+
+/** 장마다 잰 값. 5~7번 장은 같은 그림이다. */
+export const FANG_FRAMES: readonly FangFrame[] = [
+  { footY: null, level: 0, cuts: null },
+  { footY: 780, level: -0.73, cuts: [{ x: 151, y: 576, deg: 30 }, { x: 233 }, { x: 324 }] },
+  {
+    footY: 786,
+    level: -1.79,
+    cuts: [
+      { x: 171, y: 564, deg: 45, strays: FANG_STRAYS.rear },
+      { x: 232, strays: FANG_STRAYS.rear },
+      { x: 324, strays: FANG_STRAYS.rear },
+    ],
+  },
+  { footY: 788, level: -1.96, cuts: [{ x: 182, y: 541, deg: 42 }, { x: 242 }, { x: 325 }] },
+  FANG_OPEN,
+  FANG_OPEN,
+  FANG_OPEN,
+];
+
+/**
+ * 독니 공격 프레임 가운데 지금 보일 장(0부터). 동작이 시작된 뒤 지난 시간(elapsed, 초)으로 1초에 fps장씩 FANG_ORDER를 넘긴다.
+ * 차례를 다 넘겼거나 일곱 장이 다 있지 않으면 null이고, 그때는 평소의 프레임으로 그린다. elapsed가 음수(칠 쪽으로 먼저 돌아서는 동안)이면 첫 장이다.
+ */
+export function fangIndex(elapsed: number, fps: number, count: number): number | null {
+  if (count < FANG_FRAMES.length) return null;
+  const step = Math.floor(Math.max(0, elapsed) * Math.max(0, fps));
+  return step < FANG_ORDER.length ? FANG_ORDER[step] : null;
+}
+
+/** 독니 공격을 프레임으로 그릴지. 꼬리를 잘랐으면 걷기 프레임처럼 frames.cutTail이 켜져 있고 그 횟수의 자르는 선이 있을 때만 그린다. */
+export function drawsFang(frames: GameConfig['frames'], { manualTail, cuts }: FrameUse): boolean {
+  if (!frames.enabled || !frames.fang || manualTail) return false;
+  return cuts === 0 || (frames.cutTail && cutLine(frames, cuts) !== null);
+}
+
+/** index번째 독니 공격 프레임에서 cuts번 자른 꼬리를 끊는 선. 자르지 않았으면 0이고, 그 횟수의 선이 없으면 null이다. */
+export function fangCut(frames: GameConfig['frames'], index: number, cuts: number): FrameCut | null {
+  if (cuts <= 0) return 0;
+  const { cuts: lines } = fangFrame(index);
+  if (!lines) return cutLine(frames, cuts);
+  return cuts <= lines.length ? lines[cuts - 1] : null;
+}
+
+/** 독니 공격 프레임의 몸 안의 한 점(그림 px). 꼬리를 끊은 뒤에 남길 쪽이다. */
+export function fangSeed(): Point {
+  return { ...FANG_SEED };
+}
+
+function fangFrame(index: number): FangFrame {
+  return FANG_FRAMES[Math.min(Math.max(0, index), FANG_FRAMES.length - 1)];
+}
+
+/**
+ * 독니 공격 프레임을 놓는 자리. 걷기 프레임과 같은 축척(걷기 캔버스의 가로 walkWidth px가 frames.width m)으로 놓고,
+ * 장마다 잰 발 줄이 땅에, frames.centerX 줄이 몸통 가운데에 온다. 걷기 프레임처럼 숙여 앞발과 뒷발을 같은 높이에 맞추되,
+ * 숙이는 각은 장마다 다르다(FANG_FRAMES의 level). side는 무는 쪽이고, 그림은 오른쪽을 물 때의 모습이라 왼쪽을 물면 뒤집는다.
+ */
+export function placeFang(
+  frames: GameConfig['frames'],
+  canvas: { width: number; height: number },
+  walkWidth: number,
+  body: Point,
+  standDistance: number,
+  side: number,
+  index: number,
+  settle: Settle = LEVEL,
+): FramePlace {
+  const perPx = frames.width / walkWidth;
+  const frame = fangFrame(index);
+  const footY = frame.footY ?? frames.footY1 + FANG_PAD_TOP;
+  const level = (frames.levelDeg + frame.level) * DEG * (side < 0 ? -1 : 1);
+  return {
+    x: body.x,
+    y: body.y + standDistance + settle.offset,
+    originX: frames.centerX / canvas.width,
+    originY: footY / canvas.height,
+    width: canvas.width * perPx,
+    height: canvas.height * perPx,
+    flip: side,
+    rotation: level + settle.angle,
   };
 }
 
@@ -386,11 +527,20 @@ function sourceOf(scene: Phaser.Scene, key: string): HTMLImageElement | HTMLCanv
   return source instanceof HTMLImageElement || source instanceof HTMLCanvasElement ? source : null;
 }
 
-/** 원본에서 cut 세로선의 왼쪽으로 떨어져 나간 꼬리를 지운 그림. 원본 키와 세로선마다 한 번만 만든다. */
+/** 프레임에서 꼬리를 끊는 자리. 숫자는 세로선의 x(그림 px)이고 0이면 끊지 않는다. 독니 공격 프레임은 돌린 선을 쓴다(frameCut.ts의 CutLine). */
+export type FrameCut = number | CutLine;
+
+/** 끊는 자리를 사본의 이름에 붙일 글. 끊지 않으면 null이다. */
+function cutKey(cut: FrameCut): string | null {
+  if (typeof cut === 'number') return cut > 0 ? `${cut}` : null;
+  return `${cut.x},${cut.y ?? 0},${cut.deg ?? 0}`;
+}
+
+/** 원본에서 끊는 선의 꼬리 끝 쪽으로 떨어져 나간 꼬리를 지운 그림. 원본 키와 선마다 한 번만 만든다. */
 const CUT_SOURCES = new Map<string, HTMLCanvasElement | null>();
 
-function cutSource(source: HTMLImageElement | HTMLCanvasElement, key: string, cut: number, seed: Point): HTMLCanvasElement | null {
-  const cacheKey = `${key}#${cut}`;
+function cutSource(source: HTMLImageElement | HTMLCanvasElement, key: string, cut: FrameCut, seed: Point): HTMLCanvasElement | null {
+  const cacheKey = `${key}#${cutKey(cut)}`;
   if (CUT_SOURCES.has(cacheKey)) return CUT_SOURCES.get(cacheKey) ?? null;
   const canvas = document.createElement('canvas');
   canvas.width = source.width;
@@ -461,16 +611,17 @@ function tailTipOf(source: HTMLImageElement | HTMLCanvasElement, cacheKey: strin
  * key 그림을 width×height로 줄인 사본의 키. cut이 0보다 크면 그 세로선에서 꼬리를 끊은 그림을 줄인다.
  * 같은 사본이 있으면 그것을 쓰고, 크기나 자른 자리가 바뀌었으면 예전 사본을 지운다.
  */
-function reducedCopy(scene: Phaser.Scene, key: string, width: number, height: number, cut: number, seed: Point): string | null {
-  const copyKey = cut > 0 ? `${key}#${cut}@${width}x${height}` : `${key}@${width}x${height}`;
+function reducedCopy(scene: Phaser.Scene, key: string, width: number, height: number, cut: FrameCut, seed: Point): string | null {
+  const cutName = cutKey(cut);
+  const copyKey = cutName ? `${key}#${cutName}@${width}x${height}` : `${key}@${width}x${height}`;
   if (scene.textures.exists(copyKey)) return copyKey;
   const original = sourceOf(scene, key);
-  const source = original && cut > 0 ? cutSource(original, key, cut, seed) : original;
+  const source = original && cutName ? cutSource(original, key, cut, seed) : original;
   const texture = source ? scene.textures.createCanvas(copyKey, width, height) : null;
   if (!source || !texture) return null;
   drawReduced(texture.context, source, width, height);
   texture.refresh();
-  const slot = `${key}#${cut}`;
+  const slot = `${key}#${cutName ?? 0}`;
   const old = COPIES.get(slot);
   if (old && old !== copyKey && scene.textures.exists(old)) scene.textures.remove(old);
   COPIES.set(slot, copyKey);
@@ -496,11 +647,11 @@ export class FrameSprite {
   constructor(scene: Phaser.Scene, depth: number, set: FrameSet = 'walk') {
     this.scene = scene;
     this.depth = depth;
-    // 불러오지 못한 장이 있으면 남은 장의 번호와 재 둔 꼬리 끝이 어긋나므로, 1타는 여섯 장이 다 있을 때만 쓴다
+    // 불러오지 못한 장이 있으면 남은 장의 번호와 재 둔 꼬리 끝이나 자르는 선이 어긋나므로, 1타와 독니 공격은 장이 다 있을 때만 쓴다
     const all = SETS[set].map(({ key }) => key);
     const loaded = all.filter((key) => sourceOf(scene, key) !== null);
     this.tips = set === 'attack1' ? ATTACK1_TIPS : null;
-    this.keys = set === 'attack1' && loaded.length < all.length ? [] : loaded;
+    this.keys = set !== 'walk' && loaded.length < all.length ? [] : loaded;
   }
 
   /** 프레임의 장 수. 0이면 프레임 없이 코드로 그린다. */
@@ -515,10 +666,10 @@ export class FrameSprite {
   }
 
   /**
-   * index번째 장을 place에 놓는다. cut이 0보다 크면 그 세로선(그림 px)에서 꼬리를 끊은 그림을 쓴다(cutLine).
+   * index번째 장을 place에 놓는다. cut이 0이 아니면 그 선(그림 px)에서 꼬리를 끊은 그림을 쓴다(cutLine, fangCut).
    * seed는 끊은 뒤에도 남길 몸 안의 한 점(그림 px)이다.
    */
-  draw(index: number, place: FramePlace, detail: number, cut = 0, seed: Point = { x: 0, y: 0 }): void {
+  draw(index: number, place: FramePlace, detail: number, cut: FrameCut = 0, seed: Point = { x: 0, y: 0 }): void {
     const key = this.keys[index % Math.max(1, this.keys.length)];
     const source = key ? sourceOf(this.scene, key) : null;
     if (!key || !source) {
@@ -553,14 +704,15 @@ export class FrameSprite {
   }
 
   /** 재 둔 꼬리 끝(1타). 자르지 않은 꼬리의 것이라 잘랐으면 없다. 없으면 무기는 계산한 꼬리 끝에 붙는다(guardView.ts). */
-  private fixedTip(index: number, cut: number): FrameTailTip | null {
-    return this.tips && cut === 0 ? (this.tips[index % Math.max(1, this.keys.length)] ?? null) : null;
+  private fixedTip(index: number, cut: FrameCut): FrameTailTip | null {
+    return this.tips && cutKey(cut) === null ? (this.tips[index % Math.max(1, this.keys.length)] ?? null) : null;
   }
 
   /** 그림에서 잰 꼬리 끝(걷기). 꼬리를 끊은 그림이면 끊긴 자리다. */
-  private measuredTip(source: HTMLImageElement | HTMLCanvasElement, key: string, cut: number, seed: Point): FrameTailTip | null {
-    const tipSource = cut > 0 ? cutSource(source, key, cut, seed) : source;
-    return tipSource ? tailTipOf(tipSource, `${key}#${cut}`) : null;
+  private measuredTip(source: HTMLImageElement | HTMLCanvasElement, key: string, cut: FrameCut, seed: Point): FrameTailTip | null {
+    const cutName = cutKey(cut);
+    const tipSource = cutName ? cutSource(source, key, cut, seed) : source;
+    return tipSource ? tailTipOf(tipSource, `${key}#${cutName ?? 0}`) : null;
   }
 
   /**

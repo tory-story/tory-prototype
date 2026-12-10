@@ -19,6 +19,7 @@ type Group = keyof GameConfig;
 export const PANEL_TOP: readonly Group[] = [
   'auto',
   'hit',
+  'fang',
   'duel',
   ...(Object.keys(OPPONENT_DEFAULTS) as Group[]),
   'guard',
