@@ -1,6 +1,7 @@
 import { DEFAULT_SCHEME } from '../src/config/presets';
 import { describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, getParam, PARAM_META, paramPaths } from '../src/config/defaults';
+import { LEGACY_SECTION, PANEL_LEGACY, PANEL_SECTIONS, PANEL_TOP, panelLayout } from '../src/config/panelLayout';
 import { buildShareUrl, DEFAULT_ROOM, parseShare } from '../src/config/share';
 import { systemKeys } from '../src/ui/controlsGuide';
 
@@ -17,6 +18,35 @@ describe('설정', () => {
       expect(value, path).toBeGreaterThanOrEqual(min as number);
       expect(value, path).toBeLessThanOrEqual(max as number);
     }
+  });
+});
+
+describe('튜닝 패널의 차례', () => {
+  it('설정 경로가 모두 한 번씩 폴더에 들어간다', () => {
+    const { top, sections } = panelLayout();
+    const placed = [...top, ...sections.flatMap((section) => section.folders)].flatMap((folder) => folder.paths);
+    expect(placed.sort()).toEqual(paramPaths().sort());
+  });
+
+  it('차례와 예전 기능 표에 적은 묶음과 경로가 설정에 있다', () => {
+    const groups = new Set(Object.keys(DEFAULTS));
+    for (const group of [...PANEL_TOP, ...PANEL_SECTIONS.flatMap((section) => section.groups)]) expect(groups.has(group), group).toBe(true);
+    for (const { params } of PANEL_LEGACY) {
+      for (const param of params) expect(param.includes('.') ? param in PARAM_META : groups.has(param), param).toBe(true);
+    }
+  });
+
+  it('맨 위 첫 폴더가 꼬리 공격이고, 어디에도 적지 않은 새 묶음은 맨 위 묶음 뒤에 붙는다', () => {
+    const { top } = panelLayout([...paramPaths(), 'newGroup.value']);
+    expect(top[0].paths).toContain('auto.lashSpeed');
+    expect(top[top.length - 1].paths).toEqual(['newGroup.value']);
+  });
+
+  it('A 방식의 값은 맨 아래 칸에서 A를 골랐을 때만 보이는 폴더에 들어간다', () => {
+    const { sections } = panelLayout();
+    const legacy = sections[sections.length - 1];
+    expect(legacy.label).toBe(LEGACY_SECTION);
+    expect(legacy.folders.find((folder) => folder.paths.includes('mouse.relative'))?.scheme).toBe('A');
   });
 });
 

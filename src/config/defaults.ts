@@ -6,6 +6,7 @@ import type { WeaponGroups } from './weapons';
 /**
  * 모든 수치의 기본값. 기획이 정하지 않은 값은 전부 자리값이다.
  * 새 수치를 넣으면 DEFAULTS와 PARAM_META에 함께 적는다. PARAM_META의 이름과 범위가 튜닝 패널에 그대로 나온다.
+ * 이름은 게임에서 무엇이 바뀌는지로 짓는다('Hz', '감쇠비' 대신 '따라가는 빠르기 (Hz)', '출렁임 줄이기'). 폴더의 자리는 config/panelLayout.ts가 정한다.
  */
 
 // ---- 실행 중에 바꾸지 않는 값 ----
@@ -592,7 +593,7 @@ export const DEFAULTS: GameConfig = {
     relative: false, // 켜면 상대 커서(포인터 잠금), 끄면 절대 커서
     sensitivity: 1, // 상대 커서에서 마우스 움직임에 곱한다
   },
-  // B 방식. 공격 키를 누르면 src/config/moves.ts의 동작을 재생하고, 잡기 키를 누르는 동안은 잡을 것으로 꼬리를 뻗는다.
+  // B 방식. 공격 키를 누르면 src/config/moves.ts의 동작을 재생하고, 잡기 키를 누르는 동안은 잡을 것으로 꼬리를 뻗는다(잡기 키는 뗐다, PLAN 2.9).
   auto: {
     // 공격 동작의 자세는 src/config/moves.ts에 있다(2026-11-30 밤, 몸 돌려 후려치기와 엉덩이 들어 내려찍기). 아래는 동작 전체에 곱하는 값이다.
     attackSpeed: 1, // 공격 동작을 재생하는 빠르기 배율. 1보다 크면 빨리 친다. 능력표의 swingSpeed가 여기에 곱해질 자리다
@@ -694,7 +695,7 @@ export const DEFAULTS: GameConfig = {
     // 있을 이유가 없다고 2026-12-09에 사용자가 정해 껐다. 켜면 팀 회의에서 정한 번호만의 전광판(PLAN 7.6)이 돌아온다
     scoreboard: false,
   },
-  // 튜닝 패널에서 결투 묶음 바로 뒤에 나오도록 여기에 둔다
+  // 결투 상대의 묶음. 튜닝 패널의 자리는 config/panelLayout.ts가 정한다
   ...OPPONENT_DEFAULTS,
   // 대본 사건(PLAN 7.8). 사건마다의 계기와 배치는 방 데이터(rooms.ts의 events)에 있다
   scripted: {
@@ -830,7 +831,7 @@ export const DEFAULTS: GameConfig = {
     // 키 그림을 처음 보고 두 키를 찾아 누를 시간이다. 0이면 멈추지 않는다
     dashStopSeconds: 1.2,
   },
-  // 튜닝 패널에서 경비 몬스터 뒤에 나오도록 여기에 둔다
+  // 무기의 묶음. 튜닝 패널의 자리는 config/panelLayout.ts가 정한다
   ...WEAPON_DEFAULTS,
   ground: {
     friction: 0.8, // 물건과 꼬리가 바닥에 닿을 때의 마찰. 토리의 이동에는 쓰지 않는다
@@ -1361,9 +1362,6 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   look: '코드로 그린 겉모습',
   frames: '프레임 그림',
 };
-
-/** 패널을 열었을 때 펼쳐 둘 묶음. 나머지는 접어 둔다. */
-export const OPEN_GROUPS: readonly (keyof GameConfig)[] = ['move', 'jump', 'pose', 'tail'];
 
 // ---- 경로로 값을 읽고 쓰는 도우미 ----
 

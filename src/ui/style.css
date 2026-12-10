@@ -634,3 +634,17 @@ kbd {
 .score-bar[hidden] {
   display: none;
 }
+
+/* 튜닝 패널(F2) 맨 위의 찾기 칸(ui/tuningPanel.ts). lil-gui의 글 입력 칸과 같은 색에 가로를 꽉 채운다 */
+.tuning-search input {
+  padding: 0 6px;
+  color: var(--string-color);
+}
+
+.tuning-search input::placeholder {
+  color: #8c8c8c;
+}
+
+.tuning-search input:focus {
+  background: var(--focus-color);
+}
