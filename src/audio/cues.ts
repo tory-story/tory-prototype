@@ -1,0 +1,111 @@
+import type { SimEvent } from '../sim/simulation';
+import type { SoundName } from './sounds';
+
+/**
+ * 시뮬레이션의 사건마다 내는 효과음(PLAN 3.1의 효과음). 그리기 쪽(src/view/soundPlayer.ts)이 프레임마다 사건을 받아 이 표로 소리를 고른다.
+ * null은 일부러 소리를 내지 않는 사건이고, 까닭은 SILENT에 적는다. 사건을 새로 더하면 여기에 적어야 타입 검사를 지난다.
+ * 한 프레임에 같은 소리가 여러 번 나오면 한 번만 낸다(soundsFor). 맞힘과 센 타처럼 서로 다른 소리는 겹쳐 난다.
+ */
+export const SOUND_OF: Record<SimEvent, SoundName | null> = {
+  // 토리의 움직임(sim/moveCues.ts)
+  swing: 'swing',
+  'heavy-swing': 'swing-heavy',
+  bite: 'bite',
+  dash: 'dash',
+  jump: 'jump',
+  land: 'land',
+  struggle: 'struggle',
+  // 맞히고 맞음
+  'foe-hit': 'hit',
+  'guard-hit': 'hit',
+  'heavy-hit': 'heavy',
+  'guard-block': 'armor',
+  'tori-hurt': 'hurt',
+  'road-hurt': 'hurt',
+  'guard-shove': 'hurt',
+  'boulder-hit': 'crush',
+  pinned: 'crush',
+  down: 'down',
+  cut: 'snap',
+  // 길의 덫과 장치
+  'trap-caught': 'bind',
+  'vine-bind': 'bind',
+  'trap-free': 'free',
+  'boulder-roll': null,
+  'launcher-shot': 'shot',
+  'vine-cut': 'slice',
+  'crate-break': 'crate',
+  'wall-hit': 'chop',
+  'wall-open': 'rustle',
+  'weapon-taken': 'equip',
+  'key-taken': 'key',
+  'key-door-open': 'door',
+  // 경비 몬스터
+  'guard-windup': 'hiss',
+  'guard-lunge': 'lunge',
+  'guard-down': 'thud',
+  // 첫 전투와 보스전
+  'duel-start': 'whistle',
+  'foe-windup': 'tell',
+  'foe-attack': 'lunge',
+  'foe-leap': 'lunge',
+  'foe-stunned': 'thud',
+  'vine-shot': 'shot',
+  'snare-laid': 'rustle',
+  'phase-two': 'quake',
+  'boss-climb': 'creak',
+  'rock-fall': 'pebbles',
+  'rock-break': 'crumble',
+  'rope-hit': 'creak',
+  'rope-cut': 'rope-snap',
+  'boss-crash': 'thud',
+  won: 'win',
+  lost: 'lose',
+  // 대본 사건(방 4의 시험용 결투에만 있다)
+  'event-warn': 'creak',
+  'event-drop': 'lunge',
+  'event-land': 'thud',
+  // 회귀와 돌아감
+  rewind: 'rewind',
+  'back-to-entry': 'return',
+  'no-room': null,
+};
+
+/** 소리를 내지 않는 사건과 그 까닭 */
+export const SILENT: Partial<Record<SimEvent, string>> = {
+  'no-room': '디버그 키로 아직 없는 방의 출구에 들어선 알림이라 소리를 붙이지 않는다',
+  'boulder-roll': '바위가 구르기 시작한 순간이 아니라 구르는 동안 rumble을 이어서 낸다(heldLevels)',
+};
+
+/** 한 프레임에 쌓인 사건에서 낼 소리. 같은 소리는 한 번만, 처음 나온 차례대로 준다. */
+export function soundsFor(events: readonly SimEvent[]): SoundName[] {
+  const names: SoundName[] = [];
+  for (const event of events) {
+    const name = SOUND_OF[event];
+    if (name && !names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
+/** 심판 카운트의 숫자가 새로 떴는지. 숫자 하나마다 tock을 한 번 낸다. */
+export function countTicked(shown: number | null, next: number | null): boolean {
+  return next !== null && next !== shown;
+}
+
+/**
+ * 탈락한 뒤 seconds초가 지났을 때 사이렌의 크기(0~1). at초에 울리기 시작해 처음 0.6초에 커지고, length초 동안 울린 뒤
+ * 마지막 1.5초에 잦아든다. 탈락하지 않았으면(seconds가 null) 0이다.
+ */
+export function sirenLevel(seconds: number | null, at: number, length: number): number {
+  if (seconds === null || length <= 0) return 0;
+  const t = seconds - at;
+  if (t <= 0 || t >= length) return 0;
+  const rise = Math.min(0.6, length / 2);
+  const fall = Math.min(1.5, length / 2);
+  return Math.min(1, t / rise, (length - t) / fall);
+}
+
+/** 되풀이하는 소리의 지금 크기(0~1). 바위가 하나라도 구르는 동안 rumble, 탈락 화면에서 사이렌이다. */
+export function heldLevels(rolling: boolean, siren: number): Partial<Record<SoundName, number>> {
+  return { rumble: rolling ? 1 : 0, siren };
+}
