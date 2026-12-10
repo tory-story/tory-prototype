@@ -17,8 +17,8 @@ export const NARU_IDLE_KEY = 'naru-idle';
 /** 그림의 크기(px). 놓는 계산에 쓴다 */
 export const NARU_IDLE_SIZE = { width: 537, height: 461 };
 
-/** 서 있는 그림을 쓰는 단계. 가만히 서 있기, 거리 재며 걷기, 물러나기다 */
-export const STANDING: ReadonlySet<FoePhase> = new Set<FoePhase>(['idle', 'measure', 'retreat']);
+/** 서 있는 그림을 쓰는 단계. 가만히 서 있기, 거리 재며 걷기, 물러나기, 2페이즈로 넘어가며 서서 대사를 하는 동안이다 */
+export const STANDING: ReadonlySet<FoePhase> = new Set<FoePhase>(['idle', 'measure', 'retreat', 'taunt']);
 
 /** 그림을 불러오기 목록에 넣는다. 게임을 열 때 한 번 부른다(scenes/BootScene.ts). */
 export function queueNaruArt(scene: Phaser.Scene): void {
