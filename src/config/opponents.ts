@@ -546,9 +546,9 @@ const SNARE_META: Record<keyof SnareConfig, ParamMeta> = {
 
 const SECOND_META: Record<keyof SecondPhaseConfig, ParamMeta> = {
   enabled: { label: '2페이즈 켜기' },
-  atHealth: { label: '넘어가는 체력 (비율)', min: 0.1, max: 0.9, step: 0.05 },
+  atHealth: { label: '2페이즈로 넘어가는 체력 비율', min: 0.1, max: 0.9, step: 0.05 },
   tauntSeconds: { label: '대사 없을 때 서 있기 (초)', min: 0, max: 3, step: 0.05 },
-  wallHeight: { label: '결투장 벽 높이 (m)', min: 4, max: 10, step: 0.1, rebuild: true },
+  wallHeight: { label: '2페이즈 결투장 벽 높이 (m)', min: 4, max: 10, step: 0.1, rebuild: true },
   platformInset: { label: '벽에서 발판까지 (m)', min: 1, max: 5, step: 0.05, rebuild: true },
   platformWidth: { label: '발판 폭 (m)', min: 1, max: 4, step: 0.05, rebuild: true },
   platformHeight: { label: '발판 높이 (m)', min: 1, max: 3, step: 0.05, rebuild: true },
@@ -557,21 +557,21 @@ const SECOND_META: Record<keyof SecondPhaseConfig, ParamMeta> = {
   rideHeight: { label: '옮겨 갈 때 높이 (m)', min: 2, max: 4.5, step: 0.05 },
   climbSeconds: { label: '올라가는 시간 (초)', min: 0.3, max: 4, step: 0.05 },
   swingSeconds: { label: '옮겨 가는 시간 (초)', min: 0.3, max: 4, step: 0.05 },
-  dropsPerSide: { label: '한 자리의 바위 수', min: 1, max: 10, step: 1 },
+  dropsPerSide: { label: '한 자리에서 떨어뜨리는 바위 수', min: 1, max: 10, step: 1 },
   dropWaitSeconds: { label: '바위 사이 쉬기 (초)', min: 0, max: 4, step: 0.05 },
-  ropeHits: { label: '줄이 버티는 타 (0은 무기만)', min: 0, max: 10, step: 1 },
+  ropeHits: { label: '줄이 버티는 공격 수 (0은 무기만)', min: 0, max: 10, step: 1 },
   fallSeconds: { label: '떨어지는 시간 (초)', min: 0.1, max: 2, step: 0.05 },
-  stunSeconds: { label: '떨어져 굳기 (초)', min: 0.5, max: 6, step: 0.1 },
+  stunSeconds: { label: '떨어져 굳는 시간 (초)', min: 0.5, max: 6, step: 0.1 },
 };
 
 const ROCK_META: Record<keyof RockConfig, ParamMeta> = {
-  warnSeconds: { label: '예고 (초)', min: 0.2, max: 2, step: 0.05 },
+  warnSeconds: { label: '떨어지기 전 예고 (초)', min: 0.2, max: 2, step: 0.05 },
   dropHeight: { label: '떨어지는 높이 (m)', min: 3, max: 10, step: 0.1 },
   gravity: { label: '떨어지는 가속 (m/s²)', min: 5, max: 60, step: 1 },
-  size: { label: '한 변 (m)', min: 0.2, max: 1.5, step: 0.05 },
-  damage: { label: '피해', min: 0, max: 100, step: 1 },
-  knockback: { label: '넉백 (m/s)', min: 0, max: 15, step: 0.1 },
-  lift: { label: '띄우기 (m/s)', min: 0, max: 10, step: 0.1 },
+  size: { label: '바위 조각 한 변 (m)', min: 0.2, max: 1.5, step: 0.05 },
+  damage: { label: '토리가 받는 피해', min: 0, max: 100, step: 1 },
+  knockback: { label: '토리 밀려나는 속도 (m/s)', min: 0, max: 15, step: 0.1 },
+  lift: { label: '토리 떠오르는 속도 (m/s)', min: 0, max: 10, step: 0.1 },
 };
 
 const prefixed = (group: string, meta: Record<string, ParamMeta>): Record<string, ParamMeta> =>

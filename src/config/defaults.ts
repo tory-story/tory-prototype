@@ -1300,7 +1300,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'frames.cutTail': { label: '자른 꼬리도 프레임 사용' },
   'frames.fold': { label: '돌아설 때 가로로 접기' },
   'frames.fps': { label: '걷기 1초에 몇 장', min: 1, max: 30, step: 1 },
-  'frames.naruIdle': { label: '나루 서 있기에 그림' },
+  'frames.naruIdle': { label: '나루 서 있기 그림 사용' },
   'frames.naruCenterX': { label: '나루 몸 가운데 (그림 px)', min: 0, max: 537, step: 1 },
   'frames.walkSpeed': { label: '걷기로 보는 빠르기 (m/s)', min: 0, max: 2, step: 0.05 },
   'frames.width': { label: '그림 가로 (m)', min: 0.5, max: 4, step: 0.01 },
