@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { countTicked, heldLevels, sirenLevel, soundsFor } from '../audio/cues';
+import type { SoundName } from '../audio/sounds';
 import type { GameConfig } from '../config/defaults';
 import { MAP_VIEW } from '../config/mapView';
 import { DEFAULT_ROOM, withAt, withoutAt, withScene } from '../config/share';
@@ -27,6 +29,7 @@ import { InputReader } from '../view/inputReader';
 import { PixelFilter } from '../view/pixelFilter';
 import type { SystemCommands } from '../view/inputReader';
 import { RoomView } from '../view/roomView';
+import { SoundPlayer } from '../view/soundPlayer';
 import { TailOverlay } from '../view/tailOverlay';
 import { ToriView } from '../view/toriView';
 import { WakeView } from '../view/wakeView';
@@ -86,6 +89,12 @@ export class RoomScene extends Phaser.Scene {
   private mapOpen = false;
   /** 엔딩이 정해진 뒤 지난 시간(ms). 정해지기 전에는 null이다. */
   private finaleFor: number | null = null;
+  /** 효과음(PLAN 3.1). Phaser 장면의 sound와 헷갈리지 않게 이름을 달리 붙였다 */
+  private soundPlayer!: SoundPlayer;
+  /** 마지막으로 소리를 낸 심판 카운트의 숫자 */
+  private shownCount: number | null = null;
+  /** 탈락한 뒤 지난 시간(초). 탈락 화면의 사이렌을 이 시간에 맞춘다. 탈락하지 않았으면 null이다 */
+  private eliminatedFor: number | null = null;
 
   constructor(session: Session) {
     super('Room');
@@ -100,7 +109,10 @@ export class RoomScene extends Phaser.Scene {
     this.mapOpen = false;
     this.drawnGeneration = -1;
     this.finaleFor = null;
+    this.shownCount = null;
+    this.eliminatedFor = null;
     this.sim = new Simulation(session.config, roomByNumber(session.room), session.scheme);
+    this.soundPlayer = new SoundPlayer(this, () => session.config.sound);
     this.follow = new FollowCamera(this.cameras.main);
     this.pixels = new PixelFilter(this.cameras.main);
     this.sceneChange = new SceneChange();
@@ -162,7 +174,7 @@ export class RoomScene extends Phaser.Scene {
     // 브라우저 콘솔에서 상태를 들여다보는 용도. 팀용 주소의 빌드에는 디버그 키를 켤 때(주소 끝의 ?debug=1)만 넣는다.
     // 브랜치가 main 하나가 된 뒤로 배포된 주소에서 확인하려면 이것이 있어야 한다(known-issues 7번).
     if (!__BUILD_VERSION__.startsWith('main') || session.debug) {
-      Object.assign(window, { tori: { sim: this.sim, input: this.reader.state } });
+      Object.assign(window, { tori: { sim: this.sim, input: this.reader.state, sounds: this.soundPlayer.played } });
     }
   }
 
@@ -174,6 +186,7 @@ export class RoomScene extends Phaser.Scene {
     if (!this.paused && !ended) this.sim.advance(deltaMs / 1000, this.reader.state);
 
     this.playEvents();
+    this.playHeld(deltaMs / 1000);
     // 회귀하면 마지막 저장 지점의 방으로 돌아간다
     if (this.sim.state.room !== this.session.room && hasRoom(this.sim.state.room)) {
       this.session.room = this.sim.state.room;
@@ -232,7 +245,9 @@ export class RoomScene extends Phaser.Scene {
   /** 시뮬레이션에서 일어난 일에 화면 연출을 붙인다 */
   private playEvents(): void {
     const camera = this.cameras.main;
-    for (const event of this.sim.drainEvents()) {
+    const events = this.sim.drainEvents();
+    for (const name of soundsFor(events)) this.soundPlayer.play(name);
+    for (const event of events) {
       if (event === 'cut') camera.shake(CUT_SHAKE.ms, CUT_SHAKE.intensity);
       else if (event === 'tori-hurt' || event === 'boulder-hit' || event === 'road-hurt') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
       else if (event === 'heavy-hit') camera.shake(HEAVY_HIT_SHAKE.ms, HEAVY_HIT_SHAKE.intensity);
@@ -260,7 +275,10 @@ export class RoomScene extends Phaser.Scene {
         )
       : null;
     this.hud.showScoreboard(board);
-    this.hud.showCount(duel?.count ?? this.sim.hazards.count);
+    const count = duel?.count ?? this.sim.hazards.count;
+    if (countTicked(this.shownCount, count)) this.soundPlayer.play('tock');
+    this.shownCount = count;
+    this.hud.showCount(count);
     this.hud.showEnding(this.sim.eliminatedOn);
     this.hud.showDanger(this.sim.danger);
   }
@@ -282,6 +300,19 @@ export class RoomScene extends Phaser.Scene {
     if (this.paused === paused) return;
     this.paused = paused;
     this.hud.setPaused(paused);
+    this.soundPlayer.pause(paused || this.mapOpen);
+  }
+
+  /**
+   * 되풀이하는 소리의 크기를 맞춘다. 바위가 구르는 동안 구르는 소리를, 탈락하면 빠른 엔딩 화면이 암전된 뒤 사이렌을 낸다(PLAN 2.2).
+   * 사이렌은 탈락 화면의 CSS 연출과 같은 실제 시간으로 잰다.
+   */
+  private playHeld(seconds: number): void {
+    const { sound } = this.session.config;
+    this.eliminatedFor = this.sim.eliminatedOn === null ? null : (this.eliminatedFor ?? 0) + seconds;
+    const rolling = this.sim.hazards.boulders.some((boulder) => boulder.phase === 'rolling');
+    const levels = heldLevels(rolling, sirenLevel(this.eliminatedFor, sound.sirenAt, sound.sirenSeconds));
+    for (const name of Object.keys(levels) as SoundName[]) this.soundPlayer.hold(name, levels[name] ?? 0, seconds);
   }
 
   /**
@@ -328,6 +359,7 @@ export class RoomScene extends Phaser.Scene {
       skipToScene: (room, scene) => this.skipToScene(room, scene),
       notify: (message) => this.hud.notify(message),
     };
+    this.soundPlayer.pause(true);
     this.scene.launch('Map', data);
     this.scene.pause();
   }
@@ -339,6 +371,7 @@ export class RoomScene extends Phaser.Scene {
     this.scene.resume();
     this.reader.clear();
     this.hud.setMapOpen(false);
+    this.soundPlayer.pause(this.paused);
   }
 
   /**
@@ -461,6 +494,7 @@ export class RoomScene extends Phaser.Scene {
     if (this.mapOpen) this.scene.stop('Map');
     this.mapOpen = false;
     this.reader.dispose();
+    this.soundPlayer.destroy();
     this.panel.destroy();
     this.hud.destroy();
     this.sim.free();

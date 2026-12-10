@@ -3,6 +3,7 @@ import type { Session } from '../config/share';
 import { roomByNumber } from '../rooms/rooms';
 import { queueBackdrops } from '../view/backdrops';
 import { queueNaruArt } from '../view/naruArt';
+import { queueSounds } from '../view/soundPlayer';
 import { queueToriFrames } from '../view/toriFrames';
 
 /**
@@ -21,6 +22,7 @@ export class BootScene extends Phaser.Scene {
     queueBackdrops(this, roomByNumber(this.session.room));
     queueToriFrames(this);
     queueNaruArt(this);
+    queueSounds(this);
   }
 
   /** 디버그 모드에서 주소에 at(순간이동한 자리)이 있으면 타이틀을 건너뛰고 그 자리에서 바로 시작한다 */

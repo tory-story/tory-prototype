@@ -25,8 +25,7 @@ async function start(): Promise<void> {
     fps: { smoothStep: false },
     // 키는 view/inputReader.ts가 KeyboardEvent.code로 직접 받는다
     input: { keyboard: false },
-    // 소리는 발표용 스테이지에서 넣는다
-    audio: { noAudio: true },
+    // 효과음은 view/soundPlayer.ts가 낸다(PLAN 3.1). 브라우저는 첫 키나 클릭 전에는 소리를 막아, 타이틀 화면에서 시작하는 입력에 풀린다
     banner: false,
     scene: [new BootScene(session), new StartScene(), new RoomScene(session), new MapScene()],
   });
