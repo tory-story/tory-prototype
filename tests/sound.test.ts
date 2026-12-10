@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { countTicked, heldLevels, SILENT, SOUND_OF, sirenLevel, soundsFor } from '../src/audio/cues';
 import { fileVariants, SOUND_NAMES, SOUNDS, soundOfFile, soundVolume } from '../src/audio/sounds';
 import type { SoundName } from '../src/audio/sounds';
-import { PEAK, render, seedOf, soundLength } from '../src/audio/synth';
+import { loudestPower, PEAK, render, seedOf, soundLength } from '../src/audio/synth';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import type { GameConfig } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
@@ -79,6 +79,17 @@ describe('합성한 소리', () => {
       expect(Math.abs(samples[samples.length - 1])).toBeLessThan(0.01);
       expect(soundLength(synth)).toBeLessThan(3);
     }
+  });
+
+  it('소리의 크기는 가장 센 50ms 창의 제곱 평균이고, 채널을 평균해서 잰다', () => {
+    const quiet = new Float32Array(RATE).fill(0.1);
+    const loud = new Float32Array(RATE).fill(0.1);
+    loud.fill(0.5, RATE / 2, RATE / 2 + RATE * 0.05);
+    expect(loudestPower([quiet], RATE)).toBeCloseTo(0.01);
+    expect(loudestPower([loud], RATE)).toBeCloseTo(0.25);
+    // 왼쪽과 오른쪽이 반대면 모노로 합쳐 0이다
+    expect(loudestPower([new Float32Array(100).fill(0.5), new Float32Array(100).fill(-0.5)], RATE)).toBe(0);
+    expect(loudestPower([], RATE)).toBe(0);
   });
 
   it('같은 이름의 소리는 몇 번을 만들어도 같다(한 번 만들어 다시 쓴다)', () => {

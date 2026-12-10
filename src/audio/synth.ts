@@ -214,3 +214,33 @@ function closeLoop(out: Float32Array, length: number): Float32Array {
   }
   return loop;
 }
+
+/** 크기를 잴 때의 창(초). 짧은 효과음에서 귀에 들리는 크기는 가장 센 이 정도 길이의 소리가 정한다 */
+const LOUDNESS_WINDOW = 0.05;
+
+/**
+ * 소리의 크기. 채널을 평균한 표본의 제곱을 LOUDNESS_WINDOW초 창으로 평균한 값 가운데 가장 큰 것이다.
+ * 녹음 파일을 같은 이름의 합성한 소리와 같은 크기로 맞출 때 쓴다(view/soundPlayer.ts).
+ */
+export function loudestPower(channels: readonly Float32Array[], sampleRate: number): number {
+  const length = Math.min(...channels.map((channel) => channel.length));
+  if (channels.length === 0 || length === 0) return 0;
+  const window = Math.max(1, Math.round(LOUDNESS_WINDOW * sampleRate));
+  const mono = (i: number): number => {
+    let sum = 0;
+    for (const channel of channels) sum += channel[i];
+    return sum / channels.length;
+  };
+  let sum = 0;
+  let best = 0;
+  for (let i = 0; i < length; i += 1) {
+    const value = mono(i);
+    sum += value * value;
+    if (i >= window) {
+      const old = mono(i - window);
+      sum -= old * old;
+    }
+    best = Math.max(best, sum / Math.min(window, i + 1));
+  }
+  return best;
+}

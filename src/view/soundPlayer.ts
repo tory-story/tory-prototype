@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { fileVariants, soundVolume, SOUNDS } from '../audio/sounds';
 import type { SoundName, SoundSettings } from '../audio/sounds';
-import { render, seedOf } from '../audio/synth';
+import { loudestPower, render, seedOf } from '../audio/synth';
 
 /**
  * 효과음을 낸다(PLAN 3.1의 효과음). 어느 사건에 어느 소리를 낼지는 src/audio/cues.ts가, 소리의 재료는 src/audio/sounds.ts가 정한다.
@@ -23,6 +23,14 @@ const KEY = 'sound:';
 const HOLD_FOLLOW = 0.1;
 /** 합성한 소리의 표본. 방을 다시 열어도 다시 만들지 않는다. */
 const SYNTH_CACHE = new Map<string, AudioBuffer>();
+/**
+ * 녹음 파일마다 같은 이름의 합성한 소리와 크기를 맞추는 배율. 처음 낼 때 한 번 잰다. 묶음의 파일끼리 크기가 30dB 넘게 달라서
+ * (2026-12-10에 넣은 녹음은 -37~-4dB) 파일마다 손으로 맞추지 않고 재서 맞춘다. 팀원이 넣은 파일도 같다.
+ */
+const FILE_LEVEL = new Map<string, number>();
+/** 맞추는 배율의 범위. 거의 소리가 없는 파일을 끝없이 키우지 않는다 */
+const LEVEL_MIN = 1 / 8;
+const LEVEL_MAX = 32;
 
 function byName(found: Record<string, string>): Record<string, string> {
   const named: Record<string, string> = {};
@@ -86,7 +94,8 @@ export class SoundPlayer {
     try {
       const file = settings.files ? this.pickFile(name) : null;
       if (file) {
-        this.scene.sound.play(file, { volume: volume * (def.file?.volume ?? 1), rate: (def.file?.rate ?? 1) * jitter });
+        const level = this.fileLevel(name, file);
+        this.scene.sound.play(file, { volume: volume * level * (def.file?.volume ?? 1), rate: (def.file?.rate ?? 1) * jitter });
         this.remember(`${name}:file`);
       } else if (this.playSynth(name, volume, jitter)) this.remember(`${name}:synth`);
     } catch (error) {
@@ -169,6 +178,23 @@ export class SoundPlayer {
     return key;
   }
 
+  /** 녹음 파일을 이 소리의 합성한 소리와 같은 크기로 맞추는 배율(FILE_LEVEL). 잴 수 없으면 1이다. */
+  private fileLevel(name: SoundName, key: string): number {
+    let level = FILE_LEVEL.get(key);
+    if (level !== undefined) return level;
+    level = 1;
+    const data: unknown = this.scene.cache.audio.get(key);
+    if (this.context && data instanceof AudioBuffer) {
+      const synth = synthBuffer(name, this.context);
+      const target = loudestPower([synth.getChannelData(0)], synth.sampleRate);
+      const channels = Array.from({ length: data.numberOfChannels }, (_, i) => data.getChannelData(i));
+      const power = loudestPower(channels, data.sampleRate);
+      if (power > 0 && target > 0) level = Math.min(LEVEL_MAX, Math.max(LEVEL_MIN, Math.sqrt(target / power)));
+    }
+    FILE_LEVEL.set(key, level);
+    return level;
+  }
+
   /** 합성한 소리를 낸다. 소리를 낼 곳이 없거나 아직 풀리지 않았으면 false다. */
   private playSynth(name: SoundName, volume: number, rate: number): boolean {
     const { context, bus } = this;
@@ -194,7 +220,7 @@ export class SoundPlayer {
     if (file) {
       const sound = this.scene.sound.add(file, { loop: true, volume: 0, rate: def.file?.rate ?? 1 });
       sound.play();
-      const scale = def.file?.volume ?? 1;
+      const scale = this.fileLevel(name, file) * (def.file?.volume ?? 1);
       return {
         level: 0,
         setGain: (gain) => sound.setVolume(gain * scale),

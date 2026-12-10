@@ -27,7 +27,8 @@ export interface SoundDef {
   /** 녹음 파일이 없거나 끈 때(config의 sound.files) 내는 합성한 소리 */
   synth: Recipe;
   /**
-   * 녹음 파일을 낼 때만 곱하는 크기와 빠르기. 빠르기가 1보다 작으면 낮고 길게, 크면 높고 짧게 들린다.
+   * 녹음 파일을 낼 때만 곱하는 크기와 빠르기. 녹음 파일은 처음 낼 때 크기를 재어 이 소리의 합성한 소리와 같은 크기로 맞추고
+   * (view/soundPlayer.ts), 그 위에 이 크기를 곱한다. 빠르기가 1보다 작으면 낮고 길게, 크면 높고 짧게 들린다.
    * 휘두르는 소리 하나를 느리게 틀어 무거운 휘두르기와 몸통 박치기로도 사용한다.
    */
   file?: { volume?: number; rate?: number };
@@ -160,7 +161,6 @@ const SOUND_DEFS = {
     group: 'hit',
     volume: 0.5,
     jitter: true,
-    file: { volume: 0.8 },
     synth: {
       layers: [
         { wave: 'sine', freq: 523, attack: 0.001, decay: 0.45, gain: 0.6 },
