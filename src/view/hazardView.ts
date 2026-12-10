@@ -7,7 +7,8 @@ import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
 import type { Duel } from '../sim/duel';
 import type { Boulder, Launcher, Trap } from '../sim/hazards';
-import type { Vine } from '../sim/vines';
+import { ROCK_BREAK_SECONDS } from '../sim/vines';
+import type { Rock, Vine } from '../sim/vines';
 import type { Simulation } from '../sim/simulation';
 import type { Paint } from '../tori/paint';
 import { drawMashMark, PULSE_SECONDS } from './mashMark';
@@ -39,7 +40,7 @@ const VINE_WIDTH = { edge: 0.11, body: 0.07, light: 0.022 };
  */
 const PLANT = { grow: 0.3, wrap: 0.3, droop: 0.35, rise: 0.7, notice: 2.6, near: 0.8, lean: 0.14, above: 0.1 };
 /** 캔버스 한 변(m). 식물, 감긴 줄기, 보스가 깐 덫, 날아가는 덩굴, 장치의 꼬투리 */
-const SURFACE = { plant: 2.6, wrap: 2.6, creeper: 3.2, dart: 2.4, pod: 2.4 };
+const SURFACE = { plant: 2.6, wrap: 2.6, creeper: 3.2, dart: 2.4, pod: 2.4, chip: 2.4 };
 /**
  * 가만히 기다리는 식물과 꼬투리를 1초에 다시 칠하는 번수. 흔들림이 느려(2~4초에 한 번) 이만큼이면 끊겨 보이지 않는다.
  * 토리가 다가오거나 예고가 시작되면 프레임마다 칠한다.
@@ -52,6 +53,13 @@ const ROCK = { surface: 5.4, behind: 0.55, dustSeconds: 0.25 };
  * 덩굴이 날아갈 높이에 점선을 띄운다. 끝으로 갈수록 진해진다. dash와 gap은 점선 한 칸과 빈칸(m), reach는 점선의 길이(m)다.
  */
 const WARN = { color: INK.ember, hz: 8, band: 0.07, spike: 0.22, dash: 0.3, gap: 0.2, reach: 4.5, line: 0.035 };
+/**
+ * 2페이즈의 보스가 떨어뜨리는 바위 조각(PLAN 7.9). 구르는 바위와 같은 그림을 작게 쓴다. 부서지면 조각 셋(pieces, 크기는 조각의 piece배)이
+ * 옆으로 spread(m)까지 튀며 hop(m)만큼 솟았다 떨어지고, 닿은 자리에 먼지가 인다(dust는 먼지의 크기를 조각 반지름의 배수로).
+ */
+const CHIP = { piece: 0.42, spread: 0.45, hop: 0.25, dust: 1.6 };
+/** 바위 조각이 떨어질 길에 띄우는 빛기둥의 진하기. 닿을 면의 띠에 대한 비율이다. */
+const DROP_BEAM = 0.28;
 /** 덫 하나의 그림 상태 */
 interface PlantLook {
   stand: PropSurface;
@@ -96,6 +104,9 @@ export class HazardView {
   /** 날아가는 덩굴의 캔버스. 덩굴 수만큼 늘린다. */
   private readonly darts: PropSurface[] = [];
   private dartCount = 0;
+  /** 떨어지는 바위 조각의 캔버스. 조각 수만큼 늘린다. */
+  private readonly chips: PropSurface[] = [];
+  private chipCount = 0;
   /** 날아온 덩굴에 묶였을 때 감긴 줄기 */
   private readonly bound: { back: PropSurface; front: PropSurface };
   private boundFor = 0;
@@ -116,6 +127,7 @@ export class HazardView {
     const { hazards } = this.sim;
     for (const look of this.plants.values()) look.seen = false;
     this.dartCount = 0;
+    this.chipCount = 0;
     for (const trap of hazards.traps) this.drawTrap(trap, dt);
     for (const launcher of hazards.launchers) this.drawLauncher(launcher);
     for (const flying of hazards.vines) this.drawVine(flying, this.config.launcher);
@@ -131,15 +143,37 @@ export class HazardView {
       this.plants.delete(trap);
     }
     for (let i = this.dartCount; i < this.darts.length; i += 1) this.darts[i].hide();
+    for (let i = this.chipCount; i < this.chips.length; i += 1) this.chips[i].hide();
   }
 
   // ---- 보스의 덩굴과 덫(묶음 하) ----
 
-  /** 보스가 깐 덫은 바닥을 기는 줄기 하나로 그린다(걸리는 폭이 넓어 선 식물로는 그 폭을 보여 줄 수 없다). 날아가는 덩굴과 두 예고 표시를 더한다. */
+  /**
+   * 보스가 깐 덫은 바닥을 기는 줄기 하나로 그린다(걸리는 폭이 넓어 선 식물로는 그 폭을 보여 줄 수 없다). 날아가는 덩굴, 2페이즈의 바위 조각,
+   * 세 예고 표시를 더한다.
+   */
   private drawBossVines(duel: Duel, dt: number): void {
     for (const snare of duel.snares) this.drawTrap(snare.trap, dt);
     for (const flying of duel.vines) this.drawVine(flying);
+    for (const rock of duel.rocks) this.drawRock(rock);
     const on = Math.floor(this.time * WARN.hz * 2) % 2 === 0;
+    // 바위 조각이 떨어질 자리. 닿을 면(바닥이나 위쪽 발판)에 깜빡이는 띠를, 떨어질 길에 조각의 폭만 한 옅은 빛기둥과 위에서 내려오는
+    // 점선을 띄운다(점선은 덩굴 쏘기와 같은 뜻이다). 빛기둥은 토리 뒤에, 점선은 토리 앞에 온다
+    const drop = duel.rockWarning;
+    if (drop) {
+      const grow = Math.min(1, drop.progress);
+      const alpha = (0.35 + 0.55 * grow) * (on ? 1 : 0.55);
+      const top = duel.data.floorY - this.config.bossRock.dropHeight;
+      const left = drop.x - drop.width / 2;
+      this.trap.fillStyle(WARN.color, alpha * DROP_BEAM);
+      this.trap.fillRect(toPx(left), toPx(top), toPx(drop.width), toPx(drop.y - top));
+      this.trap.fillStyle(WARN.color, alpha);
+      this.trap.fillRect(toPx(left), toPx(drop.y - WARN.band), toPx(drop.width), toPx(WARN.band));
+      this.wrap.lineStyle(toPx(WARN.line), WARN.color, alpha);
+      for (let y = drop.y - WARN.band - WARN.gap; y > top; y -= WARN.dash + WARN.gap) {
+        strokeLine(this.wrap, [px({ x: drop.x, y }), px({ x: drop.x, y: Math.max(top, y - WARN.dash) })]);
+      }
+    }
     const snare = duel.snareWarning;
     if (snare) {
       const alpha = (0.35 + 0.55 * Math.min(1, snare.progress)) * (on ? 1 : 0.55);
@@ -179,11 +213,45 @@ export class HazardView {
     surface.show(center, () => dartPaints({ x: tail, y: flying.y }, { x: head, y: flying.y }, size.thickness, this.time), this.config.look.detail);
   }
 
+  /**
+   * 떨어지는 바위 조각. 구르는 바위의 그림을 조각의 크기로 그린다. 닿아 부서지면 작은 조각 셋이 튀고 먼지가 일며 흐려진다.
+   * 토리 앞에 그린다.
+   */
+  private drawRock(rock: Rock): void {
+    if (this.chipCount >= this.chips.length) this.chips.push(new PropSurface(this.scene, SURFACE.chip, DEPTH.boulder));
+    const surface = this.chips[this.chipCount];
+    this.chipCount += 1;
+    const r = this.config.bossRock.size / 2;
+    const { x, y, angle, seed } = rock;
+    if (rock.broken === null) {
+      surface.show({ x, y }, () => boulderPaints({ x, y, radius: r, angle, seed }), this.config.look.detail);
+      return;
+    }
+    const t = clamp01(rock.broken / ROCK_BREAK_SECONDS);
+    surface.show(
+      { x, y },
+      () => [
+        ...dustPaints(x, y + r, r * CHIP.dust, 1 - t, this.time),
+        ...[-1, 0, 1].flatMap((side) =>
+          boulderPaints({
+            x: x + side * t * CHIP.spread,
+            y: y + r * 0.5 - Math.sin(Math.PI * t) * CHIP.hop * (1 + 0.4 * Math.abs(side)),
+            radius: r * CHIP.piece * (1 - 0.4 * t),
+            angle: angle + side * t * 3,
+            seed: seed + side + 1,
+          }),
+        ),
+      ],
+      this.config.look.detail,
+      1 - t * t,
+    );
+  }
+
   destroy(): void {
     for (const g of [this.trap, this.wrap, this.mash]) g.destroy();
     for (const look of this.plants.values()) for (const surface of [look.stand, look.back, look.front]) surface.destroy();
     for (const look of this.rocks.values()) look.surface.destroy();
-    for (const surface of [...this.darts, ...this.pods.values(), this.bound.back, this.bound.front]) surface.destroy();
+    for (const surface of [...this.darts, ...this.chips, ...this.pods.values(), this.bound.back, this.bound.front]) surface.destroy();
     this.plants.clear();
     this.rocks.clear();
   }

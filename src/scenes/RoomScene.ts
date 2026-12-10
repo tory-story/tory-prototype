@@ -237,8 +237,9 @@ export class RoomScene extends Phaser.Scene {
       else if (event === 'tori-hurt' || event === 'boulder-hit' || event === 'road-hurt') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
       else if (event === 'heavy-hit') camera.shake(HEAVY_HIT_SHAKE.ms, HEAVY_HIT_SHAKE.intensity);
       else if (event === 'down') camera.shake(DOWN_SHAKE.ms, DOWN_SHAKE.intensity);
-      else if (event === 'pinned' || event === 'event-land' || event === 'guard-down' || event === 'wall-open')
+      else if (event === 'pinned' || event === 'event-land' || event === 'guard-down' || event === 'wall-open' || event === 'boss-crash')
         camera.shake(DROP_SHAKE.ms, DROP_SHAKE.intensity);
+      else if (event === 'rope-cut') camera.shake(HEAVY_HIT_SHAKE.ms, HEAVY_HIT_SHAKE.intensity);
       else if (event === 'no-room' && this.sim.missingRoom !== null) this.notifyMissing(this.sim.missingRoom);
     }
   }

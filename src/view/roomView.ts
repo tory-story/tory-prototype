@@ -201,8 +201,8 @@ function tracePolygon(g: Phaser.GameObjects.Graphics, points: readonly Point[]):
   g.closePath();
 }
 
-/** 임시로 놓은 땅 한 조각(볼록 다각형)을 주황 바탕, 밝은 빗금, 어두운 테로 칠한다(TEMPORARY) */
-function drawTemporary(g: Phaser.GameObjects.Graphics, points: readonly Point[]): void {
+/** 임시로 놓은 땅 한 조각(볼록 다각형)을 주황 바탕, 밝은 빗금, 어두운 테로 칠한다(TEMPORARY). 보스전의 위쪽 발판도 이 무늬다(view/duelView.ts). */
+export function drawTemporary(g: Phaser.GameObjects.Graphics, points: readonly Point[]): void {
   const { fill, stripe, edge, stripeWidth, period, edgeWidth } = TEMPORARY;
   g.fillStyle(fill);
   tracePolygon(g, points);
