@@ -178,13 +178,6 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     carryBack: number;
     carryUp: number;
   };
-  grab: {
-    radius: number;
-    snapSeconds: number;
-    swingAccel: number;
-    wriggleDeg: number;
-    wriggleHz: number;
-  };
   hit: {
     minSpeed: number;
     power: number;
@@ -625,13 +618,6 @@ export const DEFAULTS: GameConfig = {
     switchMargin: 0.3, // 노리던 것보다 이만큼 더 가까워야 바꾼다
     carryBack: 0.1, // 들고 있을 때 꼬리 끝이 몸통 중심보다 뒤로 간 거리
     carryUp: 0.7, // 들고 있을 때 꼬리 끝이 몸통 중심보다 위로 간 거리(등 위 0.5m, PLAN 7.3)
-  },
-  grab: {
-    radius: 0.32, // 꼬리 끝에서 이 안에 있으면 잡힌다
-    snapSeconds: 0.12, // 잡은 자리까지 끝이 붙는 시간
-    swingAccel: 5, // m/s². 매달려서 이동 키를 누를 때
-    wriggleDeg: 12, // 잡기 능력이 꺼졌을 때 꼬리 끝이 꼼지락거리는 폭
-    wriggleHz: 4,
   },
   hit: {
     minSpeed: 4, // m/s. 물건에 대한 마디의 속도가 이보다 빠르면 타격이다
@@ -1138,11 +1124,6 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'auto.switchMargin': { label: '대상 바꾸기 여유 (m)', min: 0, max: 2, step: 0.05 },
   'auto.carryBack': { label: '들 때 뒤쪽 거리 (m)', min: -1, max: 1.5, step: 0.05 },
   'auto.carryUp': { label: '들 때 높이 (m)', min: 0, max: 1.5, step: 0.05 },
-  'grab.radius': { label: '잡히는 거리 (m)', min: 0.05, max: 0.6, step: 0.01 },
-  'grab.snapSeconds': { label: '끝이 붙는 시간 (초)', min: 0.02, max: 0.5, step: 0.01 },
-  'grab.swingAccel': { label: '매달려 흔드는 가속 (m/s²)', min: 0, max: 20, step: 0.5 },
-  'grab.wriggleDeg': { label: '꼼지락 폭 (도)', min: 0, max: 30, step: 1 },
-  'grab.wriggleHz': { label: '꼼지락 빠르기 (Hz)', min: 0.5, max: 10, step: 0.5 },
   'hit.minSpeed': { label: '타격 기준 속도 (m/s)', min: 0.5, max: 20, step: 0.1 },
   'hit.power': { label: '튕기는 세기', min: 0, max: 3, step: 0.05 },
   'hit.maxLaunch': { label: '튕기는 속도 상한 (m/s)', min: 1, max: 20, step: 0.5 },
@@ -1356,7 +1337,6 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   tail: '꼬리',
   mouse: 'A 방식 (마우스)',
   auto: 'B 방식 (자동)',
-  grab: '잡기와 걸기',
   hit: '휘둘러 치기',
   cut: '꼬리 자르기와 회귀',
   talk: '대화하는 인물',

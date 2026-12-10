@@ -512,7 +512,7 @@ describe('짧아진 꼬리', () => {
 // 예전 방 2(가지, 블록 탑)에서 돌던 테스트다. 방 2는 2026-12-05에 지웠고, 기획서에 없는 매달리기와 블록 탑의 테스트는 함께 지웠다.
 describe('꼬리 설정값의 범위(예전 방 1의 땅)', () => {
   it('꼬리 설정값을 패널 범위의 양 끝으로 밀어도 몸이 튕겨 나가지 않는다', () => {
-    const groups = ['tail', 'mouse', 'auto', 'grab', 'hit'];
+    const groups = ['tail', 'mouse', 'auto', 'hit'];
     for (const [path, { min, max }] of Object.entries(PARAM_META)) {
       if (!groups.includes(path.split('.')[0])) continue;
       for (const scheme of ['A', 'B'] as const) {
