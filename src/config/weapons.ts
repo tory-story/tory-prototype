@@ -170,19 +170,19 @@ export function weaponStats(config: WeaponGroups & { auto: { hitStopSeconds: num
 }
 
 const PARAMS_META: Record<keyof WeaponParams, ParamMeta> = {
-  damage: { label: '피해 배율', min: 0.1, max: 4, step: 0.05 },
-  reach: { label: '더 닿는 거리 (m)', min: 0, max: 1, step: 0.01 },
-  speed: { label: '빠르기 배율', min: 0.3, max: 3, step: 0.05 },
+  damage: { label: '꼬리 피해 배율', min: 0.1, max: 4, step: 0.05 },
+  reach: { label: '꼬리 끝에서 더 닿는 거리 (m)', min: 0, max: 1, step: 0.01 },
+  speed: { label: '공격 빠르기 배율', min: 0.3, max: 3, step: 0.05 },
   cutsVines: { label: '덩굴을 한 번에 끊기' },
-  hitStop: { label: '히트스톱 (초)', min: 0, max: 0.3, step: 0.005 },
-  openingDamage: { label: '빈틈 피해 배율', min: 1, max: 5, step: 0.1 },
-  openingNeedsMiss: { label: '피한 공격 뒤에만 배율' },
-  piercesArmor: { label: '방어구 뚫기' },
-  breaksWindup: { label: '예고 끊기' },
-  pushDistance: { label: '밀어내는 거리 (m)', min: 0, max: 3, step: 0.05 },
-  poisonSeconds: { label: '독 시간 (초)', min: 0, max: 10, step: 0.1 },
-  poisonDamage: { label: '독 피해 (1초에)', min: 0, max: 30, step: 0.5 },
-  color: { label: '꼬리 끝 색', min: 0, max: 0xffffff, step: 1, color: true },
+  hitStop: { label: '맞힌 순간 멈춤 (초)', min: 0, max: 0.3, step: 0.005 },
+  openingDamage: { label: '상대 빈틈에 피해 배율', min: 1, max: 5, step: 0.1 },
+  openingNeedsMiss: { label: '피한 공격 뒤에만 빈틈 배율' },
+  piercesArmor: { label: '경비 몬스터 방어구 뚫기' },
+  breaksWindup: { label: '상대 예고 끊기' },
+  pushDistance: { label: '맞힌 상대 밀어내는 거리 (m)', min: 0, max: 3, step: 0.05 },
+  poisonSeconds: { label: '독이 드는 시간 (초)', min: 0, max: 10, step: 0.1 },
+  poisonDamage: { label: '독 피해 (1초마다)', min: 0, max: 30, step: 0.5 },
+  color: { label: '꼬리 끝 무기 색', min: 0, max: 0xffffff, step: 1, color: true },
 };
 
 const prefixed = (group: string, meta: Record<string, ParamMeta>): Record<string, ParamMeta> =>
@@ -190,9 +190,9 @@ const prefixed = (group: string, meta: Record<string, ParamMeta>): Record<string
 
 /** 튜닝 패널 항목. config/defaults.ts의 PARAM_META에 합친다. */
 export const WEAPON_META: Record<string, ParamMeta> = {
-  'weapon.range': { label: '줍는 거리 (m)', min: 0.2, max: 3, step: 0.05 },
-  'weapon.height': { label: '줍는 높이 (m)', min: 0.2, max: 3, step: 0.05 },
-  'weapon.ownMoves': { label: '무기마다 동작 따로' },
+  'weapon.range': { label: '무기 줍는 가로 거리 (m)', min: 0.2, max: 3, step: 0.05 },
+  'weapon.height': { label: '무기 줍는 높이 (m)', min: 0.2, max: 3, step: 0.05 },
+  'weapon.ownMoves': { label: '무기마다 공격 동작 따로' },
   ...prefixed('weaponHidden', PARAMS_META),
   ...prefixed('weaponHeavy', PARAMS_META),
   ...prefixed('weaponQuick', PARAMS_META),
@@ -203,7 +203,7 @@ export const WEAPON_META: Record<string, ParamMeta> = {
 export const WEAPON_LABELS: Record<keyof WeaponGroups, string> = {
   weapon: '무기 공통',
   weaponHidden: '무기: 숨은 무기',
-  weaponHeavy: '무기: 근접 강타',
+  weaponHeavy: '무기: 근접 강타 무기',
   weaponQuick: '무기: 빠른 무기',
-  weaponCutter: '무기: 덩굴 끊기',
+  weaponCutter: '무기: 덩굴을 끊는 무기',
 };
