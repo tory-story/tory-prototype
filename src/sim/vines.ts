@@ -1,12 +1,12 @@
 import { FIXED_DT } from '../config/defaults';
-import type { SnareConfig, VineConfig } from '../config/opponents';
+import type { RockConfig, SnareConfig, VineConfig } from '../config/opponents';
 import type { TrapData } from '../rooms/rooms';
 import { Trap } from './hazards';
 import type { Box } from './opponent';
 
 /**
- * 보스의 1페이즈 공격이 남기는 것(PLAN 2.1의 보스전, 10절 묶음 하). 날아가는 덩굴과 보스가 깐 덩굴 덫이다.
- * 둘 다 물리 바디가 아니다. 덩굴은 코드가 곧게 옮기고, 판정은 결투(sim/duel.ts)가 사각형으로 한다(CLAUDE.md 반드시 지킬 것 4번).
+ * 보스의 공격이 남기는 것(PLAN 2.1의 보스전, 10절 묶음 하와 더). 1페이즈의 날아가는 덩굴과 보스가 깐 덩굴 덫, 2페이즈의 떨어지는 바위 조각이다.
+ * 모두 물리 바디가 아니다. 덩굴과 바위 조각은 코드가 곧게 옮기고, 판정은 결투(sim/duel.ts)가 사각형으로 한다(CLAUDE.md 반드시 지킬 것 4번).
  */
 
 /**
@@ -69,5 +69,64 @@ export class Snare {
   /** 가로 폭 안인지 */
   covers(x: number): boolean {
     return this.trap.covers(x);
+  }
+}
+
+/** 부서진 바위 조각이 먼지로 남아 있는 시간(초). 그리기 쪽이 이 동안 먼지를 그린다. */
+export const ROCK_BREAK_SECONDS = 0.35;
+
+/**
+ * 2페이즈의 보스가 떨어뜨린 바위 조각 하나(PLAN 2.1의 #10). x는 가운데, y는 네모의 가운데 높이다. 예고 표시가 뜬 자리의 위에서 곧게 떨어져
+ * 닿을 면(landY, 결투장 바닥이나 위쪽 발판의 윗면)에서 부서진다. 토리에 닿아도 그 자리에서 부서진다. 부서진 뒤에는 판정이 없고,
+ * ROCK_BREAK_SECONDS 동안 먼지만 남는다.
+ */
+export class Rock {
+  readonly x: number;
+  y: number;
+  /** 닿아 부서질 면의 y */
+  readonly landY: number;
+  /** 그림의 모양을 정하는 씨앗. 조각마다 다르다. */
+  readonly seed: number;
+  /** 떨어지는 속도(m/s) */
+  speed = 0;
+  /** 구른 각(라디안). 떨어지며 천천히 돈다. */
+  angle = 0;
+  /** 부서진 뒤 지난 시간(초). 떨어지는 동안은 null이다. */
+  broken: number | null = null;
+  gone = false;
+
+  constructor(x: number, y: number, landY: number, seed: number) {
+    this.x = x;
+    this.y = y;
+    this.landY = landY;
+    this.seed = seed;
+  }
+
+  /** 한 스텝 떨어진다. 이번 스텝에 면에 닿아 부서졌으면 true를 준다. */
+  fall({ gravity, size }: Pick<RockConfig, 'gravity' | 'size'>): boolean {
+    if (this.broken !== null) {
+      this.broken += FIXED_DT;
+      if (this.broken >= ROCK_BREAK_SECONDS) this.gone = true;
+      return false;
+    }
+    this.speed += gravity * FIXED_DT;
+    this.y += this.speed * FIXED_DT;
+    this.angle += (this.seed % 2 === 0 ? 1 : -1) * 3 * FIXED_DT;
+    if (this.y + size / 2 < this.landY) return false;
+    this.y = this.landY - size / 2;
+    this.broken = 0;
+    return true;
+  }
+
+  /** 토리에 닿았다. 그 자리에서 부서진다. */
+  shatter(): void {
+    if (this.broken === null) this.broken = 0;
+  }
+
+  /** 판정 네모. 부서진 뒤에는 없다. */
+  box({ size }: Pick<RockConfig, 'size'>): Box | null {
+    if (this.broken !== null) return null;
+    const half = size / 2;
+    return { left: this.x - half, right: this.x + half, top: this.y - half, bottom: this.y + half };
   }
 }

@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
 import { readOpponent } from '../config/opponents';
-import type { Attack, OpponentData, OpponentKind } from '../config/opponents';
+import type { Attack, OpponentData, OpponentKind, SecondPhaseConfig } from '../config/opponents';
 import { NO_RULES } from '../config/weapons';
 import type { HitRules } from '../config/weapons';
 import { collisionGroups, Group } from '../physics/groups';
@@ -14,6 +14,10 @@ import { seededRandom } from './random';
  * 여러 번 치는 공격(세 번 베기)은 공격이 끝날 때마다 예고로 돌아가 다시 친다. 돌진이 토리를 맞히지 못한 채 벽에 부딪히면
  * 빈틈 대신 굳음(stunned)으로 간다(PLAN 2.1의 첫 전투). 맞으면 경직됐다가 거리 재기로 돌아온다. 토리가 쓰러지면 물러나고, 체력이 0이 되면 쓰러진다.
  * 거리를 벌리는 상대(보스)는 벽에 몰린 채 cornerSeconds가 지나면 웅크려 예고(crouch)한 뒤 토리를 뛰어넘어(leap) 빠져나온다.
+ *
+ * 2페이즈가 있는 상대(보스, config/opponents.ts의 SecondPhaseConfig)는 체력이 atHealth가 되면 아래 다섯 단계로만 돈다(PLAN 7.9).
+ * 대사하며 서 있기(taunt) → 천장 덩굴을 타고 올라가거나 옮겨 가기(ride) → 위쪽 발판 옆에 매달려 바위 조각 떨어뜨리기(hang) →
+ * 줄이 끊겨 떨어지기(plunge) → 바닥에서 굳기(grounded) → 다시 ride. 매달린 동안 맞으면 피해 대신 줄이 상하고, 굳은 동안만 피해를 받는다.
  */
 export type FoePhase =
   | 'idle'
@@ -26,7 +30,15 @@ export type FoePhase =
   | 'retreat'
   | 'crouch'
   | 'leap'
+  | 'taunt'
+  | 'ride'
+  | 'hang'
+  | 'plunge'
+  | 'grounded'
   | 'defeated';
+
+/** 2페이즈의 상대가 결투에 알리는 일. 결투(sim/duel.ts)가 takeSignals로 꺼내 그리기 쪽에 넘긴다. */
+export type FoeSignal = 'climb' | 'rope-hit' | 'rope-cut' | 'crash';
 
 /** 결투가 상대에게 시키는 일. wait는 결투 전과 시작할 때, retreat는 토리가 쓰러졌을 때와 대본 사건이 예고하고 떨어지는 동안이다. */
 export type FoeOrder = 'wait' | 'fight' | 'retreat';
@@ -70,6 +82,24 @@ const LAND_MARGIN = 0.3;
 const LAND_CLEAR = 0.5;
 /** 벽을 찾는 가로 레이의 길이(m). 이 안에 벽이 없으면 이 거리에 벽이 있는 것으로 본다. */
 const FAR = 60;
+/**
+ * 바닥에서 덩굴을 타고 건너편 자리로 올라갈 때, 걸리는 시간 가운데 곧게 오르는 데 쓰는 몫. 먼저 넘어갈 높이까지 오른 뒤에 가로로 간다.
+ * 가로와 세로를 함께 옮기면 몸이 위쪽 발판을 뚫고 지나갔다.
+ */
+const CLIMB_RISE = 0.35;
+/** 매달릴 자리가 지금 자리에서 가로로 이 안이면 같은 쪽으로 본다(m). 넘어갈 높이까지 오르지 않고 곧게 오른다. */
+const SAME_SIDE = 1;
+/** 바위 조각을 떨어뜨릴 자리를 결투장 끝(벽 가운데)에서 이만큼 안으로 잡는다(m) */
+const DROP_INSET = 0.6;
+
+/** 덩굴을 타고 가는 곡선. climb은 곧게 오른 뒤 가로로 가고, swing은 가운데가 가장 높은 호다. top은 넘어갈 때 몸 가운데의 y다. */
+interface Ride {
+  kind: 'climb' | 'swing';
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+  top: number;
+  seconds: number;
+}
 
 /** 밀려나는 곡선. away는 밀려나는 쪽(1 오른쪽, -1 왼쪽), speed는 처음 빠르기(m/s), decel은 감속(m/s²), elapsed는 지난 시간(초)이다. */
 interface Shove {
@@ -120,6 +150,12 @@ export class Opponent {
   struck = 0;
   /** 이번 스텝에 시작한 쏘기나 덫 깔기. 결투(sim/duel.ts)가 takeFired로 꺼내 덩굴이나 덫을 만든다. */
   private fired: Attack | null = null;
+  /** 2페이즈에 들어섰는지. 한 번 들어서면 돌아가지 않는다. */
+  second = false;
+  /** 2페이즈에서 매달린(매달리러 가는) 쪽. 왼쪽 -1, 오른쪽 1 */
+  perch: 1 | -1 = 1;
+  /** 매달린 줄이 버티는 남은 타. 0이 되면 줄이 끊긴다. 올라갈 때마다 새 줄이다. */
+  ropeLeft = 0;
   /** 독이 1초에 깎는 체력 */
   private poisonRate = 0;
   /** 근접 강타 무기에 밀려나는 곡선(PLAN 10절 "싸움의 압박과 손맛" 2단계). 밀려나지 않을 때는 null이다. */
@@ -138,11 +174,40 @@ export class Opponent {
   /** 뛴 자리(몸 가운데)와 내려설 x. 뛰는 동안만 쓴다. */
   private leapFrom = { x: 0, y: 0 };
   private leapTo = 0;
+  /** 바닥 윗면의 y와 결투장의 양 끝(벽 가운데). 2페이즈의 자리를 여기서 잰다. 끝을 받지 않은 상대는 2페이즈로 넘어가지 않는다. */
+  private readonly floorY: number;
+  private readonly arena: { left: number; right: number } | null;
+  /** 덩굴을 타고 가는 곡선. ride 단계에서만 쓴다. */
+  private ride: Ride | null = null;
+  /** 줄이 끊긴 높이(몸 가운데의 y). plunge 단계에서만 쓴다. */
+  private plungeFrom = 0;
+  /** 이 자리에서 떨어뜨린 바위 조각의 수와 다음 예고까지 남은 시간 */
+  private drops = 0;
+  private dropWait = 0;
+  /** 바위 조각의 예고가 시작된 뒤 지난 시간. 예고 중이 아니면 null이다. */
+  private warnFor: number | null = null;
+  /** 예고가 시작될 때 토리가 있던 x. 여기에 떨어진다. */
+  private dropX = 0;
+  /** 이번 스텝에 떨어뜨린 바위 조각의 x. 결투가 takeDropped로 꺼낸다. */
+  private dropped: number | null = null;
+  private signals: FoeSignal[] = [];
 
-  /** x는 발밑 가운데, floorY는 바닥 윗면이다. 설정을 읽어 공격의 예고 시간이 0이면 오류를 낸다. */
-  constructor(physics: PhysicsWorld, kind: OpponentKind, x: number, floorY: number, config: GameConfig) {
+  /**
+   * x는 발밑 가운데, floorY는 바닥 윗면이다. 설정을 읽어 공격의 예고 시간이 0이면 오류를 낸다.
+   * arena는 결투장의 양 끝(벽 가운데)이고, 2페이즈가 있는 상대가 매달릴 자리를 여기서 잰다.
+   */
+  constructor(
+    physics: PhysicsWorld,
+    kind: OpponentKind,
+    x: number,
+    floorY: number,
+    config: GameConfig,
+    arena: { left: number; right: number } | null = null,
+  ) {
     this.kind = kind;
     this.config = config;
+    this.floorY = floorY;
+    this.arena = arena;
     const { body } = readOpponent(config, kind);
     this.width = body.width;
     this.height = body.height;
@@ -184,12 +249,40 @@ export class Opponent {
   }
 
   /**
-   * 공격 뒤의 빈틈, 벽에 부딪혀 굳음, 경직 중(staggerOpens일 때만). 이때 말고는 방어구가 피해를 줄인다(guardDamage).
+   * 공격 뒤의 빈틈, 벽에 부딪혀 굳음, 경직 중(staggerOpens일 때만), 몰림, 2페이즈에서 떨어져 굳음. 이때 말고는 방어구가 피해를 줄인다(guardDamage).
    * 그리기 쪽(view/duelView.ts)은 경직을 이 값으로 칠해서, 상대가 흐린 색일 때가 피해가 다 들어가는 때다.
    */
   get opening(): boolean {
     const staggered = this.phase === 'stagger' && this.data.body.staggerOpens;
-    return this.phase === 'recover' || this.phase === 'stunned' || staggered || this.cornered;
+    return this.phase === 'recover' || this.phase === 'stunned' || this.phase === 'grounded' || staggered || this.cornered;
+  }
+
+  /** 2페이즈의 단계에 있는지. 이 단계들은 정해 둔 곡선과 시간으로만 움직이고, 거리 재기와 1페이즈의 공격을 하지 않는다. */
+  get aloft(): boolean {
+    return this.phase === 'taunt' || this.phase === 'ride' || this.phase === 'hang' || this.phase === 'plunge' || this.phase === 'grounded';
+  }
+
+  /** 줄에 매달려 있거나 줄을 타고 가는 중인지. 그리기 쪽이 이 동안 천장에서 몸까지 줄을 긋는다. */
+  get roped(): boolean {
+    return this.phase === 'ride' || this.phase === 'hang';
+  }
+
+  /** 바위 조각을 예고하는 동안 떨어질 자리(x)와 예고의 진행(0~1). 예고 중이 아니면 없다. */
+  get dropWarning(): { x: number; progress: number } | null {
+    if (this.phase !== 'hang' || this.warnFor === null) return null;
+    return { x: this.dropX, progress: this.warnFor / Math.max(this.config.bossRock.warnSeconds, 1e-3) };
+  }
+
+  /** 이번 스텝에 떨어뜨린 바위 조각의 x를 꺼낸다. 한 번만 준다. */
+  takeDropped(): number | null {
+    const dropped = this.dropped;
+    this.dropped = null;
+    return dropped;
+  }
+
+  /** 2페이즈에서 일어난 일을 꺼낸다. 한 번만 준다. */
+  takeSignals(): FoeSignal[] {
+    return this.signals.splice(0);
   }
 
   /** 이번 스텝에 시작한 쏘기나 덫 깔기를 꺼낸다. 한 번만 준다. */
@@ -242,6 +335,10 @@ export class Opponent {
       this.flyLeap();
       return;
     }
+    if (this.aloft) {
+      this.stepSecond(order, toriX, toward);
+      return;
+    }
     if (this.poisoned > 0 && this.takePoison(toward)) return;
     const away = -toward;
     const crowded = order === 'fight' && body.keepAwayGap > 0 && gap < body.keepAwayGap;
@@ -291,7 +388,10 @@ export class Opponent {
         break;
       case 'recover':
         this.drive(0, body.accel);
-        if (this.elapsed + 1e-9 >= (this.attack?.recoverSeconds ?? 0)) this.enterMeasure();
+        // 몰린 채 cornerSeconds가 지났으면 빈틈을 끝까지 보이지 않고 웅크린다. 예고와 공격은 끝까지 하고(예고는 약속이다) 그 뒤의 빈틈만 끊는다.
+        // 거리 재기에서만 웅크리던 때는 쏘던 공격과 빈틈을 다 마친 뒤라 3.6초쯤 몰려 있었고, 피해가 거의 다 그동안 들어갔다(2026-12-08 측정).
+        if (this.cornered && body.cornerSeconds > 0 && this.cornerTime + 1e-9 >= body.cornerSeconds) this.enter('crouch');
+        else if (this.elapsed + 1e-9 >= (this.attack?.recoverSeconds ?? 0)) this.enterMeasure();
         break;
       case 'stunned':
         this.drive(0, body.slideDecel);
@@ -322,15 +422,21 @@ export class Opponent {
    * 꼬리에 맞았다. 피해를 받고 토리 반대쪽으로 밀려나고, 경직될 수 있으면 경직된다. 실제로 받은 피해를 준다.
    * push는 밀려나는 속도(m/s)이고 넉백 배율(knockbackTaken)을 여기서 곱한다. rules는 꼬리 끝에 단 무기의 규칙이다(config/weapons.ts).
    */
-  hurt(damage: number, push: number, fromX: number, rules: HitRules = NO_RULES): number {
-    // 뛰는 동안은 맞지 않는다. 몰린 자리에서 빠져나오는 움직임이다.
-    if (this.phase === 'defeated' || this.phase === 'leap') return 0;
+  hurt(damage: number, push: number, fromX: number, rules: HitRules & { cutsVines?: boolean } = NO_RULES): number {
+    // 뛰는 동안은 맞지 않는다. 몰린 자리에서 빠져나오는 움직임이다. 2페이즈에서 대사를 하거나, 덩굴을 타고 가거나, 떨어지는 동안에도 맞지 않는다.
+    if (this.phase === 'defeated' || this.phase === 'leap' || this.phase === 'taunt' || this.phase === 'ride' || this.phase === 'plunge') return 0;
+    // 매달린 동안에는 피해를 받지 않고 줄이 상한다
+    if (this.phase === 'hang') return this.fray(damage, rules.cutsVines === true);
     const { body } = this.data;
-    // 빈틈(공격 뒤, 굳음, 몰림)에는 무기의 빈틈 피해 배율(숨은 무기 2)을 더 곱한다. openingNeedsMiss가 켜진 무기는 토리를 맞힌 공격 뒤의 빈틈에는 곱하지 않는다
+    // 무기의 빈틈 피해 배율(숨은 무기 1.5)은 공격 뒤의 빈틈, 굳음, 경직(staggerOpens)에만 더 곱한다. openingNeedsMiss가 켜진 무기는 토리를 맞힌
+    // 공격 뒤의 빈틈에는 곱하지 않는다. 몰리기만 한 동안에는 피해는 다 받아도 이 배율은 곱하지 않는다. 몰린 동안에도 곱하던 때는 숨은 무기로
+    // 걸어가 공격만 눌러 7.7초에 이기고 체력이 82 남았다(2026-12-08 측정). 몰린 보스는 토리가 공격을 피해서 얻은 빈틈이 아니다.
     const missed = !(this.phase === 'recover' && this.landedAny);
-    const bonus = this.opening && (missed || !rules.openingNeedsMiss) ? rules.openingDamage : 1;
+    const staggered = this.phase === 'stagger' && body.staggerOpens;
+    const earned = this.phase === 'recover' || this.phase === 'stunned' || this.phase === 'grounded' || staggered;
+    const bonus = earned && (missed || !rules.openingNeedsMiss) ? rules.openingDamage : 1;
     const scale = (this.phase === 'stunned' ? body.stunDamage : this.opening ? 1 : body.guardDamage) * bonus;
-    const dealt = Math.max(0, Math.min(this.health - this.minHealth, damage * scale));
+    const dealt = Math.max(0, Math.min(this.health - this.healthFloor, damage * scale));
     this.health -= dealt;
     if (dealt > 0) this.struck += 1;
     const away = Math.sign(this.x - fromX) || -this.facing;
@@ -351,6 +457,7 @@ export class Opponent {
     }
 
     if (this.health <= 0) this.fall(away);
+    else if (this.rallies) this.startTaunt();
     else {
       const how = this.staggerBy(rules.breaksWindup);
       if (how === 'break') this.breakWait = body.windupBreakCooldownSeconds;
@@ -366,8 +473,8 @@ export class Opponent {
    */
   private staggerBy(breaksWindup: boolean): 'stagger' | 'break' | null {
     const { armor, windupBreakable } = this.data.body;
-    // 벽에 부딪혀 굳은 동안은 맞아도 굳음이 풀리지 않는다. 뛰기 예고도 맞아서 끊기지 않는다.
-    if (this.phase === 'stagger' || this.phase === 'stunned' || this.phase === 'crouch') return null;
+    // 벽에 부딪혀 굳은 동안은 맞아도 굳음이 풀리지 않는다. 뛰기 예고도 맞아서 끊기지 않는다. 떨어져 굳은 동안도 같다.
+    if (this.phase === 'stagger' || this.phase === 'stunned' || this.phase === 'crouch' || this.phase === 'grounded') return null;
     if (this.staggerWait > 0) return null;
     if (!(armor && (this.phase === 'windup' || this.phase === 'attack'))) return 'stagger';
     if (this.phase === 'windup' && breaksWindup && windupBreakable && this.breakWait <= 0) return 'break';
@@ -381,7 +488,11 @@ export class Opponent {
   private takePoison(toward: number): boolean {
     const seconds = Math.min(FIXED_DT, this.poisoned);
     this.poisoned = Math.max(0, this.poisoned - FIXED_DT);
-    this.health -= Math.max(0, Math.min(this.health - this.minHealth, this.poisonRate * seconds));
+    this.health -= Math.max(0, Math.min(this.health - this.healthFloor, this.poisonRate * seconds));
+    if (this.rallies) {
+      this.startTaunt();
+      return true;
+    }
     if (this.health > 1e-9) return false;
     this.health = 0;
     this.fall(-toward);
@@ -405,7 +516,7 @@ export class Opponent {
   private slide(): void {
     const shove = this.shove;
     if (!shove) return;
-    if (this.phase === 'attack' || this.phase === 'leap' || this.phase === 'defeated') {
+    if (this.phase === 'attack' || this.phase === 'leap' || this.phase === 'defeated' || (this.aloft && this.phase !== 'grounded')) {
       this.shove = null;
       return;
     }
@@ -538,6 +649,222 @@ export class Opponent {
     this.collider.setCollisionGroups(collisionGroups('Enemy'));
     this.body.setLinvel({ x: 0, y: 0 }, true);
     this.enterMeasure();
+  }
+
+  // ---- 2페이즈(PLAN 7.9) ----
+
+  /** 타와 독이 깎지 못하는 체력의 바닥. 대본 사건 전의 바닥(minHealth)과, 2페이즈가 있는 상대의 1페이즈 동안은 넘어가는 체력이다. */
+  private get healthFloor(): number {
+    const { second } = this.data;
+    const first = !this.second && second?.enabled && this.arena ? this.maxHealth * second.atHealth : 0;
+    return Math.max(this.minHealth, first);
+  }
+
+  /** 2페이즈로 넘어갈 때가 됐는지. 체력이 넘어가는 체력에 닿았고 아직 넘어가지 않았다. */
+  private get rallies(): boolean {
+    const { second } = this.data;
+    if (this.second || !second?.enabled || !this.arena) return false;
+    return this.health <= this.maxHealth * second.atHealth + 1e-9;
+  }
+
+  /** 2페이즈로 넘어간다. 하던 공격과 밀려남을 그만두고 서서 대사를 한다. 결투가 대사를 띄우고, 닫히면 climb을 부른다. */
+  private startTaunt(): void {
+    this.second = true;
+    this.shove = null;
+    this.poisoned = 0;
+    this.cornered = false;
+    this.cornerTime = 0;
+    this.fired = null;
+    this.enter('taunt');
+  }
+
+  /** 대사가 끝났다. 토리에게서 먼 쪽 자리로 천장 덩굴을 타고 올라간다. 결투(sim/duel.ts)가 부른다. */
+  climb(toriX: number): void {
+    if (this.phase === 'taunt') this.startClimb(toriX);
+  }
+
+  /** 2페이즈의 한 스텝. toward는 토리가 있는 쪽이다. */
+  private stepSecond(order: FoeOrder, toriX: number, toward: number): void {
+    const second = this.data.second as SecondPhaseConfig;
+    if (this.poisoned > 0 && this.phase !== 'taunt' && this.takePoison(toward)) return;
+    switch (this.phase) {
+      case 'taunt':
+        this.face(toward);
+        this.drive(0, this.data.body.slideDecel);
+        break;
+      case 'ride':
+        this.flyRide(second);
+        break;
+      case 'hang':
+        this.face(toward);
+        this.holdAt(this.hangPoint(this.perch, second));
+        this.dropRocks(order, toriX, second);
+        break;
+      case 'plunge':
+        this.flyPlunge(second);
+        break;
+      case 'grounded':
+        this.drive(0, this.data.body.slideDecel);
+        if (this.elapsed + 1e-9 >= second.stunSeconds) this.startClimb(toriX);
+        break;
+      default:
+        break;
+    }
+    if (this.shove) this.slide();
+  }
+
+  /** 매달릴 자리(몸 가운데). 위쪽 발판의 바깥 끝에서 hangGap만큼 벽 쪽이고, 발밑이 바닥에서 hangHeight 위다. */
+  private hangPoint(side: 1 | -1, second: SecondPhaseConfig): { x: number; y: number } {
+    const { left, right } = this.arena as { left: number; right: number };
+    const x = side < 0 ? left + second.platformInset - second.hangGap : right - second.platformInset + second.hangGap;
+    return { x, y: this.floorY - second.hangHeight - this.height / 2 };
+  }
+
+  /** 바닥에서 덩굴을 잡고 토리에게서 먼 쪽 자리로 올라간다. 올라갈 때마다 새 줄이다. */
+  private startClimb(toriX: number): void {
+    const second = this.data.second as SecondPhaseConfig;
+    const points = ([-1, 1] as const).map((side) => ({ side, ...this.hangPoint(side, second) }));
+    const far = Math.abs(points[0].x - toriX) >= Math.abs(points[1].x - toriX) ? points[0] : points[1];
+    const from = this.body.translation();
+    // 같은 쪽 자리로 오를 때는 넘어갈 높이까지 오르지 않고 매달릴 높이로 곧게 오른다
+    const across = Math.abs(far.x - from.x) > SAME_SIDE;
+    const top = across ? Math.min(far.y, this.floorY - second.rideHeight - this.height / 2) : far.y;
+    this.perch = far.side;
+    this.ropeLeft = Math.max(1, second.ropeHits);
+    this.startRide({ kind: 'climb', from: { x: from.x, y: from.y }, to: { x: across ? far.x : from.x, y: far.y }, top, seconds: second.climbSeconds });
+    this.signals.push('climb');
+  }
+
+  /** 바위 조각을 다 떨어뜨렸다. 건너편 자리로 옮겨 간다. 줄은 그대로다(상한 줄은 상한 채다). */
+  private startSwing(second: SecondPhaseConfig): void {
+    const side = this.perch < 0 ? 1 : -1;
+    const from = this.body.translation();
+    const to = this.hangPoint(side, second);
+    this.perch = side;
+    this.startRide({ kind: 'swing', from: { x: from.x, y: from.y }, to, top: this.floorY - second.rideHeight - this.height / 2, seconds: second.swingSeconds });
+  }
+
+  /** 곡선을 타기 시작한다. 타는 동안은 중력을 끄고 아무것과도 부딪히지 않는다(발판과 토리를 지나간다). */
+  private startRide(ride: Ride): void {
+    this.ride = { ...ride, seconds: Math.max(ride.seconds, FIXED_DT) };
+    this.warnFor = null;
+    this.face(Math.sign(ride.to.x - ride.from.x) || this.facing);
+    this.body.setGravityScale(0, true);
+    this.collider.setCollisionGroups(collisionGroups('Branch'));
+    this.enter('ride');
+    this.holdAt(this.ridePoint(FIXED_DT / this.ride.seconds));
+  }
+
+  /**
+   * 덩굴을 타고 가는 곡선 위의 자리(몸 가운데). s는 0(떠난 자리)에서 1(매달릴 자리)까지다.
+   * climb은 CLIMB_RISE까지 곧게 올라 넘어갈 높이에 닿은 뒤(끝에서 느려진다) 가로로 가며 매달릴 높이로 내려온다.
+   * swing은 가로를 천천히 떠나 천천히 닿게 옮기고, 세로는 가운데가 넘어갈 높이인 호다. 어느 쪽이든 양 끝에서 속도가 0이다.
+   */
+  private ridePoint(s: number): { x: number; y: number } {
+    const { kind, from, to, top } = this.ride as Ride;
+    const t = Math.min(1, Math.max(0, s));
+    if (kind === 'swing') {
+      const k = t * t * (3 - 2 * t);
+      const arc = Math.max(0, Math.min(from.y, to.y) - top) * Math.sin(Math.PI * t) ** 2;
+      return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k - arc };
+    }
+    const rise = Math.abs(to.x - from.x) > 1e-6 ? CLIMB_RISE : 1;
+    if (t < rise) {
+      const u = t / rise;
+      return { x: from.x, y: from.y + (top - from.y) * u * u * (3 - 2 * u) };
+    }
+    if (rise >= 1) return { x: to.x, y: to.y };
+    const u = (t - rise) / (1 - rise);
+    const k = u * u * (3 - 2 * u);
+    return { x: from.x + (to.x - from.x) * k, y: top + (to.y - top) * k };
+  }
+
+  /** 다음 스텝에 at에 닿게 속도를 정한다. 곡선에서 벗어났으면 그만큼 되돌아온다. */
+  private holdAt(at: { x: number; y: number }): void {
+    const now = this.body.translation();
+    this.body.setLinvel({ x: (at.x - now.x) / FIXED_DT, y: (at.y - now.y) / FIXED_DT }, true);
+  }
+
+  /** 덩굴을 타고 가는 중. 시간이 다 되면 그 자리에 매달려 바위 조각을 떨어뜨리기 시작한다. */
+  private flyRide(second: SecondPhaseConfig): void {
+    const ride = this.ride as Ride;
+    if (this.elapsed + 1e-9 < ride.seconds) {
+      this.holdAt(this.ridePoint((this.elapsed + FIXED_DT) / ride.seconds));
+      return;
+    }
+    this.ride = null;
+    this.drops = 0;
+    this.dropWait = second.dropWaitSeconds;
+    this.enter('hang');
+    this.holdAt(this.hangPoint(this.perch, second));
+  }
+
+  /**
+   * 매달린 동안 바위 조각을 떨어뜨린다. 쉬고(dropWaitSeconds), 토리가 있는 자리에 예고를 띄우고(bossRock.warnSeconds), 떨어뜨리기를
+   * dropsPerSide번 한 뒤 건너편으로 옮겨 간다. 예고가 시작되면 토리가 비켜도 그 자리에 떨어뜨린다(예고는 약속이다).
+   * 싸우는 중이 아니면(토리가 쓰러졌으면) 새 예고를 시작하지 않는다.
+   */
+  private dropRocks(order: FoeOrder, toriX: number, second: SecondPhaseConfig): void {
+    if (this.warnFor !== null) {
+      this.warnFor += FIXED_DT;
+      if (this.warnFor + 1e-9 < this.config.bossRock.warnSeconds) return;
+      this.warnFor = null;
+      this.dropped = this.dropX;
+      this.drops += 1;
+      this.dropWait = second.dropWaitSeconds;
+      return;
+    }
+    if (order !== 'fight') return;
+    this.dropWait -= FIXED_DT;
+    if (this.dropWait > 1e-9) return;
+    if (this.drops >= second.dropsPerSide) {
+      this.startSwing(second);
+      return;
+    }
+    const { left, right } = this.arena as { left: number; right: number };
+    this.dropX = Math.min(right - DROP_INSET, Math.max(left + DROP_INSET, toriX));
+    this.warnFor = 0;
+  }
+
+  /**
+   * 매달린 줄이 꼬리에 맞았다. 줄이 버티는 타가 하나 줄고, 덩굴을 끊는 무기(cuts)는 한 번에 끊는다. 다 줄면 떨어진다.
+   * 체력은 깎이지 않지만 손맛(히트스톱과 타격 자국)이 빈틈에 친 타와 같게 그 타의 세기를 돌려준다.
+   * ropeHits가 0이면 덩굴을 끊는 무기가 아닌 타는 줄을 상하게 하지 못하고 0을 준다.
+   */
+  private fray(damage: number, cuts: boolean): number {
+    const second = this.data.second as SecondPhaseConfig;
+    if (!cuts && second.ropeHits <= 0) return 0;
+    this.ropeLeft = cuts ? 0 : this.ropeLeft - 1;
+    this.struck += 1;
+    if (this.ropeLeft <= 0) this.startPlunge();
+    else this.signals.push('rope-hit');
+    return damage;
+  }
+
+  /** 줄이 끊겼다. 그 자리에서 바닥으로 곧게 떨어진다. 예고하던 바위 조각은 떨어뜨리지 않는다. */
+  private startPlunge(): void {
+    this.plungeFrom = this.body.translation().y;
+    this.warnFor = null;
+    this.ropeLeft = 0;
+    this.enter('plunge');
+    this.signals.push('rope-cut');
+  }
+
+  /** 떨어지는 중. 갈수록 빨라지는 곡선(시간의 제곱)을 따라 바닥에 닿으면 굳는다. 굳은 동안은 바닥에만 닿아 토리가 겹쳐 서서 칠 수 있다. */
+  private flyPlunge(second: SecondPhaseConfig): void {
+    const seconds = Math.max(second.fallSeconds, FIXED_DT);
+    const floor = this.floorY - this.height / 2;
+    const { x } = this.body.translation();
+    if (this.elapsed + 1e-9 < seconds) {
+      const t = Math.min(1, (this.elapsed + FIXED_DT) / seconds);
+      this.holdAt({ x, y: this.plungeFrom + (floor - this.plungeFrom) * t * t });
+      return;
+    }
+    this.body.setLinvel({ x: 0, y: 0 }, true);
+    this.body.setGravityScale(1, true);
+    this.collider.setCollisionGroups(collisionGroups('Fallen'));
+    this.enter('grounded');
+    this.signals.push('crash');
   }
 
   /** 체력이 0이 되면 토리 반대쪽으로 넘어진다. 바닥에만 닿아서 토리가 넘어 지나갈 수 있다. */

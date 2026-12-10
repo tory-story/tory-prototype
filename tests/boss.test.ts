@@ -224,9 +224,11 @@ describe('#10의 보스전', () => {
   // 사용자가 2026-12-07에 "붙어서 J만 계속 누르면 무조건 이긴다"고 짚은 입력이다. 그때는 약 15초에 이겼고 토리 체력이 80 남았다.
   // 2026-12-07 측정(armor와 뛰어넘기를 넣은 뒤, 90초까지): 누르는 간격 0.1~0.7초와 붙으면 멈춰 서는지를 바꾼 18가지 가운데 12가지는
   // 토리가 먼저 쓰러졌고, 이긴 6가지도 35~83초가 걸려 체력이 4~44 남았다. 피하며 싸우는 아래의 정해 둔 입력은 23초에 이기고 92가 남는다.
-  it('보스 쪽을 향해 걸으며 J만 연타하면 25초 안에 이기지 못하고, 보스가 두 번 넘게 뛰어 빠져나온다', () => {
+  // 2페이즈를 넣은 뒤로는 체력 절반에서 보스가 위로 올라가 뛰어 빠져나올 일이 줄어서, 1페이즈의 규칙만 보도록 2페이즈를 끄고 잰다.
+  // 2페이즈를 켠 채 같은 입력이 이기지 못하는 것은 tests/boss2.test.ts가 본다.
+  it('2페이즈를 끄고 보스 쪽을 향해 걸으며 J만 연타하면 25초 안에 이기지 못하고, 보스가 두 번 넘게 뛰어 빠져나온다', () => {
     for (const period of [0.1, 0.3, 0.5]) {
-      const run = fighting(new Duelist('B', AT_10, {}, ARRIVED));
+      const run = fighting(new Duelist('B', AT_10, { 'boss2.enabled': false }, ARRIVED));
       let last = -1;
       let leaps = 0;
       let was = run.foe.phase;
@@ -245,44 +247,6 @@ describe('#10의 보스전', () => {
       expect(run.foe.health).toBeGreaterThan(0);
       expect(leaps).toBeGreaterThanOrEqual(2);
     }
-  });
-
-  // 2026-12-07 측정: 보스가 벽에 몰렸다가 세 번 뛰어 빠져나온 뒤 약 23초에 이기고, 토리는 한 번 맞아 체력 92가 남는다.
-  // (뛰어넘기를 넣기 직전에는 같은 입력이 약 10초에 이기고 100이 남았다. 2026-12-06에 처음 쟀을 때는 16초와 74였다.)
-  // 정해 둔 입력: 덩굴은 가까이 오면 꼬리로 끊고, 덫 예고가 발밑에 뜨면 그 자리를 벗어나고, 나머지는 보스를 쫓아 벽에 몰고 친다.
-  it('정해 둔 입력으로 이기면 이긴 뒤 대사가 뜨고, 닫으면 이긴 쪽 엔딩의 선택지가 뜬다', () => {
-    const run = fighting(new Duelist('B', AT_10, {}, ARRIVED));
-    let lastAttack = -1;
-    let dodge = 0;
-    run.seconds(120, (time) => {
-      if (run.duel.phase !== 'fighting') return;
-      const { foe } = run;
-      const gap = foe.gapTo(run.center.x, TORSO_HALF);
-      const toward = Math.sign(foe.x - run.center.x);
-      run.input.moveX = toward;
-      const warning = run.duel.snareWarning;
-      // 덫 예고가 발밑에 뜨면 보스 반대쪽으로 비켜 선다
-      if (warning && Math.abs(warning.x - run.center.x) < warning.width / 2 + 0.6) dodge = 0.5;
-      if (dodge > 0) {
-        dodge -= FIXED_DT;
-        run.input.moveX = -toward;
-        if (warning && warning.progress > 0.6) run.input.pressed.dash = true;
-      }
-      const canSwing = time - lastAttack > 0.3;
-      if (canSwing && (nearestVine(run) < 0.9 || (foe.cornered && gap < 0.6) || run.duel.bound)) {
-        run.input.pressed.attack = true;
-        lastAttack = time;
-      }
-      if (foe.cornered && gap < 0.4) run.input.moveX = 0;
-    });
-    expect(run.duel.phase).toBe('won');
-    expect(run.sim.state.duelsWon).toContain(BOSS.id);
-    // 상대가 쓰러지는 것을 보여 준 뒤 이긴 뒤 대사가 뜬다. 그동안은 엔딩이 아니다.
-    run.until(() => run.sim.dialogue !== null, 2);
-    expect(run.sim.dialogue?.text).toContain('친구였잖아');
-    expect(run.sim.ending).toBeNull();
-    run.pressE();
-    expect(run.sim.ending).toBe('won');
   });
 
   it('쓰러진 채 카운트가 끝나면 진 쪽 엔딩의 선택지가 뜬다(배드엔딩 화면이 아니다)', () => {

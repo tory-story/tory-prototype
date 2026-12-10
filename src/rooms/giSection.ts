@@ -517,6 +517,7 @@ const DUELS: readonly DuelData[] = [
     numbers: ['번호 1', '번호 3'],
     finale: true,
     intro: 'scene-10-boss-before',
+    rally: 'scene-10-boss-phase2',
     outro: 'scene-10-boss-won',
     speaker: 'boss',
   },

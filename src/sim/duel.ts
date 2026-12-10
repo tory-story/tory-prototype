@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import type { Abilities } from '../config/abilities';
 import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
+import type { SecondPhaseConfig } from '../config/opponents';
 import { collisionGroups } from '../physics/groups';
 import type { PhysicsWorld } from '../physics/world';
 import type { DuelData, ScriptedEventData } from '../rooms/rooms';
@@ -13,7 +14,7 @@ import type { Box, FoeOrder } from './opponent';
 import { ScriptedEvent } from './scripted';
 import type { EventContext, EventSignal } from './scripted';
 import { StruggleGauge } from './struggle';
-import { Snare, Vine } from './vines';
+import { Rock, Snare, Vine } from './vines';
 
 /**
  * 결투의 단계(PLAN 7.6). 결투 밖(waiting) → 시작(starting) → 싸움(fighting) → 끝.
@@ -34,6 +35,13 @@ export type DuelEvent =
   | 'vine-shot'
   | 'vine-cut'
   | 'snare-laid'
+  | 'phase-two'
+  | 'boss-climb'
+  | 'rock-fall'
+  | 'rock-break'
+  | 'rope-hit'
+  | 'rope-cut'
+  | 'boss-crash'
   | EventSignal;
 
 /** 결투장 벽의 두께(m, 자리값) */
@@ -41,6 +49,20 @@ export type DuelEvent =
 export const WALL_WIDTH = 0.3;
 /** 처음 한 번의 대본 사건이 일어나기 전에 두 참가자의 체력이 내려가지 않는 하한(scripted.forceFirst) */
 const GUARD_HEALTH = 1;
+/** 2페이즈의 위쪽 발판의 두께(m). 길의 임시 발판과 같다. */
+const PERCH_THICKNESS = 0.2;
+/** 위쪽 발판은 토리의 몸이 이만큼(m) 안에 없을 때 굳는다. 뛰던 토리가 막 생긴 발판 안에 끼지 않게 한다. */
+const PERCH_CLEAR = 0.15;
+
+/**
+ * 2페이즈의 위쪽 발판 하나(PLAN 7.9). 결투장 그림이 오지 않아 결투가 임시 발판으로 세운다. 2페이즈로 넘어갈 때 자리가 정해져 그리기 쪽이
+ * 내려오는 모습을 그리고, 보스가 올라가기 시작한 뒤 토리의 몸과 겹치지 않을 때 굳는다(body가 생긴다). 1페이즈에는 없다.
+ * 처음부터 있으면 발판 위에 선 토리에게 바닥을 나는 덩굴과 덫이 닿지 않는다.
+ */
+export interface Perch {
+  box: Box;
+  body: RAPIER.RigidBody | null;
+}
 
 /** 단계마다 상대에게 시키는 일 */
 const ORDERS: Record<DuelPhase, FoeOrder> = {
@@ -92,6 +114,12 @@ export class Duel {
   introShown = false;
   /** 이긴 뒤 대사(DuelData.outro)를 띄웠는지 */
   outroShown = false;
+  /** 2페이즈로 넘어갈 때의 대사(DuelData.rally)를 띄웠는지. Simulation이 띄우고 적는다. */
+  rallyShown = false;
+  /** 2페이즈의 보스가 떨어뜨린 바위 조각 */
+  rocks: Rock[] = [];
+  /** 2페이즈의 위쪽 발판. 2페이즈로 넘어가기 전에는 비어 있다. */
+  perches: Perch[] = [];
 
   private readonly world: RAPIER.World;
   private readonly config: GameConfig;
@@ -108,6 +136,10 @@ export class Duel {
   private canCut = true;
   /** 깐 덫에 붙이는 번호 */
   private snareCount = 0;
+  /** 떨어뜨린 바위 조각에 붙이는 번호. 그림의 모양을 정한다. */
+  private rockCount = 0;
+  /** 2페이즈로 넘어간 뒤 상대가 서서 기다린 시간 */
+  private rallyFor = 0;
 
   /** 토리의 체력 상한에는 능력표의 maxHealth를 곱한다(PLAN 7.5). rewinds는 방을 만들 때의 회귀 횟수다. */
   constructor(
@@ -126,7 +158,7 @@ export class Duel {
     this.rewinds = rewinds;
     this.toriMaxHealth = config.duel.toriHealth * abilities.maxHealth;
     this.toriHealth = this.toriMaxHealth;
-    this.opponent = new Opponent(physics, data.opponent, data.opponentX, data.floorY, config);
+    this.opponent = new Opponent(physics, data.opponent, data.opponentX, data.floorY, config, { left: data.left, right: data.right });
   }
 
   /** 벽이 닫혀 있는지 */
@@ -205,6 +237,23 @@ export class Duel {
     return { ...this.muzzle, progress: opponent.elapsed / Math.max(opponent.windupSeconds, 1e-3) };
   }
 
+  /**
+   * 2페이즈로 넘어가 상대가 서서 기다리는데 띄울 대사(DuelData.rally)를 아직 띄우지 않았는지. Simulation이 보고 대사를 띄운다.
+   * 대사를 닫을 때까지 상대는 올라가지 않는다.
+   */
+  get rallyDue(): boolean {
+    return this.phase === 'fighting' && this.opponent.phase === 'taunt' && this.data.rally !== undefined && !this.rallyShown;
+  }
+
+  /**
+   * 바위 조각을 예고하는 동안 표시를 띄울 자리. x는 떨어질 자리의 가운데, y는 닿을 면(바닥이나 위쪽 발판의 윗면), width는 조각의 폭이다.
+   * 예고 중이 아니면 없다.
+   */
+  get rockWarning(): { x: number; y: number; width: number; progress: number } | null {
+    const warning = this.opponent.dropWarning;
+    return warning && { ...warning, y: this.landingY(warning.x), width: this.config.bossRock.size };
+  }
+
   /** 덩굴이 나가는 자리. 상대 몸의 앞쪽 끝, 바닥에서 bossVine.height 위다. */
   private get muzzle(): { x: number; y: number; direction: 1 | -1 } {
     const { opponent } = this;
@@ -262,9 +311,85 @@ export class Duel {
     if (this.phase !== 'won') {
       this.opponent.step(this.order, tori.torso.translation().x, this.config.torso.length / 2);
     }
-    if (this.phase === 'fighting') this.stepVines(tori, input);
-    else this.clearVines();
+    if (this.phase === 'fighting') {
+      this.stepSecond(tori, talking);
+      this.stepVines(tori, input);
+      this.stepRocks();
+    } else this.clearVines();
     return full;
+  }
+
+  /**
+   * 2페이즈(PLAN 7.9). 상대가 넘어가는 체력에 닿아 서면(taunt) 날아가던 덩굴과 덫을 치우고 위쪽 발판의 자리를 정한다.
+   * 넘어갈 때의 대사가 있으면 Simulation이 띄우고(rallyDue), 닫힌 뒤에 상대를 올려 보낸다. 대사가 있든 없든 tauntSeconds는 기다린다.
+   * 그동안 그리기 쪽이 발판이 내려오는 모습을 보여 준다(view/duelView.ts).
+   * 상대가 올라가기 시작하면 발판이 굳는다. 상대가 알린 일(줄이 상함, 끊김, 바닥에 떨어짐)은 그리기 쪽으로 넘긴다.
+   */
+  private stepSecond(tori: Tori, talking: boolean): void {
+    const { opponent } = this;
+    const second = opponent.data.second;
+    if (!second || !opponent.second) return;
+    if (this.perches.length === 0) {
+      this.clearVines();
+      this.perches = this.planPerches(second);
+      this.emit('phase-two');
+    }
+    if (opponent.phase === 'taunt') {
+      this.rallyFor += FIXED_DT;
+      const said = !this.data.rally || (this.rallyShown && !talking);
+      if (!said || this.rallyFor + 1e-9 < second.tauntSeconds) return;
+      opponent.climb(tori.torso.translation().x);
+    }
+    this.raisePerches(tori);
+    for (const signal of opponent.takeSignals()) {
+      this.emit(signal === 'climb' ? 'boss-climb' : signal === 'crash' ? 'boss-crash' : signal);
+    }
+  }
+
+  /** 위쪽 발판 둘의 자리. 결투장 양 끝에서 platformInset만큼 안쪽에 하나씩이다. */
+  private planPerches(second: SecondPhaseConfig): Perch[] {
+    const { left, right, floorY } = this.data;
+    const top = floorY - second.platformHeight;
+    return [left + second.platformInset, right - second.platformInset - second.platformWidth].map((x) => ({
+      box: { left: x, right: x + second.platformWidth, top, bottom: top + PERCH_THICKNESS },
+      body: null,
+    }));
+  }
+
+  /** 아직 굳지 않은 위쪽 발판을 굳힌다. 토리의 몸이 그 자리에 걸쳐 있으면 비킬 때까지 미룬다. 벽처럼 지형으로 막는다. */
+  private raisePerches(tori: Tori): void {
+    for (const perch of this.perches) {
+      if (perch.body) continue;
+      const { left, right, top, bottom } = perch.box;
+      const near = { left: left - PERCH_CLEAR, right: right + PERCH_CLEAR, top: top - PERCH_CLEAR, bottom: bottom + PERCH_CLEAR };
+      if (tori.colliders.some((collider) => boxOverlaps(collider, near))) continue;
+      const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation((left + right) / 2, (top + bottom) / 2));
+      const desc = RAPIER.ColliderDesc.cuboid((right - left) / 2, (bottom - top) / 2).setCollisionGroups(collisionGroups('Terrain'));
+      this.world.createCollider(desc, body);
+      perch.body = body;
+    }
+  }
+
+  /** x에 떨어지는 바위 조각이 닿을 면의 y. 굳은 위쪽 발판에 걸치면 그 윗면이고, 아니면 결투장 바닥이다. */
+  private landingY(x: number): number {
+    const half = this.config.bossRock.size / 2;
+    const perch = this.perches.find(({ box, body }) => body && x + half > box.left && x - half < box.right);
+    return perch ? perch.box.top : this.data.floorY;
+  }
+
+  /** 보스가 이번 스텝에 떨어뜨린 바위 조각을 만들고, 떨어지는 조각을 진행한다 */
+  private stepRocks(): void {
+    const { bossRock } = this.config;
+    const x = this.opponent.takeDropped();
+    if (x !== null) {
+      this.rockCount += 1;
+      this.rocks.push(new Rock(x, this.data.floorY - bossRock.dropHeight, this.landingY(x), this.rockCount));
+      this.emit('rock-fall');
+    }
+    for (const rock of this.rocks) {
+      if (rock.fall(bossRock)) this.emit('rock-break');
+    }
+    this.rocks = this.rocks.filter(({ gone }) => !gone);
   }
 
   /** 보스가 이번 스텝에 쏘거나 깐 것을 만들고, 덩굴을 날리고, 덫을 진행한다 */
@@ -313,11 +438,34 @@ export class Duel {
     this.snares = this.snares.filter(({ gone }) => !gone);
   }
 
-  /** 싸움이 끝나거나 쓰러지면 날아가던 덩굴과 깔린 덫을 치운다 */
+  /** 싸움이 끝나거나 쓰러지면 날아가던 덩굴, 깔린 덫, 떨어지던 바위 조각을 치운다 */
   private clearVines(): void {
     this.vines = [];
     this.snares = [];
+    this.rocks = [];
     this.vineBind = 0;
+  }
+
+  /**
+   * 떨어지는 바위 조각이 토리의 몸통이나 머리에 닿으면 피해를 받고 조각의 반대쪽으로 밀려나 짧게 경직된다. 조각은 그 자리에서 부서진다.
+   * 덩굴처럼 대시하는 동안과 맞은 뒤 다시 맞지 않는 동안에는 지나간다.
+   */
+  private hitRocks(tori: Tori): void {
+    const { bossRock, duel } = this.config;
+    for (const rock of this.rocks) {
+      const box = rock.box(bossRock);
+      if (!box || tori.dashing || tori.ghost || this.invulnerable > 0) continue;
+      if (!tori.colliders.some((collider) => boxOverlaps(collider, box))) continue;
+      rock.shatter();
+      this.toriHealth = Math.max(0, this.toriHealth - bossRock.damage);
+      this.stagger = duel.hurtStaggerSeconds;
+      this.invulnerable = duel.hurtInvulnSeconds;
+      tori.motion.stopDash();
+      const away = Math.sign(tori.torso.translation().x - rock.x) || 1;
+      tori.knockback(away, bossRock.knockback / Math.max(this.abilities.poise, 1e-3), bossRock.lift);
+      this.emit('tori-hurt');
+      this.emit('rock-break');
+    }
   }
 
   /**
@@ -423,6 +571,7 @@ export class Duel {
     }
     this.hitTori(tori);
     this.hitVines(tori);
+    this.hitRocks(tori);
     if (this.toriHealth > 0) return;
     this.clearVines();
     this.enter('downed');
@@ -494,10 +643,16 @@ export class Duel {
     this.emit('won');
   }
 
+  /** 결투장 벽의 높이. 2페이즈가 있는 결투는 위쪽 발판에서 대시 점프를 뛰어도 넘지 못하게 더 높다(config/opponents.ts의 boss2.wallHeight). */
+  private get wallHeight(): number {
+    const { second } = this.opponent.data;
+    return Math.max(this.config.duel.wallHeight, second?.enabled ? second.wallHeight : 0);
+  }
+
   /** 양쪽 끝에 벽을 세운다. 지형처럼 몸, 꼬리, 물건, 상대를 모두 막는다. */
   private closeWalls(): void {
     const { left, right, floorY } = this.data;
-    const height = this.config.duel.wallHeight;
+    const height = this.wallHeight;
     this.walls = [left, right].map((x) => {
       const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x, floorY - height / 2));
       const desc = RAPIER.ColliderDesc.cuboid(WALL_WIDTH / 2, height / 2).setCollisionGroups(collisionGroups('Terrain'));
@@ -515,7 +670,7 @@ export class Duel {
   get wallBoxes(): Box[] {
     if (!this.closed) return [];
     const { left, right, floorY } = this.data;
-    const height = this.config.duel.wallHeight;
+    const height = this.wallHeight;
     return [left, right].map((x) => ({ left: x - WALL_WIDTH / 2, right: x + WALL_WIDTH / 2, top: floorY - height, bottom: floorY }));
   }
 }

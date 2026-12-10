@@ -193,7 +193,12 @@ export interface DuelData extends Appearance {
   intro?: DialogueKey;
   /** 이기면 엔딩의 선택지가 뜨기 전에 띄우는 대사 */
   outro?: DialogueKey;
-  /** intro와 outro의 이름 칸에 쓰는 역할 */
+  /**
+   * 상대가 2페이즈로 넘어갈 때 싸움 도중에 띄우는 대사(config/opponents.ts의 SecondPhaseConfig). 닫을 때까지 상대는 서서 기다리고 맞지 않는다.
+   * 없으면 대사 없이 잠깐 서 있다가 넘어간다.
+   */
+  rally?: DialogueKey;
+  /** intro, rally, outro의 이름 칸에 쓰는 역할 */
   speaker?: TalkerRole;
 }
 

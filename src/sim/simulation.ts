@@ -605,10 +605,15 @@ export class Simulation {
   private stepDuels(input: InputState): void {
     for (const duel of this.room.duels) {
       // 싸움 전 대사가 있는 결투는 토리가 시작 자리를 넘으면 대사부터 띄운다. 대사를 닫으면 결투가 시작된다.
-      const { intro } = duel.data;
+      const { intro, rally } = duel.data;
       if (intro && duel.phase === 'waiting' && !duel.introShown && !this.dialogue && duel.reached(this.tori)) {
         duel.introShown = true;
         this.say(intro, duel, input);
+      }
+      // 싸우다가 상대가 2페이즈로 넘어가 서면 그 대사를 띄운다. 닫을 때까지 상대는 올라가지 않는다(sim/duel.ts의 stepSecond).
+      if (rally && duel.rallyDue && !this.dialogue) {
+        duel.rallyShown = true;
+        this.say(rally, duel, input);
       }
       if (duel.beforeStep(this.tori, input, canCut(this.state), this.dialogue !== null)) this.cutTail();
     }

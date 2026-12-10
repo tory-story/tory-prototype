@@ -122,9 +122,9 @@ describe('대사 데이터', () => {
     for (const { text } of placeholders) expect(text).toMatch(/^인물 대사 \d+$/);
     for (const { text } of all.filter(({ placeholder }) => !placeholder)) expect(text).not.toMatch(/^인물 대사/);
     expect(new Set(placeholders.map(({ text }) => text)).size).toBe(placeholders.length);
-    // 2026-12-06의 정리에서 옮긴 인물의 줄은 넷이고, 묶음 하에서 보스전 앞뒤의 보스 대사 둘을 더했다.
+    // 2026-12-06의 정리에서 옮긴 인물의 줄은 넷이고, 묶음 하에서 보스전 앞뒤의 보스 대사 둘을, 묶음 더에서 2페이즈로 넘어갈 때의 대사 하나를 더했다.
     // 정리에 글이 없거나 끊긴 자리는 둘이다(#1과 #3). 글이 오면 이 수와 함께 고친다.
-    expect([all.length - placeholders.length, placeholders.length]).toEqual([6, 2]);
+    expect([all.length - placeholders.length, placeholders.length]).toEqual([7, 2]);
   });
 
   it('화면에는 em dash가 든 글을 띄우지 않는다', () => {

@@ -147,6 +147,79 @@ export interface SnareConfig {
   bindSeconds: number;
 }
 
+/**
+ * 보스전 2페이즈(PLAN 2.1의 #10, 7.9). 정리의 말은 "천장 덩굴을 타고 상단 발판을 오가며 바위 파편을 떨어뜨림, 플레이어는 대시 점프로
+ * 상단 발판에 올라가서 덩굴 줄을 끊어 추락시키고 집중공격함"이다. 보스의 체력이 atHealth가 되면 정리의 대사를 하고 천장 덩굴을 타고 올라가
+ * 위쪽 발판의 바깥 끝 옆에 매달린다. 매달린 동안은 피해를 받지 않고, 꼬리 공격이 닿으면 줄이 상한다. 줄이 끊기면 바닥에 떨어져 굳고,
+ * 굳은 동안만 피해를 받는다. 굳음이 풀리면 토리에게서 먼 쪽 자리로 다시 올라간다. 움직임은 모두 정해 둔 곡선이다(CLAUDE.md 반드시 지킬 것 4번).
+ * 넘어가는 체력, 발판의 자리와 높이, 줄이 버티는 횟수, 시간은 정리에 없어 모두 자리값이고 [제안]이다. 길이는 m, 높이는 결투장 바닥에서 잰다.
+ */
+export interface SecondPhaseConfig {
+  /** 끄면 2페이즈 없이 1페이즈로 체력 0까지 싸운다 */
+  enabled: boolean;
+  /** 체력이 처음의 이 비율이 되면 2페이즈로 넘어간다. 1페이즈의 타는 체력을 이 밑으로 깎지 못한다. */
+  atHealth: number;
+  /** 넘어갈 때의 대사(DuelData.rally)가 없는 결투에서 올라가기 전에 서 있는 시간(초) */
+  tauntSeconds: number;
+  /**
+   * 이 결투의 결투장 벽 높이(m). duel.wallHeight(4m)보다 낮으면 그 값을 쓴다. 위쪽 발판에서 대시 점프를 뛰면 몸통 가운데가 바닥에서
+   * 4.76m까지 떠서 4m 벽을 넘어 결투장 밖에 내려섰다(2026-12-09 화면 없이 잼). 화면 위 끝(6.2m)보다 높게 둔다.
+   */
+  wallHeight: number;
+  /** 결투장 끝(벽 가운데)에서 위쪽 발판의 바깥 끝까지. 이 사이가 줄이 끊긴 보스가 떨어지는 자리다. */
+  platformInset: number;
+  platformWidth: number;
+  /**
+   * 발판 윗면의 높이. 보통 점프(1.33m)로는 못 오르고 대시 점프(발이 2.4m까지 뜬다)로 오르는 높이로 둔다. 2.1m면 발판의 안쪽 끝에서
+   * 1.6~4m 떨어진 바닥에서 뛰어야 오른다(1.9m면 1.4~4.4m, 2026-12-09 화면 없이 잼).
+   */
+  platformHeight: number;
+  /** 발판의 바깥 끝에서 매달린 몸의 가운데까지 */
+  hangGap: number;
+  /**
+   * 매달린 동안 발밑의 높이. 바닥에서 뛰어 친 꼬리가 닿지 않고, 발판 위에 선 토리의 1타는 닿는 높이로 둔다. 두 조건 사이의 틈이 좁다.
+   * 1타는 꼬리가 다 내려온 뒤(그림의 5번 장)부터 판정이 켜져서 맨꼬리로는 선 자리에서 0.6m 위까지만 닿고, 바닥에서 뛰어 2타를 치면
+   * 닿는 거리가 긴 무기는 2.4m까지 닿는다(2026-12-09 화면 없이 잼). 그래서 발판 윗면보다 0.5m 높게, 바닥에서는 2.6m로 둔다.
+   * 길에 놓이지 않은 빠른 무기는 꼬리를 치켜드는 동안에도 판정이 켜져 있어 바닥에서 뛰어 쳐도 2.8m까지 닿는다.
+   */
+  hangHeight: number;
+  /** 한쪽 자리에서 다른 쪽으로 옮겨 갈 때 발밑이 지나는 가장 높은 곳. 화면에 보이는 높이(6.2m)에서 키를 뺀 것보다 낮아야 한다. */
+  rideHeight: number;
+  /** 바닥에서 덩굴을 잡고 매달릴 자리까지 올라가는 시간(초). 이 동안은 맞지 않는다. */
+  climbSeconds: number;
+  /** 한쪽 자리에서 다른 쪽 자리로 옮겨 가는 시간(초). 이 동안은 맞지 않는다. */
+  swingSeconds: number;
+  /** 한 자리에서 떨어뜨리는 바위 조각의 수. 다 떨어뜨리면 다른 쪽으로 옮겨 간다. */
+  dropsPerSide: number;
+  /** 바위 조각 하나를 떨어뜨린 뒤 다음 예고까지 쉬는 시간(초) */
+  dropWaitSeconds: number;
+  /**
+   * 줄이 버티는 꼬리 공격의 수. 덩굴을 끊는 무기(config/weapons.ts의 cutsVines)는 한 번에 끊는다. 0이면 덩굴을 끊는 무기로만 끊긴다
+   * (정리의 "무기가 안 맞으면 #9로 회귀"를 그대로 따르는 값이다).
+   */
+  ropeHits: number;
+  /** 줄이 끊겨 바닥에 떨어지는 시간(초) */
+  fallSeconds: number;
+  /** 떨어져 굳는 시간(초). 이 동안 피해를 다 받는다. */
+  stunSeconds: number;
+}
+
+/** 2페이즈의 보스가 떨어뜨리는 바위 조각(PLAN 2.1의 #10). 예고 표시가 뜬 자리에 곧게 떨어진다. 코드가 옮기고 꼬리로 부수지 못한다. */
+export interface RockConfig {
+  /** 떨어질 자리에 표시가 뜬 뒤 떨어지기 시작할 때까지(초). 표시는 예고가 시작될 때 토리가 있던 자리에 뜬다. */
+  warnSeconds: number;
+  /** 떨어지기 시작하는 높이(m, 결투장 바닥에서). 화면 위 끝(6.2m) 바로 위다. */
+  dropHeight: number;
+  /** 떨어지는 가속(m/s²) */
+  gravity: number;
+  /** 판정 네모의 한 변(m) */
+  size: number;
+  damage: number;
+  /** 맞은 토리가 밀려나는 속도와 떠오르는 속도(m/s). 능력표의 poise로 나눈다. */
+  knockback: number;
+  lift: number;
+}
+
 /** 설정에 들어가는 상대 묶음. 상대를 더하면 여기와 OPPONENTS에 함께 적는다. */
 export interface OpponentGroups {
   foe1: FoeConfig;
@@ -157,6 +230,8 @@ export interface OpponentGroups {
   bossTrap: AttackConfig;
   bossVine: VineConfig;
   bossSnare: SnareConfig;
+  boss2: SecondPhaseConfig;
+  bossRock: RockConfig;
 }
 
 export type FoeGroup = 'foe1' | 'boss';
@@ -333,13 +408,44 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     damage: 8,
     bindSeconds: 1.5,
   },
+  // 2페이즈. 값은 모두 자리값이다. 결투장(폭 14m)의 양쪽에 발판이 하나씩 서고, 가운데 4.2m가 대시 점프를 뛰는 자리가 된다.
+  // 천장의 상대를 떨어뜨려야 칠 수 있는 싸움(젤다의 전설 시간의 오카리나의 고마)과 천장에서 떨어지는 것을 자리 표시로 예고하는
+  // 싸움(할로우 나이트의 노스크)을 본떴다(PLAN 7.9).
+  boss2: {
+    enabled: true,
+    atHealth: 0.5,
+    tauntSeconds: 0.8,
+    wallHeight: 7,
+    platformInset: 2.3,
+    platformWidth: 2.6,
+    platformHeight: 2.1,
+    hangGap: 0.55,
+    hangHeight: 2.6,
+    rideHeight: 4.2, // 키 1.7m를 더하면 5.9m라 화면 위 끝(6.2m) 안이다
+    climbSeconds: 1.2,
+    swingSeconds: 1.4,
+    dropsPerSide: 3,
+    dropWaitSeconds: 0.9,
+    ropeHits: 3,
+    fallSeconds: 0.45,
+    stunSeconds: 2.5,
+  },
+  bossRock: {
+    warnSeconds: 0.7,
+    dropHeight: 6.4,
+    gravity: 25, // 바닥까지 0.72초, 발판까지 0.59초
+    size: 0.6,
+    damage: 12,
+    knockback: 3,
+    lift: 1.5,
+  },
 };
 
 /** 상대 종류마다 설정에서 읽을 묶음. 공격 목록은 적은 순서대로 본다. */
 export const OPPONENTS = {
-  'opponent-1': { body: 'foe1', attacks: ['foe1Dash', 'foe1Shove'] },
-  boss: { body: 'boss', attacks: ['bossShot', 'bossTrap'] },
-} as const satisfies Record<string, { body: FoeGroup; attacks: readonly AttackGroup[] }>;
+  'opponent-1': { body: 'foe1', attacks: ['foe1Dash', 'foe1Shove'], second: null },
+  boss: { body: 'boss', attacks: ['bossShot', 'bossTrap'], second: 'boss2' },
+} as const satisfies Record<string, { body: FoeGroup; attacks: readonly AttackGroup[]; second: 'boss2' | null }>;
 
 export type OpponentKind = keyof typeof OPPONENTS;
 
@@ -352,6 +458,8 @@ export interface Attack extends AttackConfig {
 export interface OpponentData {
   body: FoeConfig;
   attacks: readonly Attack[];
+  /** 2페이즈의 값. 2페이즈가 없는 상대(첫 전투 상대)는 null이다. */
+  second: SecondPhaseConfig | null;
 }
 
 /**
@@ -359,7 +467,7 @@ export interface OpponentData {
  * 튜닝 패널은 예고 시간을 0으로 내리지 못하게 범위를 둔다.
  */
 export function readOpponent(config: OpponentGroups, kind: OpponentKind): OpponentData {
-  const { body, attacks } = OPPONENTS[kind];
+  const { body, attacks, second } = OPPONENTS[kind];
   const read = attacks.map((group: AttackGroup) => ({ group, kind: ATTACK_KINDS[group], ...config[group] }));
   for (const attack of read) {
     if (!(attack.windupSeconds > 0)) throw new Error(`${kind}의 ${attack.group}: 예고 시간이 0이다. 예고 없는 공격은 만들지 않는다`);
@@ -367,7 +475,7 @@ export function readOpponent(config: OpponentGroups, kind: OpponentKind): Oppone
       throw new Error(`${kind}의 ${attack.group}: 둘째 타부터의 예고 시간이 0이다. 베기마다 예고가 보여야 한다`);
     }
   }
-  return { body: config[body], attacks: read };
+  return { body: config[body], attacks: read, second: second ? config[second] : null };
 }
 
 const ATTACK_META: Record<keyof AttackConfig, ParamMeta> = {
@@ -436,6 +544,36 @@ const SNARE_META: Record<keyof SnareConfig, ParamMeta> = {
   bindSeconds: { label: '묶이는 시간 (초)', min: 0.1, max: 6, step: 0.1 },
 };
 
+const SECOND_META: Record<keyof SecondPhaseConfig, ParamMeta> = {
+  enabled: { label: '2페이즈 켜기' },
+  atHealth: { label: '넘어가는 체력 (비율)', min: 0.1, max: 0.9, step: 0.05 },
+  tauntSeconds: { label: '대사 없을 때 서 있기 (초)', min: 0, max: 3, step: 0.05 },
+  wallHeight: { label: '결투장 벽 높이 (m)', min: 4, max: 10, step: 0.1, rebuild: true },
+  platformInset: { label: '벽에서 발판까지 (m)', min: 1, max: 5, step: 0.05, rebuild: true },
+  platformWidth: { label: '발판 폭 (m)', min: 1, max: 4, step: 0.05, rebuild: true },
+  platformHeight: { label: '발판 높이 (m)', min: 1, max: 3, step: 0.05, rebuild: true },
+  hangGap: { label: '발판 끝에서 매달린 몸 (m)', min: 0.3, max: 1.5, step: 0.05 },
+  hangHeight: { label: '매달린 발밑 높이 (m)', min: 1.5, max: 4, step: 0.05 },
+  rideHeight: { label: '옮겨 갈 때 높이 (m)', min: 2, max: 4.5, step: 0.05 },
+  climbSeconds: { label: '올라가는 시간 (초)', min: 0.3, max: 4, step: 0.05 },
+  swingSeconds: { label: '옮겨 가는 시간 (초)', min: 0.3, max: 4, step: 0.05 },
+  dropsPerSide: { label: '한 자리의 바위 수', min: 1, max: 10, step: 1 },
+  dropWaitSeconds: { label: '바위 사이 쉬기 (초)', min: 0, max: 4, step: 0.05 },
+  ropeHits: { label: '줄이 버티는 타 (0은 무기만)', min: 0, max: 10, step: 1 },
+  fallSeconds: { label: '떨어지는 시간 (초)', min: 0.1, max: 2, step: 0.05 },
+  stunSeconds: { label: '떨어져 굳기 (초)', min: 0.5, max: 6, step: 0.1 },
+};
+
+const ROCK_META: Record<keyof RockConfig, ParamMeta> = {
+  warnSeconds: { label: '예고 (초)', min: 0.2, max: 2, step: 0.05 },
+  dropHeight: { label: '떨어지는 높이 (m)', min: 3, max: 10, step: 0.1 },
+  gravity: { label: '떨어지는 가속 (m/s²)', min: 5, max: 60, step: 1 },
+  size: { label: '한 변 (m)', min: 0.2, max: 1.5, step: 0.05 },
+  damage: { label: '피해', min: 0, max: 100, step: 1 },
+  knockback: { label: '넉백 (m/s)', min: 0, max: 15, step: 0.1 },
+  lift: { label: '띄우기 (m/s)', min: 0, max: 10, step: 0.1 },
+};
+
 const prefixed = (group: string, meta: Record<string, ParamMeta>): Record<string, ParamMeta> =>
   Object.fromEntries(Object.entries(meta).map(([key, value]) => [`${group}.${key}`, value]));
 
@@ -449,6 +587,8 @@ export const OPPONENT_META: Record<string, ParamMeta> = {
   ...prefixed('bossTrap', ATTACK_META),
   ...prefixed('bossVine', VINE_META),
   ...prefixed('bossSnare', SNARE_META),
+  ...prefixed('boss2', SECOND_META),
+  ...prefixed('bossRock', ROCK_META),
 };
 
 /** 튜닝 패널의 묶음 이름. 상대는 번호로만 부른다(CLAUDE.md의 반드시 지킬 것 1번). */
@@ -461,4 +601,6 @@ export const OPPONENT_LABELS: Record<keyof OpponentGroups, string> = {
   bossTrap: '보스: 덫 깔기',
   bossVine: '보스: 날아가는 덩굴',
   bossSnare: '보스: 까는 덫',
+  boss2: '보스: 2페이즈',
+  bossRock: '보스: 바위 조각',
 };
