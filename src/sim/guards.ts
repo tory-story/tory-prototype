@@ -11,7 +11,10 @@ import type { Tori } from '../tori/body';
 import type { Box } from './opponent';
 
 /** 그리기 쪽이 연출을 붙일 일. 꼬리에 맞았다, 꼬리가 방어구에 튕겼다, 토리를 밀쳐 냈다, 쓰러졌다. */
-export type GuardEvent = 'guard-hit' | 'guard-block' | 'guard-shove' | 'guard-down';
+/**
+ * guard-windup은 밀칠 예고를 시작한 순간, guard-lunge는 예고가 끝나 밀쳐 내는 순간이다(맞든 안 맞든). guard-shove는 밀치기가 토리에 맞은 것이다.
+ */
+export type GuardEvent = 'guard-hit' | 'guard-block' | 'guard-shove' | 'guard-down' | 'guard-windup' | 'guard-lunge';
 
 /** 꼬리 타격 한 번의 결과. 맞았다, 방어구에 튕겼다. 치지 않았으면 null이다. */
 export type GuardStrike = 'hit' | 'blocked' | null;
@@ -175,7 +178,11 @@ export class Guards {
     let side: 1 | -1 | null = null;
     let back: number | null = null;
     for (const guard of this.list) {
-      if (!guard.act(tori, config)) continue;
+      const was = guard.phase;
+      const shoved = guard.act(tori, config);
+      if (was === 'idle' && guard.phase === 'windup') this.emit('guard-windup');
+      else if (was === 'windup' && guard.phase === 'recover') this.emit('guard-lunge');
+      if (!shoved) continue;
       this.emit('guard-shove');
       side = guard.data.facing;
       if (config.guard.sendBack && guard.data.scene !== undefined) back = guard.data.scene;

@@ -35,6 +35,8 @@ import type { HintContext, HintMark } from './hints';
 import type { Keys, KeyEvent } from './keys';
 import type { Guards, GuardEvent } from './guards';
 import type { Breakables, BreakableEvent } from './breakables';
+import { MoveCues } from './moveCues';
+import type { MoveEvent } from './moveCues';
 import { reachableWeapon, takeWeapon } from './weapons';
 import type { GroundWeapon } from './weapons';
 import { weaponStats } from '../config/weapons';
@@ -52,8 +54,8 @@ import type { Box } from './opponent';
 const OUTRO_DELAY_SECONDS = 1;
 
 /**
- * 그리기 쪽이 연출을 붙일 일. 체크포인트가 생긴 것은 화면에 알리지 않으므로 없다(PLAN 7.8).
- * 'no-room'은 아직 없는 방으로 가는 출구에 들어선 것이다(방 번호는 missingRoom).
+ * 그리기 쪽이 연출과 소리를 붙일 일. 체크포인트가 생긴 것은 화면에 알리지 않으므로 없다(PLAN 7.8).
+ * 'no-room'은 아직 없는 방으로 가는 출구에 들어선 것이다(방 번호는 missingRoom). 사건마다 내는 소리는 src/audio/cues.ts가 고른다.
  */
 export type SimEvent =
   | 'cut'
@@ -67,7 +69,8 @@ export type SimEvent =
   | HazardEvent
   | KeyEvent
   | GuardEvent
-  | BreakableEvent;
+  | BreakableEvent
+  | MoveEvent;
 
 /**
  * 월드, 방, 토리, 게임 상태를 묶어 한 스텝씩 진행한다. 화면 없이도 돈다.
@@ -113,6 +116,8 @@ export class Simulation {
   private readonly config: GameConfig;
   private readonly stepper = new FixedStepper();
   private readonly sequence = new RewindSequence();
+  /** 꼬리 공격, 대시, 점프, 착지의 순간을 사건으로 고른다(소리를 붙인다) */
+  private readonly moveCues = new MoveCues();
   /** 회귀한 뒤 눈을 뜨는 동안 지난 시간(초). 눈을 다 떴으면 null이다. */
   private wakeElapsed: number | null = null;
   private readonly events: SimEvent[] = [];
@@ -429,6 +434,7 @@ export class Simulation {
     tori.weapon = weaponStats(config, this.state.weapon);
     const command = this.controller.update(live, { tori, config, grabbables: this.room.grabbables });
     tori.step(live, command);
+    this.events.push(...this.moveCues.step(tori, command, config.weapon.ownMoves, config.sound.landFrom));
     for (const piece of this.severed) piece.drive();
     const foes = this.room.duels.flatMap(({ target }) => (target ? [target] : []));
     this.strikes.before(tori, this.objects, foes);
@@ -812,6 +818,7 @@ export class Simulation {
     this.physics.free();
     this.stepCount = 0;
     this.generation += 1;
+    this.moveCues.reset();
     this.build(spawn, facing);
   }
 

@@ -10,7 +10,7 @@ import type { GameState } from '../state/gameState';
 import type { Tori } from '../tori/body';
 import type { InputState } from './inputState';
 import { boxOverlaps, Opponent } from './opponent';
-import type { Box, FoeOrder } from './opponent';
+import type { Box, FoeOrder, FoePhase } from './opponent';
 import { ScriptedEvent } from './scripted';
 import type { EventContext, EventSignal } from './scripted';
 import { StruggleGauge } from './struggle';
@@ -42,6 +42,11 @@ export type DuelEvent =
   | 'rope-hit'
   | 'rope-cut'
   | 'boss-crash'
+  | 'foe-windup'
+  | 'foe-attack'
+  | 'foe-leap'
+  | 'foe-stunned'
+  | 'foe-hit'
   | EventSignal;
 
 /** 결투장 벽의 두께(m, 자리값) */
@@ -125,6 +130,8 @@ export class Duel {
   private readonly config: GameConfig;
   private readonly abilities: Abilities;
   private readonly emit: (event: DuelEvent) => void;
+  /** 마지막으로 본 상대의 wounds. 바뀌면 'foe-hit'을 알린다. */
+  private woundsSeen = 0;
   /** 방을 만들 때의 회귀 횟수 */
   private readonly rewinds: number;
   private walls: RAPIER.RigidBody[] = [];
@@ -309,7 +316,9 @@ export class Duel {
 
     this.stepEvents(tori);
     if (this.phase !== 'won') {
+      const was = this.opponent.phase;
       this.opponent.step(this.order, tori.torso.translation().x, this.config.torso.length / 2);
+      this.signalFoe(was);
     }
     if (this.phase === 'fighting') {
       this.stepSecond(tori, talking);
@@ -564,6 +573,10 @@ export class Duel {
 
   /** 물리 스텝 직후. 꼬리 타격(sim/strike.ts)으로 상대가 쓰러졌는지, 상대의 공격이 토리에 닿았는지를 본다. */
   afterStep(tori: Tori, state: GameState): void {
+    if (this.opponent.wounds !== this.woundsSeen) {
+      this.woundsSeen = this.opponent.wounds;
+      this.emit('foe-hit');
+    }
     if (this.phase !== 'fighting') return;
     if (this.opponent.defeated) {
       this.win(state);
@@ -596,6 +609,19 @@ export class Duel {
     const { startX, right, floorY, startAbove } = this.data;
     const above = y <= floorY && (startAbove === undefined || y >= floorY - startAbove);
     return x >= startX && x <= right && above;
+  }
+
+  /**
+   * 상대의 단계가 바뀐 순간을 알린다(소리, src/audio/cues.ts). 예고는 공격을 시작할 때 한 번만 알리고, 여러 번 치는 공격(세 번 베기)의
+   * 둘째 타부터의 예고는 알리지 않는다. 몸으로 치는 공격만 'foe-attack'이고, 덩굴을 쏘거나 덫을 까는 공격은 'vine-shot'과 'snare-laid'가 알린다.
+   */
+  private signalFoe(was: FoePhase): void {
+    const { phase, attack } = this.opponent;
+    if (phase === was) return;
+    if (phase === 'windup' && was !== 'attack') this.emit('foe-windup');
+    else if (phase === 'attack' && attack?.kind === 'body') this.emit('foe-attack');
+    else if (phase === 'leap') this.emit('foe-leap');
+    else if (phase === 'stunned') this.emit('foe-stunned');
   }
 
   private begin(): void {

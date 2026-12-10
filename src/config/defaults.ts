@@ -366,6 +366,20 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     backdropShade: number;
     pixelSize: number;
   };
+  sound: {
+    enabled: boolean;
+    volume: number;
+    moveVolume: number;
+    hitVolume: number;
+    worldVolume: number;
+    signalVolume: number;
+    sirenVolume: number;
+    files: boolean;
+    pitchJitter: number;
+    landFrom: number;
+    sirenAt: number;
+    sirenSeconds: number;
+  };
   look: {
     headScale: number;
     legWidth: number;
@@ -906,6 +920,28 @@ export const DEFAULTS: GameConfig = {
     // 화면을 이 크기(px)의 칸으로 묶어 도트처럼 보이게 한다. 0이면 끈다. 팀이 도트와 일반 그래픽을 견주어 보게 하려는 것이다(PLAN 2.6, 11.4의 13번).
     pixelSize: 0,
   },
+  // 효과음(PLAN 10절 "12월 9일~14일", 3.1). 사건마다 낼 소리는 src/audio/cues.ts가, 소리 하나하나의 재료와 크기는 src/audio/sounds.ts가 정한다.
+  // 여기의 크기는 묶음마다 곱하는 배율이고 모두 자리값이다. 팀이 배포된 주소에서 들어 보고 맞춘다.
+  sound: {
+    enabled: true, // 끄면 소리를 내지 않는다
+    volume: 0.8, // 전체 크기(0~1)
+    moveVolume: 0.7, // 꼬리 공격, 독니, 대시, 점프, 착지, 버둥거림
+    hitVolume: 0.9, // 맞힘, 맞음, 쓰러짐, 깔림, 꼬리가 끊김
+    worldVolume: 0.8, // 덫, 바위, 덩굴, 경비 몬스터의 예고, 상대의 공격, 무기와 열쇠, 문, 보스전 2페이즈
+    signalVolume: 0.7, // 싸움 시작, 심판 카운트, 이김과 짐, 회귀, 입구로 돌아감
+    sirenVolume: 0.6, // 빠른 엔딩(탈락 화면)의 사이렌
+    // 소리 폴더(src/assets/sounds)의 녹음 파일을 사용한다. 끄면 모든 소리를 코드로 합성한 소리로 낸다. 둘을 들어 보고 고르려는 것이다
+    files: true,
+    // 같은 소리를 낼 때마다 높낮이를 이만큼(%) 안에서 흔든다. 같은 소리가 되풀이되어 기계처럼 들리지 않게 하는 게임의 관례다
+    pitchJitter: 6,
+    // m/s. 이 빠르기 이상으로 땅에 닿을 때만 착지 소리가 난다. 점프의 꼭대기에서 내려오면 6.6m/s, 0.2m 턱을 내려서면 2.6m/s다
+    landFrom: 2.5,
+    // 탈락한 뒤 사이렌이 울리기 시작할 때까지(초). 기획 담당의 글은 game over가 깜빡이고 암전된 뒤 사이렌이 울린다(PLAN 2.2).
+    // 탈락 화면에서 깜빡임이 끝나고 어두워지기 시작하는 때(src/ui/style.css의 --early-title-end, 0.6초 × 4)에 맞췄다
+    sirenAt: 2.4,
+    // 사이렌이 울리는 시간(초). 처음 0.6초에 커지고 마지막 1.5초에 잦아든다. 흐린 병원 장면의 그림이 오면 그 길이에 맞춘다
+    sirenSeconds: 5,
+  },
   // 토리의 겉모습(PLAN 10절 2단계 묶음 바). 디자인 담당의 도마뱀 그림(2026-11-30)에서 잰 비율과 뽑은 색이다.
   // 윤곽은 src/tori/drawing.ts에 그림에서 옮겨 두었고(750px이 1m), 여기에는 굵기와 색만 둔다.
   look: {
@@ -1303,6 +1339,18 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'view.backdrop': { label: '배경 그림 보이기' },
   'view.backdropShade': { label: '배경 밝기 (배)', min: 0.1, max: 1, step: 0.05 },
   'view.pixelSize': { label: '도트 칸 크기 (px, 0은 끔)', min: 0, max: 12, step: 1 },
+  'sound.enabled': { label: '소리 켜기' },
+  'sound.volume': { label: '전체 소리 크기', min: 0, max: 1, step: 0.05 },
+  'sound.moveVolume': { label: '토리가 움직이는 소리 크기', min: 0, max: 1.5, step: 0.05 },
+  'sound.hitVolume': { label: '맞히고 맞는 소리 크기', min: 0, max: 1.5, step: 0.05 },
+  'sound.worldVolume': { label: '덫, 장치, 물건 소리 크기', min: 0, max: 1.5, step: 0.05 },
+  'sound.signalVolume': { label: '싸움 시작, 카운트, 회귀 소리 크기', min: 0, max: 1.5, step: 0.05 },
+  'sound.sirenVolume': { label: '탈락 화면 사이렌 크기', min: 0, max: 1.5, step: 0.05 },
+  'sound.files': { label: '녹음 파일 사용 (끄면 합성음)' },
+  'sound.pitchJitter': { label: '같은 소리 높낮이 흔들기 (%)', min: 0, max: 30, step: 1 },
+  'sound.landFrom': { label: '착지 소리가 나는 빠르기 (m/s)', min: 0, max: 12, step: 0.1 },
+  'sound.sirenAt': { label: '탈락 뒤 사이렌까지 (초)', min: 0, max: 8, step: 0.1 },
+  'sound.sirenSeconds': { label: '사이렌이 울리는 시간 (초)', min: 0, max: 15, step: 0.5 },
   'look.headScale': { label: '머리 크기 (배)', min: 0.3, max: 1.5, step: 0.01 },
   'look.legWidth': { label: '다리 굵기 (m)', min: 0.04, max: 0.25, step: 0.01 },
   'look.tailBase': { label: '꼬리 밑동 굵기 (m)', min: 0.08, max: 0.5, step: 0.01 },
@@ -1397,6 +1445,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   sceneChange: '장면 전환',
   physics: '물리',
   view: '화면',
+  sound: '소리',
   look: '코드로 그린 겉모습',
   frames: '프레임 그림',
 };

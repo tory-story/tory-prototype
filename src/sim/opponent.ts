@@ -148,6 +148,8 @@ export class Opponent {
   poisoned = 0;
   /** 꼬리에 맞아 체력이 준 횟수. 그리기 쪽은 이 값이 바뀌면 하얗게 번쩍인다. 독으로 준 체력은 세지 않는다. */
   struck = 0;
+  /** 꼬리나 독니에 맞아 체력이 준 횟수. struck과 달리 매달린 줄이 상한 것(fray)은 세지 않는다. 결투가 바뀐 것을 보고 'foe-hit'을 알린다. */
+  wounds = 0;
   /** 이번 스텝에 시작한 쏘기나 덫 깔기. 결투(sim/duel.ts)가 takeFired로 꺼내 덩굴이나 덫을 만든다. */
   private fired: Attack | null = null;
   /** 2페이즈에 들어섰는지. 한 번 들어서면 돌아가지 않는다. */
@@ -438,7 +440,10 @@ export class Opponent {
     const scale = (this.phase === 'stunned' ? body.stunDamage : this.opening ? 1 : body.guardDamage) * bonus;
     const dealt = Math.max(0, Math.min(this.health - this.healthFloor, damage * scale));
     this.health -= dealt;
-    if (dealt > 0) this.struck += 1;
+    if (dealt > 0) {
+      this.struck += 1;
+      this.wounds += 1;
+    }
     const away = Math.sign(this.x - fromX) || -this.facing;
     if (rules.poisonSeconds > 0 && rules.poisonDamage > 0) {
       // 독도 타처럼 빈틈 밖에서는 guardDamage배만 든다. 그러지 않으면 독이 보스의 방어를 넘어 연타만 해도 이겼다(2026-12-07).
