@@ -7,18 +7,17 @@
  */
 
 /**
- * 대화하는 인물의 역할(PLAN 2.1). friend는 친구 인물(#1), boss는 보스와 같은 인물(#2와 #4), family는 가족 인물(#3),
- * host는 경기 진행자(#10)다.
+ * 대화하는 인물의 역할(PLAN 2.1). friend는 친구 인물(#1), boss는 보스와 같은 인물(#2와 #4), host는 경기 진행자(#10)다.
+ * #3의 가족 인물은 팀이 빼기로 해서(2026-12-10 사용자) 없앴다.
  */
-export type TalkerRole = 'friend' | 'boss' | 'family' | 'host';
+export type TalkerRole = 'friend' | 'boss' | 'host';
 
-export const TALKER_ROLES: readonly TalkerRole[] = ['friend', 'boss', 'family', 'host'];
+export const TALKER_ROLES: readonly TalkerRole[] = ['friend', 'boss', 'host'];
 
 /** 대화 상자의 이름 칸에 띄우는 이름. 정리에 적힌 그대로다. */
 export const TALKER_NAMES: Record<TalkerRole, string> = {
   friend: '고리',
   boss: '나루',
-  family: '토리 할매',
   host: '경기 staff',
 };
 
@@ -44,8 +43,6 @@ export const DIALOGUES = {
     { text: '나루야, 너 그거 들었어?', speaker: null },
     { text: '드라코 게임에서 우승하면 우리도 날개를 얻어서 행복해질 수 있대! 우리 같이 나갈까?' },
   ],
-  // #3 가족 인물. 정리에는 들려주는 이야기의 줄거리만 있고 대사가 없다
-  'scene-3-family': [{ text: '인물 대사 2', placeholder: true }],
   // #4 보스와 같은 인물. 말을 걸어야 다음 장면으로 가는 길이 열린다
   'scene-4-boss': [{ text: '토리야 넌 할 수 있을거야. 우리 꼭 살아서 보자!!' }],
   // #10 경기 진행자. 말을 걸어야 결투장으로 내려가는 문이 열린다

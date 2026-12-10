@@ -396,14 +396,12 @@ const DOOR_AHEAD = 180;
  */
 const FRIEND_X = -7030;
 const BOSS_2_X = -4330;
-const FAMILY_X = -1100;
 const BOSS_4_X = 3270;
 const DOOR_4_X = 4110;
 const HOST_X = ARENA_LEFT - 450;
 const TALKERS: readonly TalkerData[] = [
   { id: 'scene-1-friend', role: 'friend', ...onGround(FRIEND_X, 1813), lines: 'scene-1-friend', door: null },
   { id: 'scene-2-boss', role: 'boss', ...onGround(BOSS_2_X, 1600), lines: 'scene-2-boss', door: null },
-  { id: 'scene-3-family', role: 'family', ...onGround(FAMILY_X, 669), lines: 'scene-3-family', door: null },
   {
     id: 'scene-4-boss',
     role: 'boss',

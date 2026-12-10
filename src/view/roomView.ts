@@ -18,11 +18,10 @@ const LOOK_COLORS: Record<NonNullable<BoxData['look']>, number> = { fruit: 0xd86
  * 토리(초록), 상대(보라)와 갈리고, 대화하는 인물끼리도 역할마다 색이 다르다. 인물 그림이 오면 그림으로 바꾼다(PLAN 10절 묶음 더).
  */
 const NPC_COLORS = { body: 0xe0957a, head: 0xeeb096, eye: 0x20262d };
-/** 대화하는 인물의 역할마다의 색. 친구 인물은 산호색, 보스와 같은 인물은 하늘색, 가족 인물은 은회색, 경기 진행자는 모래색이다. */
+/** 대화하는 인물의 역할마다의 색. 친구 인물은 산호색, 보스와 같은 인물은 하늘색, 경기 진행자는 모래색이다. */
 const TALKER_COLORS: Record<TalkerRole, { body: number; head: number }> = {
   friend: { body: 0xe0957a, head: 0xeeb096 },
   boss: { body: 0x7fa8d8, head: 0xa3c2e6 },
-  family: { body: 0xd5dbe0, head: 0xe8ecf0 },
   host: { body: 0xd8b07a, head: 0xe6c592 },
 };
 const EYE_COLOR = 0x20262d;

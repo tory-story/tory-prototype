@@ -36,6 +36,13 @@ const WAY: RoomData = { ...GI_SECTION, duels: [], keyDoors: [], guards: [], trap
 /** 결투장 윗단의 오른쪽 끝. 여기서 결투장 바닥으로 2.9m 내려선다. */
 const STEP_EDGE = m(15317);
 
+/** 식별자로 찾은 대화하는 인물 */
+function talker(id: string): RoomData['talkers'][number] {
+  const found = GI_SECTION.talkers.find((each) => each.id === id);
+  if (!found) throw new Error(`no talker ${id}`);
+  return found;
+}
+
 class Walker {
   readonly sim: Simulation;
   readonly input = createInputState();
@@ -428,10 +435,10 @@ describe('기 구간(방 5)', () => {
     }
   });
 
-  it('대화하는 인물 다섯과 문 둘이 땅 위 0.1m 안에 있고, 결투장 앞의 문은 윗단의 끝보다 왼쪽이다', () => {
+  it('대화하는 인물 넷과 문 둘이 땅 위 0.1m 안에 있고, 결투장 앞의 문은 윗단의 끝보다 왼쪽이다', () => {
     // (x, y)에서 땅까지의 높이. 0.5m 위에서 아래로 쏜다.
     const height = (x: number, y: number): number => rayToTerrain(colliders(), { x, y: y - 0.5 }, down, 2) - 0.5;
-    expect(GI_SECTION.talkers.map(({ id }) => id)).toEqual(['scene-1-friend', 'scene-2-boss', 'scene-3-family', 'scene-4-boss', 'scene-10-host']);
+    expect(GI_SECTION.talkers.map(({ id }) => id)).toEqual(['scene-1-friend', 'scene-2-boss', 'scene-4-boss', 'scene-10-host']);
     for (const { id, x, y, door } of GI_SECTION.talkers) {
       expect({ id, off: Math.abs(height(x, y)) <= 0.1 }).toEqual({ id, off: true });
       if (door) {
@@ -442,7 +449,7 @@ describe('기 구간(방 5)', () => {
     }
     expect(GI_SECTION.talkers.filter(({ door }) => door).map(({ id }) => id)).toEqual(['scene-4-boss', 'scene-10-host']);
     // 인물, 문, 내려서는 곳, 결투장 순서다
-    const host = GI_SECTION.talkers[4];
+    const host = talker('scene-10-host');
     expect(host.door!.x + host.door!.width / 2).toBeLessThan(STEP_EDGE);
     expect(STEP_EDGE).toBeLessThan(GI_ARENA.left);
     // 결투 1은 묶음 파에서 #8로 옮겼고, 결투장(#10)에는 묶음 하에서 보스전을 놓았다. 시작 자리는 윗단 끝보다 오른쪽의 결투장 바닥이다.
@@ -455,7 +462,7 @@ describe('기 구간(방 5)', () => {
   });
 
   it('#4의 문은 큰 방의 위 끝까지 막아, 임시 발판에서 뛰어도 넘지 못한다', () => {
-    const { door } = GI_SECTION.talkers[3];
+    const { door } = talker('scene-4-boss');
     const upper = GI_SECTION.backdrops?.find(({ file }) => file === 'gi-hall-2-upper');
     if (!door || !upper) throw new Error('#4의 문이나 큰 방 윗부분의 그림이 없다');
     expect(door.y - door.height).toBeLessThanOrEqual(upper.y + 1e-9);
@@ -466,7 +473,7 @@ describe('기 구간(방 5)', () => {
   });
 
   it('#4의 인물은 임시 발판의 둘째 칸 위에 서 있어, 복도 바닥이나 첫째 칸에서는 말을 걸 수 없고 둘째 칸에 올라야 걸 수 있다', () => {
-    const boss = GI_SECTION.talkers[3];
+    const boss = talker('scene-4-boss');
     expect(boss.id).toBe('scene-4-boss');
     const [first, second] = GIANT_UP;
     expect(boss.y).toBeCloseTo(second.top, 6);
@@ -492,7 +499,7 @@ describe('기 구간(방 5)', () => {
   it('정해 둔 입력으로 시작 자리에서 #4의 인물과 결투장 앞의 인물을 지나 결투장에 내려서면 보스의 대사가 뜨고, 닫으면 보스전이 시작된다', () => {
     // 열쇠를 지닌 채 시작해 #7과 #8을 들르지 않는다. #8의 싸움과 열쇠 문은 아래 "첫 전투와 열쇠"의 경로 테스트가 본다.
     const run = new Walker(PATH_ONLY, { keys: ['scene-8-key'] });
-    const [, , , boss, host] = GI_SECTION.talkers;
+    const [boss, host] = [talker('scene-4-boss'), talker('scene-10-host')];
     // 마을을 지나 다리 끝의 덩굴 벽을 꼬리로 쳐서 연다(묶음 너). 열기 전에는 벽에 막혀 지나가지 못한다.
     expect(run.openWall()).toBe(true);
     expect(run.sim.state.wallsOpened).toEqual(['scene-3-wall']);
@@ -546,7 +553,7 @@ describe('기 구간(방 5)', () => {
 
   it('결투를 뺀 방에서 결투장 바닥을 끝까지 걸어 구간 끝의 출구에 닿는다', () => {
     // 결투장 앞의 인물에게 말을 걸어 문이 열려 있다. 사람은 보스전이 엔딩으로 끝나 출구까지 오지 않는다.
-    const host = GI_SECTION.talkers[4];
+    const host = talker('scene-10-host');
     const run = new Walker({ ...WAY, spawn: { x: m(7400), y: m(-1889) - 0.5 } }, { talkedTo: [host.id] });
     expect(run.sim.duels).toEqual([]);
     expect(run.walk(1, 40, () => run.center.x >= GI_ARENA.left && run.center.y > GI_ARENA.floorY - 1)).toBe(true);
