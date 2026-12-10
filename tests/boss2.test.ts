@@ -4,7 +4,7 @@ import { weaponStats } from '../src/config/weapons';
 import type { WeaponId } from '../src/config/weapons';
 import { initPhysics } from '../src/physics/world';
 import type { SimEvent } from '../src/sim/simulation';
-import { Duelist } from './duelist';
+import { Duelist, mashE } from './duelist';
 import { above, ARRIVED, AT_10, BOSS, fighting, hanging, mount, NO_ROCKS, pilot, QUIET, rallied, walkTo } from './bossRun';
 
 beforeAll(() => initPhysics());
@@ -294,9 +294,16 @@ describe('#10의 보스전 2페이즈', () => {
     expect(leapAndStrike(null, { 'boss2.hangHeight': 2 })).toBeGreaterThan(0);
   });
 
-  it('발판 위의 바깥 끝에서 치면 1타가 매달린 보스에 닿는다', () => {
-    for (const weapon of [null, 'hidden', 'heavy', 'cutter'] as const) {
-      const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, ...NO_ROCKS }, withWeapon(weapon))));
+  // 꼬리를 더 자르고 온 토리도 줄을 끊을 수 있어야 한다. 정리는 보스전에서 지면 마지막으로 꼬리를 자르고 가장 짧은 꼬리로 다시 온다고 적었다.
+  // 타격 판정은 꼬리가 짧아도 hit.minTailLength(0.83m)까지 늘여서 닿는 거리가 같다(sim/strike.ts의 hitSegments).
+  it('발판 위의 바깥 끝에서 치면 1타가 매달린 보스에 닿는다. 꼬리를 세 번 다 잘랐어도 닿는다', () => {
+    const cases: { weapon: WeaponId | null; sectionsLeft: number | undefined }[] = [
+      ...([null, 'hidden', 'heavy', 'cutter'] as const).map((weapon) => ({ weapon, sectionsLeft: ARRIVED.sectionsLeft })),
+      { weapon: null, sectionsLeft: 1 },
+      { weapon: null, sectionsLeft: 0 },
+    ];
+    for (const { weapon, sectionsLeft } of cases) {
+      const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, ...NO_ROCKS }, { ...withWeapon(weapon), sectionsLeft })));
       mount(run, 1);
       run.input.pressed.attack = true;
       run.seconds(1.3);
@@ -352,6 +359,39 @@ describe('#10의 보스전 2페이즈', () => {
       expect(run.foe.health).toBeGreaterThanOrEqual(run.foe.maxHealth * boss2.atHealth - 1e-6);
       expect(run.events).not.toContain('rope-cut');
     }
+  });
+
+  it('2페이즈에서 바위 조각에 쓰러지면 보스는 매달린 채 기다리고, 카운트가 끝나면 진 쪽 엔딩의 선택지가 뜬다', () => {
+    const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, 'duel.toriHealth': 1 }, ARRIVED)));
+    // 시작 자리는 왼쪽 발판 밑이라 조각이 닿지 않는다. 가운데 바닥으로 나가 선다
+    walkTo(run, MIDDLE, 1.5);
+    run.until(() => run.duel.phase === 'downed', 10);
+    expect(run.duel.phase).toBe('downed');
+    const dropped = count(run, 'rock-fall');
+    run.seconds(DEFAULTS.duel.countTo * DEFAULTS.duel.countSeconds - 0.5);
+    // 세는 동안 보스는 줄에 매달린 채이고, 바위 조각을 더 떨어뜨리지 않는다
+    expect(run.foe.phase).toBe('hang');
+    expect(feet(run)).toBeCloseTo(boss2.hangHeight, 1);
+    expect(count(run, 'rock-fall')).toBe(dropped);
+    expect(run.duel.rocks).toHaveLength(0);
+    run.seconds(1);
+    expect(run.duel.phase).toBe('lost');
+    expect(run.sim.ending).toBe('lost');
+  });
+
+  it('2페이즈에서 쓰러진 뒤 E를 연타해 자르면 #9의 입구로 회귀하고, 보스전은 발판 없이 1페이즈부터 다시 시작한다', () => {
+    const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, 'duel.toriHealth': 1 }, ARRIVED)));
+    walkTo(run, MIDDLE, 1.5);
+    run.until(() => run.duel.phase === 'downed', 10);
+    run.seconds(2.5, mashE(run));
+    expect(run.events).toContain('cut');
+    run.until(() => !run.sim.rewinding && !run.sim.waking, 10);
+    expect(run.sim.state.rewinds).toBe(2);
+    expect(run.duel.phase).toBe('waiting');
+    expect(run.duel.perches).toHaveLength(0);
+    expect(run.duel.rocks).toHaveLength(0);
+    expect(run.foe.second).toBe(false);
+    expect(run.foe.health).toBe(run.foe.maxHealth);
   });
 
   it('boss2.enabled를 끄면 2페이즈 없이 체력 0까지 싸우고, 벽도 duel.wallHeight 그대로다', () => {
