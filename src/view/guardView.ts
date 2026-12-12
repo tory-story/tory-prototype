@@ -7,6 +7,7 @@ import type { WeaponId } from '../config/weapons';
 import { toPx } from '../physics/world';
 import type { GuardData, Point } from '../rooms/rooms';
 import type { Guard } from '../sim/guards';
+import type { Box } from '../sim/opponent';
 import type { Simulation } from '../sim/simulation';
 import { groundWeapons } from '../sim/weapons';
 import { AutoTail } from '../tori/controllers/autoTail';
@@ -213,35 +214,53 @@ export class GuardView {
       return;
     }
     // 그림의 오른쪽을 꼬리 끝 마디의 방향으로 돌리고, 위아래가 뒤집히지 않게 좌우로 뒤집는다
-    const angle = Math.atan2(direction.y, direction.x);
+    let angle = Math.atan2(direction.y, direction.x);
     const across = direction.x / (Math.hypot(direction.x, direction.y) || 1);
     if (Math.abs(across) > TIP_FLIP) this.tipMirror = across < 0 ? -1 : 1;
+    // 불을 뿜는 동안에는 통을 칠 쪽으로 눕혀 노즐이 앞을 보게 한다. 불은 칠 쪽으로 곧게 뻗는다(sim/flame.ts)
+    const spray = weapon.id === 'heavy' ? this.sim.spray : null;
+    const side = spray ? (spray.left + spray.right) / 2 - this.sim.tori.position.x : 0;
+    if (spray) {
+      angle = side < 0 ? Math.PI : 0;
+      this.tipMirror = side < 0 ? -1 : 1;
+    }
     this.tipArt ??= this.scene.add.image(0, 0, art.key).setDepth(DEPTH.tip);
     const at = { x: toPx(tip.x), y: toPx(tip.y) };
     placeArt(this.tipArt, art, at, angle, this.tipMirror);
-    if (weapon.id === 'heavy') this.drawFlame(art, at, angle);
+    if (spray) this.drawFlame(art, at, angle, spray);
   }
 
   /**
-   * 근접 강타 무기(스프레이)로 치는 동안 노즐에서 나오는 불. 치는 구간(config/moves.ts의 strike)이 시작되면 불 그림 세 장을
-   * FLAME_STEP_SECONDS마다 넘기고, 마지막 장을 구간이 끝날 때까지 둔다. 그림만 바꿨고 맞는 자리는 예전 그대로(꼬리 끝에서 무기의 닿는 거리까지)다.
+   * 근접 강타 무기(스프레이)로 불을 뿜는 동안 노즐에서 나오는 불(2026-12-12). 뿜기 시작하면 불 그림 세 장을 FLAME_STEP_SECONDS마다 넘기고,
+   * 마지막 장을 뿜기가 끝날 때까지 둔다. 그림은 노즐 끝에서 불이 닿는 사각형(Simulation.spray)의 먼 끝까지 늘이고, 굵기는 사각형의 위아래에 맞춘다.
+   * 맞는 자리가 보이는 불과 같다. 그림 속 노즐이 사각형의 가까운 끝과 어긋나면(꼬리를 잘라 그림 속 꼬리 끝이 옮겨졌을 때) 노즐에서 먼 끝으로 비스듬히 뻗는다.
    */
-  private drawFlame(art: ArtPiece, at: { x: number; y: number }, angle: number): void {
+  private drawFlame(art: ArtPiece, at: { x: number; y: number }, angle: number, spray: Box): void {
     const { controller } = this.sim;
     const playing = controller instanceof AutoTail ? controller.playing : null;
     const move = playing ? MOVES[playing.name] : null;
-    if (!playing || !move || move.mouth) return;
-    const [from, to] = move.strike;
-    if (playing.elapsed < from || playing.elapsed > to) return;
-    const frame = FLAME_ART[Math.min(FLAME_ART.length - 1, Math.floor((playing.elapsed - from) / FLAME_STEP_SECONDS))];
+    if (!playing || !move) return;
+    const frame = FLAME_ART[Math.min(FLAME_ART.length - 1, Math.max(0, Math.floor((playing.elapsed - move.strike[0]) / FLAME_STEP_SECONDS)))];
     if (!this.scene.textures.exists(frame.key)) return;
     // 통 그림 속 노즐 끝의 자리를 통과 같이 돌리고 뒤집어 화면의 자리로 옮긴다
     const scale = toPx(1) / ART_PX_PER_M;
     const along = (NOZZLE.x - art.hold.x) * scale;
-    const side = (NOZZLE.y - art.hold.y) * scale * this.tipMirror;
+    const across = (NOZZLE.y - art.hold.y) * scale * this.tipMirror;
     const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    const nozzle = { x: at.x + along * cos - across * sin, y: at.y + along * sin + across * cos };
+    const toward = this.tipMirror;
+    const end = { x: toPx(toward > 0 ? spray.right : spray.left), y: toPx((spray.top + spray.bottom) / 2) };
+    const length = Math.hypot(end.x - nozzle.x, end.y - nozzle.y);
+    if (length < 1) return;
     this.flameArt ??= this.scene.add.image(0, 0, frame.key).setDepth(DEPTH.tip);
-    placeArt(this.flameArt, frame, { x: at.x + along * cos - side * sin, y: at.y + along * sin + side * cos }, angle, this.tipMirror);
+    if (this.flameArt.texture.key !== frame.key) this.flameArt.setTexture(frame.key);
+    // 그림의 붙이는 자리(왼쪽 끝)에서 오른쪽 끝까지를 불의 길이로, 그림의 높이를 불의 굵기로 늘인다
+    this.flameArt
+      .setOrigin(frame.hold.x / frame.width, 0.5)
+      .setPosition(nozzle.x, nozzle.y)
+      .setRotation(Math.atan2(end.y - nozzle.y, end.x - nozzle.x))
+      .setScale(length / (frame.width - frame.hold.x), (toPx(spray.bottom - spray.top) / frame.height) * toward)
+      .setVisible(true);
   }
 }
 

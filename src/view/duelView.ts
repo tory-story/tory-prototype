@@ -51,6 +51,8 @@ const FLASH_SECONDS = 0.1;
  * 어느 무기의 독인지 글 없이 이어진다. 예고의 주황 깜빡임과 맞았을 때의 하양이 먼저다(PLAN 10절 "싸움의 압박과 손맛" 2단계).
  */
 const POISON = { color: 0x9dff5c, hz: 3, share: 0.4 };
+/** 근접 강타 무기의 불에 타는 동안(Opponent.burning) 독 대신 번쩍이는 색. 예고의 주황(colors.warn)과 헷갈리지 않게 붉은색이다. 번쩍임은 독과 같다(2026-12-12). */
+const BURN_COLOR = 0xe23b1a;
 /**
  * 체력바 대신 상대의 겉모습으로 남은 체력을 알린다(PLAN 2.3의 [결정]). 체력이 crisis.foeWornBelow 아래로 내려가면 가슴의 방어구에 금이 가고,
  * foeBrokenBelow 아래로 내려가면 방어구의 앞쪽이 떨어져 나가고 금이 온몸으로 번지며, 서 있는 동안 몸이 좌우로 흔들린다.
@@ -243,7 +245,7 @@ export class DuelView {
     g.fillStyle(colors.edge);
     fillPolygon(g, [place(-ew, eh), place(ew, eh), place(ew, -eh), place(-ew, -eh)]);
     const poisonOn = foe.poisoned > 0 && color !== colors.warn && (this.time * POISON.hz) % 1 < POISON.share;
-    const fill = flash.left > 0 ? colors.hurt : poisonOn ? POISON.color : color;
+    const fill = flash.left > 0 ? colors.hurt : poisonOn ? (foe.burning ? BURN_COLOR : POISON.color) : color;
     g.fillStyle(fill);
     fillPolygon(g, [place(-w / 2, h / 2), place(w / 2, h / 2), place(w / 2, -h / 2), place(-w / 2, -h / 2)]);
     // 방어구를 두른 가슴
