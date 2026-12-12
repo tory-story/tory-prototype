@@ -10,12 +10,30 @@ export function canCut(state: GameState): boolean {
 
 /**
  * 회귀의 상태 부분. meta를 고친 뒤(남은 구간 -1, 회귀 횟수 +1) 체크포인트의 timeline을 복원한다.
+ * loseWeapon(설정의 weapon.loseMostUsed)이 켜져 있으면 방금 전투에서 가장 많이 맞힌 무기를 잃는다(PLAN 11.10). 꺼져 있어도 센 횟수는 비운다.
  * 그 앞의 자르기와 꿈틀거림, 그 뒤의 방 다시 만들기는 sim/simulation.ts가 한다.
  */
-export function rewindState(state: GameState, checkpoint: Checkpoint): void {
+export function rewindState(state: GameState, checkpoint: Checkpoint, loseWeapon = false): void {
   state.sectionsLeft = Math.max(0, state.sectionsLeft - 1);
   state.rewinds += 1;
+  const lost = loseWeapon ? mostUsedWeapon(state.weaponHits) : null;
+  if (lost !== null && !state.weaponsLost.includes(lost)) state.weaponsLost = [...state.weaponsLost, lost];
+  state.weaponHits = { duel: null, hits: {}, last: null };
   restoreCheckpoint(state, checkpoint);
+}
+
+/**
+ * 가장 많이 맞힌 무기. 한 번도 맞히지 못했으면 null이다. 횟수가 같으면 마지막으로 맞힌 무기이고, 그것도 아니면 먼저 센 무기다.
+ * 무기를 하나만 지니므로 한 싸움에서 둘 이상을 쓰는 일은 드물고, 같은 횟수는 거의 늘 마지막에 든 무기를 잃는 것이 된다.
+ */
+export function mostUsedWeapon({ hits, last }: GameState['weaponHits']): string | null {
+  let best: string | null = null;
+  for (const [kind, count] of Object.entries(hits)) {
+    if (count <= 0) continue;
+    const top = best === null ? 0 : hits[best];
+    if (count > top || (count === top && kind === last)) best = kind;
+  }
+  return best;
 }
 
 /**

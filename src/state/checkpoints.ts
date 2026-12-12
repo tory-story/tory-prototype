@@ -22,11 +22,21 @@ export function takeCheckpoint(state: GameState): Checkpoint {
   return { version: CHECKPOINT_VERSION, timeline: copyJson(timeline) as Timeline };
 }
 
-/** 체크포인트의 timeline을 상태에 되돌린다. meta는 건드리지 않는다. */
+/**
+ * 체크포인트의 timeline을 상태에 되돌린다. meta는 건드리지 않는다.
+ * 다만 잃은 무기(meta의 weaponsLost, PLAN 11.10)는 되돌려도 돌아오지 않는다. 되돌린 때에 꼬리에 달려 있었으면 꼬리에서 떼어 어디에도 두지 않는다.
+ */
 export function restoreCheckpoint(state: GameState, { timeline }: Checkpoint): void {
   const target = state as Record<TimelineKey, unknown>;
   for (const key of TIMELINE_KEYS) target[key] = copyJson(timeline[key]);
+  if (state.weapon !== null && state.weaponsLost.includes(state.weapon)) {
+    state.weaponSpots = { ...state.weaponSpots, [state.weapon]: { room: LOST_ROOM, x: 0, y: 0 } };
+    state.weapon = null;
+  }
 }
+
+/** weaponSpots에서 어디에도 없는 무기의 방 번호. 꼬리에 단 채 잃은 무기다. */
+export const LOST_ROOM = -1;
 
 export function serializeCheckpoint(checkpoint: Checkpoint): string {
   return JSON.stringify(checkpoint);

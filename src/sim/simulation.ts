@@ -703,7 +703,7 @@ export class Simulation {
   /** 꿈틀거림이 끝나면 meta를 고치고 timeline을 되돌린 뒤 방을 다시 만들어 마지막 저장 지점에 선다(PLAN 7.4) */
   private finishRewind(): void {
     this.sequence.stop();
-    rewindState(this.state, this.checkpoint);
+    rewindState(this.state, this.checkpoint, this.config.weapon.loseMostUsed);
     this.roadHealth = this.config.road.health;
     this.backToCheckpoint();
   }
@@ -799,7 +799,7 @@ export class Simulation {
   private settleRewind(): void {
     if (!this.sequence.active) return;
     this.sequence.stop();
-    rewindState(this.state, this.checkpoint);
+    rewindState(this.state, this.checkpoint, this.config.weapon.loseMostUsed);
   }
 
   /** 설정의 구간 수가 바뀌었으면 자른 횟수를 그대로 두고 남은 구간을 맞춘다 */

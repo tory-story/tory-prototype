@@ -85,6 +85,11 @@ export interface WeaponCommon {
    * (몸 돌려 후려치기와 엉덩이 들어 내려찍기)으로 친다. 2026-12-06에 사용자가 승인한 "무기 넷은 공격 동작이 같다"(PLAN 2.4)와 달라 팀에 알린다(11.6).
    */
   ownMoves: boolean;
+  /**
+   * 꼬리를 잘라 회귀하면 방금 전투(첫 전투와 보스전)에서 상대를 가장 많이 맞힌 무기를 잃는지(PLAN 11.10의 [제안]). 잃은 무기는 꼬리에서 사라지고,
+   * 길에 놓인 것은 흐리게 그려 집지 못한다. 끄면 회귀해도 무기를 잃지 않는다. 이미 잃은 무기는 끄더라도 돌아오지 않는다.
+   */
+  loseMostUsed: boolean;
 }
 
 export interface WeaponGroups {
@@ -119,6 +124,7 @@ export const WEAPON_DEFAULTS: WeaponGroups = {
     range: 0.8, // m. 토리의 몸통 중심이 무기에서 가로로 이 안에 오면 E로 줍는다
     height: 1.2, // m. 몸통 중심과 무기의 발밑 사이의 높이가 이 안이어야 줍는다
     ownMoves: true,
+    loseMostUsed: true,
   },
   // 정리의 말 "첫 전투에서 사용할 수 있는 숨은 강한 무기". 돌진을 피해 굳은 상대를 칠 때 가장 세다.
   // 2026-12-10 정리의 이름표는 "이빨에 끼울 수 있는 독침, 독사의 송곳니"이고, 사용자가 물어서 치는 것으로 정했다. 꼬리 끝에 달지 않고
@@ -208,6 +214,7 @@ export const WEAPON_META: Record<string, ParamMeta> = {
   'weapon.range': { label: '무기 줍는 가로 거리 (m)', min: 0.2, max: 3, step: 0.05 },
   'weapon.height': { label: '무기 줍는 높이 (m)', min: 0.2, max: 3, step: 0.05 },
   'weapon.ownMoves': { label: '무기마다 공격 동작 따로' },
+  'weapon.loseMostUsed': { label: '회귀하면 많이 쓴 무기 잃기' },
   ...prefixed('weaponHidden', PARAMS_META),
   ...prefixed('weaponHeavy', PARAMS_META),
   ...prefixed('weaponQuick', PARAMS_META),

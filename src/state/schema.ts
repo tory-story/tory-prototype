@@ -38,6 +38,7 @@ export const SCHEMA = {
   /**
    * 처음 자리에서 옮겨진 무기의 자리. 무기를 바꿔 달면 달고 있던 것이 집은 무기의 자리에 놓인다. 여기에 없고 달고 있지도 않은 무기는
    * 방 데이터의 처음 자리에 있다. 회귀하면 저장한 때로 돌아가므로, 저장한 뒤에 얻은 무기는 원래 자리에 다시 놓인다.
+   * 방이 -1(LOST_ROOM)이면 어디에도 없다. 꼬리에 단 채 잃은 무기다(weaponsLost).
    */
   weaponSpots: timeline<Record<string, { room: number; x: number; y: number }>>({}),
   /** 쓰러뜨린 경비 몬스터(PLAN 2.3, 묶음 거). 저장한 뒤에 쓰러뜨렸으면 회귀하면 되돌아온다. */
@@ -58,6 +59,17 @@ export const SCHEMA = {
   sectionsLeft: meta<number>(3),
   /** 회귀한 횟수 */
   rewinds: meta<number>(0),
+  /**
+   * 첫 전투와 보스전에서 상대를 맞힌 횟수(PLAN 11.10). hits는 무기마다의 횟수이고 맨꼬리는 세지 않는다. 상대의 몸과 2페이즈에 매달린 줄을 맞힌 것을 센다.
+   * duel은 센 싸움의 id다. 다른 싸움에서 맞히기 시작하면 처음부터 다시 세고, 회귀하면 비운다. 그래서 회귀할 때 남아 있는 것은
+   * 마지막 회귀 뒤에 가장 최근에 싸운 싸움("방금 전투")의 횟수다. last는 마지막으로 맞힌 무기로, 횟수가 같으면 이것을 잃는다(state/rewind.ts).
+   */
+  weaponHits: meta<{ duel: string | null; hits: Record<string, number>; last: string | null }>({ duel: null, hits: {}, last: null }),
+  /**
+   * 회귀해서 잃은 무기(PLAN 11.10, 설정의 weapon.loseMostUsed). 회귀해도 돌아오지 않는다. 꼬리에 달 수 없고, 길에 놓인 것은 흐리게 그려 집지 못한다.
+   * 되돌린 timeline에서 꼬리에 달려 있던 것은 사라진다(weaponSpots의 자리가 방 -1이 된다, state/checkpoints.ts의 restoreCheckpoint).
+   */
+  weaponsLost: meta<string[]>([]),
   /** 회귀를 넘어 기억되는 플래그(토리의 기억) */
   memory: meta<Record<string, boolean>>({}),
 };
