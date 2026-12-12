@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import type { GameConfig } from '../config/defaults';
+import type { MoveName } from '../config/moves';
 import type { Point } from '../rooms/rooms';
 import type { Simulation } from '../sim/simulation';
 import { dashShape } from '../tori/motion';
@@ -27,10 +28,13 @@ import {
   placeFang,
   placeFrame,
   placeStrike,
-  STRIKE_MOVE,
-  strikeIndex,
+  strikeCut,
+  strikeSeed,
+  strikeShown,
+  strikeStartOf,
+  strikeTrack,
 } from './toriFrames';
-import type { FramePlace, Settle } from './toriFrames';
+import type { FramePlace, Settle, StrikeTrack } from './toriFrames';
 
 /** 잘린 꼬리는 토리 뒤에 온다 */
 const DEPTH = { severed: 12, body: 20 };
@@ -108,10 +112,14 @@ export class ToriView {
     const canvas = this.frames.canvas;
     const manualTail = !(this.sim.controller instanceof AutoTail);
     const use = { manualTail, cuts };
-    // 1타를 프레임으로 그리는 중이면 그 동작의 지난 시간과 칠 쪽. 1타가 아니거나 1타를 코드로 그리면(자른 꼬리 등) null이다
-    const swing = canvas && this.strike.count > 0 && drawsStrike(frames, use) ? this.playingMove(STRIKE_MOVE) : null;
-    // 1타 프레임의 장. 마지막 장까지 넘기고 몸이 되돌아섰으면 null이고, 남은 동작 동안은 평소의 프레임으로 그린다
-    const strikeAt = swing ? strikeIndex(swing.elapsed, frames.attack1Fps, this.strike.count, look.turn * swing.side < 0) : null;
+    // 꼬리 공격을 1타 그림으로 그리는 중이면 그 동작과 지난 시간, 칠 쪽, 그림을 넘기는 방식. 1타 그림으로 그리지 않는 동작이거나 그림을 끄면 null이다
+    const swing = canvas && this.strike.count > 0 && drawsStrike(frames, use) ? this.strikeMove(frames) : null;
+    // 1타 그림의 장. 마지막 장까지 넘기고 몸이 되돌아섰으면 null이고, 남은 동작 동안은 평소의 프레임으로 그린다
+    const strikeAt = swing
+      ? strikeShown(swing.track, swing.elapsed, strikeStartOf(swing.name, config), frames.attack1Fps, this.strike.count, look.turn * swing.side < 0)
+      : null;
+    // 자른 꼬리는 그림에서 그 횟수만큼 끊어 그린다(ATTACK1_CUTS)
+    const strikeLine = strikeAt === null ? null : strikeCut(strikeAt, cuts);
     // 독니 공격을 프레임으로 그리는 중이면 그 동작의 지난 시간과 무는 쪽, 그리고 지금 보일 장. 자른 꼬리도 프레임에서 끊어 그린다
     const bite = canvas && this.fang.count > 0 && drawsFang(frames, use) ? this.playingMove(FANG_MOVE) : null;
     const fangAt = bite ? fangIndex(bite.elapsed, frames.fangFps, this.fang.count) : null;
@@ -139,12 +147,12 @@ export class ToriView {
       this.frames.hide();
       this.strike.hide();
       this.body.hide();
-    } else if (swing && strikeAt !== null && canvas && strikeCanvas) {
+    } else if (swing && strikeAt !== null && strikeLine !== null && canvas && strikeCanvas) {
       // 1타 그림은 칠 쪽을 보는 모습에서 시작해 몸을 돌리므로, 돌아서기와 상관없이 동작이 시작될 때의 칠 쪽으로 뒤집는다
       const body = this.sim.poseOf(tori.torso);
       const settle = this.settleOn(dt, canvas, body, swing.side);
       const place = this.dashPlace(placeStrike(frames, strikeCanvas, canvas.width, body, tori.standDistance, swing.side, settle), dt);
-      this.strike.draw(strikeAt, place, config.look.detail);
+      this.strike.draw(strikeAt, place, config.look.detail, strikeLine, strikeSeed(strikeAt));
       this.frames.hide();
       this.fang.hide();
       this.body.hide();
@@ -228,6 +236,14 @@ export class ToriView {
     const { controller } = this.sim;
     const playing = controller instanceof AutoTail ? controller.playing : null;
     return playing && playing.name === name ? playing : null;
+  }
+
+  /** 재생 중인 꼬리 공격을 1타 그림으로 그린다면 그 동작과 지난 시간, 칠 쪽, 그림을 넘기는 방식(strikeTrack). 아니면 null이다. */
+  private strikeMove(frames: GameConfig['frames']): { name: MoveName; elapsed: number; side: 1 | -1; track: StrikeTrack } | null {
+    const { controller } = this.sim;
+    const playing = controller instanceof AutoTail ? controller.playing : null;
+    const track = playing ? strikeTrack(frames, playing.name) : null;
+    return playing && track ? { ...playing, track } : null;
   }
 
   /**

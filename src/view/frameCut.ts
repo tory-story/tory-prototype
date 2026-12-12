@@ -10,6 +10,8 @@
  * 그림은 오른쪽을 보고 있고(꼬리가 왼쪽), 왼쪽을 볼 때는 화면에 놓을 때 뒤집는다.
  * 꼬리가 위로 휘어 올라간 그림(독니 공격, 2026-12-10)은 세로선으로 끊으면 꼬리를 비스듬히 지나 끝이 두껍게 남는다.
  * 그래서 선을 돌릴 수 있다(CutLine.deg). 돌린 선에서는 "x 앞"이 "선의 꼬리 끝 쪽"이 되고, 세로선은 선에 닿은 한 줄 대신 선 위의 픽셀 띠다.
+ * 꼬리가 몸을 감은 그림(1타의 1~3번 장, 2026-12-12)은 어떤 선으로 끊어도 몸이 함께 끊기거나 꼬리 끝이 몸에 이어져 남는다.
+ * 그런 장은 떨어져 나갈 자리를 다각형으로 그려 두고 그 안을 지운다(CutArea).
  */
 
 /** 꼬리를 끊는 선(그림 px). 숫자만 주면 그 x의 세로선이다. */
@@ -26,6 +28,14 @@ export interface CutLine {
   strays?: readonly { left: number; top: number; right: number; bottom: number }[];
 }
 
+/**
+ * 떨어져 나갈 자리를 다각형으로 준 끊기(그림 px). 다각형 안의 보이는 픽셀을 모두 지우고, 그 때문에 몸(seed)에서 끊긴 조각도 지운다.
+ * 첫 변이 꼬리를 가로지르는 끊는 자리이고, 나머지 변은 꼬리와 함께 떨어질 휘두른 자국까지 감싼다. 몸을 지나지 않게 그린다.
+ */
+export interface CutArea {
+  area: readonly { x: number; y: number }[];
+}
+
 export interface CutOptions {
   /** 이 값보다 불투명해야 이어진 픽셀로 본다(0~255) */
   solid: number;
@@ -40,10 +50,11 @@ export function cutAway(
   alpha: ArrayLike<number>,
   width: number,
   height: number,
-  line: number | CutLine,
+  line: number | CutLine | CutArea,
   seed: { x: number; y: number },
   options: CutOptions = CUT_OPTIONS,
 ): Uint8Array {
+  if (typeof line !== 'number' && 'area' in line) return cutArea(alpha, width, height, line.area, seed, options);
   const size = width * height;
   const erase = new Uint8Array(size);
   const { x, y = 0, deg = 0, strays = [] } = typeof line === 'number' ? { x: line } : line;
@@ -106,14 +117,66 @@ export function cutAway(
   }
 
   // 4. 반투명한 가장자리
-  if (options.fringe > 0) {
-    const nearErased = dilate(erase, width, height, options.fringe);
-    const nearKept = dilate(kept, width, height, options.fringe);
-    for (let i = 0; i < size; i += 1) {
-      if (!erase[i] && alpha[i] > 0 && !solid(i) && nearErased[i] && !nearKept[i]) erase[i] = 1;
+  trimFringe(alpha, width, height, erase, kept, options);
+  return erase;
+}
+
+/** 다각형 안을 지우는 끊기(CutArea). 몸 안의 점이 비어 있거나 다각형 안에 들면 아무것도 지우지 않는다. */
+function cutArea(
+  alpha: ArrayLike<number>,
+  width: number,
+  height: number,
+  area: readonly { x: number; y: number }[],
+  seed: { x: number; y: number },
+  options: CutOptions,
+): Uint8Array {
+  const size = width * height;
+  const erase = new Uint8Array(size);
+  const start = Math.round(seed.y) * width + Math.round(seed.x);
+  const solid = (i: number): boolean => alpha[i] > options.solid;
+  if (area.length < 3 || start < 0 || start >= size || !solid(start)) return erase;
+  const inside = polygonMask(area, width, height);
+  if (inside[start]) return erase;
+  // 1. 다각형 안의 보이는 픽셀
+  for (let i = 0; i < size; i += 1) if (inside[i] && alpha[i] > 0) erase[i] = 1;
+  // 2. 지운 뒤에 몸에서 끊긴 조각
+  const whole = fill(width, height, [start], solid);
+  const kept = fill(width, height, [start], (i) => whole[i] === 1 && !erase[i]);
+  for (let i = 0; i < size; i += 1) if (whole[i] && !kept[i]) erase[i] = 1;
+  // 3. 반투명한 가장자리
+  trimFringe(alpha, width, height, erase, kept, options);
+  return erase;
+}
+
+/** 지운 픽셀에 가깝고 남은 픽셀에서 먼 반투명한 가장자리를 함께 지운다(erase를 고친다). */
+function trimFringe(alpha: ArrayLike<number>, width: number, height: number, erase: Uint8Array, kept: Uint8Array, options: CutOptions): void {
+  if (options.fringe <= 0) return;
+  const nearErased = dilate(erase, width, height, options.fringe);
+  const nearKept = dilate(kept, width, height, options.fringe);
+  for (let i = 0; i < erase.length; i += 1) {
+    if (!erase[i] && alpha[i] > 0 && alpha[i] <= options.solid && nearErased[i] && !nearKept[i]) erase[i] = 1;
+  }
+}
+
+/** 가운데가 다각형 안에 드는 픽셀이 1인 마스크. 가로줄마다 변과 만나는 자리를 구해 그 사이를 채운다. */
+export function polygonMask(area: readonly { x: number; y: number }[], width: number, height: number): Uint8Array {
+  const mask = new Uint8Array(width * height);
+  for (let row = 0; row < height; row += 1) {
+    const y = row + 0.5;
+    const crossings: number[] = [];
+    for (let k = 0; k < area.length; k += 1) {
+      const a = area[k];
+      const b = area[(k + 1) % area.length];
+      if (a.y <= y !== b.y <= y) crossings.push(a.x + ((y - a.y) / (b.y - a.y)) * (b.x - a.x));
+    }
+    crossings.sort((p, q) => p - q);
+    for (let k = 0; k + 1 < crossings.length; k += 2) {
+      const from = Math.max(0, Math.ceil(crossings[k] - 0.5));
+      const to = Math.min(width - 1, Math.floor(crossings[k + 1] - 0.5));
+      for (let col = from; col <= to; col += 1) mask[row * width + col] = 1;
     }
   }
-  return erase;
+  return mask;
 }
 
 /** seeds에서 위아래 왼쪽 오른쪽으로 이어진 픽셀 가운데 open인 것. 대각선으로는 건너지 않는다. */

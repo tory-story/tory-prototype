@@ -1,11 +1,12 @@
 import type Phaser from 'phaser';
 import type { GameConfig } from '../config/defaults';
+import { MOVES } from '../config/moves';
 import type { MoveName } from '../config/moves';
 import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
 import { Follow, Glide } from '../tori/follow';
 import { cutAway } from './frameCut';
-import type { CutLine } from './frameCut';
+import type { CutArea, CutLine } from './frameCut';
 
 /**
  * 디자인 담당이 그린 토리의 움직임 프레임을 화면에 올린다(docs/art-spec.md의 "캐릭터 움직임 프레임").
@@ -60,9 +61,42 @@ export function queueToriFrames(scene: Phaser.Scene): void {
 
 /**
  * 1타 프레임을 쓰는 동작. 2026-12-09에 받은 여섯 장은 몸을 돌려 꼬리로 후려치는 1타다(config/moves.ts).
- * 맨꼬리, 숨은 무기, 덩굴을 끊는 무기가 이 동작으로 친다. 2타(rearChop)와 근접 강타 무기, 빠른 무기의 동작은 그림이 없어 코드로 그린다.
+ * 맨꼬리와 덩굴을 끊는 무기가 이 동작으로 친다. 다른 꼬리 동작은 따로 받은 그림이 없어 이 여섯 장으로 그린다(STRIKE_TRACKS).
  */
 export const STRIKE_MOVE: MoveName = 'spinLash';
+
+/**
+ * 1타 그림으로 그리는 꼬리 동작과 그림을 넘기는 방식(2026-12-12). 받은 꼬리 공격 그림은 1타 여섯 장뿐인데, 2타와 무기의 동작을
+ * 코드로 그렸더니 2타와 #5의 스프레이 공격이 옛 그림으로 나왔다(known-issues 105번).
+ * spin은 1타처럼 웅크렸다가 돌아 치는 동작이라 여섯 장을 차례로 넘긴다. 판정이 시작되는 5번 장이 그 동작의 칠 수 있는 때에 오도록
+ * 앞의 네 장을 고르게 늘이거나 줄인다. turned는 등을 돌린 채 치는 동작이라 등을 돌린 마지막 장에 있다가 칠 때 4~6번 장을 넘긴다.
+ * 독니 공격(fang)은 따로 받은 그림으로 그린다.
+ */
+export type StrikeTrack = 'spin' | 'turned';
+export const STRIKE_TRACKS: Readonly<Record<Exclude<MoveName, 'fang'>, StrikeTrack>> = {
+  spinLash: 'spin',
+  heavyChop: 'spin',
+  quickFlick: 'spin',
+  rearChop: 'turned',
+  quickFlick2: 'turned',
+};
+
+/** 1타 그림에서 판정이 시작되는 장(0부터). 그림을 그린 팀원이 5번 장부터로 정했다(2026-12-09). */
+export const STRIKE_HIT_INDEX = 4;
+
+/** name 동작을 1타 그림으로 그릴 때 그림을 넘기는 방식. 1타가 아닌 동작은 frames.attack1AllMoves를 켰을 때만 그린다. 그리지 않으면 null이다. */
+export function strikeTrack(frames: GameConfig['frames'], name: MoveName): StrikeTrack | null {
+  if (name === 'fang') return null;
+  if (name !== STRIKE_MOVE && !frames.attack1AllMoves) return null;
+  return STRIKE_TRACKS[name];
+}
+
+/** 동작이 칠 수 있게 되는 때(동작이 시작된 뒤 지난 시간, 초). 멈추는 자세(Move.hold) 뒤라면 멈추는 시간(auto.lashHoldSeconds)을 더한다(tori/moves.ts). */
+export function strikeStartOf(name: MoveName, config: GameConfig): number {
+  const move = MOVES[name];
+  const [start] = move.strike;
+  return move.hold !== undefined && start > move.hold ? start + Math.max(0, config.auto.lashHoldSeconds) : start;
+}
 
 /**
  * 1타 프레임 속 꼬리 끝과, 그 끝에서 꼬리를 따라 40px쯤 들어간 점(그림 px, 오른쪽을 칠 때의 그림). 꼬리 끝에 단 무기를 이 자리에 그린다(guardView.ts).
@@ -80,6 +114,73 @@ export const ATTACK1_TIPS: readonly FrameTailTip[] = [
   { tip: { x: 956, y: 15 }, back: { x: 916, y: 43 } },
 ];
 
+type Pair = readonly [number, number];
+
+function areaCut(area: readonly Pair[], tip: Pair, back: Pair): AreaCut {
+  return { area: area.map(([x, y]) => ({ x, y })), tip: { tip: { x: tip[0], y: tip[1] }, back: { x: back[0], y: back[1] } } };
+}
+
+/** 4~6번 장의 끊는 자리. 세 장은 몸과 꼬리가 같은 그림이다. 세 번째 자리는 가까운 뒷다리 위를 돌아간다. */
+const TURNED_CUTS: readonly AreaCut[] = [
+  areaCut([[718, 210], [672, 89], [630, 70], [630, 0], [1030, 0], [1030, 300], [740, 300]], [700, 166], [662, 180]),
+  areaCut([[644, 224], [597, 103], [575, 60], [575, 0], [1030, 0], [1030, 300], [660, 300]], [629, 190], [592, 205]),
+  areaCut([[570, 228], [530, 125], [515, 60], [515, 0], [1030, 0], [1030, 300], [660, 300], [640, 262], [590, 255]], [557, 200], [520, 214]),
+];
+
+/** 1번 장의 몸 아래로 뻗은 꼬리(첫 번째 자리). 뒷발이 꼬리에 닿아 있어 뒷발 아래를 지나지 않게 그렸다. */
+const TUCKED_BAND: readonly Pair[] = [[305, 328], [370, 328], [382, 350], [420, 352], [500, 358], [560, 362], [580, 372], [565, 395], [450, 418], [350, 422], [250, 422]];
+
+/** 2번 장의 칠 쪽 위로 뻗은 꼬리 */
+const RAISED_BAND: readonly Pair[] = [[540, 336], [590, 330], [650, 315], [700, 302], [750, 287], [800, 269], [840, 252], [875, 250], [875, 425]];
+
+/**
+ * 꼬리를 자른 뒤의 1타 프레임(2026-12-12). 장마다, 자른 횟수(1~3)마다 떨어져 나갈 자리(다각형, 그림 px)와 끊긴 꼬리 끝을 재 두었다.
+ * 걷기 프레임처럼 한 번 자를 때마다 꼬리 끝 쪽의 가시가 하나씩 함께 떨어진다. 다각형의 첫 변이 끊는 자리이고, 꼬리와 함께 떨어질
+ * 휘두른 자국까지 감싼다. 1~3번 장은 꼬리가 몸을 감거나 휘말려 있어 선 하나로는 몸을 남기고 꼬리만 끊을 수 없다(frameCut.ts의 CutArea).
+ * 끊긴 끝은 무기를 다는 자리이고, 끝에서 꼬리를 따라 40px 들어간 점과 짝이다. 그림을 다시 받으면 이 자리도 다시 잰다.
+ */
+export const ATTACK1_CUTS: readonly (readonly AreaCut[])[] = [
+  [
+    areaCut([[175, 395], [250, 330], ...TUCKED_BAND], [229, 346], [203, 316]),
+    areaCut([[160, 245], [232, 245], [268, 262], [272, 300], [250, 330], ...TUCKED_BAND, [175, 395], [150, 330]], [208, 244], [208, 204]),
+    areaCut([[305, 328], [342, 175], [342, 130], [110, 130], [110, 422], ...[...TUCKED_BAND].reverse().slice(0, -1)], [321, 268], [360, 278]),
+  ],
+  [
+    areaCut([[540, 425], ...RAISED_BAND], [538, 368], [498, 368]),
+    areaCut([[452, 405], [482, 333], ...RAISED_BAND, [452, 425]], [466, 369], [429, 353]),
+    areaCut([[370, 330], [395, 270], [440, 280], [470, 300], [482, 333], ...RAISED_BAND, [380, 425]], [381, 300], [344, 284]),
+  ],
+  [
+    areaCut([[706, 304], [660, 177], [668, 80], [885, 80], [885, 330], [720, 330]], [683, 246], [646, 260]),
+    areaCut([[602, 330], [597, 208], [660, 208], [668, 80], [885, 80], [885, 330]], [598, 269], [558, 271]),
+    areaCut([[525, 330], [522, 212], [660, 208], [668, 80], [885, 80], [885, 330]], [522, 271], [482, 272]),
+  ],
+  TURNED_CUTS,
+  TURNED_CUTS,
+  TURNED_CUTS,
+];
+
+/** 꼬리를 끊은 뒤에도 남길 몸 안의 한 점(그림 px). 장마다 몸통 가운데쯤이다. */
+const ATTACK1_SEEDS: readonly Point[] = [
+  { x: 430, y: 300 },
+  { x: 560, y: 230 },
+  { x: 420, y: 270 },
+  { x: 400, y: 250 },
+  { x: 400, y: 250 },
+  { x: 400, y: 250 },
+];
+
+/** cuts번 자른 꼬리를 index번째 1타 프레임에서 끊는 자리. 자르지 않았으면 0이고, 그 횟수의 자리가 없으면 null이다. */
+export function strikeCut(index: number, cuts: number): FrameCut | null {
+  if (cuts <= 0) return 0;
+  return ATTACK1_CUTS[index]?.[cuts - 1] ?? null;
+}
+
+/** index번째 1타 프레임에서 꼬리를 끊은 뒤에도 남길 몸 안의 점(그림 px) */
+export function strikeSeed(index: number): Point {
+  return ATTACK1_SEEDS[index] ?? ATTACK1_SEEDS[0];
+}
+
 /**
  * 1타 프레임 가운데 지금 보일 장(0부터). 동작이 시작된 뒤 지난 시간(elapsed, 초)으로 1초에 fps장씩 넘긴다.
  * 마지막 장까지 넘긴 뒤에는 몸이 칠 쪽을 등지고 있는 동안(backTurned) 마지막 장에 머물고, 다 넘겼고 몸이 되돌아섰으면 null이다.
@@ -94,11 +195,35 @@ export function strikeIndex(elapsed: number, fps: number, count: number, backTur
 }
 
 /**
- * 1타를 프레임으로 그릴지. 아니면 동작이 끝날 때까지 코드로 그린다. 1타 그림은 자르지 않은 꼬리뿐이라,
- * 꼬리를 자른 뒤에는 코드로 그린다(자른 꼬리의 1타를 어떻게 그릴지는 그림을 그린 팀원에게 물을 일이다, docs/art-spec.md).
+ * 1타 그림으로 그리는 동작에서 지금 보일 장(0부터). strikeIndex처럼 다 넘긴 뒤에는 몸이 칠 쪽을 등진 동안만 마지막 장에 머물고, 아니면 null이다.
+ * elapsed는 동작이 시작된 뒤 지난 시간, strikeAt은 그 동작이 칠 수 있게 되는 때(strikeStartOf)다.
+ * spin은 판정이 시작되는 장(STRIKE_HIT_INDEX)이 strikeAt에 오도록 그 앞의 장들을 고르게 늘이거나 줄이고, 그 뒤로는 1초에 fps장씩 넘긴다.
+ * 1타는 그 장이 원래 strikeAt에 와서 strikeIndex와 같다. turned는 strikeAt보다 한 장 앞의 때까지 마지막 장에 머물다가
+ * 판정이 시작되는 장의 앞 장부터 넘긴다. 4~6번 장은 몸과 꼬리가 같고 휘두른 자국만 달라, 등을 돌린 채 휘두르는 모습이 된다.
+ */
+export function strikeShown(track: StrikeTrack, elapsed: number, strikeAt: number, fps: number, count: number, backTurned: boolean): number | null {
+  const rate = Math.max(0, fps);
+  if (count <= 0 || rate === 0) return strikeIndex(elapsed, rate, count, backTurned);
+  const hit = Math.min(STRIKE_HIT_INDEX, count - 1);
+  if (track === 'turned') {
+    const index = hit + Math.floor((elapsed - strikeAt) * rate);
+    if (index < hit - 1) return count - 1;
+    if (index < count) return index;
+    return backTurned ? count - 1 : null;
+  }
+  const lead = hit / rate;
+  const time = elapsed >= strikeAt || strikeAt <= 0 ? lead + (elapsed - strikeAt) : (Math.max(0, elapsed) / strikeAt) * lead;
+  return strikeIndex(time, rate, count, backTurned);
+}
+
+/**
+ * 1타 그림으로 그릴지. 아니면 동작이 끝날 때까지 코드로 그린다. 꼬리를 잘랐으면 frames.cutTail이 켜져 있고
+ * 그 횟수의 끊는 자리(ATTACK1_CUTS)가 있을 때만 그림에서 꼬리를 끊어 그린다(2026-12-12). 전에는 자른 꼬리를 코드로 그려서,
+ * #2에서 꼬리를 자른 뒤로는 1타도 옛 그림으로 나왔다.
  */
 export function drawsStrike(frames: GameConfig['frames'], { manualTail, cuts }: FrameUse): boolean {
-  return frames.enabled && frames.attack1 && !manualTail && cuts === 0;
+  if (!frames.enabled || !frames.attack1 || manualTail) return false;
+  return cuts === 0 || (frames.cutTail && cuts <= ATTACK1_CUTS[0].length);
 }
 
 /**
@@ -527,12 +652,21 @@ function sourceOf(scene: Phaser.Scene, key: string): HTMLImageElement | HTMLCanv
   return source instanceof HTMLImageElement || source instanceof HTMLCanvasElement ? source : null;
 }
 
-/** 프레임에서 꼬리를 끊는 자리. 숫자는 세로선의 x(그림 px)이고 0이면 끊지 않는다. 독니 공격 프레임은 돌린 선을 쓴다(frameCut.ts의 CutLine). */
-export type FrameCut = number | CutLine;
+/** 다각형으로 끊는 자리(frameCut.ts의 CutArea)와 끊은 뒤의 꼬리 끝. 1타 프레임이 쓴다(ATTACK1_CUTS). */
+export interface AreaCut extends CutArea {
+  tip: FrameTailTip;
+}
+
+/**
+ * 프레임에서 꼬리를 끊는 자리. 숫자는 세로선의 x(그림 px)이고 0이면 끊지 않는다. 독니 공격 프레임은 돌린 선을 쓰고(frameCut.ts의 CutLine),
+ * 1타 프레임은 다각형을 쓴다(AreaCut).
+ */
+export type FrameCut = number | CutLine | AreaCut;
 
 /** 끊는 자리를 사본의 이름에 붙일 글. 끊지 않으면 null이다. */
 function cutKey(cut: FrameCut): string | null {
   if (typeof cut === 'number') return cut > 0 ? `${cut}` : null;
+  if ('area' in cut) return `area:${cut.area.map(({ x, y }) => `${x},${y}`).join(';')}`;
   return `${cut.x},${cut.y ?? 0},${cut.deg ?? 0}`;
 }
 
@@ -666,7 +800,7 @@ export class FrameSprite {
   }
 
   /**
-   * index번째 장을 place에 놓는다. cut이 0이 아니면 그 선(그림 px)에서 꼬리를 끊은 그림을 쓴다(cutLine, fangCut).
+   * index번째 장을 place에 놓는다. cut이 0이 아니면 그 자리(그림 px)에서 꼬리를 끊은 그림을 쓴다(cutLine, fangCut, strikeCut).
    * seed는 끊은 뒤에도 남길 몸 안의 한 점(그림 px)이다.
    */
   draw(index: number, place: FramePlace, detail: number, cut: FrameCut = 0, seed: Point = { x: 0, y: 0 }): void {
@@ -703,9 +837,11 @@ export class FrameSprite {
     this.shown = null;
   }
 
-  /** 재 둔 꼬리 끝(1타). 자르지 않은 꼬리의 것이라 잘랐으면 없다. 없으면 무기는 계산한 꼬리 끝에 붙는다(guardView.ts). */
+  /** 재 둔 꼬리 끝(1타). 다각형으로 끊었으면 끊긴 끝이다(ATTACK1_CUTS). 없으면 무기는 계산한 꼬리 끝에 붙는다(guardView.ts). */
   private fixedTip(index: number, cut: FrameCut): FrameTailTip | null {
-    return this.tips && cutKey(cut) === null ? (this.tips[index % Math.max(1, this.keys.length)] ?? null) : null;
+    if (!this.tips) return null;
+    if (cutKey(cut) === null) return this.tips[index % Math.max(1, this.keys.length)] ?? null;
+    return typeof cut === 'object' && 'area' in cut ? cut.tip : null;
   }
 
   /** 그림에서 잰 꼬리 끝(걷기). 꼬리를 끊은 그림이면 끊긴 자리다. */

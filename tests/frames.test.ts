@@ -5,6 +5,7 @@ import type { Point } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
 import {
+  ATTACK1_CUTS,
   ATTACK1_TIPS,
   cutLine,
   drawsFang,
@@ -25,9 +26,14 @@ import {
   placeFrame,
   placeStrike,
   STRIKE_MOVE,
+  strikeCut,
   strikeIndex,
+  strikeSeed,
+  strikeShown,
+  strikeStartOf,
+  strikeTrack,
 } from '../src/view/toriFrames';
-import { cutAway } from '../src/view/frameCut';
+import { cutAway, polygonMask } from '../src/view/frameCut';
 import { MOVES, WEAPON_MOVES } from '../src/config/moves';
 import { playSeconds } from '../src/tori/moves';
 import { AutoTail } from '../src/tori/controllers/autoTail';
@@ -374,18 +380,88 @@ describe('꼬리 공격 1타의 프레임', () => {
     expect(strikeIndex(0.2, fps, 0, true)).toBeNull();
   });
 
-  it('1타는 자르지 않은 꼬리일 때만 프레임으로 그리고, 끄거나 A 방식이면 코드로 그린다. 1타로 치는 무기는 맨꼬리와 덩굴을 끊는 무기다', () => {
+  it('1타 그림은 자른 꼬리도 세 번까지 그림에서 끊어 그리고, 끄거나 A 방식이면 코드로 그린다. 독니 공격 말고는 모든 꼬리 공격을 1타 그림으로 그린다', () => {
     const { frames } = DEFAULTS;
     expect(drawsStrike(frames, FULL_TAIL)).toBe(true);
-    // 자른 꼬리의 1타 그림은 없어 코드로 그린다
-    for (const cuts of [1, 2, 3]) expect(drawsStrike(frames, { manualTail: false, cuts }), String(cuts)).toBe(false);
+    // 꼬리를 자른 뒤에는 장마다 재 둔 자리에서 그림의 꼬리를 끊는다(2026-12-12). 전에는 코드로 그려 #2 뒤로 옛 그림이 나왔다
+    for (const cuts of [1, 2, 3]) expect(drawsStrike(frames, { manualTail: false, cuts }), String(cuts)).toBe(true);
+    expect(drawsStrike(frames, { manualTail: false, cuts: 4 })).toBe(false);
+    expect(drawsStrike({ ...frames, cutTail: false }, { manualTail: false, cuts: 1 })).toBe(false);
     expect(drawsStrike(frames, { manualTail: true, cuts: 0 })).toBe(false);
     expect(drawsStrike({ ...frames, attack1: false }, FULL_TAIL)).toBe(false);
     expect(drawsStrike({ ...frames, enabled: false }, FULL_TAIL)).toBe(false);
-    const strikers = Object.entries(WEAPON_MOVES)
-      .filter(([, move]) => move === STRIKE_MOVE)
-      .map(([weapon]) => weapon);
-    expect(strikers).toEqual(['bare', 'cutter']);
+    // 2타와 무기의 동작도 1타 그림으로 그린다. 독니 공격(숨은 무기)은 따로 받은 그림이 있다. 끄면 1타로 치는 맨꼬리와 덩굴을 끊는 무기만 그린다
+    const drawn = (all: boolean) =>
+      Object.entries(WEAPON_MOVES)
+        .filter(([, move]) => strikeTrack({ ...frames, attack1AllMoves: all }, move) !== null)
+        .map(([weapon]) => weapon);
+    expect(drawn(true)).toEqual(['bare', 'heavy', 'quick', 'cutter']);
+    expect(drawn(false)).toEqual(['bare', 'cutter']);
+    expect(strikeTrack(frames, STRIKE_MOVE)).toBe('spin');
+    expect(strikeTrack(frames, 'rearChop')).toBe('turned');
+    expect(strikeTrack({ ...frames, attack1AllMoves: false }, 'rearChop')).toBeNull();
+  });
+
+  it('2타와 무기의 동작도 판정이 시작되는 5번 장이 그 동작의 칠 수 있는 때에 오고, 등을 돌린 채 치는 동작은 등을 돌린 마지막 장에서 시작한다', () => {
+    const fps = 10;
+    // 1타는 원래의 장 넘기기와 같다
+    const lash = strikeStartOf('spinLash', DEFAULTS);
+    expect(lash).toBeCloseTo(MOVES.spinLash.strike[0] + DEFAULTS.auto.lashHoldSeconds, 9);
+    for (const t of [-0.05, 0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.75]) {
+      for (const back of [true, false]) expect(strikeShown('spin', t, lash, fps, 6, back), `${t} ${back}`).toBe(strikeIndex(t, fps, 6, back));
+    }
+    // 빠른 무기의 첫 타는 0.1초에 칠 수 있어 앞의 네 장을 0.1초 안에 넘기고, 그 뒤로는 1초에 fps장이다
+    const flick = strikeStartOf('quickFlick', DEFAULTS);
+    expect(flick).toBeCloseTo(MOVES.quickFlick.strike[0], 9);
+    expect(strikeShown('spin', 0.01, flick, fps, 6, false)).toBe(0);
+    expect(strikeShown('spin', 0.08, flick, fps, 6, false)).toBe(3);
+    expect(strikeShown('spin', flick + 0.01, flick, fps, 6, true)).toBe(4);
+    expect(strikeShown('spin', flick + 0.11, flick, fps, 6, true)).toBe(5);
+    expect(strikeShown('spin', flick + 0.3, flick, fps, 6, false)).toBeNull();
+    // 근접 강타 무기는 칠 수 있는 때가 1타와 같은 0.4초라 장도 1타와 같다
+    const heavy = strikeStartOf('heavyChop', DEFAULTS);
+    expect(strikeShown('spin', heavy + 0.01, heavy, fps, 6, true)).toBe(4);
+    // 2타는 등을 돌린 마지막 장에 있다가, 칠 수 있는 때의 한 장 앞부터 4~6번 장을 넘기고, 되돌아서면 평소의 프레임이다
+    const chop = strikeStartOf('rearChop', DEFAULTS);
+    expect(strikeShown('turned', 0, chop, fps, 6, true)).toBe(5);
+    expect(strikeShown('turned', chop - 0.05, chop, fps, 6, true)).toBe(3);
+    expect(strikeShown('turned', chop + 0.01, chop, fps, 6, true)).toBe(4);
+    expect(strikeShown('turned', chop + 0.11, chop, fps, 6, true)).toBe(5);
+    expect(strikeShown('turned', chop + 0.5, chop, fps, 6, true)).toBe(5);
+    expect(strikeShown('turned', chop + 0.5, chop, fps, 6, false)).toBeNull();
+  });
+
+  it('자른 꼬리를 끊는 자리는 장마다 세 번까지 있고, 자르지 않은 꼬리 끝을 덮고 몸 안의 점은 비키며, 자를수록 넓다', () => {
+    const { width, height } = STRIKE_CANVAS;
+    expect(ATTACK1_CUTS).toHaveLength(ATTACK1_TIPS.length);
+    ATTACK1_CUTS.forEach((cuts, index) => {
+      expect(cuts).toHaveLength(3);
+      expect(strikeCut(index, 0)).toBe(0);
+      expect(strikeCut(index, 4)).toBeNull();
+      const seed = strikeSeed(index);
+      const end = ATTACK1_TIPS[index].tip;
+      let previous = 0;
+      cuts.forEach((cut, k) => {
+        const name = `${index + 1}번 장 ${k + 1}번째`;
+        expect(strikeCut(index, k + 1)).toBe(cut);
+        const mask = polygonMask(cut.area, width, height);
+        expect(mask[seed.y * width + seed.x], name).toBe(0);
+        expect(mask[end.y * width + end.x], name).toBe(1);
+        const size = mask.reduce((sum, value) => sum + value, 0);
+        expect(size, name).toBeGreaterThan(previous);
+        previous = size;
+        // 끊긴 끝은 무기를 다는 자리라 그림 안에 있고, 꼬리를 따라 40px쯤 들어간 점과 짝이다
+        for (const point of [cut.tip.tip, cut.tip.back]) {
+          expect(point.x).toBeGreaterThanOrEqual(0);
+          expect(point.x).toBeLessThan(width);
+          expect(point.y).toBeGreaterThanOrEqual(0);
+          expect(point.y).toBeLessThan(height);
+        }
+        const gap = Math.hypot(cut.tip.tip.x - cut.tip.back.x, cut.tip.tip.y - cut.tip.back.y);
+        expect(gap, name).toBeGreaterThan(30);
+        expect(gap, name).toBeLessThan(50);
+      });
+    });
   });
 
   it('1타 그림은 걷기 그림과 같은 축척으로, 발 줄이 땅에 오고 숙이지 않으며, 왼쪽을 치면 뒤집힌다', () => {
@@ -447,6 +523,32 @@ describe('꼬리 공격 1타의 프레임', () => {
     expect(shown.length * FIXED_DT).toBeCloseTo(playSeconds(MOVES[STRIKE_MOVE], DEFAULTS), 1);
     // 판정은 그림을 그린 팀원이 정한 5번 장부터다(2026-12-09)
     expect(striking).toEqual(new Set([4, 5]));
+  });
+
+  it('1타에 이어 2타를 치면 2타도 1타 그림으로 그리고, 2타가 칠 수 있는 동안은 휘두른 자국이 있는 5번과 6번 장이다', () => {
+    const sim = new Simulation(cloneConfig(DEFAULTS), { ...room([ground(0, 12)]), spawn: { x: 6, y: -0.5 } }, 'B');
+    const input = createInputState();
+    for (let step = 0; step < 60; step += 1) sim.step(input);
+    const controller = sim.controller as AutoTail;
+    const shown: (number | null)[] = [];
+    const striking = new Set<number | null>();
+    for (let step = 0; step < 160; step += 1) {
+      // 1타의 이을 자리 전에 다시 누르면 2타로 넘어간다(config/moves.ts의 chain)
+      input.pressed.attack = step === 0 || step === 20;
+      sim.step(input);
+      const swing = controller.playing;
+      if (!swing) break;
+      if (swing.name !== 'rearChop') continue;
+      expect(strikeTrack(DEFAULTS.frames, swing.name)).toBe('turned');
+      const backTurned = sim.toriLook().turn * swing.side < 0;
+      const index = strikeShown('turned', swing.elapsed, strikeStartOf(swing.name, DEFAULTS), DEFAULTS.frames.attack1Fps, ATTACK1_TIPS.length, backTurned);
+      shown.push(index);
+      if (controller.swinging) striking.add(index);
+    }
+    const order = shown.filter((index, i) => i === 0 || index !== shown[i - 1]);
+    expect(order.slice(0, 4)).toEqual([5, 3, 4, 5]);
+    expect(striking.size).toBeGreaterThan(0);
+    for (const index of striking) expect([4, 5]).toContain(index);
   });
 });
 
@@ -585,6 +687,23 @@ describe('자른 꼬리를 프레임에서 지우기', () => {
     expect(at(erase, 3, 24)).toBe(1); // 따로 떨어진 점
     expect(at(erase, 45, 14)).toBe(0); // 몸통
     expect(cutAway(lizard(), W, H, { x: 0, strays }, SEED).some((v) => v === 1)).toBe(false);
+  });
+
+  it('다각형으로 끊으면 다각형 안의 보이는 픽셀과 그 때문에 몸에서 끊긴 조각을 지우고, 다각형 밖의 떨어진 점은 남긴다', () => {
+    // 꼬리(x 2~29)를 x 10~20에서 가로지르는 다각형. 다각형 밖이지만 몸에서 끊긴 꼬리 끝(x 2~9)과 말려 올라간 꼬리도 지운다
+    const area = [
+      { x: 10, y: 0 },
+      { x: 20, y: 0 },
+      { x: 20, y: 19 },
+      { x: 10, y: 19 },
+    ];
+    const erase = cutAway(lizard(), W, H, { area }, SEED);
+    expect([at(erase, 15, 14), at(erase, 3, 14), at(erase, 3, 5), at(erase, 8, 2)]).toEqual([1, 1, 1, 1]);
+    expect([at(erase, 25, 14), at(erase, 45, 14), at(erase, 31, 25), at(erase, 25, 27)]).toEqual([0, 0, 0, 0]);
+    expect(at(erase, 3, 24)).toBe(0); // 따로 떨어진 점
+    // 몸 안의 점이 다각형 안에 들거나 비어 있으면 아무것도 지우지 않는다
+    expect(cutAway(lizard(), W, H, { area }, { x: 15, y: 14 }).some((v) => v === 1)).toBe(false);
+    expect(cutAway(lizard(), W, H, { area }, { x: 58, y: 2 }).some((v) => v === 1)).toBe(false);
   });
 
   it('몸 안의 점이 비어 있거나 세로선이 그림 밖이면 아무것도 지우지 않는다', () => {

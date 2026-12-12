@@ -438,6 +438,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     landSeconds: number;
     tiltSeconds: number;
     attack1: boolean;
+    attack1AllMoves: boolean;
     attack1Fps: number;
     attack1CenterX: number;
     attack1FootY: number;
@@ -1026,8 +1027,11 @@ export const DEFAULTS: GameConfig = {
     // 꼬리 공격 1타(몸 돌려 후려치기, config/moves.ts의 spinLash)의 프레임 여섯 장(attack1-01~06.png). 2026-12-09 오후에 그린 팀원이
     // 오전의 세 장을 다시 그려 보냈다. 1번 장은 꼬리를 몸 아래로 감은 웅크림, 2번과 3번 장은 꼬리를 칠 쪽 위로 휘두르며 말아 올리는 모습,
     // 4~6번 장은 칠 쪽을 등지고 꼬리를 칠 쪽 위로 뻗은 모습이다(세 장의 몸과 꼬리는 같고 휘두른 자국만 다르다).
-    // 꼬리를 자른 뒤의 1타 그림은 없어서, 자른 뒤에는 예전처럼 코드로 그린다. 그림 속 꼬리 끝(무기를 다는 자리)은 view/toriFrames.ts의 ATTACK1_TIPS에 있다
+    // 꼬리를 자른 뒤에는 장마다 재 둔 자리에서 그림의 꼬리를 끊어 그린다(view/toriFrames.ts의 ATTACK1_CUTS, 2026-12-12). 자른 뒤의 1타 그림을 따로 받으면 그것으로 바꾼다. 그림 속 꼬리 끝(무기를 다는 자리)은 view/toriFrames.ts의 ATTACK1_TIPS에 있다
     attack1: true,
+    // 2타(rearChop), 근접 강타 무기(heavyChop), 빠른 무기(quickFlick, quickFlick2)도 1타 그림으로 그린다(2026-12-12). 이 동작들의 그림은
+    // 아직 받지 않아서, 끄면 예전처럼 코드로 그린다. 넘기는 방식은 view/toriFrames.ts의 STRIKE_TRACKS에 있다
+    attack1AllMoves: true,
     // 1타를 1초에 몇 장 넘기는지. 그림을 그린 팀원이 10으로 정했고, 판정은 5번 장(0.4~0.5초)부터라고 했다(2026-12-09, auto.lashHoldSeconds).
     // 동작과 함께 1타 빠르기 배율(auto.lashSpeed)만큼 빨리 넘어간다. 배율 1.2에서는 1초에 12장이고 5번 장은 0.33~0.42초다.
     // 여섯 장을 다 넘긴 뒤에는 몸이 칠 쪽을 등지고 있는 동안 마지막 장에 머문다(view/toriFrames.ts의 strikeIndex)
@@ -1413,6 +1417,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'frames.landSeconds': { label: '뛰고 내려앉을 때 옮기기 (초)', min: 0.02, max: 0.5, step: 0.01 },
   'frames.tiltSeconds': { label: '뛰고 내려앉을 때 돌기 (초)', min: 0.02, max: 1, step: 0.01 },
   'frames.attack1': { label: '1타 프레임 사용' },
+  'frames.attack1AllMoves': { label: '2타와 무기 공격도 1타 그림' },
   'frames.attack1Fps': { label: '1타 1초에 몇 장', min: 1, max: 30, step: 1 },
   'frames.attack1CenterX': { label: '1타 몸통 가운데 (그림 px)', min: 0, max: 1030, step: 1 },
   'frames.attack1FootY': { label: '1타 발 줄 (그림 px)', min: 0, max: 425, step: 1 },
