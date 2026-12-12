@@ -129,6 +129,19 @@ export class Guard {
     if (!swinging) this.open = true;
     if (!swinging || !this.open || this.wait > 0 || !touching) return null;
     this.open = false;
+    return this.take(damage, config, rules);
+  }
+
+  /**
+   * 날아온 표창에 맞았다(sim/shuriken.ts). 휘두름과 상관없이 맞고, 되때리기 간격은 꼬리와 함께 써서 붙어서 휘두를 때
+   * 꼬리와 표창이 두 번 치지 않는다. 쓰러졌거나 간격 안이면 null이다.
+   */
+  shot(damage: number, config: GameConfig, rules: HitRules = NO_RULES): GuardStrike {
+    if (this.phase === 'down' || this.wait > 0) return null;
+    return this.take(damage, config, rules);
+  }
+
+  private take(damage: number, config: GameConfig, rules: HitRules): GuardStrike {
     this.wait = config.duel.strikeCooldownSeconds;
     if (!this.exposed(config) && !rules.piercesArmor) {
       this.blocked = config.guard.blockFlashSeconds;
@@ -220,19 +233,45 @@ export class Guards {
     for (const guard of this.list) {
       if (guard.phase === 'down') continue;
       const touching = swinging && touches(guard.box);
-      const outcome = guard.strike(touching, swinging, damage, config, rules);
-      if (!outcome) continue;
-      const { left, right, top, bottom } = guard.box;
-      hit({ x: guard.data.facing > 0 ? right : left, y: (top + bottom) / 2 }, outcome, guard.data.facing);
-      if (outcome === 'blocked') {
-        this.emit('guard-block');
-        continue;
-      }
-      this.emit('guard-hit');
-      // 쓰러지면 벽이 사라진다
-      if (guard.blocking) continue;
-      if (!state.guardsDown.includes(guard.data.id)) state.guardsDown.push(guard.data.id);
-      this.emit('guard-down');
+      this.land(guard, guard.strike(touching, swinging, damage, config, rules), state, hit);
     }
   }
+
+  /**
+   * 날아가는 표창의 판정 네모(sim/shuriken.ts)가 서 있는 몬스터에 닿았는지 보고, 닿았으면 맞힌다. 닿은 몬스터가 있으면 true이고
+   * 표창은 거기서 멈춘다. 되때리기 간격 안이라 맞지 않아도 몸에 닿았으면 멈춘다. hit은 strike와 같다.
+   */
+  shoot(
+    box: Box,
+    damage: number,
+    state: GameState,
+    config: GameConfig,
+    hit: (at: Point, outcome: 'hit' | 'blocked', facing: number) => void,
+    rules: HitRules = NO_RULES,
+  ): boolean {
+    const guard = this.list.find((one) => one.phase !== 'down' && boxesMeet(one.box, box));
+    if (!guard) return false;
+    this.land(guard, guard.shot(damage, config, rules), state, hit);
+    return true;
+  }
+
+  private land(guard: Guard, outcome: GuardStrike, state: GameState, hit: (at: Point, outcome: 'hit' | 'blocked', facing: number) => void): void {
+    if (!outcome) return;
+    const { left, right, top, bottom } = guard.box;
+    hit({ x: guard.data.facing > 0 ? right : left, y: (top + bottom) / 2 }, outcome, guard.data.facing);
+    if (outcome === 'blocked') {
+      this.emit('guard-block');
+      return;
+    }
+    this.emit('guard-hit');
+    // 쓰러지면 벽이 사라진다
+    if (guard.blocking) return;
+    if (!state.guardsDown.includes(guard.data.id)) state.guardsDown.push(guard.data.id);
+    this.emit('guard-down');
+  }
+}
+
+/** 두 네모(방 좌표)가 겹치는지 */
+function boxesMeet(a: Box, b: Box): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }

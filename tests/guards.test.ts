@@ -50,9 +50,11 @@ function inFront(
   initial: Partial<GameState> = AFTER_CUT,
   room: RoomData = GI_SECTION,
   values: Partial<GameConfig['guard']> = {},
+  cutter: Partial<GameConfig['weaponCutter']> = {},
 ): Simulation {
   const config = cloneConfig(DEFAULTS);
   Object.assign(config.guard, values);
+  Object.assign(config.weaponCutter, cutter);
   const sim = new Simulation(config, room, 'B', initial);
   sim.enterRoom(room, { x: frontOf(guard) + guard.facing * distance, y: guard.y - 0.5 });
   return sim;
@@ -192,7 +194,9 @@ describe('경비 몬스터(묶음 거)', () => {
   for (const guard of [GUARD_1, GUARD_2])
     for (const weapon of [null, ...WEAPON_IDS].filter((kind) => !weaponStats(DEFAULTS, kind).piercesArmor)) {
       it(`${guard.id}: ${weapon ?? '맨꼬리'}로 다가가 공격만 연타하면 꼬리가 튕겨 체력이 그대로이고, 밀치기에 맞아 장면 입구로 돌아간다`, () => {
-        const sim = inFront(guard, 2, { ...AFTER_CUT, weapon }, NO_HAZARDS);
+        // 덩굴을 끊는 무기는 날아간 표창이 밀친 뒤 쉬는 몬스터를 맞힐 수 있어서(sim/shuriken.ts), 꼬리만 보려고 표창을 끄고 잰다.
+        // 표창을 켠 연타는 아래 "표창을 날려도" 테스트가 본다
+        const sim = inFront(guard, 2, { ...AFTER_CUT, weapon }, NO_HAZARDS, {}, { throwStar: false });
         const tally = mash(sim, guard);
         expect(tally).toMatchObject({ hits: 0, shoves: 1, backs: 1 });
         expect(tally.blocks).toBeGreaterThan(0);
@@ -203,6 +207,17 @@ describe('경비 몬스터(묶음 거)', () => {
         if (weapon === null) expect(mash(inFront(guard, 2, AFTER_CUT, NO_HAZARDS, { armor: false }), guard).hits).toBeGreaterThan(0);
       });
     }
+
+  // 2026-12-12 측정: 표창을 켜면 밀치기 직전에 날린 표창이 쉬는 몬스터를 한 번 맞히지만, 연타만으로는 밀쳐 나 장면 입구로 돌아간다
+  it('덩굴을 끊는 무기로 표창을 날려도 다가가 공격만 연타해서는 쓰러뜨리지 못하고 밀쳐 난다', () => {
+    for (const guard of [GUARD_1, GUARD_2]) {
+      const sim = inFront(guard, 2, { ...AFTER_CUT, weapon: 'cutter' }, NO_HAZARDS);
+      const tally = mash(sim, guard);
+      expect(tally).toMatchObject({ shoves: 1, backs: 1 });
+      expect(tally.hits).toBeLessThanOrEqual(1);
+      expect(sim.state.guardsDown).toEqual([]);
+    }
+  });
 
   it('근접 강타 무기는 방어구를 뚫어 연타가 튕기지 않고 들어가고, 2는 밀쳐 나지 않고 쓰러진다(weaponHeavy.piercesArmor를 끄면 튕긴다)', () => {
     for (const guard of [GUARD_1, GUARD_2]) {

@@ -158,6 +158,19 @@ export class Strikes {
     }
   }
 
+  /**
+   * 날아간 표창이 결투 상대에 닿았다(sim/shuriken.ts). 꼬리의 타와 되때리기 간격(duel.strikeCooldownSeconds)을 함께 써서,
+   * 붙어서 휘두를 때 꼬리와 표창이 한 번씩 두 번 치지 않는다. 간격 안이면 치지 않고 false다. 무기의 규칙(덩굴 줄 끊기 등)은 상대가 읽는다.
+   * fromX는 미는 쪽의 반대편이라, 표창이 날아가는 쪽으로 민다.
+   */
+  shoot(tori: Tori, foe: Opponent, damage: number, push: number, fromX: number, at: Point, step: number, { duel, hit }: GameConfig): boolean {
+    if ((this.cooldown.get(foe) ?? 0) > 0 || foe.defeated) return false;
+    const dealt = foe.hurt(damage, push, fromX, tori.weapon);
+    this.cooldown.set(foe, duel.strikeCooldownSeconds);
+    this.remember({ ...at, speed: hit.minSpeed, step, damage: dealt, strength: dealt / duel.maxDamage });
+    return true;
+  }
+
   /** 꼬리가 물건이나 상대 밖의 것(경비 몬스터)을 맞혔다. 타격 자국과 히트스톱이 이것을 본다. */
   mark(strike: Strike): void {
     this.remember(strike);

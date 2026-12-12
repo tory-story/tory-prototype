@@ -48,7 +48,10 @@ import { Room } from './roomBuilder';
 import type { SimObject } from './roomBuilder';
 import type { ScriptedEvent } from './scripted';
 import { boxesOverlap, fangBox, Strikes } from './strike';
-import type { Box } from './opponent';
+import { boxOverlaps } from './opponent';
+import type { Box, Opponent } from './opponent';
+import { Shurikens } from './shuriken';
+import type { StarHits } from './shuriken';
 
 /** 엔딩이 갈리는 결투를 이긴 뒤 이긴 뒤 대사를 띄울 때까지(초). 상대가 쓰러지는 것을 보여 준다. 자리값이다. */
 const OUTRO_DELAY_SECONDS = 1;
@@ -98,6 +101,8 @@ export class Simulation {
   tori!: Tori;
   controller!: TailController;
   strikes!: Strikes;
+  /** 날아가는 표창(덩굴을 끊는 무기, sim/shuriken.ts) */
+  readonly shurikens = new Shurikens();
   /** 남은 구간의 능력표 줄(PLAN 7.5). 남은 구간이 바뀌면 방을 다시 만들므로 그때 다시 읽는다. */
   abilities!: Abilities;
   /** 방을 다시 만들 때마다 1씩 커진다. 그리기 쪽은 이 값이 바뀌면 그림을 다시 만든다. */
@@ -466,6 +471,10 @@ export class Simulation {
     this.room.guards.strike(touches, swinging, power, this.state, config, guardMark, tori.weapon);
     this.room.breakables.tick();
     this.room.breakables.strike(touches, swinging, power, this.state, config, mark);
+    // 덩굴을 끊는 무기는 휘두르면 표창이 날아간다(PLAN 2.4, 11.10). 꼬리의 타를 본 뒤라, 붙어서 치면 꼬리가 먼저 맞고 표창은 멈추기만 한다
+    const side = this.controller instanceof AutoTail ? (this.controller.playing?.side ?? tori.facing) : tori.facing;
+    this.shurikens.launch(tori, command, side, config.weaponCutter);
+    this.shurikens.fly(this.world, config.weaponCutter, this.starHits(foes, power, mark));
     this.hitStop(config, tori.weapon);
     for (const duel of this.room.duels) duel.afterStep(tori, this.state);
     this.duelLines();
@@ -486,6 +495,42 @@ export class Simulation {
     else this.passExit();
     // 한 프레임에 여러 스텝이 돌아도 누른 순간은 한 번만 쓴다. 스텝이 돌지 않은 프레임의 입력은 다음까지 남는다.
     clearMomentary(input);
+  }
+
+  /**
+   * 날아가는 표창이 지나간 자리에서 닿는 것(sim/shuriken.ts). 날아오는 덩굴과 보스가 쏜 덩굴은 끊고 지나가고, 결투 상대와 보스,
+   * 서 있는 경비 몬스터에 닿으면 맞히고 멈춘다. 매달린 보스를 맞히면 무기의 규칙(cutsVines)대로 덩굴 줄이 한 번에 끊긴다(sim/opponent.ts의 hurt).
+   * 피해는 꼬리로 친 한 타의 상한에 starDamage와 power(능력표의 whipPower × 무기의 피해 배율)를 곱한 것이다.
+   * 경비 몬스터의 방어구에 튕겨도 토리는 밀려나지 않는다(멀리서 던졌다).
+   */
+  private starHits(foes: readonly Opponent[], power: number, mark: (at: Point) => void): StarHits {
+    const { config, tori } = this;
+    const { duel, weaponCutter } = config;
+    return (star, sweep) => {
+      const meets = (box: Box): boolean => boxesOverlap(sweep, box);
+      let cut = false;
+      const cutting = (box: Box): boolean => {
+        const met = meets(box);
+        cut ||= met;
+        return met;
+      };
+      for (const fight of this.room.duels) fight.cutVines(cutting);
+      this.room.hazards.cutVines(cutting);
+      const at = { x: star.x, y: star.y };
+      for (const foe of foes) {
+        if (foe.defeated || !boxOverlaps(foe.collider, sweep)) continue;
+        const push = Math.min(duel.maxPush, duel.strikePush * weaponCutter.starSpeed);
+        this.strikes.shoot(tori, foe, duel.maxDamage * weaponCutter.starDamage * power, push, star.x - star.direction, at, this.stepCount, config);
+        return 'stop';
+      }
+      const guardHit = (spot: Point, outcome: 'hit' | 'blocked'): void => {
+        if (outcome === 'hit') return mark(spot);
+        this.strikes.mark({ ...spot, speed: config.hit.minSpeed, step: this.stepCount, damage: 0, strength: config.guard.blockStrength });
+      };
+      const starPower = power * weaponCutter.starDamage;
+      if (this.room.guards.shoot(sweep, starPower, this.state, config, guardHit, tori.weapon)) return 'stop';
+      return cut ? 'pass' : null;
+    };
   }
 
   /**
@@ -513,6 +558,16 @@ export class Simulation {
   /** 지금 그릴 토리의 자세. 직전 스텝과 이번 스텝 사이를 보간한다. */
   toriLook(): ToriLook {
     return this.tori.look(this.config.view.interpolate ? this.stepper.alpha : 1);
+  }
+
+  /** 지금 그릴 날아가는 표창. 직전 스텝과 이번 스텝 사이를 보간한 가운데(파란 점)와 돈 각(라디안)이다. */
+  starLooks(): { x: number; y: number; angle: number }[] {
+    const alpha = this.config.view.interpolate ? this.stepper.alpha : 1;
+    return this.shurikens.stars.map(({ x, y, previousX, spin, previousSpin }) => ({
+      x: previousX + (x - previousX) * alpha,
+      y,
+      angle: previousSpin + (spin - previousSpin) * alpha,
+    }));
   }
 
   /** 지금 그릴 자세 */
@@ -834,6 +889,7 @@ export class Simulation {
     this.tori.applyAbilities(this.abilities);
     this.tori.weapon = weaponStats(config, state.weapon);
     this.strikes = new Strikes();
+    this.shurikens.clear();
     this.controller = createController(this.scheme);
     this.severed = [];
     this.dialogue = null;

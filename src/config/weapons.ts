@@ -92,12 +92,38 @@ export interface WeaponCommon {
   loseMostUsed: boolean;
 }
 
+/**
+ * 덩굴을 끊는 무기(표창)를 날리는 값(PLAN 2.4, 11.10의 [제안] 기본값). 꼬리를 휘두르면 꼬리 끝 높이에서 칠 쪽으로 곧게 날아가고,
+ * 결투 상대, 보스, 경비 몬스터에 닿거나 벽이나 땅에 닿으면 멈춘다. 날아가며 덩굴(날아오는 덩굴, 보스가 쏜 덩굴)을 끊고 지나가고,
+ * 매달린 보스를 맞히면 덩굴 줄을 한 번에 끊는다(cutsVines). 물리 엔진으로 날리지 않고 sim/shuriken.ts가 옮긴다. 모두 자리값이다.
+ */
+export interface ThrowParams {
+  /** 켜면 공격할 때 표창이 날아간다. 끄면 예전처럼 꼬리 끝의 표창으로만 친다. */
+  throwStar: boolean;
+  /** 초. 공격 동작의 칠 수 있는 구간(config/moves.ts의 strike)이 시작되고 이만큼 뒤에 날린다. 0이면 구간이 시작될 때다. */
+  throwDelay: number;
+  /** m/s. 날아가는 빠르기 */
+  starSpeed: number;
+  /** m. 이만큼 날아가면 사라진다 */
+  starRange: number;
+  /** 초. 한 번 날린 뒤 이 시간 안에 시작한 공격은 날리지 않고 꼬리로만 친다 */
+  starCooldown: number;
+  /** 맞힌 상대에게 주는 피해. 꼬리로 친 한 타의 상한(duel.maxDamage)에 곱하고, 꼬리처럼 무기의 피해 배율(damage)과 능력표의 whipPower를 더 곱한다 */
+  starDamage: number;
+  /** m. 판정 네모의 반폭. 그림의 긴 변(0.3m)의 절반이다 */
+  starRadius: number;
+  /** 1초에 도는 바퀴 수. 그림만 돈다 */
+  starSpin: number;
+  /** 켜면 표창이 날아가는 동안 꼬리 끝에 표창을 그리지 않는다 */
+  starHidesTip: boolean;
+}
+
 export interface WeaponGroups {
   weapon: WeaponCommon;
   weaponHidden: WeaponParams;
   weaponHeavy: WeaponParams;
   weaponQuick: WeaponParams;
-  weaponCutter: WeaponParams;
+  weaponCutter: WeaponParams & ThrowParams;
 }
 
 /** 무기마다의 설정 묶음 이름 */
@@ -168,8 +194,27 @@ export const WEAPON_DEFAULTS: WeaponGroups = {
     poisonDamage: 3,
     color: 0x9dff5c,
   },
-  // 2단계에서 바꾸지 않는다. 히트스톱은 2단계 전에 맨꼬리의 0.05초에 피해 배율을 곱해 멈추던 0.06초 그대로다
-  weaponCutter: { damage: 1.2, reach: 0.2, speed: 1, cutsVines: true, hitStop: 0.06, ...NO_RULES, color: 0x5ad8ff },
+  // 2단계에서 바꾸지 않는다. 히트스톱은 2단계 전에 맨꼬리의 0.05초에 피해 배율을 곱해 멈추던 0.06초 그대로다.
+  // 2026-12-12에 PLAN 11.10의 기본값대로 표창을 날리게 했다(ThrowParams). 빠르기 14m/s면 6m를 0.43초에 간다.
+  // 간격 0.4초는 1타의 구간이 시작되고 이어 친 2타의 구간이 시작되기까지(0.47초)보다 짧아 1타와 2타가 한 번씩 날린다
+  weaponCutter: {
+    damage: 1.2,
+    reach: 0.2,
+    speed: 1,
+    cutsVines: true,
+    hitStop: 0.06,
+    ...NO_RULES,
+    color: 0x5ad8ff,
+    throwStar: true,
+    throwDelay: 0,
+    starSpeed: 14,
+    starRange: 6,
+    starCooldown: 0.4,
+    starDamage: 1,
+    starRadius: 0.15,
+    starSpin: 3,
+    starHidesTip: true,
+  },
 };
 
 /** 맨꼬리. 값을 바꾸지 않는 기준이다. 히트스톱은 auto.hitStopSeconds를 쓴다(weaponStats). */
@@ -219,6 +264,15 @@ export const WEAPON_META: Record<string, ParamMeta> = {
   ...prefixed('weaponHeavy', PARAMS_META),
   ...prefixed('weaponQuick', PARAMS_META),
   ...prefixed('weaponCutter', PARAMS_META),
+  'weaponCutter.throwStar': { label: '휘두르면 표창 날리기' },
+  'weaponCutter.throwDelay': { label: '표창 날리는 때 (치기 시작 뒤 초)', min: 0, max: 0.4, step: 0.01 },
+  'weaponCutter.starSpeed': { label: '표창 날아가는 빠르기 (m/s)', min: 2, max: 40, step: 0.5 },
+  'weaponCutter.starRange': { label: '표창 날아가는 거리 (m)', min: 1, max: 15, step: 0.1 },
+  'weaponCutter.starCooldown': { label: '표창 다시 날리는 간격 (초)', min: 0, max: 3, step: 0.05 },
+  'weaponCutter.starDamage': { label: '표창 피해 (꼬리 한 타에 곱함)', min: 0, max: 3, step: 0.05 },
+  'weaponCutter.starRadius': { label: '표창 맞는 크기 반폭 (m)', min: 0.03, max: 0.5, step: 0.01 },
+  'weaponCutter.starSpin': { label: '표창 도는 빠르기 (바퀴/초)', min: 0, max: 10, step: 0.5 },
+  'weaponCutter.starHidesTip': { label: '날아가는 동안 꼬리 끝 표창 숨기기' },
 };
 
 /** 튜닝 패널의 묶음 이름. 패널은 개발 도구라 PLAN 2.4의 이름을 쓴다. */
