@@ -25,6 +25,8 @@ export const MAP_VIEW = {
   toriDot: 12,
   previewDot: 10,
   markerSize: 10,
+  /** 땅에 놓인 무기 그림의 높이(px). 받은 무기 그림이 있는 무기만 그림을 띄운다(view/weaponArt.ts) */
+  weaponIcon: 26,
   /** 장면 번호 이름표의 글자 크기(px)와, 누를 수 있는 범위를 글자 둘레로 넓히는 폭(px) */
   sceneLabelSize: 18,
   sceneLabelPad: 6,
@@ -51,6 +53,7 @@ export const MAP_VIEW = {
     spawn: 0xffe066,
     checkpoint: 0xff9f43,
     scene: 0x9fd8ff,
+    weapon: 0xb48cff,
     preview: 0xffffff,
   },
 } as const;

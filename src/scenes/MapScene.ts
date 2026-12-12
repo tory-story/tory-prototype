@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
 import { PPM } from '../config/defaults';
 import { MAP_VIEW } from '../config/mapView';
+import type { WeaponId } from '../config/weapons';
 import { addressAt, cutLinks, fixed2, layoutSheet, roomAt, roomName, sheetBounds, sheetRect, standSpot, toSheet } from '../rooms/mapSheet';
 import type { Rect, SheetRoom, StandBody } from '../rooms/mapSheet';
 import { findRoom } from '../rooms/rooms';
 import type { Point, RoomData } from '../rooms/rooms';
 import { queueBackdrops, releaseUnusedBackdrops } from '../view/backdrops';
+import { WEAPON_ART } from '../view/weaponArt';
 
 /** RoomScene이 전체 맵 보기를 열 때 넘기는 것 */
 export interface MapSceneData {
@@ -15,6 +17,8 @@ export interface MapSceneData {
   current: { room: number; torso: Point };
   /** 회귀하면 서는 방과 장면(체크포인트). 저장 지점을 지나기 전이면 scene이 null이다. */
   checkpoint: { room: number; scene: number | null };
+  /** 방마다 땅에 놓인 무기(발밑 가운데, 방 좌표)와 토리가 꼬리 끝에 단 무기(sim/weapons.ts의 groundWeapons, 상태의 weapon) */
+  weapons: { lying: readonly { room: number; kind: WeaponId; at: Point }[]; held: string | null };
   body: StandBody;
   /** 땅을 누르면 그 방의 발밑 자리(spot)를 넘긴다. RoomScene이 맵 보기를 닫고 토리를 옮긴다. */
   teleport(room: number, spot: Point): void;
@@ -52,6 +56,8 @@ export class MapScene extends Phaser.Scene {
   private images: { image: Phaser.GameObjects.Image; entry: SheetRoom; rect: Rect }[] = [];
   /** line은 그림의 왼쪽 위에서 몇 줄 아래에 놓는지다. scene이 있으면 누를 수 있는 장면 번호 이름표다. */
   private labels: { text: Phaser.GameObjects.Text; at: Point; above: boolean; line?: number; scene?: { room: number; number: number } }[] = [];
+  /** 무기 자리. at은 발밑 가운데(시트 좌표)이고, 무기 그림은 그 위에, 이름표는 그림 위에 놓는다. held면 토리가 단 무기라 토리 옆에 이름표만 놓는다. */
+  private weaponMarks: { at: Point; icon: Phaser.GameObjects.Image | null; text: Phaser.GameObjects.Text; held: boolean }[] = [];
   private still!: Phaser.GameObjects.Graphics;
   private moving!: Phaser.GameObjects.Graphics;
   private readout!: Phaser.GameObjects.Text;
@@ -67,6 +73,7 @@ export class MapScene extends Phaser.Scene {
     this.keepRoom = data.current.room;
     this.images = [];
     this.labels = [];
+    this.weaponMarks = [];
     this.press = null;
     this.pointer = null;
     const { width, height } = this.scale;
@@ -78,6 +85,7 @@ export class MapScene extends Phaser.Scene {
     this.still = this.add.graphics().setDepth(0);
     this.moving = this.add.graphics().setDepth(20);
     this.addLabels();
+    this.addWeapons();
     this.readout = this.text('', MAP_VIEW.readoutSize).setPosition(12 * this.unit, 10 * this.unit).setDepth(30);
     this.addHint();
     this.addLegend();
@@ -172,6 +180,24 @@ export class MapScene extends Phaser.Scene {
     for (const { text } of this.labels) text.setDepth(10);
   }
 
+  /** 땅에 놓인 무기마다 무기 그림(받은 것만)과 이름표(코드의 식별자), 토리가 단 무기의 이름표(2026-12-12 사용자 요청). */
+  private addWeapons(): void {
+    const { lying, held } = this.opened.weapons;
+    for (const { room, kind, at } of lying) {
+      const entry = this.layout.find((e) => e.room.number === room);
+      if (!entry) continue;
+      const art = WEAPON_ART[kind];
+      const icon = art && this.textures.exists(art.key) ? this.add.image(0, 0, art.key).setOrigin(0.5, 1).setDepth(9) : null;
+      const text = this.text(kind, MAP_VIEW.labelSize, css(C.weapon)).setOrigin(0.5, 1).setDepth(10);
+      this.weaponMarks.push({ at: toSheet(entry, at), icon, text, held: false });
+    }
+    const here = this.layout.find((e) => e.room.number === this.opened.current.room);
+    if (held && here) {
+      const text = this.text(held, MAP_VIEW.labelSize, css(C.weapon)).setOrigin(0, 0.5).setDepth(10);
+      this.weaponMarks.push({ at: toSheet(here, this.opened.current.torso), icon: null, text, held: true });
+    }
+  }
+
   private addHint(): void {
     const { width, height } = this.scale;
     const hint = this.text('휠  확대와 축소     끌기  화면 옮기기     땅 클릭  순간이동     #번호 클릭  장면 건너뛰기     M 또는 Esc  닫기', MAP_VIEW.hintSize);
@@ -190,6 +216,7 @@ export class MapScene extends Phaser.Scene {
       [C.spawn, '시작 자리', 'dot'],
       [C.scene, '장면 입구', 'dot'],
       [C.checkpoint, '저장 지점', 'dot'],
+      [C.weapon, '무기 자리', 'dot'],
     ];
     const u = this.unit;
     const g = this.add.graphics().setDepth(30);
@@ -217,6 +244,16 @@ export class MapScene extends Phaser.Scene {
     for (const { text, at, above, line = 0 } of this.labels) {
       const p = this.toScreen(at);
       text.setOrigin(0, above ? 1 : 0).setPosition(p.x + 4 * this.unit, p.y + (above ? -2 : 4 + line * MAP_VIEW.labelSize * 1.4) * this.unit);
+    }
+    for (const { at, icon, text, held } of this.weaponMarks) {
+      const p = this.toScreen(at);
+      if (held) {
+        text.setPosition(p.x + (MAP_VIEW.toriDot / 2 + 6) * this.unit, p.y);
+        continue;
+      }
+      const iconHeight = icon ? MAP_VIEW.weaponIcon * this.unit : 0;
+      icon?.setPosition(p.x, p.y - 6 * this.unit).setDisplaySize((icon.width / icon.height) * iconHeight, iconHeight);
+      text.setPosition(p.x, p.y - iconHeight - 8 * this.unit);
     }
     const g = this.still.clear();
     for (const entry of this.layout) this.drawRoom(g, entry);
@@ -302,6 +339,12 @@ export class MapScene extends Phaser.Scene {
         if (current) g.fillStyle(C.checkpoint).fillPath();
         g.strokePath();
       }
+    }
+    for (const { at, held } of this.weaponMarks) {
+      if (held) continue;
+      const p = this.toScreen(at);
+      g.fillStyle(0x000000).fillCircle(p.x, p.y, size + u);
+      g.fillStyle(C.weapon).fillCircle(p.x, p.y, size);
     }
     const here = this.layout.find((e) => e.room.number === this.opened.current.room);
     if (here) {

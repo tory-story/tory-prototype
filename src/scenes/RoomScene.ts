@@ -14,6 +14,7 @@ import { clampViewX, SceneChange } from '../rooms/sceneCuts';
 import { confineView, viewAreas } from '../rooms/viewAreas';
 import { WALL_WIDTH } from '../sim/duel';
 import { Simulation } from '../sim/simulation';
+import { groundWeapons } from '../sim/weapons';
 import { Hud, scoreboardFor } from '../ui/hud';
 import { TuningPanel } from '../ui/tuningPanel';
 import { queueBackdrops, releaseBackdrops } from '../view/backdrops';
@@ -350,10 +351,16 @@ export class RoomScene extends Phaser.Scene {
     this.reader.clear();
     this.hud.setMapOpen(true);
     const start = roomByNumber(DEFAULT_ROOM);
+    const rooms = [start, ...ROOMS.filter((room) => room !== start)];
+    const { state } = this.sim;
     const data: MapSceneData = {
-      rooms: [start, ...ROOMS.filter((room) => room !== start)],
+      rooms,
       current: { room: this.sim.roomData.number, torso: { ...this.sim.tori.position } },
       checkpoint: { room: this.sim.checkpoint.timeline.room, scene: this.sim.savedScene },
+      weapons: {
+        lying: rooms.flatMap((room) => groundWeapons(room, state).map(({ kind, x, y }) => ({ room: room.number, kind, at: { x, y } }))),
+        held: state.weapon,
+      },
       body: mapStandBody(this.session.config),
       teleport: (room, spot) => this.teleport(room, spot),
       skipToScene: (room, scene) => this.skipToScene(room, scene),
