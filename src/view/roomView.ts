@@ -173,6 +173,12 @@ function drawBranches(scene: Phaser.Scene, { branches }: RoomData): Phaser.GameO
   return g;
 }
 
+/**
+ * 디자인 담당의 그림에 그려진 검은 땅의 색. 그림에 끊긴 길을 팀이 이어 달라고 한 땅(look 'black')을 이 색으로 칠해 이음매가 보이지 않게 한다.
+ * 실루엣 색(SILHOUETTE.ground, 0x0a0d0b)은 그림의 검정(#5 바닥에서 잰 값 0x000000) 옆에서 조금 밝게 보인다(2026-12-12).
+ */
+const PICTURE_BLACK = 0x000000;
+
 /** pictureDrawn이면 배경 그림에 그려진 땅(look 'picture')은 칠하지 않고 그림이 보이게 둔다 */
 function drawTerrain(
   scene: Phaser.Scene,
@@ -187,7 +193,7 @@ function drawTerrain(
       drawTemporary(g, points);
       continue;
     }
-    g.fillStyle(colors[surface]);
+    g.fillStyle(pictureDrawn && look === 'black' ? PICTURE_BLACK : colors[surface]);
     tracePolygon(g, points);
     g.fillPath();
   }

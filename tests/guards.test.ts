@@ -450,6 +450,16 @@ describe('무기(묶음 거)', () => {
     expect(arrivalState(GI_SECTION, 6, FULL)).toMatchObject({ weapon: 'heavy', weaponSpots: { hidden: { room: 5, x: heavy.x, y: heavy.y } } });
   });
 
+  it('#5의 근접 강타 무기는 긴 발판으로 오르는 둘째 임시 계단 위에 있어, 왼쪽에서 오는 토리가 경비 몬스터 1보다 먼저 닿는다(2026-12-12)', () => {
+    const heavy = weaponAt('heavy');
+    const guard = (GI_SECTION.guards ?? []).find(({ id }) => id === 'scene-5-guard');
+    if (!guard) throw new Error('경비 몬스터 1이 없다');
+    expect(heavy.x).toBeLessThan(guard.x - guard.width / 2);
+    // 등이 달린 방 바닥(738)보다 위이고 몬스터가 선 긴 발판(206)보다 아래인 칸이다
+    expect(heavy.y).toBeLessThan(738 / 150);
+    expect(heavy.y).toBeGreaterThan(206 / 150);
+  });
+
   it('무기 앞에서 E를 누르면 달고, 달고 있던 것이 그 자리에 놓인다. 놓인 것을 다시 집으면 바꿔 단다', () => {
     const heavy = weaponAt('heavy');
     const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', { ...AFTER_CUT, weapon: 'hidden' });

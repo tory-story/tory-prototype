@@ -90,16 +90,6 @@ class Walker {
   }
 }
 
-/**
- * 아래 그림의 계단(8115~8459, 1958~2215의 위쪽 칸이나 2300 밑의 아래쪽 칸)에 서 있는지. 구멍으로 떨어질 때 오른쪽 키를 누르고 있으면
- * 구멍 안의 맨 위 발판(915)과 그 아래 발판(1090)을 디디고 걸어 나가 계단 위쪽 칸(오른쪽 벽 앞)에 선다. 구멍 안 맨 아래 발판(7716~7990,
- * 2067)에 선 것은 넣지 않는다.
- */
-function onLowerStairs(run: Walker): boolean {
-  const { x, y } = run.center;
-  return run.sim.tori.grounded && ((x > m(8100) && y > m(1900)) || y > m(2300));
-}
-
 /** 방의 땅만 담은 월드. 첫 스텝 전에도 잡히게 콜라이더마다 쏜다(known-issues 32번). */
 function terrainColliders(roomData: RoomData): RAPIER.Collider[] {
   const world = new RAPIER.World({ x: 0, y: 9.81 });
@@ -191,40 +181,23 @@ describe('기 구간(방 5)', () => {
     expect(run.center.y).toBeLessThan(m(690));
   });
 
-  it('정해 둔 입력으로 가운데 복도 셋을 지나 등이 달린 방 바닥의 구멍 앞에 닿는다', () => {
+  it('정해 둔 입력으로 가운데 복도 셋을 지나 등이 달린 방 바닥의 오른쪽 끝에 닿는다. 바닥의 구멍은 2026-12-12에 메워 떨어지지 않는다', () => {
     const run = new Walker({ ...WAY, spawn: { x: m(-1554), y: m(669) - 0.5 } }, DOOR_OPEN);
-    expect(run.walk(1, 30, () => run.center.x >= m(7050))).toBe(true);
+    // 메운 자리(7200~8000)와 그 둘레를 지나는 동안 몸이 가장 낮았던 높이
+    let lowest = -Infinity;
+    const reached = run.walk(1, 40, () => {
+      if (run.center.x > m(7100)) lowest = Math.max(lowest, run.center.y);
+      return run.center.x >= m(8350);
+    });
+    expect(reached).toBe(true);
     expect(run.center.y).toBeLessThan(m(738));
     expect(run.center.y).toBeGreaterThan(m(738) - 1);
+    expect(lowest).toBeLessThan(m(738));
   });
 
   it('정해 둔 입력으로 임시 계단과 긴 발판, 세로 통로를 올라 위층 복도에 닿는다', () => {
     const run = new Walker({ ...WAY, spawn: { x: m(4200), y: m(719) - 0.5 } });
     climbShaft(run);
-  });
-
-  it('등이 달린 방 바닥의 구멍으로 내려가 아래 그림의 계단과 턱을 지나 폐품 방 끝까지 가고, 임시 발판으로 등이 달린 방 바닥의 왼쪽에 돌아온다', () => {
-    const run = new Walker({ ...WAY, spawn: { x: m(7000), y: m(738) - 0.5 } });
-    // 구멍으로 걸어 들어가면 구멍 안의 임시 발판을 디디고 떨어져 아래 그림의 계단에 내려선다(onLowerStairs)
-    expect(run.walk(1, 6, () => onLowerStairs(run))).toBe(true);
-    // 왼쪽으로 걸으면 계단과 턱을 내려가고, 턱 끝에서 폐품 방 쪽 임시 발판을 거쳐 폐품 방 바닥에 내려서 폐품 더미를 오른다
-    expect(walkJumping(run, -1, 40, () => run.center.x < m(4700))).toBe(true);
-    expect(run.center.y).toBeGreaterThan(m(3440));
-    expect(run.center.y).toBeLessThan(m(3825));
-    // 돌아오기: 폐품 방 바닥을 오른쪽으로 걸어 아래 그림의 바닥 턱(0.85m) 1.0m 앞에서 뛰어 오르고, 돌아서서 두 줄 발판을 올라 턱에 선다.
-    // 턱 0.71m 앞에서는 머리가 턱에 닿아 더 다가서지 못한다.
-    expect(run.walk(1, 6, () => run.center.x > m(6300))).toBe(true);
-    run.input.moveX = 0;
-    climbRoute(run, [LOWER_GROUND, ...LOWER_TO_LEDGE], LOWER_GROUND.left - 1.0);
-    // 턱에서 오른쪽으로 걸으며 막힐 때마다 뛰어 계단 윗부분(8115~8215)까지 오른다. 걸음의 탄력으로 한 칸 더 올랐으면 한 칸 내려온다.
-    expect(walkJumping(run, 1, 20, () => run.center.x >= m(8135))).toBe(true);
-    run.walk(0, 0.5, () => false);
-    expect(run.walk(-1, 2, () => run.center.x <= m(8185))).toBe(true);
-    // 구멍 안의 두 줄 발판을 올라 등이 달린 방 바닥의 왼쪽 끝에 선다. 이 사다리는 발판 끝 0.4m 앞에서 뛴다.
-    climbRoute(run, HOLE_UP, m(8115) + 0.2, {}, 0.4);
-    expect(run.center.x).toBeLessThan(m(7226));
-    expect(run.center.y).toBeLessThan(m(738));
-    expect(run.center.y).toBeGreaterThan(m(738) - 1);
   });
 
   // 사람이 하듯 지나간다(2026-12-03). 위 테스트들은 뛰기 전에 멈춰 서고 물러서서 도움닫기하지만, 사람은 방향 키를 누른 채 달리다가
@@ -335,55 +308,6 @@ describe('기 구간(방 5)', () => {
         expect({ lead, release, roof: run.walk(1, 5, () => run.center.x > m(3100) && run.center.y < m(-3238)) }).toEqual({ lead, release, roof: true });
       }
     }
-  });
-
-  it('구멍으로 걸어 내려가 폐품 방 바닥에 닿는다: 방향 키만 누르고, 막히면 뛴다', () => {
-    const run = new Walker({ ...WAY, spawn: { x: m(7000), y: m(738) - 0.5 } });
-    expect(run.walk(1, 6, () => onLowerStairs(run))).toBe(true);
-    expect(walkJumping(run, -1, 40, () => run.center.x < m(6400) && run.center.y > m(3825) - 1)).toBe(true);
-  });
-
-  it('폐품 방 바닥에서 다시 올라와 등이 달린 방 바닥의 왼쪽을 거쳐 긴 발판에 오른다: 방향 키를 누른 채 발판 끝 가까이에서 뛰거나 막히면 뛴다', () => {
-    for (const [lead, release] of LEADS.flatMap((lead) => [[lead, true], [lead, false]] as const)) {
-      const run = new Walker({ ...WAY, spawn: { x: m(5200), y: m(3825) - 0.5 } });
-      // 폐품 방 바닥에서 아래 그림의 바닥 턱(0.85m)에 막히면 뛰어 오르고, 돌아서서 바닥 끝에서 첫 발판으로 뛴다
-      runRoute(run, [box(4880, 6768, 3825), LOWER_GROUND, ...LOWER_TO_LEDGE], lead, release);
-      // 턱에서 오른쪽으로 걸으며 막힐 때마다 뛰어 계단 윗부분(8115~8215)까지 오른다. 걸음의 탄력으로 한 칸 더 올랐으면 한 칸 내려온다.
-      expect({ lead, stairs: walkJumping(run, 1, 20, () => run.center.x >= m(8135)) }).toEqual({ lead, stairs: true });
-      run.walk(0, 0.5, () => false);
-      run.walk(-1, 2, () => run.center.x <= m(8185));
-      // 계단 칸의 끝에서 구멍 안의 첫 발판으로 뛰고, 두 줄 발판을 올라 등이 달린 방 바닥의 왼쪽 끝에 선다
-      runRoute(run, [box(8115, 8215, 2215), ...HOLE_UP], lead, release);
-      // 바닥을 왼쪽으로 달려 임시 계단의 첫 칸 오른쪽 끝 1.5m 앞에서 뛰고, 둘째 칸을 거쳐 긴 발판에 오른다
-      expect({ lead, floor: run.walk(-1, 6, () => run.center.x < m(5600)) }).toEqual({ lead, floor: true });
-      expect({ lead, release, first: leap(run, SHAFT_ROUTE[0], SHAFT_ROUTE[0].right + 1.5, -1, release) }).toEqual({ lead, release, first: true });
-      runRoute(run, SHAFT_ROUTE.slice(0, 3), lead, release);
-    }
-  });
-
-  it('아래 그림과 폐품 방의 어느 발판에서도 왼쪽으로 걸으면 폐품 방 바닥에 닿는다', () => {
-    // 계단 위 끝과 가운데, 턱, 구멍 안의 두 줄 발판, 아래 그림의 바닥, 폐품 방 쪽 임시 발판
-    const spots = [
-      [8430, 1958], [7980, 2370], [7100, 2700], [7326, 1904], [7896, 1416], [7896, 1090], [7370, 915],
-      [7300, 3698], [6900, 3698], [6378, 3532], [5808, 3366], [6378, 2866],
-    ];
-    // 왼쪽으로 걷거나, 오른쪽 끝에서 한 번 떨어진 뒤 왼쪽으로 걷는다(구멍 안의 맨 위 발판에서 왼쪽으로 가면 등이 달린 방 바닥으로 올라선다)
-    const reachesJunk = (x: number, top: number, dropRightFirst: boolean): boolean => {
-      const run = new Walker({ ...WAY, spawn: { x: m(x), y: m(top) - 0.5 } });
-      if (dropRightFirst) run.walk(1, 3, () => run.center.y > m(top));
-      return walkJumping(run, -1, 40, () => run.center.x < m(6400) && run.center.y > m(3825) - 1);
-    };
-    for (const [x, top] of spots) {
-      const down = reachesJunk(x, top, false) || reachesJunk(x, top, true);
-      expect({ x, top, down }).toEqual({ x, top, down: true });
-    }
-  });
-
-  it('아래 그림의 바닥에서 오른쪽으로 걸으면 뛰지 않고 계단 밑을 지나 오른쪽 벽 앞까지 간다', () => {
-    // 계단은 칸마다 한 칸 아래 칸의 윗면 밑 0.2m까지만 채워, 그림처럼 트인 계단 밑으로 바닥이 이어진다(2026-12-03, known-issues 54번)
-    const run = new Walker({ ...WAY, spawn: { x: m(6900), y: m(3698) - 0.5 } });
-    expect(run.walk(1, 6, () => run.center.x > m(8300))).toBe(true);
-    expect(run.center.y).toBeGreaterThan(m(3698) - 1);
   });
 
   it('세로 통로 왼쪽 위 방의 지붕 끝에서 위층 왼쪽 끝 방에 들어가 끝까지 가고, 임시 발판으로 지붕에 돌아온다', () => {
@@ -686,22 +610,6 @@ function climbShaft(run: Walker): void {
 
 /** 큰 기계가 있는 복도의 바닥에서 윗부분으로 오르는 임시 발판 10개(왼쪽 줄부터 번갈아) */
 const GIANT_UP = [547, 375, 203, 31, -141, -313, -485, -657, -829, -1001].map((top, i) => (i % 2 === 0 ? box(2460, 2820, top) : box(3030, 3390, top)));
-
-/** 아래 그림의 바닥. 폐품 방 바닥에서 0.85m 높은 턱이다. */
-const LOWER_GROUND = box(6768, 8459, 3698);
-
-/** 아래 그림의 바닥 끝에서 턱으로 오르는 길. 폐품 방 쪽 임시 발판 5개를 두 줄로 번갈아 올라 턱의 왼쪽 끝으로 뛴다. */
-const LOWER_TO_LEDGE = [
-  box(6198, 6558, 3532), box(5628, 5988, 3366), box(6198, 6558, 3199), box(5628, 5988, 3033), box(6198, 6558, 2866),
-  box(6768, 7470, 2700),
-];
-
-/** 아래 그림의 계단 윗부분(8115~8215)에서 구멍 안의 두 줄 발판 8개를 올라 등이 달린 방 바닥의 왼쪽 끝에 서는 길 */
-const HOLE_UP = [
-  box(7716, 7990, 2067), box(7146, 7506, 1904), box(7716, 8076, 1741), box(7146, 7506, 1579), box(7716, 8076, 1416),
-  box(7146, 7506, 1253), box(7716, 8076, 1090), box(7236, 7506, 915),
-  box(5076, 7226, 738),
-];
 
 /** 위층 왼쪽 끝 방의 바닥에서 두 줄 발판 5개를 올라 받침대(그림)에 서는 길. 받침대에서 지붕까지는 비탈을 걸어 오른다. */
 const FAR_WEST_UP = [

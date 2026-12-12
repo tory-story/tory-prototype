@@ -12,11 +12,11 @@ import { ground, room } from './testRooms';
 beforeAll(() => initPhysics());
 
 /**
- * 대시와 대시 점프(PLAN 2.7, 10절 묶음 타). 평지에서 재고, 등이 달린 방의 구멍 폭(4.87m)을 건너는지 본다.
+ * 대시와 대시 점프(PLAN 2.7, 10절 묶음 타). 평지에서 재고, 4.87m 구멍(예전 #5 바닥의 구멍 폭)을 건너는지 본다.
  * 테스트 방은 바닥 윗면이 y = 0이다.
  */
 const FLAT: RoomData = { ...room([ground(0, 80)]), spawn: { x: 10, y: -0.5 } };
-/** 등이 달린 방 바닥의 구멍(7226~7956px, 4.87m)과 같은 폭의 구멍. 구멍은 깊이 6m다. */
+/** 예전 #5 바닥의 구멍(7226~7956px, 4.87m)과 같은 폭의 구멍. 구멍은 깊이 6m다. 맵의 구멍은 2026-12-12에 메웠지만 대시 점프가 닿는 거리의 기준으로 남긴다. */
 const HOLE = 730 / 150;
 const HOLE_LEFT = 20;
 const GAP: RoomData = {
@@ -184,7 +184,7 @@ describe('대시', () => {
     return x - (HOLE_LEFT + HOLE);
   }
 
-  it('보통 점프로는 등이 달린 방의 구멍(4.87m)을 건너지 못하고, 대시 점프로는 0.5m 넘게 남기고 건넌다', () => {
+  it('보통 점프로는 4.87m 구멍을 건너지 못하고, 대시 점프로는 0.5m 넘게 남기고 건넌다', () => {
     expect(crossGap(false)).toBeNull();
     const margin = crossGap(true);
     expect(margin).not.toBeNull();

@@ -518,46 +518,6 @@ describe('회귀한 뒤의 #2(회귀 1번)', () => {
   });
 });
 
-describe('등이 달린 방 바닥의 구멍(7226~7956, 4.87m)', () => {
-  const [left, right, floor] = [m(7226), m(7956), m(738)];
-  /** 구멍 왼쪽 바닥에서 오른쪽으로 걷다 뛴다. 내려선 자리를 준다. */
-  const leap = (jumpAt: number, dash: boolean): Point => {
-    const run = new Run({ ...PATH_ONLY, spawn: { x: m(6800), y: floor - 0.5 } }, { rewinds: 1, sectionsLeft: 2 });
-    run.wait(0.2);
-    if (dash) run.dashJump(jumpAt - 1.2, jumpAt);
-    else {
-      run.input.moveX = 1;
-      run.until(10, () => run.x >= jumpAt);
-      run.input.pressed.jump = true;
-      run.step();
-      run.until(3, () => run.sim.tori.grounded);
-    }
-    return { ...run.sim.tori.position };
-  };
-  /** 구멍 오른쪽 바닥(바닥 높이)에 내려섰는지 */
-  const across = ({ x, y }: Point): boolean => x > right && Math.abs(y + DEFAULTS.torso.thickness / 2 + DEFAULTS.torso.clearance - floor) < 0.3;
-
-  it('보통 점프로는 어디서 뛰어도 건너지 못한다', () => {
-    const takeoffs = Array.from({ length: 16 }, (_, i) => left - 0.05 - i * 0.1);
-    expect(takeoffs.filter((at) => across(leap(at, false)))).toEqual([]);
-  });
-
-  it('대시 점프로는 구멍 끝에서 뛰면 0.5m 넘게 남기고 건넌다', () => {
-    const landed = leap(left - 0.15, true);
-    expect(across(landed)).toBe(true);
-    expect(landed.x - right).toBeGreaterThan(0.5);
-  });
-
-  it('구멍 끝에서 점프를 먼저 누르고 0.1초나 0.3초 뒤에 대시해도 건넌다', () => {
-    for (const after of [6, 18]) {
-      const run = new Run({ ...PATH_ONLY, spawn: { x: m(6800), y: floor - 0.5 } }, { rewinds: 1, sectionsLeft: 2 });
-      run.wait(0.2);
-      run.jumpThenDash(left - 0.15, after);
-      expect({ after, across: across(run.sim.tori.position) }).toEqual({ after, across: true });
-    }
-  });
-});
-
 describe('대시 점프로 넘지 말아야 할 것', () => {
   it('#4와 #10의 문은 대시 점프로도 넘지 못한다', () => {
     const doors = GI_SECTION.talkers.filter(({ door }) => door).map(({ id, door }) => ({ id, door: door! }));

@@ -108,21 +108,19 @@ describe('카메라를 가두는 자리', () => {
 });
 
 describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다', () => {
-  it('막힌 끝 세 곳에서 화면 끝이 그림 끝을 넘지 않는다', () => {
+  it('막힌 끝 두 곳에서 화면 끝이 그림 끝을 넘지 않는다', () => {
     for (const facing of [1, -1] as const) {
-      // 등이 달린 방(gi-hall-3)의 오른쪽 끝과, 그 아래 그림(gi-lower-shaft) 바닥의 오른쪽 끝. 둘 다 x 8459에서 막힌다
+      // 등이 달린 방(gi-hall-3)의 오른쪽 끝. x 8459에서 막힌다
       expect(right(restView(standing(8400, 738), facing))).toBeLessThanOrEqual(px(8459) + 1e-9);
-      expect(right(restView(standing(8400, 3698), facing))).toBeLessThanOrEqual(px(8459) + 1e-9);
       // 위층 왼쪽 끝 방(gi-west-2)의 왼쪽 끝. x -808에서 막힌다
       expect(left(restView(standing(-754, -2215), facing))).toBeGreaterThanOrEqual(px(-808) - 1e-9);
     }
   });
 
-  it('화면보다 좁은 세로 통로 두 곳에서는 화면이 통로의 가운데에 선다', () => {
+  it('화면보다 좁은 세로 통로에서는 화면이 통로의 가운데에 선다', () => {
     for (const facing of [1, -1] as const) {
-      // 세로 통로(gi-shaft, 폭 1634px)의 사다리 칸과, 등이 달린 방 아래 그림(gi-lower-shaft, 폭 1691px)의 임시 발판
+      // 세로 통로(gi-shaft, 폭 1634px)의 사다리 칸
       expect(restView(standing(6930, -946), facing).x).toBeCloseTo(px((6002 + 7636) / 2), 9);
-      expect(restView(standing(7326, 1579), facing).x).toBeCloseTo(px((6768 + 8459) / 2), 9);
     }
   });
 

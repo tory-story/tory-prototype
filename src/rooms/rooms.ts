@@ -22,9 +22,10 @@ export interface TerrainData {
   surface: Surface;
   /**
    * 'picture'면 배경 그림에 그려진 땅이라 그림을 깔 때 따로 칠하지 않는다. 'temporary'면 그림에 길이 없어 개발 쪽이 임시로 놓은 땅이라
-   * 그림을 깔든 말든 임시 무늬로 칠한다(roomView의 TEMPORARY). 없으면 늘 칠한다.
+   * 그림을 깔든 말든 임시 무늬로 칠한다(roomView의 TEMPORARY). 'black'이면 그림에는 길이 끊겨 있지만 팀이 이어 달라고 한 땅이라
+   * 그림을 깔 때 그림의 땅과 같은 검정으로 칠한다(2026-12-12, #5 바닥의 구멍). 없으면 늘 칠한다.
    */
-  look?: 'picture' | 'temporary';
+  look?: 'picture' | 'temporary' | 'black';
   /**
    * 이 결투(DuelData.id)가 시작되면 사라졌다가 이기면 다시 생기는 땅. #8의 임시 발판 5개가 이렇다(PLAN 2.1의 첫 전투).
    * 이긴 결투는 방에 만들지 않으므로 늘 있다.

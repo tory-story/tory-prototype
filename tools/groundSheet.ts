@@ -11,7 +11,7 @@ import { DEFAULTS } from '../src/config/defaults';
  * 어두워지는 줄을 그림의 땅 윗변으로 본다(땅은 배경보다 어둡게 그려져 있다). 밝기 차가 8보다 작으면 윗변을 찾지 못한 것으로 친다.
  * 땅 위의 바위, 풀, 폐품도 배경보다 어두워서 그 윗변을 잡기도 한다. 그래서 숫자는 가운데값으로 보고, 그림에서 하늘색 점과 빨간 선을 함께 본다.
  * 숫자는 피그마 px이고(그림은 피그마의 3분의 2 크기다), 차이가 +면 그림의 땅이 충돌 선보다 아래에 있어 토리가 떠 보인다.
- * 임시 무늬의 땅(look: 'temporary')은 주황 점선, 방의 테두리는 회색으로 그리기만 하고 재지 않는다.
+ * 임시 무늬의 땅(look: 'temporary')은 주황 점선, 방의 테두리와 그림의 끊긴 길을 검게 이은 땅(look: 'black')은 회색으로 그리기만 하고 재지 않는다.
  */
 
 const FIGMA_PER_M = 150;
@@ -32,7 +32,7 @@ interface Segment {
   y1: number;
   /** 몇 번째 지형인지(GI_SECTION.terrain의 순서) */
   terrain: number;
-  kind: 'picture' | 'temporary' | 'edge';
+  kind: 'picture' | 'temporary' | 'black' | 'edge';
 }
 
 /** 지형의 윗변들(피그마 px). 지형은 왼쪽 위, 오른쪽 위, 오른쪽 아래, 왼쪽 아래 순서로 적혀 있어 x가 커지는 변이 윗변이다. */
