@@ -1,10 +1,12 @@
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import type { GameConfig } from '../config/defaults';
 import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
 import type { Crate, VineWall } from '../sim/breakables';
 import type { Simulation } from '../sim/simulation';
+import { BUSH_WALL, bushWallLayout, type BushWallPiece, droppedCount } from './bushWall';
 import { mix, px, strokeLine, thorns, vine, VINE } from './hazardView';
+import { ART_PX_PER_M, artReady, BUSH_ART } from './weaponArt';
 
 /**
  * 꼬리로 쳐서 부수거나 여는 것을 그린다(PLAN 2.7, 10절 묶음 너). #1의 나무상자와 #3의 덩굴 벽이다.
@@ -28,6 +30,23 @@ const CHIP = { seconds: 1.4, fade: 0.9, bounce: 0.35, gravity: 9.81 };
  * 맞으면 shake(m)만큼 흔들리고, 체력이 줄어든 만큼 줄기가 끊겨 위에서 늘어진다. 열리면 collapse초 동안 땅으로 주저앉는다.
  */
 const WALL = { strands: 5, sway: 0.09, weave: 0.55, shake: 0.06, collapse: 0.6, scale: 1.7 };
+/**
+ * 덤불 그림으로 그린 덩굴 벽(view/bushWall.ts). 뒤의 갈색 덤불은 backShade를 곱해 어둡게 해 앞의 초록 덤불과 겹이 나뉘게 한다.
+ * 맞은 동안 모든 덤불에 flash(색의 한 채널, 0~255)를 더해 밝힌다. 떨어지는 초록 덤불은 drop초 동안 토리 반대쪽으로
+ * drift(m/s)만큼 밀리며 떨어지고 spin(라디안/초)으로 돌며 흐려진다. 열리면 키가 squash만큼 눌리며 주저앉는다.
+ */
+const BUSH_LOOK = { backShade: 0xb3b3b3, flash: 0x50, drop: 0.7, gravity: 9.81, drift: 0.8, spin: 2.5, squash: 0.3 };
+
+/** 덤불 그림으로 그리는 덩굴 벽 하나 */
+interface BushWallLook {
+  pieces: readonly BushWallPiece[];
+  /** pieces와 같은 차례의 그림 */
+  images: Phaser.GameObjects.Image[];
+  /** 떨어지기 시작한 때(이 화면의 시간, 초). 덤불의 drop 차례로 찾는다 */
+  dropped: Map<number, number>;
+  /** 떨어지는 쪽. 처음 떨어질 때 토리의 반대쪽으로 정한다(+1이면 오른쪽) */
+  away: number;
+}
 
 interface Chip {
   x: number;
@@ -54,8 +73,12 @@ export class BreakableView {
   private readonly broken = new Set<Crate>();
   /** 열려서 주저앉는 중인 벽과 지난 시간(초) */
   private readonly falling = new Map<VineWall, number>();
+  private readonly scene: Phaser.Scene;
+  /** 덤불 그림으로 그리는 덩굴 벽. 처음 그릴 때 만든다 */
+  private readonly bushWalls = new Map<VineWall, BushWallLook>();
 
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig) {
+    this.scene = scene;
     this.sim = sim;
     this.config = config;
     this.crate = scene.add.graphics().setDepth(DEPTH.crate);
@@ -77,17 +100,26 @@ export class BreakableView {
       }
       if (!crate.broken) this.drawCrate(crate);
     }
+    // 방을 다시 만들어 없어진 벽의 덤불 그림은 지운다
+    for (const [wall, look] of this.bushWalls) {
+      if (walls.includes(wall)) continue;
+      for (const image of look.images) image.destroy();
+      this.bushWalls.delete(wall);
+    }
     for (const wall of walls) {
       if (!wall.closed && !this.falling.has(wall)) this.falling.set(wall, 0);
       const fall = this.falling.get(wall);
       if (fall !== undefined) this.falling.set(wall, Math.min(WALL.collapse, fall + dt));
-      this.drawWall(wall, fall === undefined ? 0 : Math.min(1, fall / WALL.collapse));
+      const shown = fall === undefined ? 0 : Math.min(1, fall / WALL.collapse);
+      if (!this.drawBushWall(wall, shown)) this.drawWall(wall, shown);
     }
     this.drawChips(dt);
   }
 
   destroy(): void {
     for (const g of [this.crate, this.wall, this.chips]) g.destroy();
+    for (const look of this.bushWalls.values()) for (const image of look.images) image.destroy();
+    this.bushWalls.clear();
   }
 
   // ---- 나무상자 ----
@@ -269,6 +301,76 @@ export class BreakableView {
       g.fillStyle(mix(VINE.light, 0xffffff, 0.4), 0.35 * hit * alpha);
       g.fillRect(toPx(x - width / 2 - 0.12 + shake), toPx(top), toPx(width + 0.24), toPx(y - top));
     }
+  }
+
+  /**
+   * 덩굴 벽을 기획 담당의 덤불 그림으로 그린다(view/bushWall.ts, 2026-12-12). 설정의 frames.wallBushArt를 껐거나 그림을 아직
+   * 불러오지 못했으면 false를 내, 예전처럼 코드로 그리게 한다. 맞은 동안 흔들리며 밝아지고, 깎인 체력만큼 앞의 초록 덤불이 떨어진다.
+   * 열리면(fall 0~1) 위가 먼저 내려오며 주저앉고 흐려진다.
+   */
+  private drawBushWall(wall: VineWall, fall: number): boolean {
+    let look = this.bushWalls.get(wall);
+    if (!this.config.frames.wallBushArt || !artReady(this.scene, BUSH_ART)) {
+      for (const image of look?.images ?? []) image.setVisible(false);
+      return false;
+    }
+    if (fall >= 1) {
+      for (const image of look?.images ?? []) image.setVisible(false);
+      return true;
+    }
+    look ??= this.makeBushWall(wall);
+    const { x, y, health: full } = wall.data;
+    const hit = wall.flash > 0 ? wall.flash / Math.max(this.config.breakable.flashSeconds, 1e-3) : 0;
+    const shake = WALL.shake * hit * Math.sin(this.time * 70);
+    const gone = droppedCount(look.pieces, wall.health, full);
+    const scale = (toPx(1) / ART_PX_PER_M) * BUSH_WALL.scale;
+    const bright = Math.round(BUSH_LOOK.flash * hit) * 0x010101;
+    for (let i = 0; i < look.pieces.length; i += 1) {
+      const piece = look.pieces[i];
+      const image = look.images[i];
+      let px = x + piece.x + shake;
+      let py = y + piece.y;
+      let angle = piece.angle;
+      let alpha = 1 - fall;
+      if (piece.drop >= 0 && piece.drop < gone) {
+        if (!look.dropped.has(piece.drop)) {
+          if (look.dropped.size === 0) look.away = Math.sign(x - this.sim.toriLook().torso.x) || 1;
+          look.dropped.set(piece.drop, this.time);
+        }
+        const t = this.time - (look.dropped.get(piece.drop) ?? this.time);
+        if (t >= BUSH_LOOK.drop) {
+          image.setVisible(false);
+          continue;
+        }
+        px += look.away * BUSH_LOOK.drift * t;
+        py += 0.5 * BUSH_LOOK.gravity * t * t;
+        angle += look.away * BUSH_LOOK.spin * t;
+        alpha *= 1 - t / BUSH_LOOK.drop;
+      }
+      // 주저앉을 때는 위가 먼저 내려온다(예전 코드 그림과 같다)
+      py = y + (py - y) * (1 - fall * fall);
+      image
+        .setPosition(toPx(px), toPx(py))
+        .setRotation(angle)
+        .setScale(scale, scale * (1 - BUSH_LOOK.squash * fall))
+        .setAlpha(alpha)
+        .setVisible(true);
+      if (bright > 0) image.setTint(bright).setTintMode(Phaser.TintModes.ADD);
+      else if (piece.art === 1) image.setTint(BUSH_LOOK.backShade).setTintMode(Phaser.TintModes.MULTIPLY);
+      else image.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+    }
+    return true;
+  }
+
+  /** 덤불 벽의 그림을 만든다. 같은 깊이에서는 만든 차례로 그려지므로, 배치의 차례(갈색 덤불 먼저)대로 만들어 초록 덤불이 앞에 온다. */
+  private makeBushWall(wall: VineWall): BushWallLook {
+    const pieces = bushWallLayout(wall.data.id, wall.data.height);
+    const images = pieces.map((piece) =>
+      this.scene.add.image(0, 0, BUSH_ART[piece.art].key).setDepth(DEPTH.wall).setFlipX(piece.flip).setVisible(false),
+    );
+    const look: BushWallLook = { pieces, images, dropped: new Map(), away: 1 };
+    this.bushWalls.set(wall, look);
+    return look;
   }
 }
 

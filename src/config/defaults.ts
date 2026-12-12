@@ -422,6 +422,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     naruCenterX: number;
     weaponArt: boolean;
     bushArt: boolean;
+    wallBushArt: boolean;
     walkSpeed: number;
     width: number;
     centerX: number;
@@ -1004,6 +1005,8 @@ export const DEFAULTS: GameConfig = {
     weaponArt: true,
     // 보스가 깐 덫을 기획 담당이 그린 덤불 두 장(2026-12-12)으로 그린다. 끄면 예전처럼 바닥을 기는 줄기를 코드로 그린다
     bushArt: true,
+    // #3의 덩굴 벽도 같은 덤불 두 장을 겹쳐 쌓아 그린다(2026-12-12 기획 담당의 의견과 사용자 결정, view/bushWall.ts). 끄면 예전처럼 코드로 그린 줄기다
+    wallBushArt: true,
     walkSpeed: 0.15, // 땅에서 이 빠르기(m/s)보다 빠르게 움직이면 걷는 것으로 본다. 걸음 박자(src/tori/pose.ts)가 도는 빠르기와 같다
     width: 1.57, // 프레임 캔버스의 가로(868px)를 이만큼(m)으로 놓는다. 그림 속 토리(가로 약 810px)가 디자인 담당이 지정한 220px(150px이 1m)이 되는 값이다
     centerX: 434, // 캔버스에서 몸통 가운데로 삼는 x(그림 px). 캔버스 가로의 가운데다. 이 줄을 축으로 좌우를 뒤집는다
@@ -1398,6 +1401,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'frames.naruCenterX': { label: '나루 몸 가운데 (그림 px)', min: 0, max: 537, step: 1 },
   'frames.weaponArt': { label: '무기 그림 사용' },
   'frames.bushArt': { label: '보스 덫 덤불 그림 사용' },
+  'frames.wallBushArt': { label: '덩굴 벽 덤불 그림 사용' },
   'frames.walkSpeed': { label: '걷기로 보는 빠르기 (m/s)', min: 0, max: 2, step: 0.05 },
   'frames.width': { label: '그림 가로 (m)', min: 0.5, max: 4, step: 0.01 },
   'frames.centerX': { label: '몸통 가운데 (그림 px)', min: 0, max: 868, step: 1 },

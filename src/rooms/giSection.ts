@@ -699,9 +699,11 @@ const LAUNCHERS: readonly LauncherData[] = [9060, 10750].map((x, i) => ({
  * #3의 덩굴 벽(PLAN 2.7, 2.8, 10절 묶음 너). 정리는 다리 오른쪽 끝, 장면 전환 선 앞(93%, 1040)이다. 그 자리는 토리 앞에 그리는
  * 검은 둔덕(766부터 오른쪽으로 솟는다)에 1.4m쯤 가려서, 둔덕이 막 솟기 시작하는 850으로 당겼다. 높이는 문과 같은 4.2m라 대시 점프로
  * 넘지 못하고, 맨꼬리로 네 번 치면 열린다(체력 4, 자리값). 연 것은 상태의 wallsOpened에 적고, 저장한 뒤에 열었으면 회귀하면 다시 닫힌다.
+ * 폭 0.6m는 덤불 그림으로 쌓은 벽(view/bushWall.ts)에서 덤불이 빽빽한 가운데 폭(0.58m)이다. 가장자리의 가시 끝은 양쪽으로 0.15m쯤 더 나와
+ * 토리가 가시에 닿은 채 멈춘다(2026-12-12에 코드로 그린 줄기의 0.5m에서 넓혔다).
  */
 const VINE_WALLS: readonly VineWallData[] = [
-  { id: 'scene-3-wall', ...onGround(850, 669), width: 0.5, height: DOOR.height, health: 4 },
+  { id: 'scene-3-wall', ...onGround(850, 669), width: 0.6, height: DOOR.height, health: 4 },
 ];
 
 /**
