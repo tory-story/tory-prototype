@@ -50,6 +50,8 @@ const DEPTH = { guard: 15, ground: 16, tip: 21 };
  * 꼬리가 거의 곧게 서는 동안 뒤집기가 프레임마다 오가지 않게 한다. 그림은 위아래가 늘 위로 서게 뒤집는다.
  */
 const TIP_FLIP = 0.35;
+/** 회귀해서 잃은 무기를 길에 그리는 불투명도(PLAN 11.10). 놓인 자리는 보이되 집을 수 없다는 것을 글 없이 알린다. */
+const LOST_ALPHA = 0.3;
 
 export class GuardView {
   private readonly sim: Simulation;
@@ -142,14 +144,19 @@ export class GuardView {
 
   // ---- 무기 ----
 
-  /** 땅에 놓인 무기. 꼬리 끝에 달 때와 같은 도형을 눕혀 띄우고, 주울 수 있으면 고리를 둘러 E를 누르면 된다는 것을 글 없이 알린다. */
+  /**
+   * 땅에 놓인 무기. 꼬리 끝에 달 때와 같은 도형을 눕혀 띄우고, 주울 수 있으면 고리를 둘러 E를 누르면 된다는 것을 글 없이 알린다.
+   * 회귀해서 잃은 무기(PLAN 11.10)는 흐리게(LOST_ALPHA) 그리고 떠오르내리지 않는다. 집을 수 없어 고리도 두르지 않는다.
+   */
   private drawGroundWeapons(): void {
     const { sim, config } = this;
     const near = sim.nearWeapon;
     const g = this.ground;
     for (const item of groundWeapons(sim.roomData, sim.state)) {
       const { color } = config[weaponGroup(item.kind)];
-      const y = item.y - WEAPON_LOOK.lift - WEAPON_LOOK.bob * Math.sin(this.time * WEAPON_LOOK.hz * Math.PI * 2);
+      const alpha = item.lost ? LOST_ALPHA : 1;
+      const bob = item.lost ? 0 : WEAPON_LOOK.bob * Math.sin(this.time * WEAPON_LOOK.hz * Math.PI * 2);
+      const y = item.y - WEAPON_LOOK.lift - bob;
       const half = WEAPON_LOOK.groundLength / 2;
       const from = { x: item.x - half, y: y + 0.05 };
       if (near && near.kind === item.kind) {
@@ -159,7 +166,7 @@ export class GuardView {
       }
       const art = this.artOf(item.kind);
       if (!art) {
-        drawWeapon(g, item.kind, from, { x: 1, y: -0.12 }, WEAPON_LOOK.groundLength, color);
+        drawWeapon(g, item.kind, from, { x: 1, y: -0.12 }, WEAPON_LOOK.groundLength, color, alpha);
         continue;
       }
       // 그림은 세워서 고리 가운데에 띄운다
@@ -169,6 +176,7 @@ export class GuardView {
         this.groundArt.set(item.kind, image);
       }
       placeArt(image, art, { x: toPx(item.x), y: toPx(y) }, 0, 1, { x: art.width / 2, y: art.height / 2 });
+      image.setAlpha(alpha);
     }
   }
 
@@ -252,7 +260,7 @@ function weaponGroup(kind: WeaponId): 'weaponHidden' | 'weaponHeavy' | 'weaponQu
  * 무기 도형 하나. from에서 direction 쪽으로 length만큼 뻗는다. 숨은 무기는 마름모 날, 근접 강타 무기는 넓은 도끼날,
  * 빠른 무기는 가는 침, 덩굴을 끊는 무기는 벌어진 가위 날 둘이다.
  */
-function drawWeapon(g: Phaser.GameObjects.Graphics, kind: WeaponId, from: Point, direction: Point, length: number, color: number): void {
+function drawWeapon(g: Phaser.GameObjects.Graphics, kind: WeaponId, from: Point, direction: Point, length: number, color: number, alpha = 1): void {
   const size = Math.hypot(direction.x, direction.y) || 1;
   const [ux, uy] = [direction.x / size, direction.y / size];
   const at = (along: number, side: number): Point => ({ x: toPx(from.x + ux * along - uy * side), y: toPx(from.y + uy * along + ux * side) });
@@ -266,15 +274,15 @@ function drawWeapon(g: Phaser.GameObjects.Graphics, kind: WeaponId, from: Point,
       [at(0, -0.02), at(length, -w * 0.65), at(length * 0.85, -w * 0.15)],
     ],
   }[kind];
-  g.lineStyle(toPx(WEAPON_LOOK.edgeWidth), WEAPON_LOOK.edge, 1);
+  g.lineStyle(toPx(WEAPON_LOOK.edgeWidth), WEAPON_LOOK.edge, alpha);
   for (const shape of shapes) {
-    g.fillStyle(color, 1);
+    g.fillStyle(color, alpha);
     fillPolygon(g, shape);
     strokePolygon(g, shape);
   }
   // 꼬리 끝에 묶은 매듭
   const knot = at(0, 0);
-  g.fillStyle(WEAPON_LOOK.edge, 1).fillCircle(knot.x, knot.y, toPx(0.035));
+  g.fillStyle(WEAPON_LOOK.edge, alpha).fillCircle(knot.x, knot.y, toPx(0.035));
 }
 
 function fillPolygon(g: Phaser.GameObjects.Graphics, points: readonly Point[]): void {
