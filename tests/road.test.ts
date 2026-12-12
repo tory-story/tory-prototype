@@ -37,10 +37,17 @@ function guardData(id: string): GuardData {
 
 const frontOf = ({ x, width, facing }: GuardData): number => x + (facing * width) / 2;
 
-/** 몬스터 앞 distance(m)에 선 토리. road는 config의 road에서 바꿀 값이다. */
-function inFront(guard: GuardData, distance: number, initial: Partial<GameState> = AFTER_CUT, road: Partial<GameConfig['road']> = {}): Simulation {
+/** 몬스터 앞 distance(m)에 선 토리. road와 guards는 config의 road와 guard에서 바꿀 값이다. */
+function inFront(
+  guard: GuardData,
+  distance: number,
+  initial: Partial<GameState> = AFTER_CUT,
+  road: Partial<GameConfig['road']> = {},
+  guards: Partial<GameConfig['guard']> = {},
+): Simulation {
   const config = cloneConfig(DEFAULTS);
   Object.assign(config.road, road);
+  Object.assign(config.guard, guards);
   const sim = new Simulation(config, NO_HAZARDS, 'B', initial);
   sim.enterRoom(NO_HAZARDS, { x: frontOf(guard) + guard.facing * distance, y: guard.y - 0.5 });
   return sim;
@@ -68,17 +75,19 @@ const mashE = (input: InputState, i: number): void => {
 };
 
 describe('길의 체력(2026-12-08)', () => {
-  it('처음에는 꽉 차 있고, 경비 몬스터의 밀치기에 맞으면 한 칸 깎인다. 장면 입구로 돌아가도 깎인 채다', () => {
-    // #7의 입구(저장 지점)를 이미 지나온 상태다. 지나지 않았으면 입구로 돌아가며 저장해 다시 꽉 찬다
-    const sim = inFront(BIG, 0.9, { ...AFTER_CUT, checkpoints: [2, 7] });
-    expect(sim.roadHealth).toBe(HEALTH);
-    const events = run(sim, 4);
-    expect(tally(events, 'guard-shove')).toBe(1);
-    expect(tally(events, 'road-hurt')).toBe(1);
-    expect(tally(events, 'back-to-entry')).toBe(1);
-    expect(sim.roadHealth).toBe(HEALTH - 1);
-    expect(sim.hazards.collapsed).toBe(false);
-    expect(sim.eliminated).toBe(false);
+  it('처음에는 꽉 차 있고, 경비 몬스터의 밀치기에 맞으면 밀려나며 한 칸 깎인다. 입구로 돌려보내기(guard.sendBack)를 켜도 깎인 채다', () => {
+    for (const sendBack of [false, true]) {
+      // #7의 입구(저장 지점)를 이미 지나온 상태다. 지나지 않았으면 입구로 돌아가며 저장해 다시 꽉 찬다
+      const sim = inFront(BIG, 0.9, { ...AFTER_CUT, checkpoints: [2, 7] }, {}, { sendBack });
+      expect(sim.roadHealth).toBe(HEALTH);
+      const events = run(sim, 4);
+      expect(tally(events, 'guard-shove')).toBe(1);
+      expect(tally(events, 'road-hurt')).toBe(1);
+      expect(tally(events, 'back-to-entry')).toBe(sendBack ? 1 : 0);
+      expect(sim.roadHealth).toBe(HEALTH - 1);
+      expect(sim.hazards.collapsed).toBe(false);
+      expect(sim.eliminated).toBe(false);
+    }
   });
 
   it('작은 경비 몬스터에게 걸어 들어가기만 하면 여덟 번째 밀치기에 쓰러진다. 쓰러지면 움직이지 못하고 심판이 센다', () => {
@@ -160,8 +169,8 @@ describe('길의 체력(2026-12-08)', () => {
     expect(sim.hazards.count).toBeNull();
   });
 
-  it('큰 경비 몬스터의 밀치기에 마지막 칸이 깎이면 장면 입구로 돌아가지 않고 그 자리에 쓰러진다', () => {
-    const sim = inFront(BIG, 0.9);
+  it('큰 경비 몬스터의 밀치기에 마지막 칸이 깎이면 입구로 돌려보내기(guard.sendBack)를 켜도 돌아가지 않고 그 자리에 쓰러진다', () => {
+    const sim = inFront(BIG, 0.9, AFTER_CUT, {}, { sendBack: true });
     sim.roadHealth = 1;
     const events = run(sim, 5, undefined, () => sim.hazards.collapsed);
     expect(sim.hazards.collapsed).toBe(true);

@@ -427,8 +427,8 @@ export class Simulation {
     this.handleTalk(input);
     this.stepDuels(input);
     if (!this.sequence.active && !this.waking) {
-      // 밀치기에 맞으면 길의 체력이 깎이고(road.guardDamage), 바위에 맞았을 때처럼 장면 입구로 돌아간다(config의 guard.sendBack).
-      // 체력이 다 깎여 쓰러졌으면 돌아가지 않는다(Hazards.sendBack이 넘긴다)
+      // 밀치기에 맞으면 밀려나며 길의 체력이 깎인다(road.guardDamage). config의 guard.sendBack을 켜면 바위에 맞았을 때처럼
+      // 장면 입구로도 돌아간다(기본은 끔, known-issues 109번). 체력이 다 깎여 쓰러졌으면 돌아가지 않는다(Hazards.sendBack이 넘긴다)
       const shove = this.room.guards.act(this.tori, this.config);
       if (shove) {
         this.hurtOnRoad(this.config.road.guardDamage, shove.side);

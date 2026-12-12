@@ -114,11 +114,14 @@ function fight(sim: Simulation, guard: GuardData, seconds = 40, stop: () => bool
   return tally;
 }
 
-/** 걸어가 공격만 연타한다. 몸통 중심이 앞면에서 0.75m 안이면 서서 0.1초마다 공격을 누른다. 장면 입구로 돌아가거나 seconds가 지나면 멈춘다. */
+/**
+ * 걸어가 공격만 연타한다. 몸통 중심이 앞면에서 0.75m 안이면 서서 0.1초마다 공격을 누른다.
+ * 처음 밀쳐 나거나, 장면 입구로 돌아가거나(guard.sendBack을 켰을 때), seconds가 지나면 멈춘다.
+ */
 function mash(sim: Simulation, guard: GuardData, seconds = 10): Tally {
   const input = createInputState();
   const tally = { hits: 0, blocks: 0, shoves: 0, backs: 0 };
-  for (let i = 0; i < Math.round(seconds / FIXED_DT) && tally.backs === 0; i += 1) {
+  for (let i = 0; i < Math.round(seconds / FIXED_DT) && tally.backs === 0 && tally.shoves === 0; i += 1) {
     const near = gap(sim, guard) <= 0.75;
     input.moveX = near ? 0 : -guard.facing;
     input.pressed.attack = near && i % 6 === 0;
@@ -193,27 +196,61 @@ describe('경비 몬스터(묶음 거)', () => {
   // known-issues 81번. 방어구를 뚫는 근접 강타 무기는 이 무기가 맞는 자리라 따로 본다(아래)
   for (const guard of [GUARD_1, GUARD_2])
     for (const weapon of [null, ...WEAPON_IDS].filter((kind) => !weaponStats(DEFAULTS, kind).piercesArmor)) {
-      it(`${guard.id}: ${weapon ?? '맨꼬리'}로 다가가 공격만 연타하면 꼬리가 튕겨 체력이 그대로이고, 밀치기에 맞아 장면 입구로 돌아간다`, () => {
+      it(`${guard.id}: ${weapon ?? '맨꼬리'}로 다가가 공격만 연타하면 꼬리가 튕겨 체력이 그대로이고, 밀치기에 맞으면 밀려나며 길의 체력이 깎인다`, () => {
         // 덩굴을 끊는 무기는 날아간 표창이 밀친 뒤 쉬는 몬스터를 맞힐 수 있어서(sim/shuriken.ts), 꼬리만 보려고 표창을 끄고 잰다.
         // 표창을 켠 연타는 아래 "표창을 날려도" 테스트가 본다
         const sim = inFront(guard, 2, { ...AFTER_CUT, weapon }, NO_HAZARDS, {}, { throwStar: false });
         const tally = mash(sim, guard);
-        expect(tally).toMatchObject({ hits: 0, shoves: 1, backs: 1 });
+        expect(tally).toMatchObject({ hits: 0, shoves: 1, backs: 0 });
         expect(tally.blocks).toBeGreaterThan(0);
         expect(guardIn(sim, guard.id).health).toBe(guard.health);
-        const entry = entryOf(guard);
-        expect(Math.abs(sim.tori.position.x - entry.x)).toBeLessThan(0.3);
+        expect(sim.roadHealth).toBe(DEFAULTS.road.health - DEFAULTS.road.guardDamage);
+        // 장면 입구로 돌아가지 않고 몬스터 앞에 남는다(known-issues 109번)
+        const events: string[] = [];
+        hold(sim, Math.round(2 / FIXED_DT), () => events.push(...sim.drainEvents()));
+        expect(events).not.toContain('back-to-entry');
+        expect(Math.abs(sim.tori.position.x - entryOf(guard).x)).toBeGreaterThan(2);
         // 방어구를 끄면 연타가 들어간다
         if (weapon === null) expect(mash(inFront(guard, 2, AFTER_CUT, NO_HAZARDS, { armor: false }), guard).hits).toBeGreaterThan(0);
       });
     }
 
-  // 2026-12-12 측정: 표창을 켜면 밀치기 직전에 날린 표창이 쉬는 몬스터를 한 번 맞히지만, 연타만으로는 밀쳐 나 장면 입구로 돌아간다
+  // known-issues 83번과 109번. 밀치기가 입구로 돌려보내지 않으니 맞으면서 치는 대가는 길의 체력이다. 끝까지 연타하면 쓰러뜨리기는 하지만,
+  // 예고를 보고 물러났다가 쉬는 틈에 치는 것보다 느리고 길의 체력을 두 칸 넘게 잃는다(2026-12-12 측정, 1은 연타 8.6~13.1초와 피하기 6.3~8.7초)
+  for (const guard of [GUARD_1, GUARD_2])
+    for (const weapon of [null, ...WEAPON_IDS].filter((kind) => !weaponStats(DEFAULTS, kind).piercesArmor)) {
+      it(`${guard.id}: ${weapon ?? '맨꼬리'}로 끝까지 연타하면 피하고 치는 것보다 느리고 길의 체력을 두 칸 넘게 잃는다`, () => {
+        const mashed = inFront(guard, 2, { ...AFTER_CUT, weapon }, NO_HAZARDS, {}, { throwStar: false });
+        const input = createInputState();
+        let mashSeconds = 0;
+        for (let i = 0; i < Math.round(30 / FIXED_DT) && !mashed.state.guardsDown.includes(guard.id); i += 1) {
+          const near = gap(mashed, guard) <= 0.75;
+          input.moveX = near ? 0 : -guard.facing;
+          input.pressed = createInputState().pressed;
+          input.pressed.attack = near && i % 6 === 0;
+          mashed.step(input);
+          mashed.drainEvents();
+          mashSeconds += FIXED_DT;
+        }
+        expect(mashed.state.guardsDown).toEqual([guard.id]);
+        expect(mashed.roadHealth).toBeLessThanOrEqual(DEFAULTS.road.health - 2 * DEFAULTS.road.guardDamage);
+        const fought = inFront(guard, 2, { ...AFTER_CUT, weapon }, NO_HAZARDS, {}, { throwStar: false });
+        let fightSeconds = 0;
+        fight(fought, guard, 40, () => {
+          fightSeconds += FIXED_DT;
+          return false;
+        });
+        expect(fought.state.guardsDown).toEqual([guard.id]);
+        expect(mashSeconds).toBeGreaterThan(fightSeconds);
+      });
+    }
+
+  // 2026-12-12 측정: 표창을 켜면 밀치기 직전에 날린 표창이 쉬는 몬스터를 한 번 맞히지만, 연타만으로는 쓰러뜨리기 전에 밀쳐 난다
   it('덩굴을 끊는 무기로 표창을 날려도 다가가 공격만 연타해서는 쓰러뜨리지 못하고 밀쳐 난다', () => {
     for (const guard of [GUARD_1, GUARD_2]) {
       const sim = inFront(guard, 2, { ...AFTER_CUT, weapon: 'cutter' }, NO_HAZARDS);
       const tally = mash(sim, guard);
-      expect(tally).toMatchObject({ shoves: 1, backs: 1 });
+      expect(tally).toMatchObject({ shoves: 1, backs: 0 });
       expect(tally.hits).toBeLessThanOrEqual(1);
       expect(sim.state.guardsDown).toEqual([]);
     }
@@ -235,7 +272,7 @@ describe('경비 몬스터(묶음 거)', () => {
     config.weaponHeavy.piercesArmor = false;
     const sim = new Simulation(config, NO_HAZARDS, 'B', { ...AFTER_CUT, weapon: 'heavy' });
     sim.enterRoom(NO_HAZARDS, { x: frontOf(GUARD_2) + GUARD_2.facing * 2, y: GUARD_2.y - 0.5 });
-    expect(mash(sim, GUARD_2)).toMatchObject({ hits: 0, shoves: 1, backs: 1 });
+    expect(mash(sim, GUARD_2)).toMatchObject({ hits: 0, shoves: 1, backs: 0 });
   });
 
   it('꼬리가 튕기면 토리가 몬스터 반대쪽으로 조금 밀려난다', () => {
@@ -263,9 +300,9 @@ describe('경비 몬스터(묶음 거)', () => {
     expect(farthest).toBeLessThan(0.8);
   });
 
-  it('밀치기에 맞아 입구로 돌아가도 몬스터가 입은 피해는 남는다(guard.healOnReturn을 켜면 다시 꽉 찬다)', () => {
+  it('입구로 돌려보내기(guard.sendBack)를 켜면 밀치기에 맞아 입구로 돌아가고, 몬스터가 입은 피해는 남는다(guard.healOnReturn을 켜면 다시 꽉 찬다)', () => {
     for (const healOnReturn of [false, true]) {
-      const sim = inFront(GUARD_2, 2, AFTER_CUT, NO_HAZARDS, { healOnReturn });
+      const sim = inFront(GUARD_2, 2, AFTER_CUT, NO_HAZARDS, { healOnReturn, sendBack: true });
       expect(fight(sim, GUARD_2, 10, () => guardIn(sim, GUARD_2.id).health < GUARD_2.health).hits).toBe(1);
       let left = guardIn(sim, GUARD_2.id).health;
       // 키를 놓고 서 있으면 쉬는 틈이 끝난 뒤 예고하고 밀친다. 그 전에 누른 2타가 쉬는 틈 안에 한 번 더 맞을 수 있어,
@@ -281,9 +318,9 @@ describe('경비 몬스터(묶음 거)', () => {
     }
   });
 
-  it('밀치기에 맞으면 입구로 가는 설정(guard.sendBack)을 끄면 밀려나기만 하고, 쓰러지지 않고 체력도 깎이지 않으며, 1은 긴 발판에서 떨어뜨리지 않는다', () => {
+  it('밀치기에 맞으면 밀려나기만 하고(guard.sendBack의 기본값), 쓰러지지 않고 싸움의 체력도 깎이지 않으며, 1은 긴 발판에서 떨어뜨리지 않는다', () => {
     for (const guard of [GUARD_1, GUARD_2]) {
-      const sim = inFront(guard, 0.5, AFTER_CUT, GI_SECTION, { sendBack: false });
+      const sim = inFront(guard, 0.5, AFTER_CUT, GI_SECTION);
       const events: string[] = [];
       hold(sim, Math.round(2 / FIXED_DT), () => events.push(...sim.drainEvents()));
       expect(events).toContain('guard-shove');
