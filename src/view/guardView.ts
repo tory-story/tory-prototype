@@ -11,6 +11,7 @@ import type { Simulation } from '../sim/simulation';
 import { groundWeapons } from '../sim/weapons';
 import { AutoTail } from '../tori/controllers/autoTail';
 import { PropSurface } from './propSurface';
+import { ShurikenView } from './shurikenView';
 import { ART_PX_PER_M, type ArtPiece, FLAME_ART, FLAME_STEP_SECONDS, NOZZLE, WEAPON_ART } from './weaponArt';
 
 /**
@@ -71,6 +72,8 @@ export class GuardView {
   private time = 0;
   /** 걷기 프레임 속 꼬리 끝(ToriView.frameTailTip). 프레임이 숨어 있으면 null을 돌려준다. */
   private readonly frameTip: () => { tip: Point; back: Point } | null;
+  /** 날아가는 표창(덩굴을 끊는 무기, view/shurikenView.ts) */
+  private readonly shots: ShurikenView;
 
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig, frameTip: () => { tip: Point; back: Point } | null = () => null) {
     this.sim = sim;
@@ -79,6 +82,7 @@ export class GuardView {
     this.scene = scene;
     this.ground = scene.add.graphics().setDepth(DEPTH.ground);
     this.tip = scene.add.graphics().setDepth(DEPTH.tip);
+    this.shots = new ShurikenView(scene, sim, config);
   }
 
   update(dt: number): void {
@@ -88,10 +92,12 @@ export class GuardView {
     this.sim.guards.list.forEach((guard, index) => this.drawGuard(guard, index));
     this.drawGroundWeapons();
     this.drawTipWeapon();
+    this.shots.update();
   }
 
   destroy(): void {
     for (const g of [this.ground, this.tip]) g.destroy();
+    this.shots.destroy();
     for (const image of [...this.groundArt.values(), this.tipArt, this.flameArt]) image?.destroy();
     this.groundArt.clear();
     for (const surface of this.bodies.values()) surface.destroy();
@@ -193,6 +199,8 @@ export class GuardView {
   private drawTipWeapon(): void {
     const { weapon } = this.sim.tori;
     if (!weapon.id || this.sim.tori.tail.links.length === 0 || bitesWith(weapon.id, this.config.weapon.ownMoves)) return;
+    // 표창을 날린 동안에는 꼬리 끝이 비어 있다(설정의 weaponCutter.starHidesTip)
+    if (weapon.id === 'cutter' && this.config.weaponCutter.starHidesTip && this.sim.shurikens.flying) return;
     // 걷기 프레임이 보이는 동안에는 그림 속 꼬리 끝에 단다. 계산한 꼬리는 그때 숨어 있고 그림의 꼬리와 자리가 다르다
     const tail = this.sim.toriLook().tail;
     const framed = this.frameTip();
