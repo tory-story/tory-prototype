@@ -61,8 +61,8 @@ export const SCHEMA = {
   rewinds: meta<number>(0),
   /**
    * 첫 전투와 보스전에서 상대를 맞힌 횟수(PLAN 11.10). hits는 무기마다의 횟수이고 맨꼬리는 세지 않는다. 상대의 몸과 2페이즈에 매달린 줄을 맞힌 것을 센다.
-   * duel은 센 싸움의 id다. 다른 싸움에서 맞히기 시작하면 처음부터 다시 세고, 회귀하면 비운다. 그래서 회귀할 때 남아 있는 것은
-   * 마지막 회귀 뒤에 가장 최근에 싸운 싸움("방금 전투")의 횟수다. last는 마지막으로 맞힌 무기로, 횟수가 같으면 이것을 잃는다(state/rewind.ts).
+   * duel은 센 싸움의 id다. 다른 싸움에서 맞히기 시작하면 처음부터 다시 세고, 싸움을 이기거나 회귀하면 비운다. 그래서 회귀할 때 남아 있는 것은
+   * 마지막 회귀 뒤에 싸우다 진 싸움("방금 전투")의 횟수이고, 길에서 쓰러져 회귀하면 잃는 무기가 없다. last는 마지막으로 맞힌 무기로, 횟수가 같으면 이것을 잃는다(state/rewind.ts).
    */
   weaponHits: meta<{ duel: string | null; hits: Record<string, number>; last: string | null }>({ duel: null, hits: {}, last: null }),
   /**

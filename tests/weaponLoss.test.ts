@@ -81,7 +81,7 @@ describe('맞힌 횟수와 잃을 무기', () => {
 });
 
 describe('#8의 첫 전투', () => {
-  /** 상대 쪽으로 걸으며 0.1초마다 공격을 누른다. 쓰러질 때까지(최대 seconds) */
+  /** 상대 쪽으로 걸으며 0.1초마다 공격을 누른다. 싸움이 끝나거나 쓰러질 때까지(최대 seconds) */
   function attackUntilDown(run: Duelist, seconds: number): void {
     for (let i = 0; i < Math.round(seconds / FIXED_DT) && run.duel.phase === 'fighting'; i += 1) {
       const gap = run.foe.gapTo(run.center.x, TORSO_HALF);
@@ -112,6 +112,17 @@ describe('#8의 첫 전투', () => {
     expect(counted.hits.heavy).toBeGreaterThan(0);
     expect(run.sim.state).toMatchObject({ rewinds: 2, weapon: null, weaponsLost: ['heavy'], weaponHits: { hits: {} } });
     expect(run.sim.tori.weapon.id).toBeNull();
+  });
+
+  it('이기면 센 횟수를 비워, 이긴 뒤 길에서 회귀해도 잃는 무기가 없다', () => {
+    const run = new Duelist('B', AT_8, { 'foe1.maxHealth': 1 }, { ...ARRIVED, weapon: 'heavy' });
+    run.until(() => run.duel.phase === 'fighting', DEFAULTS.duel.startSeconds + 1);
+    attackUntilDown(run, 30);
+    expect(run.duel.phase).toBe('won');
+    expect(run.foe.struck).toBeGreaterThan(0);
+    expect(run.sim.state.weaponHits.hits).toEqual({});
+    rewindState(run.sim.state, run.sim.checkpoint, true);
+    expect(run.sim.state).toMatchObject({ weapon: 'heavy', weaponsLost: [] });
   });
 
   it('맨꼬리로 싸우면 세지 않고 아무것도 잃지 않는다', () => {

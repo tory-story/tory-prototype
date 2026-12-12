@@ -673,6 +673,8 @@ export class Duel {
     this.openWalls();
     for (const collider of this.vanishing) collider.setEnabled(true);
     if (!state.duelsWon.includes(this.data.id)) state.duelsWon.push(this.data.id);
+    // 이긴 싸움에서 센 횟수는 비운다. 이긴 뒤 길에서 쓰러져 회귀했을 때 이긴 싸움의 무기를 잃지 않게 한다(PLAN 11.10)
+    state.weaponHits = { duel: null, hits: {}, last: null };
     this.emit('won');
   }
 
