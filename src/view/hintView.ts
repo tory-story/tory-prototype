@@ -7,7 +7,7 @@ import type { KeyLabel } from './keyCap';
 
 /**
  * 조작 안내의 키 그림(PLAN 2.5). 무엇을 띄울지는 sim/hints.ts가 정하고, 여기서는 그 자리에 키 그림을 그린다. 글은 쓰지 않는다.
- * 키 하나는 톡톡 눌리고, 둘(대시와 점프)은 앞의 키가 먼저 눌린 채 뒤의 키가 눌린다. 뜨고 사라질 때는 짧게 옅어진다.
+ * 키 하나는 톡톡 눌리고, 둘(대시 점프)은 sim/hints.ts가 정한 순서와 간격(mark.gap)대로 왼쪽 키부터 눌린다. 뜨고 사라질 때는 짧게 옅어진다.
  */
 
 /** 연타 표시(48)와 같은 높이에 그린다. 말풍선(45)보다 앞이고 꼬리 조준 표시(50)보다 뒤다. */
@@ -21,8 +21,11 @@ const LABELS: Record<HintKey, KeyLabel> = { interact: 'E', attack: 'J', dash: 'S
 const LIFT = { talker: 2.22, above: 0.3, tori: 0.95 };
 /** 키 하나가 눌렸다 떼어지는 주기(초)와 그 가운데 눌려 있는 비율. 연타 표시(1초에 네 번)보다 느려서 한 번 누르라는 뜻으로 읽힌다. */
 const TAP = { seconds: 0.9, down: 0.3 };
-/** 키 둘을 차례로 누르는 주기(초). 앞의 키는 first부터, 뒤의 키는 second부터 release까지 눌려 있다. */
-const COMBO = { seconds: 1.3, first: 0.15, second: 0.4, release: 0.85 };
+/**
+ * 키 둘을 차례로 누르는 주기(초). 앞의 키는 first초에, 뒤의 키는 그 뒤 mark.gap초에 눌리고 둘 다 release초에 떼어진다.
+ * 2026-12-12까지는 두 키 사이를 주기의 비율로 정해 0.33초였는데, 그 박자로는 덫에 걸렸다(known-issues 108번).
+ */
+const COMBO = { seconds: 1.3, first: 0.2, release: 1.1 };
 /** 뜨고 사라지는 데 걸리는 시간(초)과, 뜰 때 아래에서 올라오는 높이(m) */
 const FADE = { seconds: 0.18, rise: 0.08 };
 
@@ -71,7 +74,7 @@ export class HintView {
     const labels = mark.keys.map((key) => LABELS[key]);
     const { x, y } = this.spot(mark);
     const center = { x, y: y + (1 - alpha) * FADE.rise };
-    keyRow(g, center, labels, pressedAt(this.time, labels.length), alpha);
+    keyRow(g, center, labels, pressedAt(this.time, labels.length, mark.gap ?? 0), alpha);
   }
 
   /** 키 그림의 가운데(m) */
@@ -94,9 +97,9 @@ function idOf({ keys, at }: HintMark): string {
   return `${place}:${keys.join('+')}`;
 }
 
-/** 키마다 지금 눌려 있는지 */
-function pressedAt(time: number, count: number): boolean[] {
+/** 키마다 지금 눌려 있는지. gap은 키가 둘 이상일 때 앞 키를 누르고 다음 키를 누르기까지(초)다. */
+function pressedAt(time: number, count: number, gap: number): boolean[] {
   if (count === 1) return [(time % TAP.seconds) / TAP.seconds < TAP.down];
-  const t = (time % COMBO.seconds) / COMBO.seconds;
-  return Array.from({ length: count }, (_, i) => t >= (i === 0 ? COMBO.first : COMBO.second) && t < COMBO.release);
+  const t = time % COMBO.seconds;
+  return Array.from({ length: count }, (_, i) => t >= COMBO.first + i * gap && t < COMBO.release);
 }

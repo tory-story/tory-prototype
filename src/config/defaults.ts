@@ -329,6 +329,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     dashShowAhead: number;
     dashStopAhead: number;
     dashStopSeconds: number;
+    jumpFirstKeys: boolean;
   };
   ground: {
     friction: number;
@@ -872,6 +873,10 @@ export const DEFAULTS: GameConfig = {
     // 멈춰 서는 시간. 누르고 있던 방향 키로는 나아가지 않고, 대시나 점프를 누르거나 방향 키를 뗐다가 다시 누르면 바로 풀린다.
     // 키 그림을 처음 보고 두 키를 찾아 누를 시간이다. 0이면 멈추지 않는다
     dashStopSeconds: 1.2,
+    // 켜면 대시 점프의 키 그림을 SPACE 다음 SHIFT로, SPACE를 누르고 0.15초 뒤에 SHIFT를 누르는 모습으로 그린다(sim/hints.ts의 dashJumpMark).
+    // 끄면 SHIFT와 SPACE를 함께 누르는 모습이다. 덫 앞에 멈춘 자리에서 재니 점프를 먼저 누르면 0.32~0.45초까지 넘고, 대시를 먼저 누르면
+    // 0.1초 이내라야 넘었다(2026-12-12, PLAN 2.5의 [제안], known-issues 108번)
+    jumpFirstKeys: true,
   },
   // 무기의 묶음. 튜닝 패널의 자리는 config/panelLayout.ts가 정한다
   ...WEAPON_DEFAULTS,
@@ -1303,6 +1308,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'hint.dashShowAhead': { label: '대시 키가 뜨는 거리 (m)', min: 1, max: 10, step: 0.1 },
   'hint.dashStopAhead': { label: '덫 앞에 멈추는 거리 (m)', min: 1, max: 6, step: 0.05 },
   'hint.dashStopSeconds': { label: '덫 앞에 멈추는 시간 (초)', min: 0, max: 3, step: 0.05 },
+  'hint.jumpFirstKeys': { label: '대시 점프 키를 점프부터 그리기' },
   ...WEAPON_META,
   'hazard.trapSeconds': { label: '덫에 묶이는 시간 (초)', min: 0.2, max: 6, step: 0.1 },
   'hazard.trapAttackCut': { label: '공격 한 번에 풀리는 시간 (초)', min: 0, max: 2, step: 0.05 },

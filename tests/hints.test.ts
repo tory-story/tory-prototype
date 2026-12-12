@@ -29,7 +29,7 @@ const [CRATE_1, CRATE_2] = GI_SECTION.crates!;
 const AFTER_FIRST_CUT: Partial<GameState> = { rewinds: 1, sectionsLeft: FULL - 1, checkpoints: [2] };
 const { hint } = DEFAULTS;
 
-const DASH_JUMP: HintMark = { keys: ['dash', 'jump'], at: { kind: 'tori' } };
+const DASH_JUMP: HintMark = { keys: ['jump', 'dash'], gap: 0.15, at: { kind: 'tori' } };
 const talkerMark = (key: 'interact' | 'attack', { x, y }: Point): HintMark => ({ keys: [key], at: { kind: 'talker', x, y } });
 const aboveMark = (key: 'interact' | 'attack', x: number, y: number): HintMark => ({ keys: [key], at: { kind: 'above', x, y } });
 
@@ -248,7 +248,7 @@ describe('#2의 대시 점프 안내', () => {
     expect(run.walkIntoTrap()).toEqual({ shown: false, halted: false, bound: true });
   });
 
-  it('회귀한 뒤에는 덫의 4.5m 앞에서 토리 위에 Shift와 Space가 뜨고, 3m 앞에서 1.2초 멈춰 섰다가 다시 걷는다', () => {
+  it('회귀한 뒤에는 덫의 4.5m 앞에서 토리 위에 Space와 Shift가 뜨고, 3m 앞에서 1.2초 멈춰 섰다가 다시 걷는다', () => {
     const run = Run.afterCut();
     run.wait(0.3);
     expect(run.marks).toEqual([]);
@@ -297,6 +297,36 @@ describe('#2의 대시 점프 안내', () => {
           run.wait(delay);
           run.press(first, first === 'dash' ? 'jump' : 'dash', after);
           const label = `${hold ? '누른 채' : '뗀 채'} ${first} 먼저 ${after}스텝 뒤, 멈춘 뒤 ${delay}초`;
+          expect(run.events, label).not.toContain('trap-caught');
+          expect(run.x, label).toBeGreaterThan(TRAP_RIGHT);
+        }
+      }
+    }
+  });
+
+  it('키 그림의 순서와 박자대로 누르면 멈춘 자리에서 덫을 넘는다(0.1초 이르거나 늦어도, 방향 키를 누르고 있든 뗐든). 설정을 끄면 Shift와 Space를 함께 누르는 그림이다', () => {
+    // 2026-12-12까지 그림은 Shift를 누르고 0.33초 뒤에 Space를 누르는 모습이라, 오른쪽 키를 누른 채 따라 누르면 덫에 걸렸다(known-issues 108번)
+    const dashFirst = cloneConfig(DEFAULTS);
+    dashFirst.hint.jumpFirstKeys = false;
+    const cases = [
+      { config: cloneConfig(DEFAULTS), keys: ['jump', 'dash'], early: 0.1, late: 0.1 },
+      { config: dashFirst, keys: ['dash', 'jump'], early: 0, late: 0.05 },
+    ] as const;
+    for (const { config, keys, early, late } of cases) {
+      const probe = Run.afterCut({}, config);
+      expect(probe.walkUntilHalted()).toBe(true);
+      const [mark] = probe.marks;
+      expect(mark.keys).toEqual(keys);
+      const [first, second] = mark.keys as readonly ('dash' | 'jump')[];
+      const gap = mark.gap ?? 0;
+      for (const hold of [true, false]) {
+        for (let seconds = Math.max(0, gap - early); seconds <= gap + late + 1e-9; seconds += 0.05) {
+          const run = Run.afterCut({}, config);
+          expect(run.walkUntilHalted()).toBe(true);
+          if (!hold) run.input.moveX = 0;
+          run.wait(0.3);
+          run.press(first, second, Math.round(seconds / FIXED_DT));
+          const label = `${first} 다음 ${second} ${seconds.toFixed(2)}초, ${hold ? '누른 채' : '뗀 채'}`;
           expect(run.events, label).not.toContain('trap-caught');
           expect(run.x, label).toBeGreaterThan(TRAP_RIGHT);
         }

@@ -32,9 +32,26 @@ export type HintKey = 'interact' | 'attack' | 'dash' | 'jump';
 export type HintAnchor = { kind: 'talker'; x: number; y: number } | { kind: 'above'; x: number; y: number } | { kind: 'tori' };
 
 export interface HintMark {
-  /** 누를 키. 둘이면 차례로 누른다(대시하며 점프). */
+  /** 누를 키. 둘이면 왼쪽부터 차례로 누른다(대시 점프). */
   keys: readonly HintKey[];
+  /** 키가 둘일 때, 앞 키를 누르고 뒤 키를 누르기까지(초). 0이면 함께 누른다. 그리는 쪽이 이 박자로 키를 누른다. */
+  gap?: number;
   at: HintAnchor;
+}
+
+/** 점프를 먼저 누르는 대시 점프의 키 그림에서 두 키 사이(초). 넘는 간격(서서 0~0.32초, 오른쪽 키를 누른 채 0~0.45초)의 가운데쯤이다. */
+const JUMP_FIRST_GAP = 0.15;
+
+/**
+ * 대시 점프의 키 그림(PLAN 2.5, 2.7). 그림의 순서와 박자대로 누르면 #2의 덫 앞에 멈춘 자리에서 덫을 넘어야 한다(tests/hints.test.ts).
+ * hint.jumpFirstKeys를 켜면 SPACE를 누르고 0.15초 뒤에 SHIFT를 누른다. 점프를 먼저 누르면 dash.jumpFirstSeconds(0.45초)까지
+ * 대시 점프로 바뀌어, 멈춘 자리에서 오른쪽 키를 뗀 채 0.32초, 누른 채 0.45초까지 넘는다. 끄면 SHIFT와 SPACE를 함께 누른다.
+ * 대시를 먼저 누르면 대시가 0.22초에 2.4m를 가서 뛰어도 되는 자리를 금방 지나치므로, 0.1초 이내에 점프해야 넘는다.
+ * 2026-12-12까지는 SHIFT를 누르고 0.33초 뒤에 SPACE를 누르는 모습이라, 오른쪽 키를 누른 채 그대로 따라 누르면 덫에 걸렸다(known-issues 108번).
+ */
+export function dashJumpMark(config: GameConfig): HintMark {
+  const at: HintAnchor = { kind: 'tori' };
+  return config.hint.jumpFirstKeys ? { keys: ['jump', 'dash'], gap: JUMP_FIRST_GAP, at } : { keys: ['dash', 'jump'], gap: 0, at };
 }
 
 /** 안내를 정할 때 보는 것. Simulation이 스텝마다, 그리고 그리는 쪽이 물을 때 넘긴다. */
@@ -152,7 +169,7 @@ export class Hints {
         marks.push({ keys: ['attack'], at: { kind: 'above', x: crate.data.x, y: crate.data.y - crate.data.size } });
       }
     }
-    if (this.showsDash(context)) marks.push({ keys: ['dash', 'jump'], at: { kind: 'tori' } });
+    if (this.showsDash(context)) marks.push(dashJumpMark(this.config));
     return marks;
   }
 
