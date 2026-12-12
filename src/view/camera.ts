@@ -41,6 +41,18 @@ export function cameraGoalX(
   return low > high ? (hold.left + hold.right) / 2 : Math.min(high, Math.max(low, x));
 }
 
+/** FollowCamera.update에 넘기는 것. 모두 없어도 되고, 없으면 서 있는 토리를 그대로 따라간다. */
+export interface FollowOptions {
+  /** 토리가 땅에 서 있는가. 없으면 서 있는 것으로 본다 */
+  grounded?: boolean;
+  /** 화면 가운데의 x(m)와 화면 가로 반폭(m)을 받아 끊기는 선을 걸치지 않는 x를 준다(rooms/sceneCuts.ts의 clampViewX) */
+  clampX?: (centerX: number, halfWidth: number) => number;
+  /** 결투 중이면 결투장(duelHold) */
+  hold?: CameraHold | null;
+  /** 가려던 화면 가운데와 화면의 반폭, 반높이(m)를 받아 맵 그림이 끝나는 쪽으로 밀지 않은 자리를 준다(rooms/viewAreas.ts의 confineView) */
+  confine?: (goal: Point, half: Point) => Point;
+}
+
 /** 토리를 따라가는 카메라. 부드럽게 따라가는 정도가 화면 주사율에 따라 달라지지 않게 시간으로 계산한다. */
 export class FollowCamera {
   private readonly camera: Phaser.Cameras.Scene2D.Camera;
@@ -48,6 +60,8 @@ export class FollowCamera {
   private y = 0;
   private look = 0;
   private placed = false;
+  /** 마지막으로 땅에 섰을 때의 몸통 높이(m). 공중에서는 화면 높이를 여기에 붙잡는다 */
+  private groundY = 0;
 
   constructor(camera: Phaser.Cameras.Scene2D.Camera) {
     this.camera = camera;
@@ -66,31 +80,36 @@ export class FollowCamera {
   }
 
   /**
-   * clampX는 화면 가운데의 x(m)와 화면 가로 반폭(m)을 받아 끊기는 선을 걸치지 않는 x를 준다(rooms/sceneCuts.ts의 clampViewX).
-   * 가려던 자리에도 걸고, 화면에 놓을 때 한 번 더 건다. 따라가는 도중에도 선 너머가 보이지 않는다. hold가 있으면 결투 중이다(cameraGoalX).
-   * 결투 중에는 화면 높이를 결투장 바닥에 선 높이(hold.standY)에 두어, 토리가 뛰어도 화면이 오르내리지 않는다(duelHold).
-   * confine은 가려던 화면 가운데와 화면의 반폭, 반높이(m)를 받아 맵 그림이 끝나는 쪽으로 밀지 않은 자리를 준다(rooms/viewAreas.ts의 confineView).
-   * 가려던 자리를 옮기므로, 가둘 자리가 바뀌어도 화면은 튀지 않고 따라가는 속도로 옮겨 간다.
+   * clampX는 가려던 자리에도 걸고, 화면에 놓을 때 한 번 더 건다. 따라가는 도중에도 끊기는 선 너머가 보이지 않는다.
+   * hold가 있으면 결투 중이다(cameraGoalX). 결투 중에는 화면 높이를 결투장 바닥에 선 높이(hold.standY)에 두어,
+   * 토리가 뛰어도 화면이 오르내리지 않는다(duelHold). confine은 가려던 자리를 옮기므로, 가둘 자리가 바뀌어도
+   * 화면은 튀지 않고 따라가는 속도로 옮겨 간다.
+   *
+   * 공중에서는 화면 높이를 마지막으로 선 높이에 붙잡는다(camera.holdInAir, 2026-12-12 사용자 결정, known-issues 110번).
+   * 공중에서도 몸통을 따라 올라갔더니 #9에서 대시 점프를 할 때마다 화면이 1.9m 올라가 바닥의 바위와 덩굴이 화면 아래로 밀려났다.
+   * 슈퍼 마리오 월드처럼 내려선 뒤에야 새 높이로 옮겨 가고, 공중에서는 소닉처럼 몸통이 화면 위 끝이나 아래 끝의 여유 띠에 들어올 때만 따라간다.
+   * 위로는 가려던 자리만 옮겨 confine이 맵 그림 위로 밀지 않게 하고, 아래로는 화면을 바로 옮겨 떨어지는 토리가 화면 밖으로 나가지 않게 한다.
+   * 아래 끝의 여유는 내려선 뒤에도 지킨다. 높은 데서 떨어져 내려서면 마지막 한 걸음(최대 0.2m)과 내려설 때 몸이 눌리는 만큼
+   * 몸통이 더 내려가는데, 공중에서만 지켰더니 #8의 받침대에서 떨어질 때 몸통이 화면 아래 끝에서 0.67m까지 내려갔다.
    */
-  update(
-    dt: number,
-    target: Point,
-    facing: number,
-    { camera }: GameConfig,
-    clampX: (centerX: number, halfWidth: number) => number = (x) => x,
-    hold: CameraHold | null = null,
-    confine: (goal: Point, half: Point) => Point = (goal) => goal,
-  ): void {
+  update(dt: number, target: Point, facing: number, { camera }: GameConfig, options: FollowOptions = {}): void {
+    const { grounded = true, clampX = (x: number) => x, hold = null, confine = (goal: Point) => goal } = options;
     const step = (seconds: number): number => (this.placed ? 1 - Math.exp(-dt / Math.max(seconds, 1e-3)) : 1);
     const halfWidth = toMeters(this.camera.width / this.camera.zoom / 2);
     const halfHeight = toMeters(this.camera.height / this.camera.zoom / 2);
+    const air = camera.holdInAir && !grounded;
+    // 공중에서 방에 들어오거나 장면이 바뀌면(placed가 아니면) 붙잡을 높이가 없어 지금 높이에서 시작한다
+    if (!air || !this.placed) this.groundY = target.y;
+    let goalY = (hold?.standY ?? this.groundY) - camera.offsetY;
+    if (air && !hold) goalY = Math.min(goalY, target.y + halfHeight - camera.airTopMargin);
     this.look += (facing * camera.lookAhead - this.look) * step(camera.lookSeconds);
     const goal = confine(
-      { x: clampX(cameraGoalX(target.x, this.look, halfWidth, camera.anchorX, hold), halfWidth), y: (hold?.standY ?? target.y) - camera.offsetY },
+      { x: clampX(cameraGoalX(target.x, this.look, halfWidth, camera.anchorX, hold), halfWidth), y: goalY },
       { x: halfWidth, y: halfHeight },
     );
     this.x += (goal.x - this.x) * step(camera.followSeconds);
     this.y += (goal.y - this.y) * step(camera.followSecondsY);
+    if (camera.holdInAir) this.y = Math.max(this.y, target.y + camera.airBottomMargin - halfHeight);
     this.placed = true;
     this.camera.centerOn(toPx(clampX(this.x, halfWidth)), toPx(this.y));
   }

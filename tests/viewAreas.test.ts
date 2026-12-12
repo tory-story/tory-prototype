@@ -219,7 +219,7 @@ describe('따라가는 카메라', () => {
     const follow = new FollowCamera(camera as never);
     const torso = standing(8400, 738);
     const confine = (goal: Point, half: Point): Point => confineView(AREAS, torso, goal, half, DEFAULTS.camera.confineMinWidth);
-    for (let i = 0; i < 180; i += 1) follow.update(1 / 60, torso, 1, DEFAULTS, (x) => x, null, confine);
+    for (let i = 0; i < 180; i += 1) follow.update(1 / 60, torso, 1, DEFAULTS, { confine });
     expect(right(placed[0])).toBeLessThanOrEqual(px(8459) + 1e-9);
     expect(right(placed[placed.length - 1])).toBeCloseTo(px(8459), 6);
   });

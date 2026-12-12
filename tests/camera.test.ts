@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULTS, FIXED_DT, PPM, VIEW_HEIGHT, VIEW_WIDTH } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
-import { standDistance } from '../src/rooms/mapSheet';
+import { standDistance, surfacesAt } from '../src/rooms/mapSheet';
+import { confineView, viewAreas } from '../src/rooms/viewAreas';
 import type { GameState } from '../src/state/gameState';
 import { cameraGoalX, duelHold, FollowCamera } from '../src/view/camera';
 import { Duelist } from './duelist';
@@ -16,6 +17,91 @@ const { anchorX } = DEFAULTS.camera;
 const DECK_TOP = -3160 / 150;
 /** #8에 온 상태. tests/firstFight.test.ts와 같다. */
 const ARRIVED: Partial<GameState> = { checkpoints: [2, 7], talkedTo: ['scene-4-boss'], rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 };
+/** 대시가 열리고 #9까지 온 상태 */
+const AT_9: Partial<GameState> = { checkpoints: [2, 7, 9], rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 };
+const HALF_H = VIEW_HEIGHT / PPM / 2;
+
+/** 점프 하나를 찍은 결과(m). 바닥 선은 화면 아래 끝에서 잰 바닥의 높이다 */
+interface FilmedJump {
+  /** 몸통이 뛴 자리에서 가장 높이 솟은 거리 */
+  rise: number;
+  /** 뛴 자리의 바닥 높이와 내려선 자리의 바닥 높이 */
+  takeoffFloor: number;
+  landedFloor: number;
+  /** 공중에 있는 동안 뛴 자리의 바닥 선이 가장 낮았을 때 */
+  lowestFloorLine: number;
+  /** 공중에 있는 동안 화면 위 끝이 가장 높았을 때의 높이 */
+  highestTop: number;
+  /** 공중에 있는 동안 몸통과 화면 아래 끝, 화면 위 끝 사이가 가장 좁았을 때 */
+  minAboveBottom: number;
+  minBelowTop: number;
+  /** 내려서고 settle초 뒤에 내려선 자리의 바닥 선 */
+  landedFloorLine: number;
+}
+
+/**
+ * 기 구간의 x(m)에서 nearY(m)에 가장 가까운 바닥에 토리를 세우고, RoomScene과 같은 순서로 카메라를 돌리며 뛰게 한다.
+ * dash면 오른쪽으로 대시하고 0.07초 뒤에 뛰고, 아니면 그 자리에서 뛴다. 덩굴은 날아오지 않게 해서 맞아 밀려나지 않게 한다.
+ */
+function filmJump(x: number, nearY: number, dash: boolean, settle: number): FilmedJump {
+  const floorAt = (at: number, near: number): number => [...surfacesAt(GI_SECTION.terrain, at)].sort((a, b) => Math.abs(a - near) - Math.abs(b - near))[0];
+  const run = new Duelist('B', { ...GI_SECTION, spawn: { x, y: floorAt(x, nearY) - 0.6 } }, { 'launcher.intervalSeconds': 999 }, AT_9);
+  const { tori } = run.sim;
+  // 덩굴의 간격만 바꿨으므로 카메라와 몸의 값은 기본값 그대로다
+  const config = DEFAULTS;
+  const view = { centerY: 0 };
+  const camera = { width: VIEW_WIDTH, height: VIEW_HEIGHT, zoom: 1, setBounds: () => {}, centerOn: (_x: number, y: number) => (view.centerY = y / PPM) };
+  const follow = new FollowCamera(camera as never);
+  const areas = viewAreas(GI_SECTION);
+  let standY = run.sim.toriLook().torso.y;
+  const tick = (): void => {
+    run.seconds(FIXED_DT);
+    const { torso } = run.sim.toriLook();
+    if (tori.grounded) standY = torso.y;
+    const anchor = { x: torso.x, y: standY };
+    follow.update(FIXED_DT, torso, tori.facing, config, {
+      grounded: tori.grounded,
+      confine: (goal, half) => (config.camera.confine ? confineView(areas, anchor, goal, half, config.camera.confineMinWidth) : goal),
+    });
+  };
+  // 몸통 아래의 바닥(m). 내려서거나 뛸 때 몸통이 눌리고 펴져도 바닥 선은 그림의 땅에서 잰다
+  const floorUnder = (): number => floorAt(run.sim.toriLook().torso.x, standY + standDistance(config.torso));
+  for (let i = 0; i < Math.round(1.5 / FIXED_DT); i += 1) tick();
+  if (dash) {
+    run.input.moveX = 1;
+    run.input.pressed.dash = true;
+    run.input.held.dash = true;
+    tick();
+    run.input.held.dash = false;
+    for (let i = 0; i < 4; i += 1) tick();
+  }
+  run.input.pressed.jump = true;
+  run.input.held.jump = true;
+  const film: FilmedJump = {
+    rise: 0, takeoffFloor: NaN, landedFloor: NaN, lowestFloorLine: Infinity, highestTop: Infinity,
+    minAboveBottom: Infinity, minBelowTop: Infinity, landedFloorLine: NaN,
+  };
+  for (let i = 0; i < Math.round(3 / FIXED_DT) && Number.isNaN(film.landedFloor); i += 1) {
+    tick();
+    if (tori.grounded) {
+      if (!Number.isNaN(film.takeoffFloor)) film.landedFloor = floorUnder();
+      continue;
+    }
+    if (Number.isNaN(film.takeoffFloor)) film.takeoffFloor = floorUnder();
+    const { torso } = run.sim.toriLook();
+    const [top, bottom] = [view.centerY - HALF_H, view.centerY + HALF_H];
+    film.rise = Math.max(film.rise, standY - torso.y);
+    film.lowestFloorLine = Math.min(film.lowestFloorLine, bottom - film.takeoffFloor);
+    film.highestTop = Math.min(film.highestTop, top);
+    film.minAboveBottom = Math.min(film.minAboveBottom, bottom - torso.y);
+    film.minBelowTop = Math.min(film.minBelowTop, torso.y - top);
+  }
+  run.input.moveX = 0;
+  run.input.held.jump = false;
+  for (let i = 0; i < Math.round(settle / FIXED_DT); i += 1) tick();
+  film.landedFloorLine = view.centerY + HALF_H - floorUnder();
+  return film;
+}
 
 describe('카메라', () => {
   it('토리가 서 있으면 바닥 선이 화면 아래 끝에서 1.0m(디자인 담당 지정 150px) 위에 온다', () => {
@@ -71,9 +157,13 @@ describe('카메라', () => {
       for (let i = 0; i < Math.round(seconds / FIXED_DT) && !done(); i += 1) {
         run.seconds(FIXED_DT);
         const hold = duelHold(run.sim.duel?.active ? run.sim.duel.data : null, DEFAULTS.torso);
-        follow.update(FIXED_DT, run.sim.toriLook().torso, tori.facing, DEFAULTS, undefined, hold);
+        const { torso } = run.sim.toriLook();
+        follow.update(FIXED_DT, torso, tori.facing, DEFAULTS, { grounded: tori.grounded, hold });
+        // 떨어지고 내려서는 동안에도 몸통이 화면 아래 끝에서 airBottomMargin 위에 머문다(view/camera.ts)
+        lowestTorso = Math.min(lowestTorso, camera.centerY / PPM + VIEW_HEIGHT / PPM / 2 - torso.y);
       }
     };
+    let lowestTorso = Infinity;
     play(0.5);
     // 받침대 왼쪽 끝(시작 자리와 같은 x)에서 걸어 내려가 0.2초 더 왼쪽으로 가다가 오른쪽으로 튼다
     run.input.moveX = -1;
@@ -89,5 +179,33 @@ describe('카메라', () => {
     play(2);
     const floorAboveBottom = camera.centerY / PPM + VIEW_HEIGHT / PPM / 2 - duel.floorY;
     expect(floorAboveBottom).toBeCloseTo(1.0, 1);
+    expect(lowestTorso).toBeGreaterThanOrEqual(DEFAULTS.camera.airBottomMargin - 1e-6);
+  });
+
+  it('#9 복도에서 뛰어도 화면이 따라 올라가지 않아, 바닥을 구르는 바위와 날아오는 덩굴이 화면 안에 남는다', () => {
+    // 2026-12-12 사용자 지적(known-issues 110번). 공중에서도 몸통을 따라 올라갔더니 대시 점프 때 화면이 1.93m 올라가
+    // 바닥 선이 화면 아래 끝보다 0.93m 밑으로 내려갔고, 바닥에서 0.4m 위로 날아오는 덩굴이 화면 밖으로 나갔다.
+    const { launcher, camera } = DEFAULTS;
+    const boulder = Math.max(...(GI_SECTION.boulders ?? []).filter((b) => b.id.startsWith('scene-9')).map((b) => b.diameter));
+    for (const dash of [false, true]) {
+      const jump = filmJump(8500 / 150, -1889 / 150, dash, 0.5);
+      expect(jump.rise).toBeGreaterThan(dash ? 2.2 : 1.2);
+      // 화면이 뛴 높이에 머물러 바닥 선이 1.0m 아래로 내려가지 않는다
+      expect(jump.lowestFloorLine).toBeGreaterThanOrEqual(1.0 - 1e-6);
+      // 덩굴의 아래 끝과 바위의 윗면이 화면 안에 있다
+      expect(jump.lowestFloorLine + launcher.height - launcher.thickness / 2).toBeGreaterThan(0);
+      expect(jump.takeoffFloor - boulder).toBeGreaterThan(jump.highestTop);
+      // 토리도 화면 위 끝의 여유 띠에 들어가지 않는다
+      expect(jump.minBelowTop).toBeGreaterThan(camera.airTopMargin);
+      expect(jump.minAboveBottom).toBeGreaterThanOrEqual(camera.airBottomMargin - 1e-6);
+    }
+  });
+
+  it('#2 오르막에서 대시 점프를 해도 공중에서는 화면이 뛴 높이에 머물고, 내려선 뒤에 그 높이로 옮겨 간다', () => {
+    const jump = filmJump(-4300 / 150, 1500 / 150, true, 2);
+    expect(jump.rise).toBeGreaterThan(2.2);
+    expect(jump.lowestFloorLine).toBeGreaterThanOrEqual(1.0 - 1e-6);
+    expect(jump.minAboveBottom).toBeGreaterThanOrEqual(DEFAULTS.camera.airBottomMargin - 1e-6);
+    expect(jump.landedFloorLine).toBeCloseTo(1.0, 1);
   });
 });

@@ -350,6 +350,9 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     anchorX: number;
     confine: boolean;
     confineMinWidth: number;
+    holdInAir: boolean;
+    airTopMargin: number;
+    airBottomMargin: number;
   };
   sceneChange: {
     fadeOutSeconds: number;
@@ -910,6 +913,16 @@ export const DEFAULTS: GameConfig = {
     confine: true,
     // 화면 가장자리에 이 폭(m)보다 좁게 걸친 그림은 위로 따라 올라갈 곳으로 세지 않는다. 자리값이다
     confineMinWidth: 1,
+    // 공중에서는 화면 높이를 마지막으로 선 높이에 붙잡고, 내려선 뒤에 새 높이로 옮겨 간다(2026-12-12 사용자 결정, view/camera.ts).
+    // 공중에서도 몸통을 따라 올라갔더니 #9에서 뛸 때마다 바닥의 바위와 덩굴이 화면 아래로 밀려났다(known-issues 110번).
+    // 끄면 예전처럼 공중에서도 몸통을 따라간다.
+    holdInAir: true,
+    // 공중에서 몸통이 화면 위 끝에 이 거리보다 가까워지면 그만큼 따라 올라간다. 서 있을 때 몸통은 화면 위 끝에서
+    // 5.9m 아래라 4.4m 넘게 솟아야 움직이고, 대시 점프(2.4m)로는 움직이지 않는다. 자리값이다
+    airTopMargin: 1.5,
+    // 몸통이 화면 아래 끝에서 이 높이보다 내려가면 바로 따라 내려간다(낭떠러지에서 떨어지고 내려설 때). 서 있을 때 몸통은
+    // 화면 아래 끝에서 1.255m 위라, 이보다 크게 두면 서 있는 화면이 내려간다. 공중에서 화면 높이를 붙잡을 때만 쓴다. 자리값이다
+    airBottomMargin: 1.0,
   },
   // 맵 사이의 장면 전환(PLAN 10절 묶음 차). 시간은 자리값이고, 그동안 게임은 멈추지 않는다.
   sceneChange: {
@@ -1351,6 +1364,9 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'camera.anchorX': { label: '토리 가로 자리 (화면 비율)', min: 0.1, max: 0.9, step: 0.05 },
   'camera.confine': { label: '그림 끝에서 화면 멈추기' },
   'camera.confineMinWidth': { label: '따라 올라갈 그림 최소 폭 (m)', min: 0, max: 6, step: 0.1 },
+  'camera.holdInAir': { label: '공중에서 화면 높이 붙잡기' },
+  'camera.airTopMargin': { label: '공중에서 화면 위 끝 여유 (m)', min: 0, max: 5, step: 0.1 },
+  'camera.airBottomMargin': { label: '떨어질 때 화면 아래 끝 여유 (m)', min: 0, max: 1.25, step: 0.05 },
   'sceneChange.fadeOutSeconds': { label: '어두워지는 시간 (초)', min: 0, max: 2, step: 0.05 },
   'sceneChange.fadeInSeconds': { label: '밝아지는 시간 (초)', min: 0, max: 2, step: 0.05 },
   'sceneChange.margin': { label: '끊기는 선 넘는 거리 (m)', min: 0, max: 1, step: 0.05 },

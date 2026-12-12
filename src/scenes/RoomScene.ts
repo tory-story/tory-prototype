@@ -175,7 +175,7 @@ export class RoomScene extends Phaser.Scene {
     // 브라우저 콘솔에서 상태를 들여다보는 용도. 팀용 주소의 빌드에는 디버그 키를 켤 때(주소 끝의 ?debug=1)만 넣는다.
     // 브랜치가 main 하나가 된 뒤로 배포된 주소에서 확인하려면 이것이 있어야 한다(known-issues 7번).
     if (!__BUILD_VERSION__.startsWith('main') || session.debug) {
-      Object.assign(window, { tori: { sim: this.sim, input: this.reader.state, sounds: this.soundPlayer.played } });
+      Object.assign(window, { tori: { sim: this.sim, input: this.reader.state, sounds: this.soundPlayer.played, camera: this.cameras.main } });
     }
   }
 
@@ -218,15 +218,12 @@ export class RoomScene extends Phaser.Scene {
     const hold = duelHold(this.sim.duel?.active ? this.sim.duel.data : null, config.torso);
     if (tori.grounded) this.standY = torso.y;
     const anchor = { x: torso.x, y: this.standY };
-    this.follow.update(
-      dt,
-      torso,
-      tori.facing,
-      config,
-      (x, half) => clampViewX(cuts, shown, torso.y, x, half),
+    this.follow.update(dt, torso, tori.facing, config, {
+      grounded: tori.grounded,
+      clampX: (x, half) => clampViewX(cuts, shown, torso.y, x, half),
       hold,
-      (goal, half) => (config.camera.confine ? confineView(this.viewAreas, anchor, goal, half, config.camera.confineMinWidth) : goal),
-    );
+      confine: (goal, half) => (config.camera.confine ? confineView(this.viewAreas, anchor, goal, half, config.camera.confineMinWidth) : goal),
+    });
     // 눈꺼풀은 카메라를 옮긴 뒤의 토리 머리 높이에서 만난다
     this.wake.update(this.sim.blackout, toPx(head.y) - this.cameras.main.scrollY);
     this.pixels.update(view.pixelSize);
