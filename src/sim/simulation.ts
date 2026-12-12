@@ -47,6 +47,7 @@ import type { EarlyEndingKind, EndingSide } from '../config/dialogue';
 import { Room } from './roomBuilder';
 import type { SimObject } from './roomBuilder';
 import type { ScriptedEvent } from './scripted';
+import { flameBox, Flames, spraysFlame } from './flame';
 import { boxesOverlap, fangBox, Strikes } from './strike';
 import { boxOverlaps } from './opponent';
 import type { Box, Opponent } from './opponent';
@@ -103,6 +104,10 @@ export class Simulation {
   strikes!: Strikes;
   /** 날아가는 표창(덩굴을 끊는 무기, sim/shuriken.ts) */
   readonly shurikens = new Shurikens();
+  /** 근접 강타 무기의 불 뿜기가 맞힌 상대를 기억한다(sim/flame.ts) */
+  private flames = new Flames();
+  /** 이번 스텝에 불이 닿는 사각형(방 좌표). 뿜지 않으면 null이다. 그리기 쪽이 불 그림을 여기에 맞춰 그린다(view/guardView.ts). */
+  spray: Box | null = null;
   /** 남은 구간의 능력표 줄(PLAN 7.5). 남은 구간이 바뀌면 방을 다시 만들므로 그때 다시 읽는다. */
   abilities!: Abilities;
   /** 방을 다시 만들 때마다 1씩 커진다. 그리기 쪽은 이 값이 바뀌면 그림을 다시 만든다. */
@@ -449,11 +454,17 @@ export class Simulation {
     // 숨은 무기의 독니 공격은 꼬리가 아니라 입 앞의 사각형이 문다(config/moves.ts의 fang, config.fang). 그동안 꼬리는 치지 않는다
     const bite = swinging && command.mouth ? fangBox(tori, config) : null;
     const lashing = swinging && !command.mouth;
+    // 근접 강타 무기는 치는 구간 동안 칠 쪽으로 불을 뿜고(sim/flame.ts), 결투 상대는 꼬리 대신 불이 맞힌다. 덩굴, 경비 몬스터, 나무상자는
+    // 불이나 꼬리 어느 쪽에 닿아도 한 번 맞는다. 불이 몸통 높이로 뻗어 바닥의 상자와 덫의 덩굴에 닿지 않아도 예전처럼 꼬리로 치울 수 있다
+    const flame = lashing && command.body && spraysFlame(tori, config) ? flameBox(tori, command.body.side, config.weaponHeavy) : null;
     // 꼬리 공격의 피해에는 능력표의 whipPower와 단 무기의 피해 배율을 곱한다(PLAN 7.5, 7.9)
     const power = this.abilities.whipPower * tori.weapon.damage;
-    this.strikes.after(this.world, tori, this.objects, config, this.stepCount, foes, power, lashing);
+    this.strikes.after(this.world, tori, this.objects, config, this.stepCount, flame ? [] : foes, power, lashing);
     this.strikes.bite(tori, config, this.stepCount, foes, power, bite);
-    const touches = (box: Box): boolean => (bite ? boxesOverlap(bite, box) : this.strikes.touches(tori, config, box, lashing));
+    this.spray = flame;
+    this.flames.spray(tori, config, this.stepCount, foes, power, flame, (strike) => this.strikes.mark(strike));
+    const touches = (box: Box): boolean =>
+      bite ? boxesOverlap(bite, box) : (flame !== null && boxesOverlap(flame, box)) || this.strikes.touches(tori, config, box, lashing);
     // 보스의 덩굴과 #9의 장치가 쏜 덩굴은 꼬리를 휘둘러 닿으면 끊어진다(PLAN 2.1의 보스전, 2.3)
     for (const duel of this.room.duels) duel.cutVines(touches);
     this.room.hazards.cutVines(touches);
@@ -890,6 +901,8 @@ export class Simulation {
     this.tori.weapon = weaponStats(config, state.weapon);
     this.strikes = new Strikes();
     this.shurikens.clear();
+    this.flames = new Flames();
+    this.spray = null;
     this.controller = createController(this.scheme);
     this.severed = [];
     this.dialogue = null;

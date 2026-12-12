@@ -43,6 +43,12 @@ export type FoeSignal = 'climb' | 'rope-hit' | 'rope-cut' | 'crash';
 /** 결투가 상대에게 시키는 일. wait는 결투 전과 시작할 때, retreat는 토리가 쓰러졌을 때와 대본 사건이 예고하고 떨어지는 동안이다. */
 export type FoeOrder = 'wait' | 'fight' | 'retreat';
 
+/**
+ * 상대를 맞힌 것이 붙이는 규칙. 꼬리 끝에 단 무기의 규칙(config/weapons.ts의 HitRules)에, 덩굴을 끊는지와 불 뿜기가 더하는 것을 붙인다.
+ * freezeSeconds가 있으면 맞아서 경직될 때 body.staggerSeconds 대신 이만큼 굳고, burns가 켜져 있으면 독(poisonSeconds) 대신 불로 그린다.
+ */
+export type FoeHitRules = HitRules & { cutsVines?: boolean; freezeSeconds?: number; burns?: boolean };
+
 /** 방 좌표의 사각형 */
 export interface Box {
   left: number;
@@ -146,6 +152,10 @@ export class Opponent {
   cornered = false;
   /** 독이 남은 시간(초). 빠른 무기에 맞으면 생긴다(config/weapons.ts의 poisonSeconds). 그리기 쪽은 이 동안 초록으로 번쩍인다. */
   poisoned = 0;
+  /**
+   * 남은 독이 불(근접 강타 무기의 불 뿜기, config/weapons.ts의 burnSeconds)인지. 깎는 코드는 독과 같고, 그리기 쪽은 이 동안 초록 대신 주황으로 번쩍인다.
+   */
+  burning = false;
   /** 꼬리에 맞아 체력이 준 횟수. 그리기 쪽은 이 값이 바뀌면 하얗게 번쩍인다. 독으로 준 체력은 세지 않는다. */
   struck = 0;
   /** 꼬리나 독니에 맞아 체력이 준 횟수. struck과 달리 매달린 줄이 상한 것(fray)은 세지 않는다. 결투가 바뀐 것을 보고 'foe-hit'을 알린다. */
@@ -169,6 +179,8 @@ export class Opponent {
   private measureFor = 0;
   /** 다시 경직될 수 있을 때까지 남은 시간 */
   private staggerWait = 0;
+  /** 이번 경직의 길이(초). 보통은 body.staggerSeconds이고, 불에 맞아 굳으면 불이 정한 시간이다(FoeHitRules.freezeSeconds). */
+  private staggerFor = 0;
   /** 예고를 끊는 무기에 예고가 다시 끊길 수 있을 때까지 남은 시간 */
   private breakWait = 0;
   /** 벽에 몰린 채 지난 시간. 몰리지 않으면 0으로 돌아간다. cornerSeconds에 닿으면 뛰어 빠져나온다. */
@@ -401,7 +413,7 @@ export class Opponent {
         break;
       case 'stagger':
         this.drive(0, body.slideDecel);
-        if (this.elapsed + 1e-9 >= body.staggerSeconds) {
+        if (this.elapsed + 1e-9 >= this.staggerFor) {
           this.staggerWait = body.staggerCooldownSeconds;
           this.enterMeasure(body.measureMinSeconds);
         }
@@ -424,7 +436,7 @@ export class Opponent {
    * 꼬리에 맞았다. 피해를 받고 토리 반대쪽으로 밀려나고, 경직될 수 있으면 경직된다. 실제로 받은 피해를 준다.
    * push는 밀려나는 속도(m/s)이고 넉백 배율(knockbackTaken)을 여기서 곱한다. rules는 꼬리 끝에 단 무기의 규칙이다(config/weapons.ts).
    */
-  hurt(damage: number, push: number, fromX: number, rules: HitRules & { cutsVines?: boolean } = NO_RULES): number {
+  hurt(damage: number, push: number, fromX: number, rules: FoeHitRules = NO_RULES): number {
     // 뛰는 동안은 맞지 않는다. 몰린 자리에서 빠져나오는 움직임이다. 2페이즈에서 대사를 하거나, 덩굴을 타고 가거나, 떨어지는 동안에도 맞지 않는다.
     if (this.phase === 'defeated' || this.phase === 'leap' || this.phase === 'taunt' || this.phase === 'ride' || this.phase === 'plunge') return 0;
     // 매달린 동안에는 피해를 받지 않고 줄이 상한다
@@ -452,6 +464,7 @@ export class Opponent {
       if (this.poisoned <= 0 || rate >= this.poisonRate) {
         this.poisoned = rules.poisonSeconds;
         this.poisonRate = rate;
+        this.burning = rules.burns === true;
       }
     }
     if (rules.pushDistance > 0) this.startShove(away, rules.pushDistance);
@@ -466,7 +479,10 @@ export class Opponent {
     else {
       const how = this.staggerBy(rules.breaksWindup);
       if (how === 'break') this.breakWait = body.windupBreakCooldownSeconds;
-      if (how) this.enter('stagger');
+      if (how) {
+        this.staggerFor = rules.freezeSeconds ?? body.staggerSeconds;
+        this.enter('stagger');
+      }
     }
     return dealt;
   }

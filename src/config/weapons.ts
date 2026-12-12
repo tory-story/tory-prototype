@@ -11,6 +11,7 @@ import type { ParamMeta } from './defaults';
  * | 없음(맨꼬리) | | 1 | 그대로 | 1 | 0.05초(auto.hitStopSeconds) | |
  * | 숨은 무기(hidden) | #4 | 1.6배 | 0.2m 더 | 1 | 0.08초 | 결투 상대가 굳은 동안과 피한 공격 뒤의 빈틈에 피해 1.5배 |
  * | 근접 강타 무기(heavy) | #5 | 1.4배 | 0.1m 더 | 0.9배 | 0.12초 | 경비 몬스터의 방어구를 뚫음, 예고를 끊음, 맞힌 결투 상대를 0.8m 밀어냄, 느린 내리치기 한 번 |
+ * |   (불 뿜기, 2026-12-12) | | 꼬리 한 타의 0.5배와 2초 동안 1초에 3씩 불 | 노즐에서 1.2m | 0.9배 | 0.12초 | 방어구를 뚫음, 맞은 상대가 0.6초 굳음(예고 끊김), 밀어내지 않음 |
  * | 빠른 무기(quick) | #7 | 0.7배 | 0.6m 더 | 1.3배 | 0.03초 | 결투 상대에게 3초 동안 1초에 3씩 독, 짧고 빠른 여러 번 치기 |
  * | 덩굴을 끊는 무기(cutter) | #9 | 1.2배 | 0.2m 더 | 1 | 0.06초 | 덩굴을 한 번에 끊음 |
  *
@@ -118,10 +119,46 @@ export interface ThrowParams {
   starHidesTip: boolean;
 }
 
+/**
+ * 근접 강타 무기(스프레이 통)의 불 뿜기(PLAN 11.10의 [제안] 기본값, 2026-12-12). 치는 구간(config/moves.ts의 heavyChop의 strike) 동안
+ * 칠 쪽으로 곧게 불을 뿜는다. 불이 닿는 사각형(sim/flame.ts의 flameBox)에 든 결투 상대와 경비 몬스터, 덩굴, 나무상자를 한 번 맞힌다.
+ * 맞은 결투 상대는 잠시 굳고(예고가 끊긴다) 불에 타서 한동안 깎인다. 타는 피해는 숨은 무기의 독과 같은 코드다(sim/opponent.ts의 takePoison).
+ * flame을 끄면 예전처럼 꼬리 끝으로 내려친다. 거리와 시간은 모두 자리값이다.
+ */
+export interface FlameParams {
+  /** 켜면 치는 동안 불을 뿜는다. 끄면 꼬리 끝으로 내려친다. */
+  flame: boolean;
+  /**
+   * m. 몸통 가운데에서 칠 쪽으로 불이 나오는 자리(노즐)까지. 1타 그림의 4~6번 장에서 꼬리 끝에 단 통을 앞으로 눕힌 노즐 끝의 자리다
+   * (꼬리 끝이 몸통 가운데에서 0.90m 앞, 발에서 0.68m 위이고, 통의 노즐은 그보다 0.23m 앞, 0.09m 위다. view/toriFrames.ts의 ATTACK1_TIPS).
+   */
+  flameFrom: number;
+  /** m. 노즐에서 불 끝까지. 불 그림도 이 길이로 그린다. */
+  flameRange: number;
+  /**
+   * m. 노즐 뒤로도 맞는 거리. 기본값은 노즐에서 몸통 가운데까지(flameFrom과 같다)라, 통과 꼬리 끝에 닿거나 몸에 겹쳐 붙은 상대도 맞는다.
+   * 0이면 노즐 앞의 불만 맞는다. 노즐 앞만 맞혔더니, 2페이즈에 매달린 보스(발판 바깥 끝에 선 토리의 앞 위, 몸통 가운데에서 0.98m까지)와
+   * 떨어져 토리와 겹친 보스를 불이 지나쳐 맞히지 못했다(2026-12-12).
+   */
+  flameBack: number;
+  /** m. 발에서 불의 가운데까지 */
+  flameHeight: number;
+  /** m. 불의 굵기(위아래). 불 그림도 이 굵기로 그린다. */
+  flameThickness: number;
+  /** 한 번 뿜어 맞힌 피해. 꼬리로 친 한 타의 상한(duel.maxDamage)의 몇 배인지이고, 무기의 피해 배율(damage)을 또 곱한다. */
+  flameStrength: number;
+  /** 초. 맞은 결투 상대가 굳는 시간. 다시 경직될 수 없는 동안(staggerCooldownSeconds)에는 굳지 않는다. */
+  flameFreezeSeconds: number;
+  /** 초. 맞은 결투 상대가 불에 타는 시간. 다시 맞히면 처음으로 돌아간다(겹치지 않는다). 0이면 타지 않는다. */
+  burnSeconds: number;
+  /** 불에 타서 1초에 깎이는 체력. 빈틈 밖에서는 상대의 guardDamage를 곱한다(독과 같다). */
+  burnDamage: number;
+}
+
 export interface WeaponGroups {
   weapon: WeaponCommon;
   weaponHidden: WeaponParams;
-  weaponHeavy: WeaponParams;
+  weaponHeavy: WeaponParams & FlameParams;
   weaponQuick: WeaponParams;
   weaponCutter: WeaponParams & ThrowParams;
 }
@@ -169,7 +206,8 @@ export const WEAPON_DEFAULTS: WeaponGroups = {
     poisonDamage: 3,
     color: 0xff5fa2,
   },
-  // 정리의 말 "꼬리 칼날, 근접 강타". 방어구를 뚫고 예고를 끊으며 상대를 밀어낸다. 느리게 한 번 내리친다(moves.ts의 heavyChop)
+  // 정리의 말 "꼬리 칼날, 근접 강타". 방어구를 뚫고 예고를 끊으며 상대를 밀어낸다. 느리게 한 번 내리친다(moves.ts의 heavyChop).
+  // 2026-12-10 이름표가 "중거리 fire발사 spray"로 바뀌어, 2026-12-12부터 내려치는 대신 같은 동작의 치는 구간에 불을 뿜는다(아래 flame, sim/flame.ts)
   weaponHeavy: {
     damage: 1.4,
     reach: 0.1,
@@ -181,6 +219,19 @@ export const WEAPON_DEFAULTS: WeaponGroups = {
     breaksWindup: true,
     pushDistance: 0.8,
     color: 0xf4f1e8,
+    // 불 뿜기(PLAN 11.10의 기본값, 2026-12-12). 자리값이다. 한 번 피해 0.6, 1초에 4로 두었더니 첫 전투 상대와 1~2m 떨어져 서서 0.25초마다
+    // 공격만 눌러도 체력을 55 남기고 이겨서(known-issues 81번의 기준은 절반 이하) 0.5와 3으로 줄였다. 줄인 값으로 걷기, 0.5~2m에서 멈추기와
+    // 0.1~0.7초 간격을 섞은 16가지 입력 가운데 4가지만 이기고 가장 많이 남긴 체력이 46이다. 2페이즈가 있는 보스전은 연타로 이기지 못한다
+    flame: true,
+    flameFrom: 1.13,
+    flameRange: 1.2,
+    flameBack: 1.13,
+    flameHeight: 0.77,
+    flameThickness: 0.4,
+    flameStrength: 0.5,
+    flameFreezeSeconds: 0.6,
+    burnSeconds: 2,
+    burnDamage: 3,
   },
   // 정리의 말 "독침 느낌, 원거리와 속도형". 쏘지 않고 멀리 닿으며, 짧고 빠르게 여러 번 친다(moves.ts의 quickFlick). 닿는 거리는 0.3m에서 늘렸다
   weaponQuick: {
@@ -251,6 +302,19 @@ const PARAMS_META: Record<keyof WeaponParams, ParamMeta> = {
   color: { label: '꼬리 끝 무기 색', min: 0, max: 0xffffff, step: 1, color: true },
 };
 
+const FLAME_META: Record<keyof FlameParams, ParamMeta> = {
+  flame: { label: '불 뿜기 (끄면 내려치기)' },
+  flameFrom: { label: '몸에서 불 나오는 자리 (m)', min: 0, max: 2, step: 0.01 },
+  flameRange: { label: '불이 닿는 거리 (m)', min: 0.1, max: 4, step: 0.05 },
+  flameBack: { label: '노즐 뒤로도 맞는 거리 (m)', min: 0, max: 1.5, step: 0.01 },
+  flameHeight: { label: '불 높이 (발에서 m)', min: 0, max: 2, step: 0.01 },
+  flameThickness: { label: '불 굵기 (m)', min: 0.05, max: 1.5, step: 0.01 },
+  flameStrength: { label: '불 한 번 피해 (꼬리 최대의 배)', min: 0, max: 3, step: 0.05 },
+  flameFreezeSeconds: { label: '불 맞은 상대 굳는 시간 (초)', min: 0, max: 3, step: 0.05 },
+  burnSeconds: { label: '불타는 시간 (초)', min: 0, max: 10, step: 0.1 },
+  burnDamage: { label: '불타는 피해 (1초마다)', min: 0, max: 30, step: 0.5 },
+};
+
 const prefixed = (group: string, meta: Record<string, ParamMeta>): Record<string, ParamMeta> =>
   Object.fromEntries(Object.entries(meta).map(([key, value]) => [`${group}.${key}`, value]));
 
@@ -262,6 +326,7 @@ export const WEAPON_META: Record<string, ParamMeta> = {
   'weapon.loseMostUsed': { label: '회귀하면 많이 쓴 무기 잃기' },
   ...prefixed('weaponHidden', PARAMS_META),
   ...prefixed('weaponHeavy', PARAMS_META),
+  ...prefixed('weaponHeavy', FLAME_META),
   ...prefixed('weaponQuick', PARAMS_META),
   ...prefixed('weaponCutter', PARAMS_META),
   'weaponCutter.throwStar': { label: '휘두르면 표창 날리기' },

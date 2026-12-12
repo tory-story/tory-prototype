@@ -139,8 +139,10 @@ describe('#8의 첫 전투', () => {
       expect(run.sim.state.duelsWon).toEqual([DUEL.id]);
       expect(run.duel.toriHealth).toBeGreaterThan(DEFAULTS.duel.toriHealth / 2);
       // 굳은 상대를 친 타는 세기(준 피해를 duel.maxDamage로 나눈 값)가 auto.heavyHitFrom 이상이면 화면을 흔든다.
-      // 빠른 무기는 한 타가 약해(0.7배) 굳은 상대를 쳐도 세기가 1.4라 흔들지 않는다
-      if (weaponStats(DEFAULTS, weapon).damage * DEFAULTS.foe1.stunDamage >= DEFAULTS.auto.heavyHitFrom) expect(run.events).toContain('heavy-hit');
+      // 빠른 무기는 한 타가 약해(0.7배) 굳은 상대를 쳐도 세기가 1.4라 흔들지 않는다. 근접 강타 무기의 불은 한 번 맞히는 피해가 꼬리 한 타의
+      // weaponHeavy.flameStrength배라(나머지는 불에 타서 깎인다) 그만큼 약하다
+      const flame = weapon === 'heavy' && DEFAULTS.weaponHeavy.flame ? DEFAULTS.weaponHeavy.flameStrength : 1;
+      if (weaponStats(DEFAULTS, weapon).damage * DEFAULTS.foe1.stunDamage * flame >= DEFAULTS.auto.heavyHitFrom) expect(run.events).toContain('heavy-hit');
     });
   }
 
