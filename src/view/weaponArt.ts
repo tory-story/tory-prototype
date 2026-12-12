@@ -44,12 +44,13 @@ export const WEAPON_ART: Partial<Record<WeaponId, ArtPiece>> = {
 export const NOZZLE: Point = { x: 63.1, y: 14.6 };
 
 /**
- * 노즐에서 나오는 불 세 장. 작은 불과 긴 연기, 더 큰 불과 짧은 연기, 가장 큰 불의 차례라 불이 붙어 커지는 것으로 읽고 이 차례로 넘긴다.
- * hold는 노즐에 닿는 자리다. 통과 같은 배율로 줄여, 통에 대한 불의 크기는 그린 그대로다(불 끝까지 0.53~0.58m).
+ * 노즐에서 나오는 불 세 장. 작은 불, 더 큰 불, 가장 큰 불의 차례라 불이 붙어 커지는 것으로 읽고 이 차례로 넘긴다.
+ * 1, 2번은 기획 담당이 12월 12일 낮에 다시 보낸 그림에서 잘랐다. 처음 그림의 불 끝에 있던 흰 연기가 지워져 왔다.
+ * hold는 노즐에 닿는 자리다. 통과 같은 배율로 줄여, 통에 대한 불의 크기는 그린 그대로다(불 끝까지 0.32~0.55m).
  */
 export const FLAME_ART: readonly ArtPiece[] = [
-  { key: 'weapons/flame-1.png', width: 106, height: 53, hold: { x: 0.4, y: 28.6 } },
-  { key: 'weapons/flame-2.png', width: 116, height: 58, hold: { x: 0.4, y: 29.3 } },
+  { key: 'weapons/flame-1.png', width: 64, height: 43, hold: { x: 0.4, y: 22.9 } },
+  { key: 'weapons/flame-2.png', width: 88, height: 60, hold: { x: 0.4, y: 30 } },
   { key: 'weapons/flame-3.png', width: 111, height: 75, hold: { x: 0.4, y: 41.8 } },
 ];
 
