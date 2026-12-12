@@ -2,20 +2,23 @@ import type Phaser from 'phaser';
 import { ease } from '../art/ink';
 import { guardPaints } from '../art/guard';
 import type { GameConfig } from '../config/defaults';
-import { bitesWith } from '../config/moves';
+import { bitesWith, MOVES } from '../config/moves';
 import type { WeaponId } from '../config/weapons';
 import { toPx } from '../physics/world';
 import type { GuardData, Point } from '../rooms/rooms';
 import type { Guard } from '../sim/guards';
 import type { Simulation } from '../sim/simulation';
 import { groundWeapons } from '../sim/weapons';
+import { AutoTail } from '../tori/controllers/autoTail';
 import { PropSurface } from './propSurface';
+import { ART_PX_PER_M, type ArtPiece, FLAME_ART, FLAME_STEP_SECONDS, NOZZLE, WEAPON_ART } from './weaponArt';
 
 /**
  * 경비 몬스터와 무기를 그린다(PLAN 10절 묶음 거). 디자인 담당의 그림이 올 때까지의 자리표시다.
  * 몬스터의 그림은 src/art/guard.ts가 도형 목록으로 만든다. 뒷다리로 선 큰 도마뱀이고, 예고하는 동안에는 입과 목도리를 벌려
  * 주황으로 깜빡이다가 달려들고, 밀친 뒤 쉬는 동안(꼬리가 들어가는 때)에는 머리를 떨구고 몸의 색이 바랜다.
  * 무기는 땅에 놓인 모습과 꼬리 끝에 단 모습을 같은 도형으로 그린다. 종류마다 모양과 색이 달라 글 없이 구분된다(무기의 이름은 화면에 띄우지 않는다).
+ * 기획 담당의 그림이 있는 무기(스프레이 통, 표창, 2026-12-12)는 도형 대신 그 그림을 쓴다(view/weaponArt.ts).
  * 방을 다시 만들면 새로 만든다.
  */
 
@@ -42,6 +45,11 @@ const IDLE_HZ = 20;
  */
 const WEAPON_LOOK = { min: 0.14, width: 0.12, edge: 0x14110f, edgeWidth: 0.025, lift: 0.22, bob: 0.04, hz: 0.8, ring: 0.3, groundLength: 0.4 };
 const DEPTH = { guard: 15, ground: 16, tip: 21 };
+/**
+ * 꼬리 끝 그림을 좌우로 뒤집는 문턱. 꼬리 끝 마디가 가로로 이만큼(방향의 가로 성분, 0~1) 넘게 반대쪽을 볼 때만 뒤집는다.
+ * 꼬리가 거의 곧게 서는 동안 뒤집기가 프레임마다 오가지 않게 한다. 그림은 위아래가 늘 위로 서게 뒤집는다.
+ */
+const TIP_FLIP = 0.35;
 
 export class GuardView {
   private readonly sim: Simulation;
@@ -52,6 +60,12 @@ export class GuardView {
   private readonly before = new Map<Guard, { phase: 'idle' | 'windup' | 'recover'; progress: number }>();
   private readonly ground: Phaser.GameObjects.Graphics;
   private readonly tip: Phaser.GameObjects.Graphics;
+  /** 땅에 놓인 무기의 그림(종류마다 하나), 꼬리 끝에 단 무기의 그림, 노즐에서 나오는 불 그림 */
+  private readonly groundArt = new Map<WeaponId, Phaser.GameObjects.Image>();
+  private tipArt: Phaser.GameObjects.Image | null = null;
+  private flameArt: Phaser.GameObjects.Image | null = null;
+  /** 꼬리 끝 그림을 뒤집었는지(-1) */
+  private tipMirror: 1 | -1 = 1;
   private time = 0;
   /** 걷기 프레임 속 꼬리 끝(ToriView.frameTailTip). 프레임이 숨어 있으면 null을 돌려준다. */
   private readonly frameTip: () => { tip: Point; back: Point } | null;
@@ -68,6 +82,7 @@ export class GuardView {
   update(dt: number): void {
     this.time += dt;
     for (const g of [this.ground, this.tip]) g.clear();
+    for (const image of [...this.groundArt.values(), this.tipArt, this.flameArt]) image?.setVisible(false);
     this.sim.guards.list.forEach((guard, index) => this.drawGuard(guard, index));
     this.drawGroundWeapons();
     this.drawTipWeapon();
@@ -75,6 +90,8 @@ export class GuardView {
 
   destroy(): void {
     for (const g of [this.ground, this.tip]) g.destroy();
+    for (const image of [...this.groundArt.values(), this.tipArt, this.flameArt]) image?.destroy();
+    this.groundArt.clear();
     for (const surface of this.bodies.values()) surface.destroy();
     this.bodies.clear();
     this.before.clear();
@@ -140,8 +157,25 @@ export class GuardView {
         g.lineStyle(toPx(0.03), color, 0.5 + 0.4 * pulse);
         g.strokeCircle(toPx(item.x), toPx(y), toPx(WEAPON_LOOK.ring * (1 + 0.08 * pulse)));
       }
-      drawWeapon(g, item.kind, from, { x: 1, y: -0.12 }, WEAPON_LOOK.groundLength, color);
+      const art = this.artOf(item.kind);
+      if (!art) {
+        drawWeapon(g, item.kind, from, { x: 1, y: -0.12 }, WEAPON_LOOK.groundLength, color);
+        continue;
+      }
+      // 그림은 세워서 고리 가운데에 띄운다
+      let image = this.groundArt.get(item.kind);
+      if (!image) {
+        image = this.scene.add.image(0, 0, art.key).setDepth(DEPTH.ground);
+        this.groundArt.set(item.kind, image);
+      }
+      placeArt(image, art, { x: toPx(item.x), y: toPx(y) }, 0, 1, { x: art.width / 2, y: art.height / 2 });
     }
+  }
+
+  /** 무기의 그림. 그림이 없는 무기이거나, 설정에서 껐거나, 아직 불러오지 못했으면 null이다. */
+  private artOf(kind: WeaponId): ArtPiece | null {
+    const art = WEAPON_ART[kind];
+    return art && this.config.frames.weaponArt && this.scene.textures.exists(art.key) ? art : null;
   }
 
   /**
@@ -156,8 +190,58 @@ export class GuardView {
     const framed = this.frameTip();
     const tip = framed?.tip ?? tail[tail.length - 1];
     const before = framed?.back ?? tail[tail.length - 2] ?? tip;
-    drawWeapon(this.tip, weapon.id, tip, { x: tip.x - before.x, y: tip.y - before.y }, Math.max(weapon.reach, WEAPON_LOOK.min), weapon.color);
+    const direction = { x: tip.x - before.x, y: tip.y - before.y };
+    const art = this.artOf(weapon.id);
+    if (!art) {
+      drawWeapon(this.tip, weapon.id, tip, direction, Math.max(weapon.reach, WEAPON_LOOK.min), weapon.color);
+      return;
+    }
+    // 그림의 오른쪽을 꼬리 끝 마디의 방향으로 돌리고, 위아래가 뒤집히지 않게 좌우로 뒤집는다
+    const angle = Math.atan2(direction.y, direction.x);
+    const across = direction.x / (Math.hypot(direction.x, direction.y) || 1);
+    if (Math.abs(across) > TIP_FLIP) this.tipMirror = across < 0 ? -1 : 1;
+    this.tipArt ??= this.scene.add.image(0, 0, art.key).setDepth(DEPTH.tip);
+    const at = { x: toPx(tip.x), y: toPx(tip.y) };
+    placeArt(this.tipArt, art, at, angle, this.tipMirror);
+    if (weapon.id === 'heavy') this.drawFlame(art, at, angle);
   }
+
+  /**
+   * 근접 강타 무기(스프레이)로 치는 동안 노즐에서 나오는 불. 치는 구간(config/moves.ts의 strike)이 시작되면 불 그림 세 장을
+   * FLAME_STEP_SECONDS마다 넘기고, 마지막 장을 구간이 끝날 때까지 둔다. 그림만 바꿨고 맞는 자리는 예전 그대로(꼬리 끝에서 무기의 닿는 거리까지)다.
+   */
+  private drawFlame(art: ArtPiece, at: { x: number; y: number }, angle: number): void {
+    const { controller } = this.sim;
+    const playing = controller instanceof AutoTail ? controller.playing : null;
+    const move = playing ? MOVES[playing.name] : null;
+    if (!playing || !move || move.mouth) return;
+    const [from, to] = move.strike;
+    if (playing.elapsed < from || playing.elapsed > to) return;
+    const frame = FLAME_ART[Math.min(FLAME_ART.length - 1, Math.floor((playing.elapsed - from) / FLAME_STEP_SECONDS))];
+    if (!this.scene.textures.exists(frame.key)) return;
+    // 통 그림 속 노즐 끝의 자리를 통과 같이 돌리고 뒤집어 화면의 자리로 옮긴다
+    const scale = toPx(1) / ART_PX_PER_M;
+    const along = (NOZZLE.x - art.hold.x) * scale;
+    const side = (NOZZLE.y - art.hold.y) * scale * this.tipMirror;
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    this.flameArt ??= this.scene.add.image(0, 0, frame.key).setDepth(DEPTH.tip);
+    placeArt(this.flameArt, frame, { x: at.x + along * cos - side * sin, y: at.y + along * sin + side * cos }, angle, this.tipMirror);
+  }
+}
+
+/**
+ * 그림 한 장을 at(화면 px)에 놓는다. hold(그림 px, 없으면 그림의 붙이는 자리)가 at에 오고, 그림의 오른쪽이 angle 쪽을 본다.
+ * mirror가 -1이면 hold를 지나는 가로축으로 뒤집는다(setFlipY는 그림 가운데를 축으로 뒤집어 hold가 옮겨진다).
+ */
+function placeArt(image: Phaser.GameObjects.Image, art: ArtPiece, at: { x: number; y: number }, angle: number, mirror: 1 | -1, hold: Point = art.hold): void {
+  const scale = toPx(1) / ART_PX_PER_M;
+  if (image.texture.key !== art.key) image.setTexture(art.key);
+  image
+    .setOrigin(hold.x / art.width, hold.y / art.height)
+    .setPosition(at.x, at.y)
+    .setRotation(angle)
+    .setScale(scale, scale * mirror)
+    .setVisible(true);
 }
 
 function weaponGroup(kind: WeaponId): 'weaponHidden' | 'weaponHeavy' | 'weaponQuick' | 'weaponCutter' {

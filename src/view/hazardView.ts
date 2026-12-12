@@ -13,6 +13,7 @@ import type { Simulation } from '../sim/simulation';
 import type { Paint } from '../tori/paint';
 import { drawMashMark, PULSE_SECONDS } from './mashMark';
 import { PropSurface } from './propSurface';
+import { ART_PX_PER_M, artReady, BUSH_ART } from './weaponArt';
 
 /**
  * 길의 위험을 그린다(PLAN 10절 묶음 타, 너). 덩굴 덫, 구르는 바위, #9의 덩굴을 쏘는 장치, #2의 첫 절단에서 꼬리 위에 뜨는 연타 표시다.
@@ -60,6 +61,11 @@ const WARN = { color: INK.ember, hz: 8, band: 0.07, spike: 0.22, dash: 0.3, gap:
 const CHIP = { piece: 0.42, spread: 0.45, hop: 0.25, dust: 1.6 };
 /** 바위 조각이 떨어질 길에 띄우는 빛기둥의 진하기. 닿을 면의 띠에 대한 비율이다. */
 const DROP_BEAM = 0.28;
+/**
+ * 보스가 깐 덫의 덤불 그림(2026-12-12, view/weaponArt.ts). 아래 끝을 바닥에서 sink(m)만큼 묻고, 솟는 동안 가로는 from배에서 1배로 는다.
+ * 풀린 뒤 늘어지면 키가 sag만큼 낮아지고 fade만큼 흐려진다.
+ */
+const BUSH = { sink: 0.03, from: 0.85, sag: 0.18, fade: 0.55 };
 /** 덫 하나의 그림 상태 */
 interface PlantLook {
   stand: PropSurface;
@@ -79,6 +85,8 @@ interface PlantLook {
   curl: 1 | -1 | 0;
   /** 이번 프레임에 그렸는지. 보스가 깐 덫은 사라지므로, 그리지 않은 것은 치운다. */
   seen: boolean;
+  /** 보스가 깐 덫을 덤불 그림으로 그릴 때의 그림 두 장(BUSH_ART 차례) */
+  bushes?: Phaser.GameObjects.Image[];
 }
 
 /** 바위 하나의 그림 상태 */
@@ -140,6 +148,7 @@ export class HazardView {
     for (const [trap, look] of this.plants) {
       if (look.seen) continue;
       for (const surface of [look.stand, look.back, look.front]) surface.destroy();
+      for (const image of look.bushes ?? []) image.destroy();
       this.plants.delete(trap);
     }
     for (let i = this.dartCount; i < this.darts.length; i += 1) this.darts[i].hide();
@@ -153,7 +162,7 @@ export class HazardView {
    * 세 예고 표시를 더한다.
    */
   private drawBossVines(duel: Duel, dt: number): void {
-    for (const snare of duel.snares) this.drawTrap(snare.trap, dt);
+    for (const snare of duel.snares) this.drawTrap(snare.trap, dt, true);
     for (const flying of duel.vines) this.drawVine(flying);
     for (const rock of duel.rocks) this.drawRock(rock);
     const on = Math.floor(this.time * WARN.hz * 2) % 2 === 0;
@@ -249,7 +258,10 @@ export class HazardView {
 
   destroy(): void {
     for (const g of [this.trap, this.wrap, this.mash]) g.destroy();
-    for (const look of this.plants.values()) for (const surface of [look.stand, look.back, look.front]) surface.destroy();
+    for (const look of this.plants.values()) {
+      for (const surface of [look.stand, look.back, look.front]) surface.destroy();
+      for (const image of look.bushes ?? []) image.destroy();
+    }
     for (const look of this.rocks.values()) look.surface.destroy();
     for (const surface of [...this.darts, ...this.chips, ...this.pods.values(), this.bound.back, this.bound.front]) surface.destroy();
     this.plants.clear();
@@ -321,7 +333,7 @@ export class HazardView {
    * 기다리는 동안에는 숨 쉬듯 흔들리다가 토리가 다가오면 그쪽으로 기울며 싹의 빛이 세진다. 걸리면 줄기가 토리의 몸통을 감아 오르고,
    * 풀리면 늘어져 빛이 꺼졌다가 토리가 벗어나면 다시 일어선다.
    */
-  private drawTrap(trap: Trap, dt: number): void {
+  private drawTrap(trap: Trap, dt: number, boss = false): void {
     const look = this.plantOf(trap);
     look.seen = true;
     if (!trap.revealed) {
@@ -351,9 +363,12 @@ export class HazardView {
     const glow = spent ? 0.12 + 0.5 * (1 - look.droop) : 0.62 + 0.38 * look.alert;
 
     if (!trap.standing) {
-      const [first, last] = [trap.ground[0], trap.ground[trap.ground.length - 1]];
-      const center = { x: (first.x + last.x) / 2, y: root.y - 0.5 };
-      look.stand.show(center, () => creeperPaints({ ground: trap.ground, grow: look.grown, glow: holding ? 1 : glow, droop: look.droop, time }), detail);
+      if (boss && this.drawBushes(look, trap)) look.stand.hide();
+      else {
+        const [first, last] = [trap.ground[0], trap.ground[trap.ground.length - 1]];
+        const center = { x: (first.x + last.x) / 2, y: root.y - 0.5 };
+        look.stand.show(center, () => creeperPaints({ ground: trap.ground, grow: look.grown, glow: holding ? 1 : glow, droop: look.droop, time }), detail);
+      }
       if (holding) this.showWrap(look, { x: tori.position.x - tori.facing * 0.2, y: root.y }, false, 0.6);
       else for (const surface of [look.back, look.front]) surface.hide();
       return;
@@ -380,6 +395,39 @@ export class HazardView {
       1,
       idle ? Math.floor(this.time * IDLE_HZ) : null,
     );
+  }
+
+  /**
+   * 보스가 깐 덫을 기획 담당의 덤불 두 장으로 그린다. 두 장을 나란히 놓아 걸리는 폭을 왼쪽 끝부터 오른쪽 끝까지 채우고,
+   * 덫마다 놓는 차례를 바꾼다(홀수 번째 덫은 초록 덤불이 왼쪽). 드러나면 바닥에서 솟고, 풀린 뒤에는 낮아지며 흐려진다.
+   * 설정의 frames.bushArt를 껐거나 그림을 아직 불러오지 못했으면 그리지 않고 false를 내, 예전처럼 바닥을 기는 줄기로 그리게 한다.
+   */
+  private drawBushes(look: PlantLook, trap: Trap): boolean {
+    if (!this.config.frames.bushArt || !artReady(this.scene, BUSH_ART)) {
+      for (const image of look.bushes ?? []) image.setVisible(false);
+      return false;
+    }
+    const images = (look.bushes ??= BUSH_ART.map(({ key }) => this.scene.add.image(0, 0, key).setDepth(DEPTH.plant)));
+    const { data } = trap;
+    const natural = BUSH_ART.reduce((sum, { width }) => sum + width, 0) / ART_PX_PER_M;
+    const fit = data.width / natural;
+    const scale = (toPx(1) / ART_PX_PER_M) * fit;
+    const rise = 1 - (1 - clamp01(look.grown)) ** 3;
+    const number = Number(/(\d+)$/.exec(data.id)?.[1] ?? 1);
+    const order = number % 2 === 1 ? [0, 1] : [1, 0];
+    let left = data.x - data.width / 2;
+    for (const index of order) {
+      const piece = BUSH_ART[index];
+      const width = (piece.width / ART_PX_PER_M) * fit;
+      images[index]
+        .setOrigin(piece.hold.x / piece.width, piece.hold.y / piece.height)
+        .setPosition(toPx(left + width * (piece.hold.x / piece.width)), toPx(data.y + BUSH.sink))
+        .setScale(scale * (BUSH.from + (1 - BUSH.from) * rise), scale * rise * (1 - BUSH.sag * look.droop))
+        .setAlpha(1 - BUSH.fade * look.droop)
+        .setVisible(true);
+      left += width;
+    }
+    return true;
   }
 
   /** 묶인 토리의 몸통을 감은 줄기. root는 줄기가 올라오는 자리(없으면 null), mound는 뿌리에 밑동을 그릴지다. */

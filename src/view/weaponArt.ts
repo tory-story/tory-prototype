@@ -1,0 +1,87 @@
+import type Phaser from 'phaser';
+import type { WeaponId } from '../config/weapons';
+import type { Point } from '../rooms/rooms';
+
+/**
+ * 기획 담당이 색연필로 그려 스캔한 무기와 덤불 그림(2026-12-12). 받은 그림은 가로세로 1600~4400px이라, 바깥의 얼룩과
+ * 덤불 고리 안, 스프레이 손잡이 고리 안의 흰 종이를 지우고, 스프레이는 노즐 끝에서 통과 불로 나눠, 게임의 1m가 200px
+ * (게임 화면 px의 2배, 설정의 look.detail과 같다)이 되게 줄여 넣었다(src/assets/weapons/README.md).
+ *
+ * 근접 강타 무기(#5)는 스프레이 통으로, 덩굴을 끊는 무기(#9의 끝)는 표창으로 꼬리 끝과 길에 그린다. 근접 강타 무기로 치는 동안에는
+ * 노즐에서 불 그림 세 장을 차례로 띄운다. 보스가 깐 덫은 덤불 두 장을 나란히 놓아 걸리는 폭을 채운다(view/hazardView.ts).
+ * 그림이 없는 무기는 지금처럼 코드로 그린 도형이다(view/guardView.ts). 설정의 frames.weaponArt와 frames.bushArt를 끄면 예전 도형으로 돌아간다.
+ */
+
+// 그림을 base64로 코드에 넣지 않고 따로 된 파일로 내보낸다(naruArt.ts와 같은 방식)
+const FILES = import.meta.glob<string>(['../assets/weapons/*.png', '../assets/traps/*.png'], {
+  eager: true,
+  query: '?url&no-inline',
+  import: 'default',
+});
+
+/** 저장한 그림에서 게임의 1m가 몇 px인지 */
+export const ART_PX_PER_M = 200;
+
+/** 그림 한 장. key는 src/assets 아래의 파일 경로이자 텍스처 키, width와 height는 그림의 크기(px), hold는 붙이는 자리(그림 px)다. */
+export interface ArtPiece {
+  key: string;
+  width: number;
+  height: number;
+  hold: Point;
+}
+
+/**
+ * 꼬리 끝에 다는 무기 그림. hold가 꼬리 끝에 온다. 스프레이는 손잡이 고리의 가운데, 표창은 가운데의 파란 점이다.
+ * 그림의 오른쪽이 꼬리 끝 마디가 뻗는 쪽이다(스프레이는 노즐이 오른쪽을 본다).
+ * 스프레이 통은 세 장 가운데 첫 장의 것을 쓴다. 세 장의 통은 같은 것을 따로 그린 것이라 거의 같다.
+ */
+export const WEAPON_ART: Partial<Record<WeaponId, ArtPiece>> = {
+  heavy: { key: 'weapons/spray-1.png', width: 64, height: 74, hold: { x: 16.3, y: 32 } },
+  cutter: { key: 'weapons/shuriken.png', width: 51, height: 60, hold: { x: 25.9, y: 22.1 } },
+};
+
+/** spray-1.png의 노즐 끝(그림 px). 불 그림이 여기서 나온다. */
+export const NOZZLE: Point = { x: 63.1, y: 14.6 };
+
+/**
+ * 노즐에서 나오는 불 세 장. 작은 불과 긴 연기, 더 큰 불과 짧은 연기, 가장 큰 불의 차례라 불이 붙어 커지는 것으로 읽고 이 차례로 넘긴다.
+ * hold는 노즐에 닿는 자리다. 통과 같은 배율로 줄여, 통에 대한 불의 크기는 그린 그대로다(불 끝까지 0.53~0.58m).
+ */
+export const FLAME_ART: readonly ArtPiece[] = [
+  { key: 'weapons/flame-1.png', width: 106, height: 53, hold: { x: 0.4, y: 28.6 } },
+  { key: 'weapons/flame-2.png', width: 116, height: 58, hold: { x: 0.4, y: 29.3 } },
+  { key: 'weapons/flame-3.png', width: 111, height: 75, hold: { x: 0.4, y: 41.8 } },
+];
+
+/** 불 그림 한 장을 띄우는 시간(초). 마지막 장은 치는 구간이 끝날 때까지 둔다. */
+export const FLAME_STEP_SECONDS = 0.06;
+
+/**
+ * 보스가 깐 덫의 덤불 두 장(초록 덤불, 갈색 덤불). 같은 배율로 줄여 그린 크기의 비가 그대로이고, 덤불 1의 키가 0.6m다.
+ * hold는 아래 끝의 가운데다. 두 장을 나란히 놓으면 1.86m라, 덫의 폭(설정의 bossSnare.width, 1.8m)에 맞춰 조금 줄인다.
+ */
+export const BUSH_ART: readonly ArtPiece[] = [
+  { key: 'traps/bush-1.png', width: 192, height: 120, hold: { x: 96, y: 120 } },
+  { key: 'traps/bush-2.png', width: 180, height: 105, hold: { x: 90, y: 105 } },
+];
+
+/** 게임에서 쓰는 그림 전부 */
+export const ART_PIECES: readonly ArtPiece[] = [...Object.values(WEAPON_ART), ...FLAME_ART, ...BUSH_ART];
+
+/** 그림의 파일 주소. 없으면 null이다. */
+export function artUrl(piece: ArtPiece): string | null {
+  return FILES[`../assets/${piece.key}`] ?? null;
+}
+
+/** 그림을 불러오기 목록에 넣는다. 게임을 열 때 한 번 부른다(scenes/BootScene.ts). */
+export function queueWeaponArt(scene: Phaser.Scene): void {
+  for (const piece of ART_PIECES) {
+    const url = artUrl(piece);
+    if (url && !scene.textures.exists(piece.key)) scene.load.image(piece.key, url);
+  }
+}
+
+/** 그림을 다 불러왔는지 */
+export function artReady(scene: Phaser.Scene, pieces: readonly ArtPiece[]): boolean {
+  return pieces.every(({ key }) => scene.textures.exists(key));
+}

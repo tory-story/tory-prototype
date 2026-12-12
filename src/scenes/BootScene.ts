@@ -5,6 +5,7 @@ import { queueBackdrops } from '../view/backdrops';
 import { queueNaruArt } from '../view/naruArt';
 import { queueSounds } from '../view/soundPlayer';
 import { queueToriFrames } from '../view/toriFrames';
+import { queueWeaponArt } from '../view/weaponArt';
 
 /**
  * 처음 여는 방의 그림과 토리의 움직임 프레임을 불러온 뒤 첫 화면으로 넘어간다. 다른 방의 그림은 그 방에 들어갈 때 불러온다(PLAN 9.1).
@@ -22,6 +23,7 @@ export class BootScene extends Phaser.Scene {
     queueBackdrops(this, roomByNumber(this.session.room));
     queueToriFrames(this);
     queueNaruArt(this);
+    queueWeaponArt(this);
     queueSounds(this);
   }
 
