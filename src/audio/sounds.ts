@@ -433,6 +433,37 @@ const SOUND_DEFS = {
       ],
     },
   },
+  /**
+   * 구르는 바위와 떨어지는 바위 조각이 움직이기 시작함(10절 8단계). 땅이 한 번 낮게 쿵 울린다. 2페이즈의 quake를 짧게 줄인 꼴이고,
+   * 바위가 구르는 동안의 rumble은 이 소리 뒤에 이어진다
+   */
+  tremor: {
+    group: 'world',
+    volume: 0.7,
+    jitter: true,
+    synth: {
+      layers: [
+        { wave: 'sine', freq: 58, to: 38, attack: 0.008, hold: 0.06, decay: 0.55, gain: 0.8 },
+        {
+          wave: 'noise',
+          attack: 0.008,
+          hold: 0.05,
+          decay: 0.5,
+          gain: 1,
+          filter: { type: 'low', freq: 130, q: 0.9 },
+          tremolo: { rate: 12, depth: 0.4 },
+        },
+        {
+          wave: 'noise',
+          attack: 0.001,
+          decay: 0.035,
+          gain: 0.18,
+          filter: { type: 'band', freq: 1600, q: 1.5 },
+          grains: { count: 4, spread: 0.35 },
+        },
+      ],
+    },
+  },
   /** 보스전 2페이즈가 시작됨. 결투장이 울리며 위쪽 발판이 내려온다 */
   quake: {
     group: 'world',

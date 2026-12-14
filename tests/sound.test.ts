@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { countTicked, heldLevels, SILENT, SOUND_OF, sirenLevel, soundsFor } from '../src/audio/cues';
 import { fileVariants, SOUND_NAMES, SOUNDS, soundOfFile, soundVolume } from '../src/audio/sounds';
-import type { SoundName } from '../src/audio/sounds';
 import { loudestPower, PEAK, render, seedOf, soundLength } from '../src/audio/synth';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import type { GameConfig } from '../src/config/defaults';
@@ -30,17 +29,23 @@ const AUDIO_FILE = /\.(ogg|wav|mp3|m4a)$/;
 
 describe('사건과 소리의 표', () => {
   it('모든 사건에 소리가 있거나, 소리를 내지 않는 까닭이 적혀 있다', () => {
-    for (const [event, name] of Object.entries(SOUND_OF) as [SimEvent, SoundName | null][]) {
-      if (name === null) expect(SILENT[event], event).toBeTruthy();
-      else expect(SOUNDS[name], `${event} → ${name}`).toBeDefined();
+    for (const event of Object.keys(SOUND_OF) as SimEvent[]) {
+      if (SOUND_OF[event] === null) expect(SILENT[event], event).toBeTruthy();
+      else for (const name of soundsFor([event])) expect(SOUNDS[name], `${event} → ${name}`).toBeDefined();
     }
     for (const event of Object.keys(SILENT) as SimEvent[]) expect(SOUND_OF[event], event).toBeNull();
   });
 
   it('만든 소리는 모두 어느 사건이나 카운트, 되풀이하는 소리에서 쓰인다', () => {
-    const fromEvents = Object.values(SOUND_OF).filter((name): name is SoundName => name !== null);
+    const fromEvents = soundsFor(Object.keys(SOUND_OF) as SimEvent[]);
     const used = new Set<string>([...fromEvents, 'tock', ...Object.keys(heldLevels(true, 1))]);
     for (const name of SOUND_NAMES) expect(used.has(name), name).toBe(true);
+  });
+
+  it('바위가 구르기 시작할 때와 바위 조각이 떨어지기 시작할 때 땅이 낮게 울리고(tremor), 바위 조각은 부스러기 소리를 함께 낸다(10절 8단계)', () => {
+    expect(soundsFor(['boulder-roll'])).toEqual(['tremor']);
+    expect(soundsFor(['rock-fall'])).toEqual(['tremor', 'pebbles']);
+    expect(soundsFor(['boulder-roll', 'rock-fall'])).toEqual(['tremor', 'pebbles']);
   });
 
   it('한 프레임에 같은 소리가 여러 번 나오면 한 번만, 처음 나온 차례대로 낸다', () => {

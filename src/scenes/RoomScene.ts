@@ -264,6 +264,8 @@ export class RoomScene extends Phaser.Scene {
       else if (event === 'pinned' || event === 'event-land' || event === 'guard-down' || event === 'wall-open' || event === 'boss-crash')
         camera.shake(DROP_SHAKE.ms, DROP_SHAKE.intensity);
       else if (event === 'rope-cut') camera.shake(HEAVY_HIT_SHAKE.ms, HEAVY_HIT_SHAKE.intensity);
+      else if (event === 'boulder-roll') this.startShake(this.session.config.hazard.boulderStartShake);
+      else if (event === 'rock-fall') this.startShake(this.session.config.hazard.rockStartShake);
       else if (event === 'no-room' && this.sim.missingRoom !== null) this.notifyMissing(this.sim.missingRoom);
     }
   }
@@ -320,6 +322,15 @@ export class RoomScene extends Phaser.Scene {
     this.paused = paused;
     this.hud.setPaused(paused);
     this.soundPlayer.pause(paused || this.mapOpen);
+  }
+
+  /**
+   * 구르는 바위와 떨어지는 바위 조각이 움직이기 시작할 때 화면을 짧게 한 번 흔든다(10절 8단계). 바위가 구르기 직전의 흔들림(groundRumble)이
+   * 돌고 있으면 Phaser가 새 흔들림을 받지 않으므로 덮어쓴다(force). 낮은 울림은 소리 표(audio/cues.ts)의 tremor다.
+   */
+  private startShake(intensity: number): void {
+    const seconds = this.session.config.hazard.startShakeSeconds;
+    if (intensity > 0 && seconds > 0) this.cameras.main.shake(seconds * 1000, intensity, true);
   }
 
   /**

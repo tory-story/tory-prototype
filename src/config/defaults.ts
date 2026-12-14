@@ -278,6 +278,9 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     boulderWarnSeconds: number;
     boulderWarnShake: number;
     boulderRollShake: number;
+    boulderStartShake: number;
+    rockStartShake: number;
+    startShakeSeconds: number;
   };
   road: {
     health: number;
@@ -823,6 +826,12 @@ export const DEFAULTS: GameConfig = {
     boulderWarnSeconds: 0.8,
     boulderWarnShake: 0.006, // 바위가 구르기 직전에 화면이 흔들리는 폭(화면 크기에 대한 비율). 흔들리기 시작할 때는 이것의 40%다
     boulderRollShake: 0.002, // 바위가 구르는 동안 화면이 흔들리는 폭. 0이면 구르는 동안에는 흔들지 않는다
+    // 구르는 바위(#2)와 떨어지는 바위 조각(보스전 2페이즈, #9)이 움직이기 시작하는 순간 화면이 짧게 한 번 흔들리고 땅이 낮게 울린다
+    // (10절 8단계, 2026-12-14 팀 메모). 흔들림의 폭은 화면 크기에 대한 비율이고 0이면 흔들지 않는다. 맞았을 때(0.006)보다 세고,
+    // 구조물이 떨어질 때(0.012)보다 약하게 잡은 자리값이다. 바위 조각은 보스전에서 여러 번 떨어져서 바위보다 약하게 둔다.
+    boulderStartShake: 0.009,
+    rockStartShake: 0.005,
+    startShakeSeconds: 0.3, // 움직이기 시작할 때의 흔들림이 이어지는 시간(초). 자리값이다
   },
   // 길의 체력(PLAN 2.3, 2026-12-08). 디자인 담당이 길에도 체력을 두어 더 자주 쓰러지게 하자고 했고, 기획 담당이 "경비 몬스터한테는 한 8번
   // 맞으면" 쓰러지게 하자며 값은 디자인 담당과 개발 담당에게 맡겼다(PLAN 11.7). 체력은 화면에 띄우지 않고 붉은 화면(crisis)으로만 알린다.
@@ -1419,6 +1428,9 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'hazard.boulderWarnSeconds': { label: '바위가 구르기 전 흔들림 (초)', min: 0, max: 3, step: 0.05 },
   'hazard.boulderWarnShake': { label: '바위 구르기 직전 화면 흔들림', min: 0, max: 0.03, step: 0.0005 },
   'hazard.boulderRollShake': { label: '바위 구르는 동안 화면 흔들림', min: 0, max: 0.02, step: 0.0005 },
+  'hazard.boulderStartShake': { label: '바위가 구르기 시작할 때 흔들림', min: 0, max: 0.03, step: 0.0005 },
+  'hazard.rockStartShake': { label: '바위 조각이 떨어질 때 흔들림', min: 0, max: 0.03, step: 0.0005 },
+  'hazard.startShakeSeconds': { label: '움직이기 시작할 때 흔들림 (초)', min: 0, max: 1, step: 0.05 },
   'road.health': { label: '길에서 맞아도 되는 횟수', min: 0, max: 20, step: 1 },
   'road.guardDamage': { label: '밀치기에 깎이는 양', min: 0, max: 20, step: 1 },
   'road.boulderDamage': { label: '바위에 깎이는 양', min: 0, max: 20, step: 1 },

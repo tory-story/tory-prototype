@@ -4,9 +4,10 @@ import type { SoundName } from './sounds';
 /**
  * 시뮬레이션의 사건마다 내는 효과음(PLAN 3.1의 효과음). 그리기 쪽(src/view/soundPlayer.ts)이 프레임마다 사건을 받아 이 표로 소리를 고른다.
  * null은 일부러 소리를 내지 않는 사건이고, 까닭은 SILENT에 적는다. 사건을 새로 더하면 여기에 적어야 타입 검사를 지난다.
+ * 소리를 여럿 적으면 함께 낸다(떨어지기 시작한 바위 조각의 낮은 울림과 부스러기).
  * 한 프레임에 같은 소리가 여러 번 나오면 한 번만 낸다(soundsFor). 맞힘과 센 타처럼 서로 다른 소리는 겹쳐 난다.
  */
-export const SOUND_OF: Record<SimEvent, SoundName | null> = {
+export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null> = {
   // 토리의 움직임(sim/moveCues.ts)
   swing: 'swing',
   'heavy-swing': 'swing-heavy',
@@ -35,7 +36,7 @@ export const SOUND_OF: Record<SimEvent, SoundName | null> = {
   'trap-free': 'free',
   'trap-stir': 'rustle',
   'boulder-warn': null,
-  'boulder-roll': null,
+  'boulder-roll': 'tremor',
   'launcher-shot': 'shot',
   'vine-cut': 'slice',
   'crate-break': 'crate',
@@ -59,7 +60,8 @@ export const SOUND_OF: Record<SimEvent, SoundName | null> = {
   'snare-laid': 'rustle',
   'phase-two': 'quake',
   'boss-climb': 'creak',
-  'rock-fall': 'pebbles',
+  // 구르는 바위와 떨어지는 바위 조각이 움직이기 시작하면 땅이 한 번 낮게 울린다(10절 8단계)
+  'rock-fall': ['tremor', 'pebbles'],
   'rock-break': 'crumble',
   'rope-hit': 'creak',
   'rope-cut': 'rope-snap',
@@ -81,7 +83,6 @@ export const SOUND_OF: Record<SimEvent, SoundName | null> = {
 /** 소리를 내지 않는 사건과 그 까닭 */
 export const SILENT: Partial<Record<SimEvent, string>> = {
   'no-room': '디버그 키로 아직 없는 방의 출구에 들어선 알림이라 소리를 붙이지 않는다',
-  'boulder-roll': '바위가 구르기 시작한 순간이 아니라 구르는 동안 rumble을 이어서 낸다(heldLevels)',
   'boulder-warn': '바위가 구르기 전에 흔들리는 동안 rumble을 점점 크게 이어서 낸다(heldLevels)',
 };
 
@@ -89,8 +90,8 @@ export const SILENT: Partial<Record<SimEvent, string>> = {
 export function soundsFor(events: readonly SimEvent[]): SoundName[] {
   const names: SoundName[] = [];
   for (const event of events) {
-    const name = SOUND_OF[event];
-    if (name && !names.includes(name)) names.push(name);
+    const found = SOUND_OF[event];
+    for (const name of found === null ? [] : typeof found === 'string' ? [found] : found) if (!names.includes(name)) names.push(name);
   }
   return names;
 }
