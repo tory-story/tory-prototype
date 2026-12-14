@@ -159,6 +159,19 @@ export class Lift {
     // 결투가 붙들어 올리는 동안은 단단하지 않다. 위 끝에 닿으면 다시 단단해진다(바닥에서 닿지 않는 높이다).
     this.collider.setEnabled(!(held && this.target !== null));
     if (riding && !held) tori.carry(dy);
+    else if (!held && dy < 0) this.catchRising(tori, before);
+  }
+
+  /**
+   * 오르는 판이 이번 스텝에 공중에 뜬 토리의 발밑을 지나 올라왔으면, 토리를 판 윗면까지 올려 태운다(10절 8단계).
+   * 토리는 판보다 먼저 움직이고 판은 그 뒤에 오른다. 그래서 오르는 판 위에서 뛰었다가 내려오는 토리의 발이 다음 스텝에 판 윗면 밑에 있게 되고,
+   * 한쪽 발판 판정이 판을 걸러 토리가 판을 뚫고 떨어졌다(세로 통로에서 14m). before는 이번 스텝에 오르기 전의 판 윗면이다.
+   */
+  private catchRising(tori: Tori, before: number): void {
+    if (!this.over(tori.position.x, EDGE_SLACK)) return;
+    const at = feet(tori);
+    if (at > before + STAND_SLACK || at < this.y - STAND_SLACK) return;
+    tori.carry(Math.min(0, this.y - at));
   }
 
   /** 결투가 리프트를 붙들고 있는지 정한다. 결투가 시작되면 붙들고, 이기면 놓아 아래 끝으로 보낸다. */
