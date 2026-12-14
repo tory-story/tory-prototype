@@ -291,28 +291,48 @@ describe('기 구간(방 5)', () => {
   });
 
   it('리프트로 오르내리는 동안 그림이 재는 바닥은 프레임마다 그려진 발과 판의 높이에 있다(덜덜 떨리지 않는다)', () => {
-    // 144Hz 화면처럼 고정 스텝보다 짧은 프레임으로 진행해, 스텝 사이로 보간한 그림의 자리에서 잰다(known-issues 124번)
-    const run = new Walker({ ...WAY, spawn: { x: (LIFT.left + LIFT.right) / 2, y: LIFT.low - 0.6 } });
-    const lift = run.sim.lifts.items[0];
-    let frames = 0;
-    let worst = 0;
-    for (let i = 0; i < 144 * 14; i += 1) {
-      run.sim.advance(1 / 144, run.input);
-      if (i === 144 * 7) {
-        // 위에서 오른쪽 입구로 내렸다가 다시 올라서 내려간다
-        expect(walkTo(run, ENTRANCE_X)).toBe(true);
-        expect(walkTo(run, (LIFT.left + LIFT.right) / 2)).toBe(true);
+    // 144Hz 화면처럼 고정 스텝보다 짧은 프레임으로 진행해, 스텝 사이로 보간한 그림의 자리에서 잰다(known-issues 124번).
+    // 세 리프트를 모두 잰다. 처음 자리에서 올라서 반대쪽 끝까지 가고, 그 끝의 승강장(off)으로 내렸다가 다시 올라서 돌아온다.
+    // 큰 방 고리의 리프트는 승강장이 가까워 걸어 올라선 토리가 멈춰 서는 자세를 다 잡기 전에 떠난다. 걸음을 멈춘 뒤 0.3초 동안은
+    // 그 자세 때문에 발이 판에서 1px 안쪽으로 벌어졌다가 매끄럽게 붙으므로, 그동안은 프레임 사이에 벌어진 폭이 튀지 않는지만 잰다
+    const deck = box(...GI_LOOP.deck);
+    const lifts = [
+      { lift: LIFT, off: ENTRANCE_X },
+      { lift: liftOf('scene-8-lift'), off: liftOf('scene-8-lift').right + 0.8 },
+      { lift: liftOf('scene-4-lift'), off: deck.left + 0.5 },
+    ];
+    const settle = Math.round(144 * 0.3);
+    for (const { lift: data, off } of lifts) {
+      const run = new Walker({ ...WAY, spawn: { x: (data.left + data.right) / 2, y: data[data.start] - 0.6 } }, DOOR_OPEN);
+      const lift = liftIn(run, data.id);
+      const ride = (data.low - data.high) / DEFAULTS.lift.speed;
+      const half = Math.ceil(144 * (ride + 2.5));
+      let frames = 0;
+      let worst = 0;
+      let jump = 0;
+      let last: number | null = null;
+      for (let i = 0; i < half * 2; i += 1) {
+        run.sim.advance(1 / 144, run.input);
+        if (i === half) {
+          expect({ id: data.id, off: walkTo(run, off) }).toEqual({ id: data.id, off: true });
+          expect({ id: data.id, on: walkTo(run, (data.left + data.right) / 2) }).toEqual({ id: data.id, on: true });
+          last = null;
+        }
+        // 걸어서 내렸다 오르는 동안은 고정 스텝(sim.step)으로 진행해 보간할 앞 자리가 없으므로, 다시 프레임으로 진행하는 첫 프레임은 재지 않는다
+        if (!lift.moving || i === half) continue;
+        const { torso } = run.sim.toriLook();
+        const feet = torso.y + run.sim.tori.standDistance;
+        const plate = run.sim.poseOf(lift.body).y - data.thickness / 2;
+        const ground = run.sim.groundBelow(torso.x, torso.y, 2);
+        frames += 1;
+        if (last !== null) jump = Math.max(jump, Math.abs(plate - feet - last));
+        last = plate - feet;
+        if (i > half && i <= half + settle) continue;
+        worst = Math.max(worst, Math.abs((ground ?? Infinity) - feet), Math.abs(plate - feet));
       }
-      if (!lift.moving) continue;
-      const { torso } = run.sim.toriLook();
-      const feet = torso.y + run.sim.tori.standDistance;
-      const plate = run.sim.poseOf(lift.body).y - LIFT.thickness / 2;
-      const ground = run.sim.groundBelow(torso.x, torso.y, 2);
-      frames += 1;
-      worst = Math.max(worst, Math.abs((ground ?? Infinity) - feet), Math.abs(plate - feet));
+      expect({ id: data.id, rode: frames > 144 * ride * 2 * 0.9 }).toEqual({ id: data.id, rode: true });
+      expect({ id: data.id, still: worst < 0.002, steady: jump < 0.002 }).toEqual({ id: data.id, still: true, steady: true });
     }
-    expect(frames).toBeGreaterThan(144 * 8);
-    expect(worst).toBeLessThan(0.002);
   });
 
   it('입구 층의 승강장에 서면 리프트가 올라오고, 올라서면 긴 발판으로 내려간다', () => {
