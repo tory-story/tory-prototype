@@ -36,7 +36,10 @@ export const SCHEME_GUIDES: Record<Scheme, SchemeGuide> = {
 export const COMMON_KEYS: readonly KeyRow[] = [
   ['A / D 또는 ← / →', '이동'],
   ['Space 또는 C', '점프'],
-  ['E', '말 걸기, 대사 넘기기'],
+  // 대사는 Space와 Enter로 넘기고 Esc로 건너뛴다. E로는 말만 건다(2026-12-14 팀 회의, PLAN 8절)
+  ['E', '말 걸기'],
+  ['Space 또는 Enter', '대사 넘기기'],
+  ['대화 중 Esc', '대사 건너뛰기'],
   // 무기는 꼬리 끝에 하나만 단다. 달고 있던 것은 그 자리에 놓인다(PLAN 2.4, 10절 묶음 거)
   ['무기 앞에서 E', '무기 달기'],
 ];
