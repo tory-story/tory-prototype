@@ -2,9 +2,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import type { GameConfig } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
-import { GI_LOOP, GI_SECTION } from '../src/rooms/giSection';
+import { GI_SECTION } from '../src/rooms/giSection';
 import type { BoulderData, GuardData, Point, RoomData } from '../src/rooms/rooms';
-import { findScene, sceneAt } from '../src/rooms/scenes';
+import { sceneAt } from '../src/rooms/scenes';
 import { createInputState } from '../src/sim/inputState';
 import type { SimEvent } from '../src/sim/simulation';
 import type { Vine } from '../src/sim/vines';
@@ -111,35 +111,51 @@ class Run {
   }
 }
 
-describe('#7의 덩굴 덫(묶음 레-3에서 아래층 바닥으로 옮김)', () => {
+describe('#7의 덩굴 덫(10절 1단계에서 계단 첫 턱 끝으로 되돌림)', () => {
   const trap = byId(GI_SECTION.traps, 'scene-7-trap');
   const guard: GuardData = byId(GI_SECTION.guards, 'scene-7-guard');
   const [left, right] = [trap.x - trap.width / 2, trap.x + trap.width / 2];
   const front = guard.x + guard.width / 2;
-  const back = guard.x - guard.width / 2;
-  const lid = m(GI_LOOP.lid.right);
-  const floor = m(GI_LOOP.lid.top);
+  /** 아래층 바닥, 첫 턱의 윗면, 첫 턱의 오른쪽 끝, 계단 둘째 칸의 윗면 */
+  const [floor, stepTop, lip, secondTop] = [m(-2590), m(-2780), m(4835), m(-2848)];
   const DOWN: Partial<GameState> = { ...AFTER_CUT, guardsDown: [guard.id] };
 
-  it('처음부터 보이고, 뚜껑과 경비 몬스터 2 사이의 아래층 바닥에 선 폭 0.4m, 키 0.5m의 식물 한 줄기다', () => {
+  it('처음부터 보이고, 계단 첫 턱의 오른쪽 끝에서 0.25m 안쪽에 선 폭 0.4m, 키 0.5m의 식물 한 줄기다', () => {
     const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B');
     expect(sim.hazards.traps.find(({ data }) => data.id === trap.id)).toMatchObject({ revealed: true, standing: true });
     expect(trap).toMatchObject({ width: 0.4, height: 0.5 });
-    expect(trap.y).toBeCloseTo(floor, 6);
-    expect(left).toBeGreaterThan(lid);
-    expect(right).toBeLessThan(back);
+    expect(trap.x).toBeCloseTo(lip - 0.25, 6);
+    expect(trap.y).toBeCloseTo(stepTop, 6);
   });
 
-  it('몬스터를 쓰러뜨린 뒤 걸어가면 걸리고, 보통 점프로 넘으면 뚜껑 쪽 바닥에 선다', () => {
-    const walk = Run.on(GI_SECTION, { x: front + 1, y: floor }, DOWN);
-    walk.input.moveX = -1;
-    expect(walk.until(6, () => walk.sim.hazards.bound)).toBe(true);
-    const jump = Run.on(GI_SECTION, { x: front + 1, y: floor }, DOWN);
-    jump.leap(-1, right + 1, false);
-    jump.wait(0.3);
-    expect(jump.events).not.toContain('trap-caught');
-    expect(jump.x).toBeLessThan(left);
-    expect(jump.foot).toBeCloseTo(floor, 1);
+  it('몬스터를 쓰러뜨린 뒤 보통 점프로는 어디서 뛰어도 첫 턱에 오르지 못하고 덫에 걸리며, 대시 점프로는 넘어 계단에 선다', () => {
+    // 첫 턱의 오른쪽 끝에서 0.75~3.95m 떨어진 곳에서 왼쪽으로 뛴다. 0.71m보다 가까이는 턱에 막혀 가지 못한다
+    const takeoffs = Array.from({ length: 17 }, (_, i) => lip + 0.75 + i * 0.2);
+    const land = (jumpAt: number, how: 'jump' | 'dash' | 'jumpFirst'): 'caught' | 'step' | 'other' => {
+      const run = Run.on(GI_SECTION, { x: lip + 5.5, y: floor }, DOWN);
+      run.wait(0.3);
+      run.input.moveX = -1;
+      run.until(10, () => run.x <= jumpAt);
+      if (how === 'jump') {
+        run.input.pressed.jump = true;
+        run.step();
+      } else if (how === 'dash') run.press('dash', 'jump', 3);
+      else run.press('jump', 'dash', 6);
+      run.until(3, () => run.sim.tori.grounded || run.sim.hazards.bound);
+      run.wait(0.3);
+      if (run.events.includes('trap-caught')) return 'caught';
+      // 줄기 너머의 첫 턱이나 그 위의 계단 칸에 섰다
+      return run.x < left && run.sim.tori.grounded && run.foot < stepTop + 0.1 ? 'step' : 'other';
+    };
+    // 보통 점프(1.33m)는 턱에 닿는 자리에서 뛰면 발이 턱 위 0.06m밖에 뜨지 않아 줄기에 걸리고, 더 멀리서 뛰면 바닥에 내려선다
+    const jumps = takeoffs.map((at) => land(at, 'jump'));
+    expect(jumps.filter((result) => result === 'step')).toEqual([]);
+    expect(jumps.filter((result) => result === 'caught').length).toBeGreaterThan(5);
+    // 대시 점프로 넘는 뜀 자리가 3m 넘게 넓다(2026-12-07에 재니 턱 끝에서 0.75~4.15m)
+    expect(takeoffs.filter((at) => land(at, 'dash') === 'step').length).toBeGreaterThan(15);
+    // 점프를 먼저 누르고 0.1초 뒤에 대시하면 꼭대기가 보통 점프 높이라 계단에 서지 못한다. 2026-12-14 팀 회의에서 점프와 대시가
+    // 따로 더해지게 해 달라고 하기 전에는 대시 점프로 바뀌어 0.75~3.75m에서 넘었다(dash.jumpFirstSeconds, dash.airArc)
+    expect(takeoffs.filter((at) => land(at, 'jumpFirst') === 'step')).toEqual([]);
   });
 
   it('몬스터와 싸우거나 몬스터에게 대시해 부딪는 동안에는 덫에 걸리지 않는다', () => {
@@ -168,15 +184,17 @@ describe('#7의 덩굴 덫(묶음 레-3에서 아래층 바닥으로 옮김)', (
     }
     expect(run.sim.state.guardsDown).toContain(guard.id);
     expect(run.events).not.toContain('trap-caught');
-    // 줄기는 몬스터의 등 뒤에 있다. 몬스터가 서 있는 동안에는 몸(막는 높이 4.2m)이 길을 막아 토리가 줄기에 닿지 못한다
-    expect(back - right).toBeGreaterThan(0.5);
+    // 줄기는 몬스터의 등 뒤, 뚜껑 너머의 턱 위에 있다
+    expect(guard.x - guard.width / 2 - right).toBeGreaterThan(1.3);
     expect(front + closest).toBeGreaterThan(right);
   });
 
   it('걸리면 정한 시간(hazard.trapSeconds) 동안 묶였다가 풀리고, 꼬리는 그대로다', () => {
-    const run = Run.on(GI_SECTION, { x: front + 1, y: floor }, DOWN);
-    run.input.moveX = -1;
-    expect(run.until(6, () => run.sim.hazards.bound)).toBe(true);
+    // 계단 둘째 칸에서 오른쪽으로 걸어 내려오면 첫 턱의 줄기에 걸린다
+    const run = Run.on(GI_SECTION, { x: m(4620), y: secondTop }, DOWN);
+    run.wait(0.3);
+    run.input.moveX = 1;
+    expect(run.until(3, () => run.sim.hazards.bound)).toBe(true);
     run.input.moveX = 0;
     run.wait(DEFAULTS.hazard.trapSeconds - 0.1);
     expect(run.sim.hazards.bound).toBe(true);
@@ -184,6 +202,16 @@ describe('#7의 덩굴 덫(묶음 레-3에서 아래층 바닥으로 옮김)', (
     expect(run.sim.hazards.bound).toBe(false);
     expect(run.events).toContain('trap-free');
     expect(run.sim.state.sectionsLeft).toBe(FULL - 1);
+  });
+
+  it('계단을 내려올 때는 둘째 칸에서 보통 점프로 뛰면 줄기를 넘어 아래층 바닥에 선다', () => {
+    const run = Run.on(GI_SECTION, { x: m(4620), y: secondTop }, DOWN);
+    run.wait(0.3);
+    run.leap(1, m(4700), false);
+    run.wait(0.3);
+    expect(run.events).not.toContain('trap-caught');
+    expect(run.x).toBeGreaterThan(lip);
+    expect(run.foot).toBeCloseTo(floor, 1);
   });
 });
 
@@ -228,7 +256,7 @@ describe('#9의 덩굴을 쏘는 장치', () => {
       expect(shots.length).toBe(expected.length);
       shots.forEach((at, k) => expect(Math.abs(at - expected[k])).toBeLessThan(FIXED_DT * 1.5));
       for (const each of windups) expect(Math.abs(each - windup)).toBeLessThan(FIXED_DT * 1.5);
-      // 쏜 횟수는 장치를 모두 합친 알림 수와 같다(모두 #9에 있어 같은 때에 쏜다. 묶음 레-6에서 뒤쪽 절반에 둘을 더해 넷이다)
+      // 쏜 횟수는 장치를 모두 합친 알림 수와 같다(모두 #9에 있어 같은 때에 쏜다)
       expect(run.count('launcher-shot')).toBe(expected.length * (GI_SECTION.launchers ?? []).length);
     }
   });
@@ -288,72 +316,27 @@ describe('#9의 덩굴을 쏘는 장치', () => {
   });
 });
 
-describe('#9의 구르는 바위', () => {
-  const boulders = (GI_SECTION.boulders ?? []).filter(({ scene }) => scene === 9);
+describe('계기 선으로 굴러오는 바위(#9의 구르는 바위는 10절 1단계에서 뺐다)', () => {
   const floor = m(-1889);
-  /** 장치 없이 바위 하나만 둔 방 */
-  const alone = (boulder: BoulderData): RoomData => ({ ...GI_SECTION, launchers: [], boulders: [boulder] });
+  /** 예전 #9의 첫째 바위와 같은 값으로 시험용 바위 하나만 둔 방. 계기 선을 장면 안에서만 보는 규칙(known-issues 80번)을 잰다. */
+  const boulder: BoulderData = {
+    id: 'test-boulder',
+    x: m(10350),
+    y: floor,
+    direction: -1,
+    endX: m(8236),
+    diameter: 1.5,
+    speed: 3,
+    trigger: { pastX: m(9150), scene: 9 },
+    scene: 9,
+  };
+  const alone = (rock: BoulderData): RoomData => ({ ...GI_SECTION, launchers: [], boulders: [rock] });
 
-  it('둘이 위층 복도 바닥에 놓여 있고, 앞 장치를 막 지난 계기 선에서 8m 떨어져 있으며, #9의 그림 안에서만 계기 선을 본다', () => {
-    expect(boulders.map(({ id }) => id)).toEqual(['scene-9-boulder-1', 'scene-9-boulder-2']);
-    const launchers = GI_SECTION.launchers ?? [];
-    boulders.forEach((boulder, i) => {
-      expect(boulder.y).toBeCloseTo(floor, 6);
-      expect(boulder.trigger.scene).toBe(9);
-      expect(boulder.trigger.pastX! - launchers[i].x).toBeGreaterThan(0.3);
-      expect(boulder.x - boulder.trigger.pastX!).toBeCloseTo(8, 6);
-      expect(boulder.direction).toBe(-1);
-    });
-  });
-
-  it('보통 점프로는 넘지 못하고, 대시 점프(대시 먼저)로는 오른쪽을 누른 채 0.5초, 멈춰 서서 0.9초 넘게 넘을 수 있다', () => {
-    for (const boulder of boulders) {
-      const room = alone(boulder);
-      // 계기 선을 넘어 바위가 흔들리기 시작한 뒤 wait초에 누른다. 사람의 두 키 사이는 대시 먼저 50ms, 점프 먼저 100ms로 잡는다(known-issues 75번).
-      // 2026-12-14부터 바위는 구르기 전에 흔들리며 화면이 떨린다(hazard.boulderWarnSeconds). 사람은 그때부터 알아채므로 그때부터 잰다
-      const over = (hold: boolean, wait: number, keys: 'jump' | ['dash' | 'jump', number]): boolean => {
-        const run = Run.on(room, { x: boulder.trigger.pastX! - 1, y: floor });
-        const rock = run.sim.hazards.boulders[0];
-        run.input.moveX = 1;
-        if (!run.until(5, () => rock.phase !== 'waiting')) return false;
-        run.input.moveX = hold ? 1 : 0;
-        run.wait(wait);
-        if (keys === 'jump') {
-          run.input.pressed.jump = true;
-          run.step();
-        } else run.press(keys[0], keys[0] === 'dash' ? 'jump' : 'dash', keys[1]);
-        run.until(4, () => run.sim.tori.grounded && rock.x < run.x - rock.radius);
-        return !run.events.includes('boulder-hit') && rock.x < run.x;
-      };
-      const waits = Array.from({ length: 25 }, (_, i) => i * 0.1);
-      const window = (hold: boolean, keys: 'jump' | ['dash' | 'jump', number]): number =>
-        waits.filter((wait) => over(hold, wait, keys)).length * 0.1;
-      expect({ id: boulder.id, jump: window(true, 'jump') }).toEqual({ id: boulder.id, jump: 0 });
-      // 2026-12-14 팀 회의 뒤로 점프 뒤의 대시는 꼭대기가 보통 점프 높이(1.33m)라 지름 1.5m 바위를 넘지 못해, 대시 먼저만 잰다
-      expect(window(true, ['dash', 3])).toBeGreaterThanOrEqual(0.5);
-      expect(window(false, ['dash', 3])).toBeGreaterThanOrEqual(0.9);
-    }
-  });
-
-  it('맞으면 #9의 입구로 돌아가고 꼬리는 그대로이며, 바위는 처음 자리로 돌아간다', () => {
-    const run = Run.scene(9, { ...GI_SECTION, launchers: [] });
-    const sections = run.sim.state.sectionsLeft;
-    const entry = findScene(GI_SECTION, 9)!.entry;
-    run.input.moveX = 1;
-    expect(run.until(10, () => run.sim.hazards.boulders.some(({ phase }) => phase === 'rolling'))).toBe(true);
-    run.input.moveX = 0;
-    expect(run.until(5, () => run.events.includes('boulder-hit'))).toBe(true);
-    expect(run.until(5, () => run.events.includes('back-to-entry'))).toBe(true);
-    run.wait(DEFAULTS.hazard.returnFadeSeconds + 0.1);
-    expect(Math.abs(run.x - entry.x)).toBeLessThan(0.5);
-    expect(run.sim.state.sectionsLeft).toBe(sections);
-    expect(run.events).not.toContain('rewind');
-    const ids = run.sim.hazards.boulders.filter(({ data }) => data.scene === 9).map(({ phase }) => phase);
-    expect(ids).toEqual(['waiting', 'waiting']);
+  it('#9의 구르는 바위가 없다', () => {
+    expect((GI_SECTION.boulders ?? []).filter(({ scene }) => scene === 9)).toEqual([]);
   });
 
   it('같은 x의 다른 층에서 계기 선을 넘어도 굴러오지 않는다', () => {
-    const [boulder] = boulders;
     const pastX = boulder.trigger.pastX!;
     // 위층 복도 6m 아래에 임시 바닥을 깐 방. 그 바닥은 #9의 그림 밖이다.
     const below = floor + 6;
@@ -388,7 +371,7 @@ describe('#9의 구르는 바위', () => {
 });
 
 describe('#9 지나가기', () => {
-  it('#9의 입구에서 정해 둔 입력(대시와 대시 점프)으로 장치 둘과 바위 둘을 지나 덩굴을 끊는 무기에 닿는다', () => {
+  it('#9의 입구에서 정해 둔 입력(대시)으로 장치 둘을 지나 복도 끝의 덩굴을 끊는 무기에 닿는다', () => {
     const run = Run.scene(9);
     const { hazards } = run.sim;
     const cutter = byId(
@@ -433,7 +416,7 @@ describe('#9 지나가기', () => {
 describe('#3의 덩굴 벽', () => {
   const wall = byId(GI_SECTION.vineWalls, 'scene-3-wall');
   const face = wall.x - wall.width / 2;
-  /** 다리 위, 벽 앞 2.4m. 그보다 왼쪽은 #3의 긴 가시 띠다(묶음 레-2) */
+  /** 다리 위, 벽 앞 2.4m */
   const start = { x: face - 2.4, y: m(669) };
 
   it('다리 오른쪽 끝의 장면 전환 선(1242) 앞, 토리 앞에 그린 검은 둔덕이 솟기 시작하는 자리에 서 있고, 대시 점프로 넘지 못할 만큼 높다', () => {

@@ -155,58 +155,15 @@ describe('#1 마을 첫째 장(레-2): 걷기, 점프, 꼬리 공격', () => {
   });
 });
 
-describe('#3 다리(레-2): 보통 점프로 넘는 가시 띠, 대시 점프로만 넘는 가시 띠, 덩굴 벽', () => {
-  const short = byId(GI_SECTION.pits, 'scene-3-spikes-1');
-  const long = byId(GI_SECTION.pits, 'scene-3-spikes-2');
+describe('#3 다리: 가시 띠 없이 덩굴 벽까지 걷는다(10절 1단계)', () => {
   const wall = byId(GI_SECTION.vineWalls, 'scene-3-wall');
 
-  it('차례가 짧은 띠, 긴 띠, 덩굴 벽이고 모두 #3 안이다', () => {
-    expect(short.x + short.width).toBeLessThan(long.x);
-    expect(long.x + long.width).toBeLessThan(wall.x - wall.width / 2);
-    for (const { x, y } of [short, long]) expect(sceneAt(GI_SECTION, { x, y })?.number).toBe(3);
-  });
-
-  it('짧은 띠는 1m 앞에서 보통 점프로 넘는다', () => {
+  it('다리 위에 구덩이와 가시 띠가 없고, 왼쪽 끝에서 걸어서 덩굴 벽 앞에 닿는다', () => {
+    expect((GI_SECTION.pits ?? []).filter(({ x, y }) => sceneAt(GI_SECTION, { x, y })?.number === 3)).toEqual([]);
     const run = Run.on(groundAt(-1300, BRIDGE));
-    run.walkTo(short.x - 1);
-    run.leap(false);
+    run.walkTo(wall.x - wall.width / 2 - 0.6, 10);
     expect(run.count('pit-fall')).toBe(0);
-    expect(run.x).toBeGreaterThan(short.x + short.width);
-  });
-
-  it('긴 띠는 어디서 보통 점프로 뛰어도 넘지 못하고 빠진다', () => {
-    for (const before of [0.3, 0.6, 1, 1.4]) {
-      const run = Run.on(groundAt(-500, BRIDGE));
-      run.walkTo(long.x - before);
-      run.leap(false);
-      run.wait(0.3);
-      expect({ before, fell: run.count('pit-fall') > 0 }).toEqual({ before, fell: true });
-    }
-  });
-
-  it('긴 띠는 0.4~1.1m 앞에서 대시 점프로 넘어 덩굴 벽 앞에 내려선다', () => {
-    for (const before of [0.4, 0.75, 1.1]) {
-      const run = Run.on(groundAt(-500, BRIDGE));
-      run.walkTo(long.x - before);
-      run.leap(true);
-      run.wait(0.3);
-      expect({ before, fell: run.count('pit-fall') }).toEqual({ before, fell: 0 });
-      expect(run.x).toBeGreaterThan(long.x + long.width);
-      expect(run.x).toBeLessThan(wall.x);
-    }
-  });
-
-  it('긴 띠에 빠지면 두 띠 사이의 땅으로 돌아가고 길의 체력이 한 칸 깎인다', () => {
-    const run = Run.on(groundAt(-500, BRIDGE));
-    const full = run.sim.roadHealth;
-    run.input.moveX = 1;
-    run.until(4, () => run.count('pit-fall') > 0);
-    run.input.moveX = 0;
-    run.wait(0.1);
-    expect(run.count('pit-fall')).toBe(1);
-    expect(run.sim.roadHealth).toBe(full - DEFAULTS.road.pitDamage);
-    expect(run.x).toBeGreaterThan(short.x + short.width);
-    expect(run.x).toBeLessThan(long.x);
+    expect(run.x).toBeGreaterThan(wall.x - wall.width / 2 - 1);
   });
 });
 
@@ -269,72 +226,45 @@ describe('#4 큰 방(레-3): 인물, 가시덤불, 고리, 독니의 곁 발판'
     expect(run.sim.tori.position.y).toBeLessThan(m(ledgeTop));
   });
 
-  it('뚜껑 위는 #7의 저장 띠이고, 덫과 경비 몬스터 2는 뚜껑의 오른쪽에 있다', () => {
+  it('뚜껑 위는 #7의 저장 띠이고, 덫은 뚜껑 왼쪽의 계단 첫 턱 위에, 경비 몬스터 2는 뚜껑의 오른쪽에 있다', () => {
     const run = Run.on({ x: m((GI_LOOP.lid.left + GI_LOOP.lid.right) / 2), y: m(GI_LOOP.lid.top) }, { ...AFTER_CUT, checkpoints: [2] });
     run.wait(0.3);
     expect(run.sim.state.checkpoints).toEqual([2, 7]);
     const trap = byId(GI_SECTION.traps, 'scene-7-trap');
     const guard = byId(GI_SECTION.guards, 'scene-7-guard');
-    expect(trap.x - trap.width / 2).toBeGreaterThan(m(GI_LOOP.lid.right));
-    expect(guard.x).toBeGreaterThan(trap.x);
+    expect(trap.x + trap.width / 2).toBeLessThan(m(GI_LOOP.lid.left));
+    expect(trap.y).toBeLessThan(m(GI_LOOP.lid.top) - 1);
+    expect(guard.x).toBeGreaterThan(m(GI_LOOP.lid.right));
   });
 });
 
-describe('#6~#8의 길에 더 놓은 덫과 작은 경비 몬스터(레-5)', () => {
-  const traps = ['scene-6-trap', 'scene-8-trap-roof', 'scene-8-trap-ledge'].map((id) => byId(GI_SECTION.traps, id));
-
-  for (const trap of traps) {
-    it(`${trap.id}: 걸어 들어가면 걸리고, 1m 앞에서 보통 점프로 뛰면 넘는다`, () => {
-      const walk = Run.on({ x: trap.x - 2, y: trap.y });
-      walk.walkTo(trap.x + 1, 3);
-      expect(walk.count('trap-caught')).toBe(1);
-      const jump = Run.on({ x: trap.x - 2, y: trap.y });
-      jump.walkTo(trap.x - 1);
-      jump.leap(false);
-      jump.wait(0.3);
-      expect(jump.count('trap-caught')).toBe(0);
-      expect(jump.x).toBeGreaterThan(trap.x + trap.width / 2);
-    });
-  }
-
-  it('지붕의 작은 경비 몬스터는 계단 쪽(오른쪽)을 보고, 맨꼬리 한 번에 쓰러진다', () => {
-    const guard = byId(GI_SECTION.guards, 'scene-8-guard-roof');
-    expect(guard).toMatchObject({ facing: 1, health: 1, armor: false });
-    const run = Run.on({ x: guard.x + guard.width / 2 + 1.4, y: guard.y });
-    run.input.moveX = -1;
-    run.until(1, () => run.x <= guard.x + guard.width / 2 + 0.9);
-    run.hammer(2, () => run.sim.state.guardsDown.includes(guard.id));
-    expect(run.sim.state.guardsDown).toContain(guard.id);
+describe('밀도를 채우려고 놓았던 것을 뺐다(10절 1단계, known-issues 119번)', () => {
+  it('#6 바닥, #7 지붕, #8 받침대의 덫과 #7 지붕의 작은 경비 몬스터, #9의 구르는 바위와 뒤쪽 덩굴 장치가 없다', () => {
+    const ids = [
+      ...(GI_SECTION.traps ?? []),
+      ...(GI_SECTION.guards ?? []),
+      ...(GI_SECTION.boulders ?? []),
+      ...(GI_SECTION.launchers ?? []),
+      ...(GI_SECTION.pits ?? []),
+    ].map(({ id }) => id);
+    for (const gone of ['scene-6-trap', 'scene-8-trap-roof', 'scene-8-trap-ledge', 'scene-8-guard-roof', 'scene-9-boulder-1', 'scene-9-boulder-2']) {
+      expect(ids).not.toContain(gone);
+    }
+    expect((GI_SECTION.boulders ?? []).map(({ id }) => id)).toEqual(['scene-2-boulder']);
   });
 });
 
-describe('#9 위층 복도(레-6): 앞쪽 덩굴과 바위, 가운데 표창, 뒤쪽 덩굴', () => {
+describe('#9 위층 복도: 앞쪽의 덩굴 장치 둘, 끝의 표창', () => {
   const cutter = byId(GI_SECTION.weapons?.map((weapon) => ({ ...weapon, id: weapon.kind })), 'cutter');
   const launchers = GI_SECTION.launchers ?? [];
-  const door = byId(GI_SECTION.keyDoors, 'scene-9-door');
   const host = byId(GI_SECTION.talkers, 'scene-10-host');
 
-  it('표창은 열쇠 문과 결투장 앞 인물 사이의 가운데쯤에 있고, 앞쪽과 뒤쪽에 덩굴 장치가 둘씩 있다', () => {
-    const middle = (door.x + host.x) / 2;
-    expect(Math.abs(cutter.x - middle)).toBeLessThan(3);
-    expect(launchers.filter(({ x }) => x < cutter.x)).toHaveLength(2);
-    expect(launchers.filter(({ x }) => x > cutter.x)).toHaveLength(2);
-    // 둘째 바위는 표창을 얻은 뒤에 굴러오기 시작한다
-    const second = byId(GI_SECTION.boulders, 'scene-9-boulder-2');
-    expect(second.trigger.pastX!).toBeGreaterThan(cutter.x + 1);
-  });
-
-  it('뒤쪽 장치의 덩굴을 표창으로 꼬리가 닿지 않는 거리에서 끊어 묶이지 않는다', () => {
-    const launcher = launchers.filter(({ x }) => x > cutter.x)[0];
-    const run = Run.on({ x: launcher.x - 3.5, y: launcher.y }, { ...AFTER_CUT, weapon: 'cutter', checkpoints: [2, 9] });
-    run.input.moveX = 0;
-    for (let i = 0; i < Math.round(8 / FIXED_DT); i += 1) {
-      // 덩굴이 날아오는 것을 보면 표창을 던진다(0.17초마다 누른다)
-      run.input.pressed.attack = run.sim.hazards.vines.length > 0 && i % 10 === 0;
-      run.step();
-    }
-    expect(run.count('vine-cut')).toBeGreaterThan(0);
-    expect(run.count('vine-bind')).toBe(0);
+  it('덩굴 장치는 둘이고 모두 표창보다 앞에 있으며, 표창은 #9의 끝(결투장 앞 인물의 왼쪽)에 있다', () => {
+    expect(launchers).toHaveLength(2);
+    for (const { x } of launchers) expect(x).toBeLessThan(cutter.x);
+    expect(sceneAt(GI_SECTION, cutter)?.number).toBe(9);
+    expect(cutter.x).toBeLessThan(host.x);
+    expect(cutter.x).toBeCloseTo(m(13900), 1);
   });
 });
 

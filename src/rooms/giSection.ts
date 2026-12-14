@@ -16,7 +16,6 @@ import type {
   TrapData,
   BoulderData,
   WeaponData,
-  PitData,
   AreaData,
   LauncherData,
   VineWallData,
@@ -25,7 +24,6 @@ import type {
 } from './rooms';
 import { surfacesAt } from './mapSheet';
 import type { PacePoint } from './pace';
-import { SPIKE_SINK } from './pits';
 
 /**
  * 기 구간(방 5, PLAN 9.1, 10절 묶음 가-1, 가-2a, 가-2b 1부). 디자인 담당이 피그마에 그린 맵이고, 주소에 방이 없으면 여는 방이다.
@@ -548,13 +546,13 @@ const DUELS: readonly DuelData[] = [
  *   있어 대시 점프로 건너 얻었는데, 길에서 벗어난 자리라 굳이 가지 않을 것 같다고 했다.
  * - 빠른 무기(#7)는 2026-12-08에 기획 담당이 빼기로 해서 방에 놓지 않는다(PLAN 11.7). 세로 통로 왼쪽 위 방의 지붕, 그림의 22%(3700)에
  *   있었다. 무기의 값과 동작(config/weapons.ts, moves.ts)은 남겨 두어, 다시 넣으려면 아래에 { kind: 'quick', ...onGround(3700, -3238) }을 더한다.
- * - 덩굴을 끊는 무기(#9): 위층 복도의 가운데(CUTTER_X)다. 앞쪽 절반의 덩굴과 바위를 지난 뒤 얻고, 뒤쪽 절반의 장치를 멀리서 끊어 보게 한다
- *   (묶음 레-6, PLAN 2.10). 그 전에는 둘째 그림의 85%(13900)였다.
+ * - 덩굴을 끊는 무기(#9, 표창): 위층 복도 둘째 그림의 85%(13900), 복도 끝이다. 정리대로 덩굴 장치와 바위를 지난 끝에서 얻는다(새 계획 8.2의 #9).
+ *   묶음 레-6(커밋 8b080fc)에서 복도 가운데(11060)로 당기고 뒤쪽 절반에 장치 둘을 더했다가, 10절 1단계에서 장치와 함께 되돌렸다.
  */
 
 const SPRAY_STEP = PLATFORM_STEPS[1];
-/** 위층 복도(7716~14407)의 가운데. 자리값이다. */
-const CUTTER_X = 11060;
+/** 표창이 놓인 자리(피그마 x). 자리값이다. */
+const CUTTER_X = 13900;
 const WEAPONS: readonly WeaponData[] = [
   { kind: 'hidden', ...at((FANG_LEDGE[0] + FANG_LEDGE[1]) / 2, FANG_LEDGE[2]) },
   { kind: 'heavy', ...at((SPRAY_STEP[0] + SPRAY_STEP[1]) / 2, SPRAY_STEP[2]) },
@@ -572,7 +570,10 @@ const WEAPONS: readonly WeaponData[] = [
  * - 2(#7): 세로 통로 왼쪽 위 방의 아래층, 덫과 #7의 입구 사이(GUARD_7_X)다. 오른쪽에서 오는 토리를 본다. 막는 높이는 문과 같은 4.2m다.
  */
 const GUARD_SIZE = { width: 1.18, height: 1.8 };
-/** 경비 몬스터 2의 자리. 묶음 레-3에서 뚜껑(LID)과 덫의 오른쪽으로 옮겼다. 뚜껑으로 들어오면 몬스터의 왼쪽에 선다(PLAN 2.10의 #7). 그 전에는 5120이었다. */
+/**
+ * 경비 몬스터 2의 자리. 묶음 레-3에서 뚜껑(LID)의 오른쪽으로 옮겼다. 뚜껑으로 들어오면 몬스터의 왼쪽에 선다(PLAN 2.10의 #7). 그 전에는 5120이었다.
+ * 덫은 10절 1단계에서 계단 첫 턱 끝(TRAP_7_X)으로 돌아가, 오른쪽에서 오는 토리는 몬스터, 뚜껑, 덫이 선 턱 순으로 지난다.
+ */
 const GUARD_7_X = 5330;
 /**
  * #4의 작은 경비 몬스터 셋(2026-12-08, PLAN 2.3과 11.7). 디자인 담당이 이쯤에 작은 몬스터 두세 마리가 나오면 좋겠다고 했고, 기획 담당이
@@ -611,8 +612,8 @@ const VILLAGE_GUARD_X = -5350;
 const GUARDS: readonly GuardData[] = [
   smallGuardOn('scene-1-guard', VILLAGE_GUARD_X, VILLAGE_FLOOR, -1),
   ...LOOP_GUARD_RUNGS.map(loopGuard),
-  // 위층 왼쪽 방의 지붕(묶음 레-5). 계단을 올라 지붕에 선 토리를 본다. #7과 #8 사이의 빈 걸음을 나눈다. 자리값이다
-  smallGuardOn('scene-8-guard-roof', 3700, -3238, 1),
+  // 위층 왼쪽 방의 지붕에 묶음 레-5에서 세웠던 작은 경비 몬스터(scene-8-guard-roof)는 밀도 규칙을 채우려고 놓은 것이라
+  // 새 계획 3.2와 10절 1단계에서 뺐다(known-issues 119번)
   {
     id: 'scene-5-guard',
     ...at(6002 + (GUARD_SIZE.width * FIGMA_PER_M) / 2, LONG_PLATFORM.top),
@@ -654,20 +655,18 @@ const TRAP_2_X = -3120;
 const TRAP_PLANT = { width: 0.4, height: 0.9 };
 
 /**
- * #7 덫의 자리(피그마 x). 묶음 레-3에서 계단 첫 턱 위(4810)에서 아래층 바닥으로 내려, 뚜껑(LID)과 경비 몬스터 2 사이에 세웠다.
- * 뚜껑으로 들어오면 덫과 몬스터의 왼쪽에 서야 해서다(PLAN 2.10의 #7). 오른쪽에서 오는 토리는 몬스터, 덫, 뚜껑, 계단 순으로 지난다.
- * 키 0.5m는 평지에서 보통 점프로 넘는다. 무엇으로 넘게 할지는 묶음 레-5에서 다시 정한다. 자리값이다.
- * 2026-12-07의 자리는 턱 끝에서 0.25m 안쪽이었고, 보통 점프로 턱에 오르면 줄기에 걸려 대시 점프로만 넘었다.
+ * #7 덫의 자리(피그마 x). 계단 첫 턱(4715~4835, 아래층 바닥에서 1.27m)의 오른쪽 끝에서 0.25m 안쪽에 선다(2026-12-07의 자리, 커밋 8828f06).
+ * 정리의 표시(그림의 50%, 4526)는 계단 둘째 칸의 왼쪽 끝이고, 여기서 1.8m 오른쪽이다. 아래층 바닥에서 보통 점프(1.33m)로 첫 턱에 오르면
+ * 발이 턱 위 0.06m밖에 뜨지 않아 어디서 뛰어도 줄기에 걸리고, 대시 점프(2.4m)로는 줄기 위로 넘어 계단에 선다. 턱 끝에서 0.25m보다 더
+ * 안쪽에 세우면 턱 끝에 내려선 뒤 보통 점프로 넘는 자리가 생긴다.
+ * 키(TRAP_7_HEIGHT)는 2026-12-07에 재니 0.5m면 대시 점프로 턱 끝에서 0.75~4.15m 떨어진 어디서 뛰어도 넘었고, 0.6m부터는 2.15m보다
+ * 가까이에서 뛰면 걸렸다(#2와 같은 0.9m면 2.65~3.65m에서만 넘는다). 그래서 #2의 줄기보다 작다. 자리값이다. tests/obstacles.test.ts가 잰다.
+ * 묶음 레-3에서 아래층 바닥(5135)으로 내렸다가, 새 계획 8.2의 #7과 10절 1단계에서 이 자리로 되돌렸다. 경비 몬스터 2(GUARD_7_X)는 줄기에서
+ * 3.5m 오른쪽 아래에 있어 싸우는 동안에는 걸리지 않는다. 뚜껑(LID)으로 올라온 토리는 턱 바로 오른쪽 바닥에 선다.
  */
-const TRAP_7_X = 5135;
-const TRAP_7_Y = WEST_FLOOR;
+const TRAP_7_X = WEST_STEPS[WEST_STEPS.length - 1][1] - 0.25 * FIGMA_PER_M;
+const TRAP_7_Y = WEST_STEPS[WEST_STEPS.length - 1][2];
 const TRAP_7_HEIGHT = 0.5;
-/** 길에 더 놓은 덫(이름, 피그마 x, 땅 높이 근처). 세로 통로 왼쪽의 아래층 바닥, 위층 왼쪽 방의 지붕, 위층 왼쪽 끝 방의 받침대다. */
-const ROAD_TRAPS: readonly (readonly [id: string, x: number, near: number])[] = [
-  ['scene-6-trap', 6500, -2590],
-  ['scene-8-trap-roof', 3500, -3238],
-  ['scene-8-trap-ledge', 2000, -3160],
-];
 
 /**
  * 길의 덩굴 덫(PLAN 2.3). 한 자리에서 위로 말려 자란 식물 한 줄기다. 모든 덫은 처음부터 보인다. #2의 덫은 첫 방문(회귀 0번)에
@@ -678,9 +677,8 @@ const ROAD_TRAPS: readonly (readonly [id: string, x: number, near: number])[] = 
 const TRAPS: readonly TrapData[] = [
   { id: 'scene-2-trap', ...onGround(TRAP_2_X, 1329), ...TRAP_PLANT, firstCut: true },
   { id: 'scene-7-trap', ...onGround(TRAP_7_X, TRAP_7_Y), width: TRAP_PLANT.width, height: TRAP_7_HEIGHT },
-  // 묶음 레-5에서 #6에서 #8까지의 길과 열쇠를 얻고 돌아가는 길에 더 놓은 덫(PLAN 2.10의 "덫은 길마다 더 놓는다"). 평지의 한 줄기라
-  // 보통 점프로 넘는다. 오가는 길에 서 있어 돌아갈 때 다시 넘는다. 자리값이다
-  ...ROAD_TRAPS.map(([id, x, near]) => ({ id, ...onGround(x, near), width: TRAP_PLANT.width, height: TRAP_7_HEIGHT })),
+  // 묶음 레-5에서 세로 통로 왼쪽의 아래층 바닥, 위층 왼쪽 방의 지붕, 위층 왼쪽 끝 방의 받침대에 더 놓았던 덫 셋은 밀도 규칙을 채우려고
+  // 놓은 것이라 새 계획 3.2와 10절 1단계에서 뺐다(known-issues 119번)
 ];
 
 /**
@@ -693,13 +691,8 @@ const TRAPS: readonly TrapData[] = [
  * 지금은 내려선 뒤 오른쪽을 누른 채로 약 0.6초, 멈춰 서면 1.1초 넘게 대시 점프를 할 수 있다(어느 키를 먼저 눌러도, tests/hazards.test.ts).
  * 나오는 자리는 기획 담당이 짚은 84%(-2160)보다 2.2m 위(-1830)다. 정리의 자리에서는 내려선 토리와 바위 사이가 3.7m밖에 남지 않는다.
  *
- * #9의 바위 둘(묶음 너)은 위층 복도 바닥에 놓여 있다가, 토리가 8m 앞의 선을 땅에 디딘 채 넘으면 왼쪽으로 굴러온다. 맞으면 #9의 입구로
- * 돌아가고 꼬리는 그대로다. 계기 선은 #9의 그림 안에서만 본다(trigger.scene). 같은 x의 다른 층을 걸을 때 굴러오지 않게 한다(known-issues 80번).
- * 정리의 자리(68%의 9940, 29%의 12000)는 위쪽인데, 그 자리의 턱과 지붕은 뒤 그림이라 땅이 아니어서 바위를 바닥에 놓는다(PLAN 2.8).
- * 계기 선은 앞 장치(9060, 10750)를 막 지난 자리(9150, 10800)에 두어, 장치의 덩굴과 바위가 한꺼번에 오지 않게 했다.
- * 2026-12-07에 평지에서 재니 지름 1.5m(225px), 3m/s 바위는 보통 점프로는 한 번도 넘지 못하고, 계기 선과 8m 떨어져 있으면 대시 점프로
- * 오른쪽을 누른 채 0.7초, 멈춰 서서 1.7초 넘게 넘을 수 있었다(어느 키를 먼저 눌러도). 6m로 줄이면 오른쪽을 누른 채 0.5초다.
- * 그래서 첫째 바위는 정리의 자리보다 2.7m 오른쪽(10350)에 둔다. 저장 띠 오른쪽 끝(8236)에서 사라진다. 모두 자리값이다.
+ * #9의 구르는 바위 둘(scene-9-boulder-1, -2)은 새 계획 3.2와 10절 1단계에서 뺐다. 평평한 복도에서 보이지 않는 선을 넘으면 저절로 굴러와
+ * 보스의 일과 닿지 않았다. #9에는 보스 2페이즈처럼 위에서 떨어지는 바위 조각 둘을 6단계에서 놓는다.
  */
 const BOULDERS: readonly BoulderData[] = [
   {
@@ -713,36 +706,15 @@ const BOULDERS: readonly BoulderData[] = [
     scene: 2,
     firstCut: true,
   },
-  ...(
-    [
-      ['scene-9-boulder-1', 10350, 9150],
-      ['scene-9-boulder-2', 12800, 11600],
-    ] as const
-  ).map(
-    ([id, x, pastX]): BoulderData => ({
-      id,
-      ...onGround(x, UPPER_FLOOR),
-      direction: -1,
-      endX: m(8236),
-      diameter: 1.5,
-      speed: 3,
-      trigger: { pastX: m(pastX), scene: 9 },
-      scene: 9,
-    }),
-  ),
 ];
 
 /**
- * 위층 복도 뒤쪽 절반의 덩굴 장치(묶음 레-6, PLAN 2.10). 가운데에서 얻은 표창으로 덩굴을 멀리서 끊으며 간다. 자리값이다.
- * 둘째 바위(12800)는 표창을 얻고 3.6m 더 간 자리(11600)를 넘으면 굴러와, 얻는 동안에는 오지 않는다.
- */
-const BACK_LAUNCHERS = [13000, 13700];
-/**
  * #9의 저절로 덩굴을 쏘는 장치 둘(PLAN 2.3, 2.8, 10절 묶음 너). 기획 담당이 짚은 위층 복도 첫 그림의 42%(9060)와 92%(10750)에
- * 서서, 오른쪽으로 오는 토리 쪽(왼쪽)으로 쏜다. 덩굴은 5m를 날아가 사라진다. 첫째의 덩굴은 #9의 저장 띠(8236까지)에 닿지 않고,
- * 둘째의 덩굴은 첫째 바위를 기다리는 토리(10000 왼쪽)에게 오지 않는다. 쏘는 간격과 예고는 config의 launcher에 있다. 자리와 거리는 자리값이다.
+ * 서서, 오른쪽으로 오는 토리 쪽(왼쪽)으로 쏜다. 덩굴은 5m를 날아가 사라진다. 첫째의 덩굴은 #9의 저장 띠(8236까지)에 닿지 않는다.
+ * 쏘는 간격과 예고는 config의 launcher에 있다. 자리와 거리는 자리값이다.
+ * 2026-12-14 낮에 뒤쪽 절반에 더했던 둘(13000, 13700)은 새 계획 3.2와 10절 1단계에서 뺐다. 정리의 둘만 남는다.
  */
-const LAUNCHERS: readonly LauncherData[] = [9060, 10750, ...BACK_LAUNCHERS].map((x, i) => ({
+const LAUNCHERS: readonly LauncherData[] = [9060, 10750].map((x, i) => ({
   id: `scene-9-launcher-${i + 1}`,
   ...onGround(x, UPPER_FLOOR),
   direction: -1,
@@ -782,26 +754,12 @@ const LESSONS: LessonsData = {
   dash: { trap: 'scene-2-trap', boulder: 'scene-2-boulder', scene: 2, doneX: m(-1830) },
 };
 
-/**
- * #3의 가시 띠 둘(PLAN 2.10의 #3, 묶음 레-2). 다리 그림은 끊겨 있지 않아 그림에 없는 구멍을 내지 않고(known-issues 40번), 다리 위에
- * 구덩이와 같은 규칙의 가시 띠를 세운다. 걸어 들어가면 마지막으로 디딘 자리로 돌아가고 길의 체력이 한 칸 깎인다.
- * 첫째(1.6m)는 보통 점프로 넘고, 둘째(4.0m)는 보통 점프의 거리(3.4~3.7m)보다 넓고 대시 점프의 거리(5.6m)보다 좁아 대시 점프로만 넘는다.
- * 2026-12-14에 재니 둘째는 띠 앞 0.25~1.3m에서 대시 점프하면 넘고, 보통 점프로는 어디서 뛰어도 빠졌다. 4.4m로 두었을 때는 대시 점프로
- * 넘는 자리가 0.25~1.0m뿐이었다. 둘 사이의 디딜 자리는 3.0m다. 둘째 띠를 넘으면 덩굴 벽(850) 앞에 내려선다. 다리 가운데를 끊는 그림을 디자인 담당이 주면 진짜 구덩이로 바꾼다.
- * 네모의 위 끝은 바닥에서 0.7m 위라, 걷는 몸통 중심(바닥 위 약 0.5m)은 걸리고 뛰어 넘는 몸통은 걸리지 않는다. 자리는 자리값이다.
+/*
+ * #3 다리 위에는 2026-12-14 낮까지 가시 띠 둘(scene-3-spikes-1, -2)이 있었다. 끊기지 않은 다리 그림 위에 밀도 규칙을 채우려고 세운 것이라
+ * 새 계획 3.2와 10절 1단계에서 뺐다(known-issues 119번). 디자인 담당이 다리 가운데를 끊은 그림을 주면 그 틈을 구덩이(pits)로 놓는다(새 계획 8.2의 #3).
  */
-const BRIDGE_FLOOR = 669;
-const SPIKE_TOP = 0.7;
-function spikeStrip(id: string, left: number, right: number, ground: number): PitData {
-  return { id, x: m(left), y: m(ground) - SPIKE_TOP, width: m(right - left), height: SPIKE_TOP + SPIKE_SINK, spikes: true };
-}
-const BRIDGE_SPIKES = { short: [-880, -640], long: [-190, 410] } as const;
 /** 뚜껑(LID) 밑의 그림 속 땅을 비운 자리. 부딪히지 않는 검은 네모로 칠해 뚫린 것이 보이게 한다. */
 const HOLES: readonly AreaData[] = [{ x: m(LID.left), y: m(WEST_FLOOR + RUNG), width: m(LID.right - LID.left), height: m(WEST_BOTTOM - WEST_FLOOR - RUNG) }];
-const PITS: readonly PitData[] = [
-  spikeStrip('scene-3-spikes-1', ...BRIDGE_SPIKES.short, BRIDGE_FLOOR),
-  spikeStrip('scene-3-spikes-2', ...BRIDGE_SPIKES.long, BRIDGE_FLOOR),
-];
 
 /**
  * 장면이 끊기는 선(PLAN 10절 묶음 차, 2.9). 디자인 담당이 짚은 자리는 다리 그림(gi-hall-1)의 양쪽 끝이다. 왼쪽 끝은 마을 둘째 그림과
@@ -895,7 +853,8 @@ const EXITS: readonly ExitData[] = [{ x: m(17704), y: m(ARENA_FLOOR), width: 1, 
 /**
  * 필수 길(#1~#10)을 발밑으로 잇는 꺾은선(PLAN 2.10의 숫자 규칙, rooms/pace.ts). 빈 걸음 재기가 이 선 위에 할 일을 내려 그 사이를 잰다.
  * 피그마 px로 적는다. act는 그 점에서 하는 일이다(gap: 뛰어넘는 틈, ledge: 뛰어 오르는 턱). 높이 오르는 구간은 저절로 오르기로 센다.
- * 길을 바꾸면 이 선도 함께 고친다. tests/pace.test.ts가 선이 땅 위를 지나는지 본다.
+ * 길을 바꾸면 이 선도 함께 고친다. tests/pace.test.ts가 점마다 땅 위에 있는지 본다. 턱의 끝처럼 땅이 두 높이로 갈리는 x에는 점을 두지 않는다.
+ * 할 일 사이의 간격은 표로만 찍는다(새 계획 4절 7번에서 밀도 규칙을 버렸다).
  */
 const PATH_PX: readonly (readonly [x: number, y: number, scene: number, act?: string])[] = [
   [-7639, 1813, 1],
@@ -924,8 +883,8 @@ const PATH_PX: readonly (readonly [x: number, y: number, scene: number, act?: st
   [7466, -2313, 7],
   [6880, -2451, 7],
   [6672, -2590, 7],
-  [4835, -2590, 7],
-  [4715, -2780, 7],
+  [4850, -2590, 7],
+  [4730, -2780, 7],
   [3975, -3238, 7],
   [3050, -3238, 8],
   [2450, -3160, 8],
@@ -939,8 +898,8 @@ const PATH_PX: readonly (readonly [x: number, y: number, scene: number, act?: st
   [2000, -3160, 8],
   [3050, -3238, 8],
   [3975, -3238, 8],
-  [4715, -2780, 8],
-  [4835, -2590, 8],
+  [4730, -2780, 8],
+  [4850, -2590, 8],
   [6672, -2590, 8],
   [6880, -2451, 8],
   [7466, -2313, 8],
@@ -980,7 +939,6 @@ export const GI_SECTION: RoomData = {
   launchers: LAUNCHERS,
   vineWalls: VINE_WALLS,
   crates: CRATES,
-  pits: PITS,
   holes: HOLES,
   lessons: LESSONS,
   keys: KEYS,
