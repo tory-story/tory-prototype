@@ -190,7 +190,8 @@ describe('카메라', () => {
     const boulder = Math.max(...(GI_SECTION.boulders ?? []).filter((b) => b.id.startsWith('scene-9')).map((b) => b.diameter));
     for (const dash of [false, true]) {
       const jump = filmJump(8500 / 150, -1889 / 150, dash, 0.5);
-      expect(jump.rise).toBeGreaterThan(dash ? 2.2 : 1.2);
+      // 대시 점프의 높이는 설정에서 읽는다(2026-12-15에 2.4m에서 보통 점프 가까이 낮췄다, 10절 8단계)
+      expect(jump.rise).toBeGreaterThan(dash ? DEFAULTS.dash.jumpHeight * 0.9 : 1.2);
       // 화면이 뛴 높이에 머물러 바닥 선이 1.0m 아래로 내려가지 않는다
       expect(jump.lowestFloorLine).toBeGreaterThanOrEqual(1.0 - 1e-6);
       // 덩굴의 아래 끝과 바위의 윗면이 화면 안에 있다
@@ -204,7 +205,7 @@ describe('카메라', () => {
 
   it('#2 오르막에서 대시 점프를 해도 공중에서는 화면이 뛴 높이에 머물고, 내려선 뒤에 그 높이로 옮겨 간다', () => {
     const jump = filmJump(-4300 / 150, 1500 / 150, true, 2);
-    expect(jump.rise).toBeGreaterThan(2.2);
+    expect(jump.rise).toBeGreaterThan(DEFAULTS.dash.jumpHeight * 0.9);
     expect(jump.lowestFloorLine).toBeGreaterThanOrEqual(1.0 - 1e-6);
     expect(jump.minAboveBottom).toBeGreaterThanOrEqual(DEFAULTS.camera.airBottomMargin - 1e-6);
     expect(jump.landedFloorLine).toBeCloseTo(1.0, 1);

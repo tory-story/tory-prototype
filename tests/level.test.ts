@@ -237,7 +237,7 @@ describe('#4 큰 방(레-3): 인물, 가시덤불, 고리, 독니의 곁 발판'
     }
   });
 
-  it('뚜껑 위는 #7의 저장 띠이고, 덫은 뚜껑 왼쪽의 계단 첫 턱 위에, 경비 몬스터 2는 뚜껑의 오른쪽에 있다', () => {
+  it('뚜껑 위는 #7의 저장 띠이고, 덫은 뚜껑 왼쪽의 계단 둘째 칸 위에, 경비 몬스터 2는 뚜껑의 오른쪽에 있다', () => {
     const run = Run.on({ x: m((GI_LOOP.lid.left + GI_LOOP.lid.right) / 2), y: m(GI_LOOP.lid.top) }, { ...AFTER_CUT, checkpoints: [2] });
     run.wait(0.3);
     expect(run.sim.state.checkpoints).toEqual([2, 7]);

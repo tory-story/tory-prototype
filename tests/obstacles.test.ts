@@ -111,51 +111,45 @@ class Run {
   }
 }
 
-describe('#7의 덩굴 덫(10절 1단계에서 계단 첫 턱 끝으로 되돌림)', () => {
+describe('#7의 덩굴 덫(10절 8단계에서 정리의 표시인 계단 둘째 칸의 왼쪽 끝으로 옮김)', () => {
   const trap = byId(GI_SECTION.traps, 'scene-7-trap');
   const guard: GuardData = byId(GI_SECTION.guards, 'scene-7-guard');
   const [left, right] = [trap.x - trap.width / 2, trap.x + trap.width / 2];
   const front = guard.x + guard.width / 2;
-  /** 아래층 바닥, 첫 턱의 윗면, 첫 턱의 오른쪽 끝, 계단 둘째 칸의 윗면 */
-  const [floor, stepTop, lip, secondTop] = [m(-2590), m(-2780), m(4835), m(-2848)];
+  /** 아래층 바닥, 계단 둘째 칸의 윗면과 왼쪽 끝과 오른쪽 끝, 넷째 칸의 윗면 */
+  const [floor, secondTop, secondLeft, secondRight, fourthTop] = [m(-2590), m(-2848), m(4525), m(4715), m(-2974)];
   const DOWN: Partial<GameState> = { ...AFTER_CUT, guardsDown: [guard.id] };
 
-  it('처음부터 보이고, 계단 첫 턱의 오른쪽 끝에서 0.25m 안쪽에 선 폭 0.4m, 키 0.5m의 식물 한 줄기다', () => {
+  it('처음부터 보이고, 계단 둘째 칸의 왼쪽 끝(정리의 표시)에서 셋째 칸의 턱에 붙어 선 폭 0.4m, 키 0.3m의 식물 한 줄기다', () => {
     const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B');
     expect(sim.hazards.traps.find(({ data }) => data.id === trap.id)).toMatchObject({ revealed: true, standing: true });
-    expect(trap).toMatchObject({ width: 0.4, height: 0.5 });
-    expect(trap.x).toBeCloseTo(lip - 0.25, 6);
-    expect(trap.y).toBeCloseTo(stepTop, 6);
+    expect(trap).toMatchObject({ width: 0.4, height: 0.3 });
+    expect(left).toBeGreaterThanOrEqual(secondLeft - 1e-6);
+    expect(left).toBeLessThan(secondLeft + 0.05);
+    expect(trap.y).toBeCloseTo(secondTop, 6);
   });
 
-  it('몬스터를 쓰러뜨린 뒤 보통 점프로는 어디서 뛰어도 첫 턱에 오르지 못하고 덫에 걸리며, 대시 점프로는 넘어 계단에 선다', () => {
-    // 첫 턱의 오른쪽 끝에서 0.75~3.95m 떨어진 곳에서 왼쪽으로 뛴다. 0.71m보다 가까이는 턱에 막혀 가지 못한다
-    const takeoffs = Array.from({ length: 17 }, (_, i) => lip + 0.75 + i * 0.2);
-    const land = (jumpAt: number, how: 'jump' | 'dash' | 'jumpFirst'): 'caught' | 'step' | 'other' => {
-      const run = Run.on(GI_SECTION, { x: lip + 5.5, y: floor }, DOWN);
+  it('몬스터를 쓰러뜨린 뒤 둘째 칸에서 왼쪽으로 걸으면 걸리고, 보통 점프로는 둘째 칸의 오른쪽 0.5m 넘게 어디서 뛰어도 넘어 위 칸에 선다', () => {
+    // 2026-12-15에 대시 점프를 보통 점프 가까이 낮추자(10절 8단계) 첫 턱 끝의 줄기는 어떤 점프로도 넘지 못해 이 자리로 옮겼다.
+    // 대시는 둘째 칸이 짧아 뜨기 전에 줄기에 닿으므로 여기서는 보통 점프로 넘는다
+    const leap = (jumpAt: number | null): 'caught' | 'over' | 'other' => {
+      const run = Run.on(GI_SECTION, { x: secondRight - 0.05, y: secondTop }, DOWN);
       run.wait(0.3);
       run.input.moveX = -1;
-      run.until(10, () => run.x <= jumpAt);
-      if (how === 'jump') {
+      run.until(10, () => (jumpAt !== null && run.x <= jumpAt) || run.sim.hazards.bound);
+      if (jumpAt !== null) {
         run.input.pressed.jump = true;
         run.step();
-      } else if (how === 'dash') run.press('dash', 'jump', 3);
-      else run.press('jump', 'dash', 6);
-      run.until(3, () => run.sim.tori.grounded || run.sim.hazards.bound);
+        run.until(3, () => run.sim.tori.grounded || run.sim.hazards.bound);
+        run.input.moveX = 0;
+      } else run.wait(1);
       run.wait(0.3);
       if (run.events.includes('trap-caught')) return 'caught';
-      // 줄기 너머의 첫 턱이나 그 위의 계단 칸에 섰다
-      return run.x < left && run.sim.tori.grounded && run.foot < stepTop + 0.1 ? 'step' : 'other';
+      return run.x < left && run.sim.tori.grounded && run.foot < secondTop - 0.2 ? 'over' : 'other';
     };
-    // 보통 점프(1.33m)는 턱에 닿는 자리에서 뛰면 발이 턱 위 0.06m밖에 뜨지 않아 줄기에 걸리고, 더 멀리서 뛰면 바닥에 내려선다
-    const jumps = takeoffs.map((at) => land(at, 'jump'));
-    expect(jumps.filter((result) => result === 'step')).toEqual([]);
-    expect(jumps.filter((result) => result === 'caught').length).toBeGreaterThan(5);
-    // 대시 점프로 넘는 뜀 자리가 3m 넘게 넓다(2026-12-07에 재니 턱 끝에서 0.75~4.15m)
-    expect(takeoffs.filter((at) => land(at, 'dash') === 'step').length).toBeGreaterThan(15);
-    // 점프를 먼저 누르고 0.1초 뒤에 대시하면 꼭대기가 보통 점프 높이라 계단에 서지 못한다. 2026-12-14 팀 회의에서 점프와 대시가
-    // 따로 더해지게 해 달라고 하기 전에는 대시 점프로 바뀌어 0.75~3.75m에서 넘었다(dash.jumpFirstSeconds, dash.airArc)
-    expect(takeoffs.filter((at) => land(at, 'jumpFirst') === 'step')).toEqual([]);
+    expect(leap(null)).toBe('caught');
+    const takeoffs = Array.from({ length: 8 }, (_, i) => secondRight - 0.07 - i * 0.1);
+    expect(takeoffs.filter((at) => leap(at) === 'over').length).toBeGreaterThanOrEqual(5);
   });
 
   it('몬스터와 싸우거나 몬스터에게 대시해 부딪는 동안에는 덫에 걸리지 않는다', () => {
@@ -190,10 +184,10 @@ describe('#7의 덩굴 덫(10절 1단계에서 계단 첫 턱 끝으로 되돌�
   });
 
   it('걸리면 정한 시간(hazard.trapSeconds) 동안 묶였다가 풀리고, 꼬리는 그대로다', () => {
-    // 계단 둘째 칸에서 오른쪽으로 걸어 내려오면 첫 턱의 줄기에 걸린다
-    const run = Run.on(GI_SECTION, { x: m(4620), y: secondTop }, DOWN);
+    // 계단 둘째 칸에서 왼쪽으로 걸으면 셋째 칸의 턱에 막혀 줄기 안에 서서 걸린다
+    const run = Run.on(GI_SECTION, { x: m(4680), y: secondTop }, DOWN);
     run.wait(0.3);
-    run.input.moveX = 1;
+    run.input.moveX = -1;
     expect(run.until(3, () => run.sim.hazards.bound)).toBe(true);
     run.input.moveX = 0;
     run.wait(DEFAULTS.hazard.trapSeconds - 0.1);
@@ -204,14 +198,14 @@ describe('#7의 덩굴 덫(10절 1단계에서 계단 첫 턱 끝으로 되돌�
     expect(run.sim.state.lights).toBe(FULL - 1);
   });
 
-  it('계단을 내려올 때는 둘째 칸에서 보통 점프로 뛰면 줄기를 넘어 아래층 바닥에 선다', () => {
-    const run = Run.on(GI_SECTION, { x: m(4620), y: secondTop }, DOWN);
+  it('계단을 내려올 때는 넷째 칸에서 보통 점프로 뛰면 줄기를 넘어 둘째 칸이나 그 아래로 내려선다', () => {
+    const run = Run.on(GI_SECTION, { x: m(4380), y: fourthTop }, DOWN);
     run.wait(0.3);
-    run.leap(1, m(4700), false);
+    run.leap(1, m(4430), false);
     run.wait(0.3);
     expect(run.events).not.toContain('trap-caught');
-    expect(run.x).toBeGreaterThan(lip);
-    expect(run.foot).toBeCloseTo(floor, 1);
+    expect(run.x).toBeGreaterThan(right);
+    expect(run.foot).toBeGreaterThan(secondTop - 0.05);
   });
 });
 

@@ -176,16 +176,25 @@ export class DuelView {
     const lift = (1 - smooth(seconds / PERCH.lowerSeconds)) * PERCH.rise;
     const ceiling = duel.data.floorY - PERCH.top;
     const g = this.walls;
-    for (const { box } of duel.perches) {
-      const [top, bottom] = [box.top - lift, box.bottom - lift];
-      for (const x of [box.left + PERCH.inset, box.right - PERCH.inset]) vine(g, [{ x, y: ceiling }, { x, y: top }], 1);
-      drawTemporary(g, [
-        { x: box.left, y: top },
-        { x: box.right, y: top },
-        { x: box.right, y: bottom },
-        { x: box.left, y: bottom },
-      ]);
-    }
+    // 디딤판의 덩굴은 위쪽 발판 밑에 있으면 그 밑면에, 아니면 천장에 맨다
+    const hangFrom = (x: number): number => {
+      const over = duel.perches.find(({ box }) => x > box.left && x < box.right);
+      return over ? over.box.bottom - lift : ceiling;
+    };
+    for (const { box } of duel.perches) this.drawPerch(g, box, lift, () => ceiling);
+    for (const { box } of duel.steps) this.drawPerch(g, box, lift, hangFrom);
+  }
+
+  /** 덩굴에 매달린 임시 발판 하나를 lift만큼 올려 그린다. 덩굴은 hangFrom(x)의 높이에서 내려온다. */
+  private drawPerch(g: Phaser.GameObjects.Graphics, box: Box, lift: number, hangFrom: (x: number) => number): void {
+    const [top, bottom] = [box.top - lift, box.bottom - lift];
+    for (const x of [box.left + PERCH.inset, box.right - PERCH.inset]) vine(g, [{ x, y: hangFrom(x) }, { x, y: top }], 1);
+    drawTemporary(g, [
+      { x: box.left, y: top },
+      { x: box.right, y: top },
+      { x: box.right, y: bottom },
+      { x: box.left, y: bottom },
+    ]);
   }
 
   /**

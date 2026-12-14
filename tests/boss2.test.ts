@@ -313,7 +313,8 @@ describe('#10의 보스전 2페이즈', () => {
     }
   });
 
-  // 위쪽 발판에서 대시 점프를 뛰면 몸통 가운데가 바닥에서 4.76m까지 뜬다. 벽이 duel.wallHeight(4m)일 때는 넘어가 결투장 밖에 내려섰다.
+  // 2026-12-14까지는 위쪽 발판에서 대시 점프를 뛰면 몸통 가운데가 바닥에서 4.76m까지 떴다. 벽이 duel.wallHeight(4m)일 때는 넘어가 결투장 밖에
+  // 내려섰다. 2026-12-15에 대시 점프를 1.5m로 낮춘 뒤로는(10절 8단계) 3.85m까지 뜨고, 벽은 그대로 boss2.wallHeight(7m)다.
   it('발판 위에서 바깥쪽으로 대시 점프를 뛰어도 결투장 벽을 넘지 못한다', () => {
     for (const i of [0, 1]) {
       const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, ...NO_ROCKS }, ARRIVED)));
@@ -330,7 +331,8 @@ describe('#10의 보스전 2페이즈', () => {
         peak = Math.max(peak, above(run.center.y));
       });
       run.input.moveX = 0;
-      expect(peak).toBeGreaterThan(DEFAULTS.duel.wallHeight);
+      // 대시 점프가 제대로 뛰어졌는지 본다
+      expect(peak).toBeGreaterThan(boss2.platformHeight + DEFAULTS.dash.jumpHeight * 0.9);
       expect(run.center.x).toBeGreaterThan(BOSS.left);
       expect(run.center.x).toBeLessThan(BOSS.right);
     }

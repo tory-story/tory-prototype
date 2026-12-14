@@ -447,23 +447,16 @@ describe('기 구간(방 5)', () => {
     expect(run.center.y).toBeGreaterThan(m(719) - 1);
   });
 
-  // 새 계획 7.4: 입구 층에서 159:69(1.9m 위)로, 159:69에서 임시 판(1.85m 위)으로 대시 점프한다. 대시 점프는 보는 쪽으로 5.6m를 가서,
-  // 뛰는 자리가 넓어야 사람이 맞출 수 있다. 159:69의 오른쪽 끝(7087)보다 판을 오른쪽으로 늘린 까닭이다(rooms/giSection.ts의 WEST_RUNG).
-  it('입구 층에서 159:69로, 159:69에서 임시 판으로 대시 점프할 수 있는 자리가 넓다', () => {
-    const { top, rung } = WEST_ROUTE;
-    const window = (spawn: Point, to: Box, dir: number, from: number, until: number): number => {
-      let count = 0;
-      for (let x = from; (until - x) * dir >= 0; x += dir * 0.1) {
-        const run = new Walker({ ...WAY, spawn }, { rewinds: 1 });
-        run.walk(0, 30 * FIXED_DT, () => false);
-        if (dashLeap(run, to, x, dir)) count += 1;
-      }
-      return count * 0.1;
-    };
-    // 입구 층(159:67)의 오른쪽에서 왼쪽을 보고 뛴다. 열쇠 문(7716) 앞까지다. 재 보니 7180~7560이다
-    expect(window({ x: m(7600), y: m(-1889) - 0.5 }, top, -1, m(7560), m(6950))).toBeGreaterThan(2);
-    // 159:69의 왼쪽에서 오른쪽을 보고 뛴다. 재 보니 6645~7006이다
-    expect(window({ x: m(6560), y: top.top - 0.5 }, rung, 1, m(6575), m(7050))).toBeGreaterThan(2);
+  // 통로 위쪽의 첫 임시 판(입구 층 위 0.87m)은 밑으로 입구 층이 이어져, 판 끝 앞에서 뛰는 사람 흉내가 맞지 않는다. 그래서 뛸 수 있는 자리의
+  // 폭을 잰다. 2026-12-03에는 세로 통로를 올라와 서는 자리(6979)에서 출발해 입구 쪽 0.80~1.40m, 복도 쪽 2.25~2.70m였다.
+  // 2026-12-15에 대시 점프를 낮추며(10절 8단계) 이 판 셋을 되살렸고, 입구 쪽은 리프트에서 내려선 자리(7000)에서 출발한다.
+  it('입구 층에서 통로 위쪽의 첫 임시 판으로 뛸 수 있는 자리가 리프트 쪽에서 0.75m, 복도 쪽에서 2m 넘게 넓다', () => {
+    const rung = WEST_ROUTE[0];
+    // 오래 걸려서 0.1m 간격으로 잰다
+    const fromLift = jumpWindow({ x: m(7000), y: m(-1889) - 0.5 }, rung, 1, m(7000), m(7400), 0.1);
+    const fromCorridor = jumpWindow({ x: m(8200), y: m(-1889) - 0.5 }, rung, -1, m(8190), m(7500), 0.1);
+    expect(fromLift).toBeGreaterThan(0.75);
+    expect(fromCorridor).toBeGreaterThan(2);
   });
 
   it('위층 왼쪽 끝 방에는 받침대와 바닥 사이에 리프트만 있고, 리프트는 받침대 왼쪽 끝에 붙어 받침대 높이에서 시작한다', () => {
@@ -479,10 +472,14 @@ describe('기 구간(방 5)', () => {
     expect(lift.left).toBeGreaterThan(GI_SECTION.duels[0].left);
   });
 
-  it('입구 층에서 왼쪽 위 방의 바닥까지 오른다: 대시 점프하는 동안 방향 키를 누르고 있어도, 놓아도 된다', () => {
-    for (const hold of [false, true]) {
-      const run = new Walker({ ...WAY, spawn: { x: m(7300), y: m(-1889) - 0.5 } }, { rewinds: 1 });
-      climbWest(run, hold);
+  it('통로 위쪽의 첫 임시 판에서 왼쪽 위 방의 바닥까지 오른다: 방향 키를 누른 채 판 끝 가까이에서 뛰거나 막히면 뛴다', () => {
+    for (const lead of LEADS) {
+      for (const release of [true, false]) {
+        // 리프트에서 내려선 자리에서 달려 판 왼쪽 끝 1.35m 앞에서 뛰어 첫 판에 오른 뒤 이어 간다
+        const run = new Walker({ ...WAY, spawn: { x: m(7000), y: m(-1889) - 0.5 } });
+        expect(leap(run, WEST_ROUTE[0], WEST_ROUTE[0].left - 1.35, 1, release)).toBe(true);
+        runRoute(run, WEST_ROUTE, lead, release);
+      }
     }
   });
 
@@ -528,7 +525,7 @@ describe('기 구간(방 5)', () => {
   });
 
   it('정해 둔 입력으로 세로 통로 위쪽의 발판을 올라 왼쪽 위 방에 들어가, 그림의 계단으로 지붕까지 가고 위층 복도로 돌아온다', () => {
-    const run = new Walker({ ...WAY, spawn: { x: m(7300), y: m(-1889) - 0.5 } }, { rewinds: 1 });
+    const run = new Walker({ ...WAY, spawn: { x: m(7300), y: m(-1889) - 0.5 } });
     climbWest(run);
     // 바닥에서 왼쪽으로 걸으며 막힐 때마다 뛰어 계단을 오르고, 지붕의 왼쪽 끝 가까이에 선다
     expect(walkJumping(run, -1, 20, () => run.center.x < m(3300))).toBe(true);
@@ -540,10 +537,10 @@ describe('기 구간(방 5)', () => {
   });
 
   it('왼쪽 위 방과 세로 통로 위쪽의 어느 발판에서도 오른쪽으로 걸으면 위층 복도로 돌아온다', () => {
-    // 지붕, 계단, 바닥, 띠 끝, 임시 판(두 자리), 159:69(띠 밑과 그 오른쪽)
+    // 지붕, 계단, 바닥, 띠 끝, 임시 판 셋, 159:69(띠 밑과 그 오른쪽)
     const spots = [
       [3300, -3238], [4030, -3130], [4400, -2974], [4600, -2848], [5500, -2590], [6600, -2590],
-      [6900, -2451], [7500, -2451], [6600, -2174], [6950, -2174],
+      [6900, -2451], [7450, -2313], [7450, -2020], [6600, -2174], [6950, -2174],
     ];
     for (const [x, top] of spots) {
       const run = new Walker({ ...WAY, spawn: { x: m(x), y: m(top) - 0.5 } });
@@ -900,48 +897,25 @@ function climbRoute(run: Walker, route: readonly Box[], firstJumpAt: number, jum
 }
 
 /**
- * 세로 통로 위쪽의 길(새 계획 7.4). 위층 복도 입구 층(159:67)에서 디자인 담당의 발판 159:69를 대시 점프로 딛고, 임시 판 하나를 대시 점프로
- * 디딘 뒤, 왼쪽 방의 바닥(띠 159:74)으로 0.93m 턱을 뛰어 오른다. 대시가 열려 있어야 한다(회귀 1번).
+ * 세로 통로 위쪽의 길(새 계획 7.4). 위층 복도 입구 층(159:67)에서 임시 판, 디자인 담당의 발판 159:69, 임시 판 둘을 번갈아 딛고
+ * 왼쪽 위 방의 바닥(띠 159:74)에 선다. 2026-12-14에 159:69와 판 하나를 대시 점프로 딛게 줄였다가, 2026-12-15에 대시 점프를 1.5m로
+ * 낮추며(10절 8단계) 그 전의 판 셋으로 되돌렸다(rooms/giSection.ts의 WEST_RUNGS).
  */
-const WEST_ROUTE = { top: box(6550, 7087, -2174), rung: box(6672, 7636, -2451), floor: box(4835, 6672, -2590) };
-/** 159:69에서 임시 판으로 대시 점프하는 자리. 오른쪽을 본다(뛸 수 있는 자리는 6645~7006이다). */
-const RUNG_TAKEOFF = m(6800);
+const WEST_ROUTE = [
+  box(7297, 7636, -2020),
+  box(6550, 7087, -2174),
+  box(7297, 7636, -2313),
+  box(6672, 7087, -2451),
+  box(4835, 6672, -2590),
+];
 
 /**
- * 몸통 중심이 jumpAt을 지날 때 dir 쪽을 보고 대시 점프해 to에 내려앉으면 참이다. 먼저 dir 쪽으로 걸어 jumpAt에 선다.
- * hold가 참이면 뛰는 동안 방향 키를 누르고 있고, 거짓이면 뛰고 나서 키를 놓는다.
+ * 위층 복도 입구 층에서 세로 통로 위쪽을 올라 왼쪽 위 방의 바닥에 선다. 리프트에서 내려선 자리(7000)로 걸어가, 첫 판의 왼쪽 끝
+ * 1.4m 앞에서 뛴다(오르는 폭 1.2~1.6m).
  */
-function dashLeap(run: Walker, to: Box, jumpAt: number, dir: number, hold = false): boolean {
-  if ((jumpAt - run.center.x) * dir < 0) walkTo(run, jumpAt - dir * 0.3);
-  run.input.moveX = dir;
-  for (let i = 0; i < Math.round(3 / FIXED_DT) && (run.center.x - jumpAt) * dir < 0; i += 1) run.sim.step(run.input);
-  run.input.pressed.dash = true;
-  run.input.pressed.jump = true;
-  run.input.held.jump = true;
-  run.input.moveX = hold ? dir : 0;
-  let still = 0;
-  for (let i = 0; i < Math.round(3 / FIXED_DT); i += 1) {
-    run.sim.step(run.input);
-    const q = run.center;
-    const on = q.x > to.left && q.x < to.right && q.y < to.top && q.y > to.top - 1;
-    still = on && run.sim.tori.grounded ? still + 1 : 0;
-    if (still > 5) {
-      run.input.held.jump = false;
-      run.input.moveX = 0;
-      return true;
-    }
-  }
-  run.input.held.jump = false;
-  return false;
-}
-
-/** 위층 복도 입구 층에서 세로 통로 위쪽을 올라 왼쪽 위 방의 바닥에 선다 */
-function climbWest(run: Walker, hold = false): void {
-  const { top, rung, floor } = WEST_ROUTE;
-  expect(walkTo(run, ENTRANCE_X)).toBe(true);
-  expect({ to: '159:69', landed: dashLeap(run, top, ENTRANCE_X - 0.05, -1, hold) }).toEqual({ to: '159:69', landed: true });
-  expect({ to: 'rung', landed: dashLeap(run, rung, RUNG_TAKEOFF, 1, hold) }).toEqual({ to: 'rung', landed: true });
-  expect(run.hop(-1, 4, () => run.sim.tori.grounded && run.center.y < floor.top && run.center.x < floor.right - 0.3)).toBe(true);
+function climbWest(run: Walker): void {
+  expect(walkTo(run, m(7000))).toBe(true);
+  climbRoute(run, WEST_ROUTE, WEST_ROUTE[0].left - 1.4);
 }
 
 /** 사람이 점프를 누르는 자리. 서 있는 발판의 끝에서 이만큼(m) 앞이다. 0은 끝을 막 지난 순간이다(떨어진 뒤 0.1초 동안 점프를 받아 준다). */
@@ -994,17 +968,17 @@ function leap(run: Walker, to: Box, jumpAt: number, dir: number, release = true)
 }
 
 /**
- * start에서 dir 쪽으로 달려 몸통 중심이 각 자리를 지날 때 뛰어 보고(from에서 to까지 0.05m 간격), to에 내려앉은 자리의 수에 0.05m를 곱해 돌려준다.
+ * start에서 dir 쪽으로 달려 몸통 중심이 각 자리를 지날 때 뛰어 보고(from에서 to까지 spacing 간격), to에 내려앉은 자리의 수에 spacing을 곱해 돌려준다.
  * 막히면 그 자리에서 뛴다. 자리마다 새로 시작한다.
  */
-function jumpWindow(start: Point, to: Box, dir: number, from: number, until: number): number {
+function jumpWindow(start: Point, to: Box, dir: number, from: number, until: number, spacing = 0.05): number {
   let count = 0;
-  for (let x = from; (until - x) * dir >= 0; x += dir * 0.05) {
+  for (let x = from; (until - x) * dir >= 0; x += dir * spacing) {
     const run = new Walker({ ...WAY, spawn: start }, DOOR_OPEN);
     run.walk(0, 40 * FIXED_DT, () => false);
     if (leap(run, to, x, dir)) count += 1;
   }
-  return count * 0.05;
+  return count * spacing;
 }
 
 /**

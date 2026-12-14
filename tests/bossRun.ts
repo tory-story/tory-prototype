@@ -35,8 +35,11 @@ export function fighting(run: Duelist): Duelist {
 /** 결투장 바닥에서 잰 높이(m). 위가 양수다. */
 export const above = (y: number): number => BOSS.floorY - y;
 
-/** 발판의 안쪽 끝에서 이만큼(m) 떨어진 바닥에서 대시 점프를 뛴다. 1.6~4m 떨어진 자리에서 뛰면 발판 위에 내려선다(2026-12-09 화면 없이 잼). */
-const TAKEOFF = 2.7;
+/**
+ * 발판의 안쪽 끝에서 이만큼(m) 발판 밑 쪽의 바닥에 서서, 제자리에서 뛰어 디딤판에 내려서고 다시 뛰어 발판에 오른다.
+ * 2026-12-14까지는 발판의 안쪽 끝에서 2.7m 떨어진 바닥에서 대시 점프로 올랐다. 대시 점프를 1.5m로 낮춘 뒤로는(10절 8단계) 닿지 않는다.
+ */
+const UNDER = 0.3;
 
 /** 보스가 1페이즈에 공격하지 않고 거리만 재게 하는 설정. 튜닝 패널의 범위를 넘지만 테스트에서는 그대로 쓴다. */
 export const QUIET = { 'boss.measureMinSeconds': 600, 'boss.measureMaxSeconds': 600 };
@@ -67,6 +70,15 @@ export function onPerch(run: Duelist, i: number): boolean {
   return run.sim.tori.grounded && y < box.top && x > box.left - 0.3 && x < box.right + 0.3;
 }
 
+/** 토리가 i번째 디딤판 위에 서 있는지 */
+export function onStep(run: Duelist, i: number): boolean {
+  const step = run.duel.steps[i];
+  if (!step) return false;
+  const { box } = step;
+  const { x, y } = run.center;
+  return run.sim.tori.grounded && y < box.top && y > box.top - 1 && x > box.left - 0.3 && x < box.right + 0.3;
+}
+
 /** 몸통 중심을 x까지 걸어서 옮긴다(최대 seconds) */
 export function walkTo(run: Duelist, x: number, seconds = 8): Duelist {
   run.until(() => {
@@ -79,24 +91,25 @@ export function walkTo(run: Duelist, x: number, seconds = 8): Duelist {
 }
 
 /**
- * i번째 위쪽 발판에 바닥에서 대시 점프로 올라, 바깥 끝에서 back(m) 안쪽에 바깥을 보고 선다.
- * 대시를 누른 다음 스텝에 점프를 누른다(같은 스텝에 눌러도 대시 점프가 된다, tori/motion.ts).
+ * i번째 위쪽 발판에 바닥에서 디딤판을 거쳐 보통 점프 두 번으로 올라, 바깥 끝에서 back(m) 안쪽에 바깥을 보고 선다.
+ * 발판의 안쪽 끝에서 UNDER만큼 발판 밑에 서서 제자리에서 뛴다.
  */
 export function mount(run: Duelist, i: number, back = 0.3): Duelist {
   const { box } = run.duel.perches[i];
   const inward = i === 0 ? 1 : -1;
   const [outer, inner] = i === 0 ? [box.left, box.right] : [box.right, box.left];
-  walkTo(run, inner + inward * TAKEOFF);
+  walkTo(run, inner - inward * UNDER);
   run.seconds(0.2);
-  let step = 0;
-  run.until(() => {
-    run.input.moveX = -inward;
-    if (step === 0) run.input.pressed.dash = true;
-    if (step === 1) run.input.pressed.jump = true;
-    step += 1;
-    return step > 5 && run.sim.tori.grounded;
-  }, 2);
-  expect(onPerch(run, i)).toBe(true);
+  for (const landed of [() => onStep(run, i), () => onPerch(run, i)]) {
+    let step = 0;
+    run.until(() => {
+      if (step === 0) run.input.pressed.jump = true;
+      step += 1;
+      return step > 5 && run.sim.tori.grounded;
+    }, 2);
+    expect(landed()).toBe(true);
+    run.seconds(0.1);
+  }
   walkTo(run, outer + inward * back, 3);
   // 바깥을 보게 한 걸음 디딘다
   run.input.moveX = -inward;
@@ -119,14 +132,13 @@ const ROCK_NEAR = 1;
 /**
  * 보스전을 끝까지 치르는 정해 둔 입력. run.seconds의 스텝마다 부른다.
  * 1페이즈: 덩굴은 가까이 오면 꼬리로 끊고, 덫 예고가 발밑에 뜨면 그 자리를 벗어나고, 나머지는 보스를 쫓아 벽에 몰고 친다.
- * 2페이즈: 보스가 매달린 쪽 발판에 가운데 바닥에서 대시 점프로 올라 바깥 끝에서 보스를 쳐 줄을 끊고,
+ * 2페이즈: 보스가 매달린 쪽 발판 밑에서 제자리에서 두 번 뛰어 디딤판을 거쳐 발판에 오르고, 바깥 끝에서 보스를 쳐 줄을 끊고,
  * 보스가 떨어지면 발판 끝에서 내려서 굳은 보스를 친다. 떨어질 바위 조각이 몸에 걸치면 비킨다. 대사가 뜨면 E로 닫는다.
  */
 export function pilot(run: Duelist): (time: number) => void {
   let lastAttack = -1;
   let dodge = 0;
   let jumpAt = -1;
-  let side = 0;
   return (time) => {
     const { input } = run;
     input.moveX = 0;
@@ -159,10 +171,8 @@ export function pilot(run: Duelist): (time: number) => void {
       return;
     }
     if (jumpAt >= 0) {
-      // 대시 점프: 대시를 누른 다음 스텝에 점프를 누르고, 내려설 때까지 발판 쪽으로 간다
+      // 제자리에서 뛰고 내려설 때까지 기다린다
       const step = Math.round((time - jumpAt) / FIXED_DT);
-      input.moveX = side;
-      if (step === 1) input.pressed.jump = true;
       if ((step > 3 && run.sim.tori.grounded) || step > 90) jumpAt = -1;
       return;
     }
@@ -187,9 +197,11 @@ export function pilot(run: Duelist): (time: number) => void {
     const inward = i === 0 ? 1 : -1;
     const [outer, inner] = i === 0 ? [box.left, box.right] : [box.right, box.left];
     if (on(i)) {
-      // 발판의 바깥 끝에 서서 매달린 보스를 친다. 바위 조각이 오면 발판 안쪽으로 비킨다
+      // 발판의 바깥 끝에 서서 매달린 보스를 친다. 바위 조각이 오면 그 반대쪽으로 비킨다. 디딤판에서 막 올라와 안쪽 끝 가까이에
+      // 있을 때 조각이 발밑에 오면 바깥쪽으로 비킨다(안쪽으로 비키면 발판에서 떨어진다).
       const dx = outer + inward * 0.25 - x;
-      input.moveX = threat !== undefined ? inward : Math.abs(dx) > 0.12 ? Math.sign(dx) : 0;
+      const outward = threat !== undefined && (threat - x) * -inward < 0.05 && (outer - x) * -inward > 0.4;
+      input.moveX = threat !== undefined ? (outward ? -inward : inward) : Math.abs(dx) > 0.12 ? Math.sign(dx) : 0;
       if (threat === undefined && foe.phase === 'hang' && Math.abs(dx) < 0.5) swing();
       return;
     }
@@ -197,15 +209,14 @@ export function pilot(run: Duelist): (time: number) => void {
       input.moveX = Math.sign(x - threat) || 1;
       return;
     }
-    const takeoff = inner + inward * TAKEOFF;
+    const takeoff = inner - inward * UNDER;
     if (on(1 - i) || !grounded || Math.abs(takeoff - x) > 0.15) {
-      // 건너편 발판 위면 가운데 쪽으로 걸어 내려서고, 바닥이면 뛸 자리로 간다
+      // 건너편 발판 위면 가운데 쪽으로 걸어 내려서고, 바닥이나 디딤판이면 뛸 자리로 간다
       input.moveX = on(1 - i) ? -inward : Math.sign(takeoff - x);
       return;
     }
-    side = -inward;
-    input.moveX = side;
-    input.pressed.dash = true;
+    // 바닥에서 뛰면 디딤판에, 디딤판에서 뛰면 발판에 내려선다
+    input.pressed.jump = true;
     jumpAt = time;
   };
 }

@@ -164,16 +164,24 @@ export interface SecondPhaseConfig {
   /**
    * 이 결투의 결투장 벽 높이(m). duel.wallHeight(4m)보다 낮으면 그 값을 쓴다. 위쪽 발판에서 대시 점프를 뛰면 몸통 가운데가 바닥에서
    * 4.76m까지 떠서 4m 벽을 넘어 결투장 밖에 내려섰다(2026-12-09 화면 없이 잼). 화면 위 끝(6.2m)보다 높게 둔다.
+   * 2026-12-15에 대시 점프를 1.5m로 낮춘 뒤로는(10절 8단계) 3.85m까지 뜬다.
    */
   wallHeight: number;
   /** 결투장 끝(벽 가운데)에서 위쪽 발판의 바깥 끝까지. 이 사이가 줄이 끊긴 보스가 떨어지는 자리다. */
   platformInset: number;
   platformWidth: number;
   /**
-   * 발판 윗면의 높이. 보통 점프(1.33m)로는 못 오르고 대시 점프(발이 2.4m까지 뜬다)로 오르는 높이로 둔다. 2.1m면 발판의 안쪽 끝에서
-   * 1.6~4m 떨어진 바닥에서 뛰어야 오른다(1.9m면 1.4~4.4m, 2026-12-09 화면 없이 잼).
+   * 발판 윗면의 높이. 2026-12-14까지는 보통 점프(1.33m)로는 못 오르고 대시 점프(발이 2.4m까지 뜬다)로 오르는 높이였다. 2026-12-15에
+   * 대시 점프를 1.5m로 낮춘 뒤로는(10절 8단계) 디딤판(stepHeight)을 거쳐 오른다. 매달린 보스의 높이(hangHeight)가 이 값에 묶여 있어 낮추지 않는다.
    */
   platformHeight: number;
+  /**
+   * 위쪽 발판으로 오르는 디딤판의 높이(m). 0이면 디딤판이 없다. 대시 점프를 낮추자 바닥에서 2.1m 위의 발판에 오르지 못하게 되어 더했다.
+   * 발판의 반쯤 높이라 바닥에서 디딤판으로, 디딤판에서 발판으로 보통 점프로 오른다. 발판과 함께 나타나고, 발판처럼 아래에서 뚫고 오른다.
+   */
+  stepHeight: number;
+  /** 디딤판의 폭(m). 발판의 안쪽 끝을 사이에 두고 3분의 2는 발판 밑에, 3분의 1은 결투장 가운데 쪽으로 나온다. */
+  stepWidth: number;
   /** 발판의 바깥 끝에서 매달린 몸의 가운데까지 */
   hangGap: number;
   /**
@@ -419,6 +427,8 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     platformInset: 2.3,
     platformWidth: 2.6,
     platformHeight: 2.1,
+    stepHeight: 1.05,
+    stepWidth: 1.8,
     hangGap: 0.55,
     hangHeight: 2.6,
     rideHeight: 4.2, // 키 1.7m를 더하면 5.9m라 화면 위 끝(6.2m) 안이다
@@ -552,6 +562,8 @@ const SECOND_META: Record<keyof SecondPhaseConfig, ParamMeta> = {
   platformInset: { label: '벽에서 발판까지 (m)', min: 1, max: 5, step: 0.05, rebuild: true },
   platformWidth: { label: '발판 폭 (m)', min: 1, max: 4, step: 0.05, rebuild: true },
   platformHeight: { label: '발판 높이 (m)', min: 1, max: 3, step: 0.05, rebuild: true },
+  stepHeight: { label: '디딤판 높이 (m)', min: 0, max: 2, step: 0.05, rebuild: true },
+  stepWidth: { label: '디딤판 폭 (m)', min: 0.6, max: 3, step: 0.05, rebuild: true },
   hangGap: { label: '발판 끝에서 매달린 몸 (m)', min: 0.3, max: 1.5, step: 0.05 },
   hangHeight: { label: '매달린 발밑 높이 (m)', min: 1.5, max: 4, step: 0.05 },
   rideHeight: { label: '옮겨 갈 때 높이 (m)', min: 2, max: 4.5, step: 0.05 },

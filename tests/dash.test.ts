@@ -102,14 +102,22 @@ describe('대시', () => {
   it('대시가 끝난 직후에 누른 점프도 대시 점프다', () => {
     const { sim, input } = setup(FLAT);
     let top = 0;
-    // 대시 시간 0.22초(13스텝)가 끝난 뒤 2스텝(0.03초)에 누른다
-    run(sim, input, 120, (i, inp) => {
+    let takeoff: number | null = null;
+    let landing: number | null = null;
+    // 대시 시간 0.22초(13스텝)가 끝난 뒤 2스텝(0.03초)에 누른다. 2026-12-15에 대시 점프를 보통 점프 가까이 낮춰(10절 8단계)
+    // 높이로는 보통 점프와 가르기 어려워, 평지에서 가는 거리로 가른다(보통 점프는 3.4~3.7m)
+    run(sim, input, 150, (i, inp) => {
       inp.moveX = 1;
       inp.pressed.dash = i === 0;
       inp.pressed.jump = i === 15;
+      if (takeoff === null && !sim.tori.grounded) takeoff = sim.tori.position.x;
+      if (takeoff !== null && landing === null && sim.tori.grounded) landing = sim.tori.position.x;
       top = Math.max(top, -footY(sim));
     });
-    expect(top).toBeGreaterThan(DEFAULTS.jump.height * 1.3);
+    const { jumpHeight, jumpDistance } = DEFAULTS.dash;
+    expect(Math.abs(top - jumpHeight) / jumpHeight).toBeLessThan(0.05);
+    expect(landing).not.toBeNull();
+    expect((landing as unknown as number) - (takeoff as unknown as number)).toBeGreaterThan(jumpDistance * 0.9);
   });
 
   it('공중에서 대시는 한 번만 되고, 그 뒤 점프는 대시 점프가 아니다', () => {

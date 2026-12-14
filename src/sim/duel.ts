@@ -131,6 +131,8 @@ export class Duel {
   rocks: Rock[] = [];
   /** 2페이즈의 위쪽 발판. 2페이즈로 넘어가기 전에는 비어 있다. */
   perches: Perch[] = [];
+  /** 위쪽 발판으로 오르는 디딤판(boss2.stepHeight). 발판과 같은 차례로 놓이고, 발판과 함께 나타난다. */
+  steps: Perch[] = [];
 
   private readonly world: RAPIER.World;
   private readonly config: GameConfig;
@@ -352,6 +354,7 @@ export class Duel {
     if (this.perches.length === 0) {
       this.clearVines();
       this.perches = this.planPerches(second);
+      this.steps = this.planSteps(second);
       this.emit('phase-two');
     }
     if (opponent.phase === 'taunt') {
@@ -376,9 +379,23 @@ export class Duel {
     }));
   }
 
-  /** 아직 굳지 않은 위쪽 발판을 굳힌다. 토리의 몸이 그 자리에 걸쳐 있으면 비킬 때까지 미룬다. 벽처럼 지형으로 막는다. */
+  /**
+   * 위쪽 발판마다 하나씩 놓는 디딤판(boss2.stepHeight, 10절 8단계). 발판의 안쪽 끝을 사이에 두고 3분의 2는 발판 밑에, 3분의 1은 가운데 쪽으로
+   * 나와 계단처럼 보인다. 높이가 0이면 놓지 않는다.
+   */
+  private planSteps(second: SecondPhaseConfig): Perch[] {
+    if (second.stepHeight <= 0) return [];
+    const top = this.data.floorY - second.stepHeight;
+    const under = (second.stepWidth * 2) / 3;
+    return this.perches.map(({ box }, i) => {
+      const left = i === 0 ? box.right - under : box.left - second.stepWidth / 3;
+      return { box: { left, right: left + second.stepWidth, top, bottom: top + PERCH_THICKNESS }, body: null };
+    });
+  }
+
+  /** 아직 굳지 않은 위쪽 발판과 디딤판을 굳힌다. 토리의 몸이 그 자리에 걸쳐 있으면 비킬 때까지 미룬다. 벽처럼 지형으로 막는다. */
   private raisePerches(tori: Tori): void {
-    for (const perch of this.perches) {
+    for (const perch of [...this.perches, ...this.steps]) {
       if (perch.body) continue;
       const { left, right, top, bottom } = perch.box;
       const near = { left: left - PERCH_CLEAR, right: right + PERCH_CLEAR, top: top - PERCH_CLEAR, bottom: bottom + PERCH_CLEAR };
@@ -391,11 +408,13 @@ export class Duel {
     }
   }
 
-  /** x에 떨어지는 바위 조각이 닿을 면의 y. 굳은 위쪽 발판에 걸치면 그 윗면이고, 아니면 결투장 바닥이다. */
+  /** x에 떨어지는 바위 조각이 닿을 면의 y. 굳은 위쪽 발판이나 디딤판에 걸치면 그 가운데 가장 높은 윗면이고, 아니면 결투장 바닥이다. */
   private landingY(x: number): number {
     const half = this.config.bossRock.size / 2;
-    const perch = this.perches.find(({ box, body }) => body && x + half > box.left && x - half < box.right);
-    return perch ? perch.box.top : this.data.floorY;
+    const tops = [...this.perches, ...this.steps]
+      .filter(({ box, body }) => body && x + half > box.left && x - half < box.right)
+      .map(({ box }) => box.top);
+    return Math.min(this.data.floorY, ...tops);
   }
 
   /** 보스가 이번 스텝에 떨어뜨린 바위 조각을 만들고, 떨어지는 조각을 진행한다 */
