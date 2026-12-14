@@ -2,7 +2,7 @@ import type Phaser from 'phaser';
 import type { TalkerRole } from '../config/dialogue';
 import { toPx } from '../physics/world';
 import { SPIKE_SINK } from '../rooms/pits';
-import type { BoxData, DecorData, DoorData, KeyData, NpcData, Point, RoomData, Surface, TalkerData, TerrainData } from '../rooms/rooms';
+import type { BoxData, DecorData, DoorData, KeyData, LiftData, NpcData, Point, RoomData, Surface, TalkerData, TerrainData } from '../rooms/rooms';
 import type { Simulation } from '../sim/simulation';
 import { drawBackdrops, hasBackdrops, shadeColor, SILHOUETTE } from './backdrops';
 
@@ -57,6 +57,27 @@ const KEY_DOOR_COLORS = { panel: 0x5a4a3a, frame: 0x2e241b, band: 0xf2c14e };
  */
 const PADLOCK = { width: 0.4, height: 0.3, bottom: 0.98, shackle: 0.11, bar: 0.06, hole: 0.05, edge: 0.025, shade: 0xc9952f };
 
+/**
+ * 리프트의 겉모습(새 계획 7.4). 줄 둘에 매달린 철판이다. 세로 통로 그림의 어두운 녹회색 철골에 맞춰, 판은 위가 밝고 아래로 어두워지는
+ * 녹슨 쇠로 칠하고 윗면에 빛을 받은 가는 선을 긋는다. 판 위의 대갈못과 줄을 거는 고리로 철판인 것이 읽히게 한다. 줄은 판 양 끝에서 inset(m)
+ * 안쪽에 걸고, 줄 위 끝은 윗발판(159:69) 밑면에 단 도르래 틀(pulley)에 묶는다. 크기는 m, 선 굵기는 px이다. 그림이 오면 바꾼다.
+ */
+const LIFT_LOOK = {
+  top: 0x5d6b63,
+  bottom: 0x1e2522,
+  shine: 0xa9bbb1,
+  underside: 0x050605,
+  rivet: 0x8b9a92,
+  rivetEvery: 0.38,
+  rivetRadius: 0.025,
+  rope: 0x161c1a,
+  ropeShine: 0x7c8d85,
+  ropeWidth: 3,
+  inset: 0.32,
+  hook: 0.12,
+  pulley: { width: 0.22, height: 0.1, color: 0x101412 },
+};
+
 /** 대화하는 인물의 자리표시 그림의 치수(m, 자리값) */
 const TALKER_SIZE = { width: 0.5, height: 1.1, head: 0.2 };
 /** 말풍선이 인물의 머리 위로 떠 있는 높이(m) */
@@ -67,7 +88,7 @@ const GRID_COLOR = 0x8b97a5;
 const GRID_ALPHA = { minor: 0.08, major: 0.2 };
 const GRID_MAJOR_EVERY = 5;
 
-const DEPTH = { grid: -20, decor: -15, terrain: -10, talker: -8, door: -6, branch: -5, box: 5, bubble: 45 };
+const DEPTH = { grid: -20, decor: -15, terrain: -10, lift: -9, talker: -8, door: -6, branch: -5, box: 5, bubble: 45 };
 
 /** 지형, 물건, 대화하는 인물과 문을 그린다. 방을 다시 만들면 새로 만든다. */
 export class RoomView {
@@ -83,6 +104,10 @@ export class RoomView {
   private readonly keyDoors: Phaser.GameObjects.Graphics[];
   /** 놓인 열쇠. 프레임마다 다시 그린다. */
   private readonly keyItems: Phaser.GameObjects.Graphics;
+  /** 리프트마다의 판 그림(자리만 옮긴다)과, 판이 움직이면 다시 긋는 줄 */
+  private readonly liftPlates: Phaser.GameObjects.Graphics[];
+  private readonly liftRopes: Phaser.GameObjects.Graphics;
+  private liftDrawnAt: number[] = [];
   private time = 0;
   private readonly backdrops: Phaser.GameObjects.Image[];
   private shade = -1;
@@ -121,6 +146,8 @@ export class RoomView {
     this.vanishing = drawTerrain(scene, roomData.terrain.filter(({ vanishWith }) => vanishWith), look ? SILHOUETTE_SURFACE : SURFACE_COLORS, look);
     this.keyDoors = sim.keys.doors.map(({ data }) => drawKeyDoor(scene, data));
     this.keyItems = scene.add.graphics().setDepth(DEPTH.box);
+    this.liftRopes = scene.add.graphics().setDepth(DEPTH.lift);
+    this.liftPlates = sim.lifts.items.map(({ data }) => drawLiftPlate(scene, data));
   }
 
   /** shade는 배경 그림의 밝기(설정의 view.backdropShade)다 */
@@ -139,17 +166,64 @@ export class RoomView {
     this.sim.keys.doors.forEach(({ closed }, i) => this.keyDoors[i].setVisible(closed));
     this.keyItems.clear();
     for (const item of this.sim.keys.shown(this.sim.state)) drawKey(this.keyItems, item, this.time);
+    this.updateLifts();
     // 말을 걸 수 있으면 인물의 머리 위에 빈 말풍선을 띄운다. 글은 쓰지 않는다(PLAN 2.5).
     this.bubble.clear();
     const near = this.sim.nearTalker;
     if (near) drawBubble(this.bubble, near.data);
   }
 
+  /** 리프트의 판을 보간한 자리로 옮기고, 판이 움직였으면 줄을 다시 긋는다 */
+  private updateLifts(): void {
+    const tops = this.sim.lifts.items.map(({ body, data }) => this.sim.poseOf(body).y - data.thickness / 2);
+    tops.forEach((top, i) => this.liftPlates[i].setPosition(toPx(this.sim.lifts.items[i].data.left), toPx(top)));
+    if (tops.length === this.liftDrawnAt.length && tops.every((top, i) => Math.abs(top - this.liftDrawnAt[i]) < 1e-4)) return;
+    this.liftDrawnAt = tops;
+    this.liftRopes.clear();
+    this.sim.lifts.items.forEach(({ data }, i) => drawLiftRopes(this.liftRopes, data, tops[i]));
+  }
+
   destroy(): void {
-    for (const object of [...this.still, ...this.boxes, ...this.backdrops, this.bubble, this.vanishing, ...this.keyDoors, this.keyItems]) {
+    for (const object of [...this.still, ...this.boxes, ...this.backdrops, this.bubble, this.vanishing, ...this.keyDoors, this.keyItems, ...this.liftPlates, this.liftRopes]) {
       object.destroy();
     }
     for (const door of this.doors) door?.destroy();
+  }
+}
+
+/** 리프트의 판. 왼쪽 위 끝이 (0, 0)인 그림으로 그려 두고 자리만 옮긴다. */
+function drawLiftPlate(scene: Phaser.Scene, data: LiftData): Phaser.GameObjects.Graphics {
+  const L = LIFT_LOOK;
+  const g = scene.add.graphics().setDepth(DEPTH.lift);
+  const width = toPx(data.right - data.left);
+  const height = toPx(data.thickness);
+  g.fillGradientStyle(L.top, L.top, L.bottom, L.bottom, 1, 1, 1, 1);
+  g.fillRect(0, 0, width, height);
+  // 빛을 받은 윗면과 그늘진 밑면
+  g.fillStyle(L.shine, 0.85).fillRect(0, 0, width, 2);
+  g.fillStyle(L.underside, 1).fillRect(0, height - 2, width, 2);
+  // 대갈못 한 줄
+  g.fillStyle(L.rivet, 1);
+  const count = Math.max(2, Math.floor((data.right - data.left) / L.rivetEvery));
+  for (let i = 0; i < count; i += 1) g.fillCircle(((i + 0.5) / count) * width, height * 0.55, toPx(L.rivetRadius));
+  // 줄을 거는 고리. 판 위에 낮은 삼각 틀로 선다
+  g.lineStyle(2, L.rope, 1);
+  for (const x of [toPx(L.inset), width - toPx(L.inset)]) {
+    g.lineBetween(x - toPx(L.hook), 0, x, -toPx(L.hook));
+    g.lineBetween(x + toPx(L.hook), 0, x, -toPx(L.hook));
+  }
+  return g;
+}
+
+/** 리프트의 줄 둘과 위 끝의 도르래 틀. top은 지금 판 윗면의 y(m)다. */
+function drawLiftRopes(g: Phaser.GameObjects.Graphics, data: LiftData, top: number): void {
+  const L = LIFT_LOOK;
+  const from = toPx(data.ropeTop);
+  const to = toPx(top - L.hook);
+  for (const x of [toPx(data.left + L.inset), toPx(data.right - L.inset)]) {
+    g.lineStyle(L.ropeWidth, L.rope, 1).lineBetween(x, from, x, to);
+    g.lineStyle(1, L.ropeShine, 0.55).lineBetween(x - 1, from, x - 1, to);
+    g.fillStyle(L.pulley.color, 1).fillRect(x - toPx(L.pulley.width) / 2, from, toPx(L.pulley.width), toPx(L.pulley.height));
   }
 }
 

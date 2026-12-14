@@ -62,5 +62,7 @@ export const MAP_VIEW = {
     preview: 0xffffff,
     lockedDoor: 0xf2c14e,
     thorn: 0xff6a3d,
+    /** 리프트(새 계획 7.4). 오르내리는 길을 세로선으로, 두 멈추는 자리를 가로 막대로 그린다 */
+    lift: 0xd9e3de,
   },
 } as const;

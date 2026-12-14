@@ -119,8 +119,8 @@ describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다'
 
   it('화면보다 좁은 세로 통로에서는 화면이 통로의 가운데에 선다', () => {
     for (const facing of [1, -1] as const) {
-      // 세로 통로(gi-shaft, 폭 1634px)의 사다리 칸
-      expect(restView(standing(6930, -946), facing).x).toBeCloseTo(px((6002 + 7636) / 2), 9);
+      // 세로 통로(gi-shaft, 폭 1634px)의 디자인 담당의 왼쪽 발판(159:68). 2026-12-14 전에는 사다리 칸에서 쟀다
+      expect(restView(standing(6300, -1460), facing).x).toBeCloseTo(px((6002 + 7636) / 2), 9);
     }
   });
 
@@ -181,7 +181,7 @@ describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다'
     expect(right(restView(standing(4100, 719), 1))).toBeGreaterThan(px(4138) + 3);
     // 폐품 방의 임시 발판을 오를 때는 오른쪽 위의 턱과 계단이 보이게 폐품 방 그림 위로 올라간다
     expect(top(restView(standing(6378, 2866), 1))).toBeLessThan(px(2682));
-    // 등이 달린 방의 긴 발판(세로 통로 아래)에서는 사다리가 이어지는 세로 통로 쪽으로 올라간다
+    // 등이 달린 방의 긴 발판(세로 통로 아래)에서는 리프트가 오르는 세로 통로 쪽으로 올라간다
     expect(top(restView(standing(6300, 206), 1))).toBeLessThan(px(-473));
     // 위층 복도에서는 좁혀지지 않고 토리를 따라간다
     const corridor = standing(9000, -1889);

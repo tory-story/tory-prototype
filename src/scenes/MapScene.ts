@@ -5,7 +5,7 @@ import type { WeaponId } from '../config/weapons';
 import { addressAt, cutLinks, fixed2, layoutSheet, roomAt, roomName, sheetBounds, sheetRect, standSpot, toSheet } from '../rooms/mapSheet';
 import type { Rect, SheetRoom, StandBody } from '../rooms/mapSheet';
 import { findRoom } from '../rooms/rooms';
-import type { Point, RoomData } from '../rooms/rooms';
+import type { LiftData, Point, RoomData } from '../rooms/rooms';
 import { queueBackdrops, releaseUnusedBackdrops } from '../view/backdrops';
 import { WEAPON_ART } from '../view/weaponArt';
 
@@ -247,10 +247,12 @@ export class MapScene extends Phaser.Scene {
           [C.tori, '토리', 'dot'],
           [C.lockedDoor, '닫힌 문', 'line'],
           [C.thorn, '가시덤불', 'line'],
+          [C.lift, '리프트', 'line'],
         ]
       : [
       [C.terrain, '충돌 선', 'line'],
       [C.temporary, '임시 땅', 'line'],
+      [C.lift, '리프트', 'line'],
       [C.cut, '끊기는 선', 'line'],
       [C.link, '이어진 곳', 'line'],
       [C.deadEnd, '막힌 끝, 없는 방', 'line'],
@@ -337,6 +339,14 @@ export class MapScene extends Phaser.Scene {
       for (const wall of entry.room.vineWalls ?? []) {
         if (wall.burnOnly && marks.includes(wall.id) && !opened.includes(wall.id)) bar(wall, wall.height, C.thorn);
       }
+      // 리프트는 오르내리는 길이 걸친 그림 가운데 하나라도 다녀갔으면 그린다
+      for (const lift of entry.room.lifts ?? []) {
+        const x = (lift.left + lift.right) / 2;
+        const seen = (entry.room.backdrops ?? []).some(
+          (b) => this.shows(b.file) && x >= b.x && x <= b.x + b.width && [lift.low, lift.high].some((y) => y >= b.y && y <= b.y + b.height),
+        );
+        if (seen) this.drawLift(g, entry, lift);
+      }
     }
     const here = this.layout.find((e) => e.room.number === this.opened.current.room);
     if (here) {
@@ -372,6 +382,7 @@ export class MapScene extends Phaser.Scene {
       g.closePath();
       g.strokePath();
     }
+    for (const lift of room.lifts ?? []) this.drawLift(g, entry, lift);
     // 끊기는 선과 그 너머로 이어지는 곳, 막힌 끝
     for (const cut of room.sceneCuts ?? []) {
       const a = this.toScreen(toSheet(entry, { x: cut.x, y: cut.top }));
@@ -398,6 +409,20 @@ export class MapScene extends Phaser.Scene {
         const to = this.toScreen(toSheet(targetEntry, exit.arrive ?? target.spawn));
         this.arrow(g, from, to, C.link, false);
       }
+    }
+  }
+
+  /** 리프트(새 계획 7.4). 오르내리는 길은 가는 세로선, 두 멈추는 자리는 판 폭의 가로 막대다. 지금 판이 있는 자리는 따로 그리지 않는다. */
+  private drawLift(g: Phaser.GameObjects.Graphics, entry: SheetRoom, lift: LiftData): void {
+    const u = this.unit;
+    const x = (lift.left + lift.right) / 2;
+    const a = this.toScreen(toSheet(entry, { x, y: lift.high }));
+    const b = this.toScreen(toSheet(entry, { x, y: lift.low }));
+    g.lineStyle(MAP_VIEW.lineWidth * u, C.lift, 0.7).lineBetween(a.x, a.y, b.x, b.y);
+    for (const y of [lift.high, lift.low]) {
+      const l = this.toScreen(toSheet(entry, { x: lift.left, y }));
+      const r = this.toScreen(toSheet(entry, { x: lift.right, y }));
+      g.lineStyle(MAP_VIEW.lineWidth * 2 * u, C.lift).lineBetween(l.x, l.y, r.x, r.y);
     }
   }
 

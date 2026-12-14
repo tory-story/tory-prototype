@@ -246,23 +246,85 @@ describe('기 구간(방 5)', () => {
     }
   });
 
-  it('긴 발판에서 세로 통로를 올라 위층 복도 입구에 선다: 방향 키를 누른 채 발판 끝 가까이에서 뛰거나 막히면 뛴다', () => {
-    for (const lead of LEADS) {
-      for (const release of [true, false]) {
-        const run = new Walker({ ...WAY, spawn: { x: m(5900), y: m(206) - 0.5 } });
-        expect({ lead, release, first: leap(run, SHAFT_ROUTE[3], SHAFT_ROUTE[3].left - 1.5, 1, release) }).toEqual({ lead, release, first: true });
-        runRoute(run, SHAFT_ROUTE.slice(3), lead, release);
+  // 세로 통로의 리프트(새 계획 7.4, 10절 5단계). 지그재그 판 대신 리프트 하나로 긴 발판에서 위층 복도 입구 층까지 오른다.
+  it('세로 통로에는 지그재그 판이 없고, 긴 발판과 입구 층 사이에는 리프트만 있다', () => {
+    const between = GI_SECTION.terrain.filter(({ points }) => {
+      const xs = points.map(({ x }) => x);
+      const top = Math.min(...points.map(({ y }) => y));
+      return Math.max(...xs) > m(6002) && Math.min(...xs) < m(7636) && top > m(-1889) + 0.05 && top < m(206) - 0.05;
+    });
+    // 남는 것은 디자인 담당의 발판 159:68 하나다
+    expect(between.map(({ look }) => look)).toEqual(['picture']);
+    expect(LIFT.left).toBeGreaterThan(m(6539));
+    expect(LIFT.right).toBeLessThan(m(6922));
+  });
+
+  it('긴 발판에서 리프트에 서면 입구 층까지 오르고, 오르는 동안 토리는 판 위에 선 채 함께 오른다', () => {
+    const run = new Walker({ ...WAY, spawn: { x: m(6200), y: m(206) - 0.5 } });
+    const lift = run.sim.lifts.items[0];
+    expect(lift.top).toBeCloseTo(LIFT.low, 6);
+    expect(walkTo(run, (LIFT.left + LIFT.right) / 2)).toBe(true);
+    // 올라선 뒤 lift.departSeconds를 기다렸다가 떠나고, 가는 동안 발은 판 윗면에서 0.03m 안에 있다
+    let steps = 0;
+    let worst = 0;
+    let left = false;
+    for (let i = 0; i < Math.round(10 / FIXED_DT) && (steps === 0 || lift.moving); i += 1) {
+      run.sim.step(run.input);
+      if (!lift.moving) continue;
+      steps += 1;
+      const feet = run.sim.tori.position.y + run.sim.tori.standDistance;
+      worst = Math.max(worst, Math.abs(feet - lift.top));
+      left ||= !run.sim.tori.grounded;
+    }
+    expect(lift.top).toBeCloseTo(LIFT.high, 6);
+    expect({ worst: worst < 0.03, left }).toEqual({ worst: true, left: false });
+    // 빠르기 3m/s로 13.97m를 가는 데 걸리는 시간(약 4.7초)에 출발과 멈춤의 부드러움을 더한 만큼이다
+    const seconds = steps * FIXED_DT;
+    expect(seconds).toBeGreaterThan((LIFT.low - LIFT.high) / DEFAULTS.lift.speed);
+    expect(seconds).toBeLessThan((LIFT.low - LIFT.high) / DEFAULTS.lift.speed + DEFAULTS.lift.easeSeconds * 2);
+    // 입구 층에 닿은 채 위에 서 있으면 다시 떠나지 않는다
+    run.walk(0, 2, () => false);
+    expect(lift.top).toBeCloseTo(LIFT.high, 6);
+    expect(walkTo(run, ENTRANCE_X)).toBe(true);
+    expect(run.center.y).toBeLessThan(m(-1889));
+    expect(run.center.y).toBeGreaterThan(m(-1889) - 1);
+  });
+
+  it('입구 층의 승강장에 서면 리프트가 올라오고, 올라서면 긴 발판으로 내려간다', () => {
+    const run = new Walker({ ...WAY, spawn: { x: m(7000), y: m(-1889) - 0.5 } });
+    const lift = run.sim.lifts.items[0];
+    expect(waitForLift(run)).toBe(true);
+    expect(lift.top).toBeCloseTo(LIFT.high, 6);
+    expect(walkTo(run, (LIFT.left + LIFT.right) / 2)).toBe(true);
+    expect(waitForLift(run)).toBe(true);
+    expect(lift.top).toBeCloseTo(LIFT.low, 6);
+    expect(run.sim.tori.grounded).toBe(true);
+    expect(run.center.y).toBeLessThan(m(206));
+    expect(run.center.y).toBeGreaterThan(m(206) - 1);
+  });
+
+  it('위에 있는 리프트를 긴 발판에서 부르면 선 자리로 내려오고, 토리는 긴 발판을 뚫고 떨어지지 않는다', () => {
+    const high = { ...WAY, lifts: [{ ...LIFT, start: 'high' as const }] };
+    // 판 바로 밑(판이 멈출 자리)과 승강장의 바깥쪽 끝에 서서 부른다
+    for (const x of [(LIFT.left + LIFT.right) / 2, LIFT.left - DEFAULTS.lift.callReach + 0.1]) {
+      const run = new Walker({ ...high, spawn: { x, y: m(206) - 0.5 } });
+      const lift = run.sim.lifts.items[0];
+      expect(lift.top).toBeCloseTo(LIFT.high, 6);
+      let lowest = -Infinity;
+      for (let i = 0; i < Math.round(8 / FIXED_DT) && lift.top < LIFT.low - 1e-6; i += 1) {
+        run.sim.step(run.input);
+        lowest = Math.max(lowest, run.center.y);
       }
+      expect({ x, arrived: lift.top }).toEqual({ x, arrived: LIFT.low });
+      run.walk(0, 0.3, () => false);
+      expect({ x, fell: Math.max(lowest, run.center.y) > m(206) }).toEqual({ x, fell: false });
     }
   });
 
-  // 2026-12-05에 다시 놓은 임시 발판의 기준. 높이 차 1.0m 이상이면 두 칸 위 발판에 몸이 걸리지 않아, 바닥 위에 뜬 첫 발판으로 뛸 수 있는
-  // 자리가 2m 안팎이다(높이 차 1.15m에서 2.0~2.1m). 기준은 가감속을 켠 설정에서도 남는 1.4m로 둔다.
-  it('임시 계단의 첫 칸과 사다리의 첫 칸으로 뛸 수 있는 자리가 1.4m 넘게 넓다', () => {
-    const [step, , platform, rung] = SHAFT_ROUTE;
+  it('임시 계단의 첫 칸으로 뛸 수 있는 자리가 양쪽에서 1.4m 넘게 넓다', () => {
+    const [step] = SHAFT_ROUTE;
     expect(jumpWindow({ x: m(3900), y: m(719) - 0.5 }, step, 1, m(3910), step.left)).toBeGreaterThan(1.4);
     expect(jumpWindow({ x: m(5500), y: m(738) - 0.5 }, step, -1, m(5490), step.right)).toBeGreaterThan(1.4);
-    expect(jumpWindow({ x: platform.left + 1.5, y: platform.top - 0.5 }, rung, 1, platform.left + 1.6, rung.left)).toBeGreaterThan(1.4);
   });
 
   it('큰 기계가 있는 복도의 바닥에서 윗부분으로 오르는 첫 임시 발판으로 뛸 수 있는 자리가 양쪽에서 1.4m 넘게 넓다', () => {
@@ -319,16 +381,23 @@ describe('기 구간(방 5)', () => {
     expect(run.center.y).toBeGreaterThan(m(719) - 1);
   });
 
-  // 통로 위쪽의 첫 임시 발판은 위층 복도 바닥 위 1.21m에 떠 있고 밑으로 바닥이 이어져, 발판 끝 앞에서 뛰는 사람 흉내가 맞지 않는다.
-  // 그래서 뛸 수 있는 자리의 폭을 잰다. 바닥 위 1.21m에 있을 때는 세로 통로를 올라와 서는 자리(6979)에서 출발하면 폭 0.55m라,
-  // 0.88m로 낮췄다. 2026-12-03 측정은 입구 쪽 0.80m(발판 왼쪽 끝 1.0~1.7m 앞), 복도 쪽 2.25m다.
-  // 같은 날 가감속을 뺀 기본값(묶음 아)으로는 입구 쪽 1.40m(발판 왼쪽 끝 0.6~1.95m 앞), 복도 쪽 2.70m다. 아래 기준은 예전 가감속에서도 지키는 값으로 둔다.
-  it('위층 복도 바닥에서 통로 위쪽의 첫 임시 발판으로 뛸 수 있는 자리가 입구 쪽에서 0.75m, 복도 쪽에서 2m 넘게 넓다', () => {
-    const rung = WEST_ROUTE[0];
-    const fromEntrance = jumpWindow({ x: m(6979), y: m(-1889) - 0.5 }, rung, 1, m(6990), m(7400));
-    const fromCorridor = jumpWindow({ x: m(8200), y: m(-1889) - 0.5 }, rung, -1, m(8190), m(7500));
-    expect(fromEntrance).toBeGreaterThan(0.75);
-    expect(fromCorridor).toBeGreaterThan(2);
+  // 새 계획 7.4: 입구 층에서 159:69(1.9m 위)로, 159:69에서 임시 판(1.85m 위)으로 대시 점프한다. 대시 점프는 보는 쪽으로 5.6m를 가서,
+  // 뛰는 자리가 넓어야 사람이 맞출 수 있다. 159:69의 오른쪽 끝(7087)보다 판을 오른쪽으로 늘린 까닭이다(rooms/giSection.ts의 WEST_RUNG).
+  it('입구 층에서 159:69로, 159:69에서 임시 판으로 대시 점프할 수 있는 자리가 넓다', () => {
+    const { top, rung } = WEST_ROUTE;
+    const window = (spawn: Point, to: Box, dir: number, from: number, until: number): number => {
+      let count = 0;
+      for (let x = from; (until - x) * dir >= 0; x += dir * 0.1) {
+        const run = new Walker({ ...WAY, spawn }, { rewinds: 1 });
+        run.walk(0, 30 * FIXED_DT, () => false);
+        if (dashLeap(run, to, x, dir)) count += 1;
+      }
+      return count * 0.1;
+    };
+    // 입구 층(159:67)의 오른쪽에서 왼쪽을 보고 뛴다. 열쇠 문(7716) 앞까지다. 재 보니 7180~7560이다
+    expect(window({ x: m(7600), y: m(-1889) - 0.5 }, top, -1, m(7560), m(6950))).toBeGreaterThan(2);
+    // 159:69의 왼쪽에서 오른쪽을 보고 뛴다. 재 보니 6645~7006이다
+    expect(window({ x: m(6560), y: top.top - 0.5 }, rung, 1, m(6575), m(7050))).toBeGreaterThan(2);
   });
 
   // 위층 왼쪽 끝 방의 첫 임시 발판도 이어진 바닥 위에 떠 있다. 2026-12-05에 다시 놓아 첫 발판은 오른쪽 줄(1000~1340)이다.
@@ -338,14 +407,10 @@ describe('기 구간(방 5)', () => {
     expect(jumpWindow({ x: m(300), y: m(-2215) - 0.5 }, rung, 1, m(310), rung.left)).toBeGreaterThan(1.4);
   });
 
-  it('통로 위쪽의 첫 임시 발판에서 왼쪽 위 방의 바닥까지 오른다: 방향 키를 누른 채 발판 끝 가까이에서 뛰거나 막히면 뛴다', () => {
-    for (const lead of LEADS) {
-      for (const release of [true, false]) {
-        // 세로 통로를 올라와 서는 자리에서 달려 발판 왼쪽 끝 1.35m 앞(뛸 수 있는 자리의 가운데)에서 뛰어 첫 발판에 오른 뒤 이어 간다
-        const run = new Walker({ ...WAY, spawn: { x: m(6979), y: m(-1889) - 0.5 } });
-        expect(leap(run, WEST_ROUTE[0], WEST_ROUTE[0].left - 1.35, 1, release)).toBe(true);
-        runRoute(run, WEST_ROUTE, lead, release);
-      }
+  it('입구 층에서 왼쪽 위 방의 바닥까지 오른다: 대시 점프하는 동안 방향 키를 누르고 있어도, 놓아도 된다', () => {
+    for (const hold of [false, true]) {
+      const run = new Walker({ ...WAY, spawn: { x: m(7300), y: m(-1889) - 0.5 } }, { rewinds: 1 });
+      climbWest(run, hold);
     }
   });
 
@@ -387,22 +452,22 @@ describe('기 구간(방 5)', () => {
   });
 
   it('정해 둔 입력으로 세로 통로 위쪽의 발판을 올라 왼쪽 위 방에 들어가, 그림의 계단으로 지붕까지 가고 위층 복도로 돌아온다', () => {
-    const run = new Walker({ ...WAY, spawn: { x: m(7000), y: m(-1889) - 0.5 } });
+    const run = new Walker({ ...WAY, spawn: { x: m(7300), y: m(-1889) - 0.5 } }, { rewinds: 1 });
     climbWest(run);
     // 바닥에서 왼쪽으로 걸으며 막힐 때마다 뛰어 계단을 오르고, 지붕의 왼쪽 끝 가까이에 선다
     expect(walkJumping(run, -1, 20, () => run.center.x < m(3300))).toBe(true);
     expect(run.center.y).toBeLessThan(m(-3238));
-    // 오른쪽으로 걸으면 계단을 내려와 띠 끝에서 임시 발판으로 내려서고, 위층 복도 바닥에 닿는다
+    // 오른쪽으로 걸으면 계단을 내려와 띠 끝에서 임시 판으로 내려서고, 판 끝에서 159:69 옆을 지나 입구 층에 내려서 위층 복도 바닥에 닿는다
     expect(walkJumping(run, 1, 30, () => run.center.x > m(8200))).toBe(true);
     expect(run.center.y).toBeLessThan(m(-1889));
     expect(run.center.y).toBeGreaterThan(m(-1889) - 1);
   });
 
   it('왼쪽 위 방과 세로 통로 위쪽의 어느 발판에서도 오른쪽으로 걸으면 위층 복도로 돌아온다', () => {
-    // 지붕, 계단, 바닥, 띠 끝, 임시 발판 셋, 159:69(띠 밑과 그 오른쪽)
+    // 지붕, 계단, 바닥, 띠 끝, 임시 판(두 자리), 159:69(띠 밑과 그 오른쪽)
     const spots = [
       [3300, -3238], [4030, -3130], [4400, -2974], [4600, -2848], [5500, -2590], [6600, -2590],
-      [6900, -2451], [7450, -2313], [6600, -2174], [6950, -2174], [7450, -2020],
+      [6900, -2451], [7500, -2451], [6600, -2174], [6950, -2174],
     ];
     for (const [x, top] of spots) {
       const run = new Walker({ ...WAY, spawn: { x: m(x), y: m(top) - 0.5 } });
@@ -562,8 +627,8 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
     expect(run.sim.drainEvents()).toContain('key-door-open');
   });
 
-  it('열쇠 문과 상관없이 위층 복도 입구에서 #7로 오르는 임시 발판을 오른다', () => {
-    const run = new Walker({ ...PATH_ONLY, duels: [], spawn: { x: m(7000), y: m(-1889) - 0.5 } }, AFTER_CUT);
+  it('열쇠 문과 상관없이 위층 복도 입구 층에서 #7로 오른다', () => {
+    const run = new Walker({ ...PATH_ONLY, duels: [], spawn: { x: m(7300), y: m(-1889) - 0.5 } }, AFTER_CUT);
     expect(run.sim.keys.doors[0].closed).toBe(true);
     climbWest(run);
     expect(run.sim.keys.doors[0].closed).toBe(true);
@@ -629,27 +694,58 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
 type Box = { left: number; right: number; top: number };
 const box = (left: number, right: number, top: number): Box => ({ left: m(left), right: m(right), top: m(top) });
 
-/**
- * 세로 통로의 길. 큰 기계가 있는 복도의 끝에서 임시 계단 둘을 뛰어 등이 달린 방의 긴 발판에 오르고, 긴 발판을 걸어 두 줄 사다리 9칸을
- * 번갈아 오른 뒤, 디자인 담당의 발판 둘을 거쳐 위층 복도 입구에 선다.
- */
-const SHAFT_ROUTE = [
-  box(4546, 4906, 551),
-  box(5116, 5476, 379),
-  box(5686, 6926, 206),
-  ...[41, -123, -288, -452, -617, -781, -946, -1110, -1285].map((top, i) => (i % 2 === 0 ? box(6749, 7109, top) : box(6179, 6539, top))),
-  box(6002, 6539, -1460),
-  box(6749, 7149, -1609),
-  box(6002, 6539, -1749),
-  box(6749, 7636, -1889),
-];
+/** 큰 기계가 있는 복도의 끝에서 임시 계단 둘을 뛰어 오르는 등이 달린 방의 긴 발판 */
+const SHAFT_ROUTE = [box(4546, 4906, 551), box(5116, 5476, 379), box(5686, 6926, 206)];
+
+/** 세로 통로의 리프트(새 계획 7.4). 긴 발판의 오른쪽 끝(low)과 위층 복도 입구 층(high) 사이를 오르내린다. */
+const LIFT = GI_SECTION.lifts![0];
+/** 위층 복도 입구 층(159:67)에서 리프트의 승강장 밖에 서는 자리 */
+const ENTRANCE_X = m(7300);
+
+/** 몸통 중심이 x에 올 때까지 걷고 선다 */
+function walkTo(run: Walker, x: number, seconds = 8): boolean {
+  const dir = x > run.center.x ? 1 : -1;
+  const reached = run.walk(dir, seconds, () => (run.center.x - x) * dir >= 0);
+  run.walk(0, 0.1, () => false);
+  return reached;
+}
 
 /**
- * 큰 기계가 있는 복도의 끝에서 세로 통로를 올라 위층 복도 입구에 선다. 임시 계단의 첫 칸과 사다리의 첫 칸(SHAFT_ROUTE의 3번)은
- * 이어진 바닥 위에 떠 있어, 발판 왼쪽 끝 1.5m 앞에서 뛴다(뛸 수 있는 자리는 0.8~2.9m 앞이다).
+ * 리프트가 멈출 때까지 서서 기다린다. 끝에 닿아 멈추면 참이다. 올라선 뒤 떠날 때까지 기다리는 동안은 멈춘 것으로 보지 않도록,
+ * 한 번 움직인 뒤에 멈추는 것을 기다린다.
+ */
+function waitForLift(run: Walker, seconds = 10): boolean {
+  const lift = run.sim.lifts.items[0];
+  run.input.moveX = 0;
+  let moved = false;
+  for (let i = 0; i < Math.round(seconds / FIXED_DT); i += 1) {
+    run.sim.step(run.input);
+    moved ||= lift.moving;
+    if (moved && !lift.moving) return true;
+  }
+  return false;
+}
+
+/** 긴 발판에서 리프트에 올라 위층 복도 입구 층까지 가고, 오른쪽으로 걸어 입구 발판(159:67)에 선다 */
+function rideUp(run: Walker): void {
+  expect(walkTo(run, (LIFT.left + LIFT.right) / 2)).toBe(true);
+  expect(run.sim.lifts.items[0].riding(run.sim.tori)).toBe(true);
+  expect(waitForLift(run)).toBe(true);
+  expect(run.sim.lifts.items[0].top).toBeCloseTo(LIFT.high, 6);
+  expect(run.center.y).toBeLessThan(LIFT.high);
+  expect(run.center.y).toBeGreaterThan(LIFT.high - 1);
+  expect(walkTo(run, ENTRANCE_X)).toBe(true);
+  expect(run.center.y).toBeLessThan(m(-1889));
+  expect(run.center.y).toBeGreaterThan(m(-1889) - 1);
+}
+
+/**
+ * 큰 기계가 있는 복도의 끝에서 세로 통로를 올라 위층 복도 입구에 선다. 임시 계단 둘을 뛰어 긴 발판에 오르고(첫 칸은 이어진 바닥 위에
+ * 떠 있어 발판 왼쪽 끝 1.5m 앞에서 뛴다), 긴 발판의 오른쪽 끝에 멈춘 리프트로 오른다.
  */
 function climbShaft(run: Walker): void {
-  climbRoute(run, SHAFT_ROUTE, SHAFT_ROUTE[0].left - 1.5, { 3: SHAFT_ROUTE[3].left - 1.5 });
+  climbRoute(run, SHAFT_ROUTE, SHAFT_ROUTE[0].left - 1.5);
+  rideUp(run);
 }
 
 /** 큰 기계가 있는 복도의 바닥에서 윗부분으로 오르는 임시 발판 10개(왼쪽 줄부터 번갈아) */
@@ -694,20 +790,48 @@ function climbRoute(run: Walker, route: readonly Box[], firstJumpAt: number, jum
 }
 
 /**
- * 세로 통로 위쪽의 길(묶음 가-2b 1부). 위층 복도 입구(159:67)에서 임시 발판, 디자인 담당의 발판 159:69, 임시 발판 둘을 지나
- * 왼쪽 위 방의 바닥(띠 159:74)에 선다.
+ * 세로 통로 위쪽의 길(새 계획 7.4). 위층 복도 입구 층(159:67)에서 디자인 담당의 발판 159:69를 대시 점프로 딛고, 임시 판 하나를 대시 점프로
+ * 디딘 뒤, 왼쪽 방의 바닥(띠 159:74)으로 0.93m 턱을 뛰어 오른다. 대시가 열려 있어야 한다(회귀 1번).
  */
-const WEST_ROUTE = [
-  box(7297, 7636, -2020),
-  box(6550, 7087, -2174),
-  box(7297, 7636, -2313),
-  box(6672, 7087, -2451),
-  box(4835, 6672, -2590),
-];
+const WEST_ROUTE = { top: box(6550, 7087, -2174), rung: box(6672, 7636, -2451), floor: box(4835, 6672, -2590) };
+/** 159:69에서 임시 판으로 대시 점프하는 자리. 오른쪽을 본다(뛸 수 있는 자리는 6645~7006이다). */
+const RUNG_TAKEOFF = m(6800);
 
-/** 위층 복도 입구에서 세로 통로 위쪽을 올라 왼쪽 위 방의 바닥에 선다. 첫 발판은 입구 바닥에서 발판 왼쪽 끝 1.4m 앞에서 뛴다(오르는 폭 1.2~1.6m). */
-function climbWest(run: Walker): void {
-  climbRoute(run, WEST_ROUTE, WEST_ROUTE[0].left - 1.4);
+/**
+ * 몸통 중심이 jumpAt을 지날 때 dir 쪽을 보고 대시 점프해 to에 내려앉으면 참이다. 먼저 dir 쪽으로 걸어 jumpAt에 선다.
+ * hold가 참이면 뛰는 동안 방향 키를 누르고 있고, 거짓이면 뛰고 나서 키를 놓는다.
+ */
+function dashLeap(run: Walker, to: Box, jumpAt: number, dir: number, hold = false): boolean {
+  if ((jumpAt - run.center.x) * dir < 0) walkTo(run, jumpAt - dir * 0.3);
+  run.input.moveX = dir;
+  for (let i = 0; i < Math.round(3 / FIXED_DT) && (run.center.x - jumpAt) * dir < 0; i += 1) run.sim.step(run.input);
+  run.input.pressed.dash = true;
+  run.input.pressed.jump = true;
+  run.input.held.jump = true;
+  run.input.moveX = hold ? dir : 0;
+  let still = 0;
+  for (let i = 0; i < Math.round(3 / FIXED_DT); i += 1) {
+    run.sim.step(run.input);
+    const q = run.center;
+    const on = q.x > to.left && q.x < to.right && q.y < to.top && q.y > to.top - 1;
+    still = on && run.sim.tori.grounded ? still + 1 : 0;
+    if (still > 5) {
+      run.input.held.jump = false;
+      run.input.moveX = 0;
+      return true;
+    }
+  }
+  run.input.held.jump = false;
+  return false;
+}
+
+/** 위층 복도 입구 층에서 세로 통로 위쪽을 올라 왼쪽 위 방의 바닥에 선다 */
+function climbWest(run: Walker, hold = false): void {
+  const { top, rung, floor } = WEST_ROUTE;
+  expect(walkTo(run, ENTRANCE_X)).toBe(true);
+  expect({ to: '159:69', landed: dashLeap(run, top, ENTRANCE_X - 0.05, -1, hold) }).toEqual({ to: '159:69', landed: true });
+  expect({ to: 'rung', landed: dashLeap(run, rung, RUNG_TAKEOFF, 1, hold) }).toEqual({ to: 'rung', landed: true });
+  expect(run.hop(-1, 4, () => run.sim.tori.grounded && run.center.y < floor.top && run.center.x < floor.right - 0.3)).toBe(true);
 }
 
 /** 사람이 점프를 누르는 자리. 서 있는 발판의 끝에서 이만큼(m) 앞이다. 0은 끝을 막 지난 순간이다(떨어진 뒤 0.1초 동안 점프를 받아 준다). */
