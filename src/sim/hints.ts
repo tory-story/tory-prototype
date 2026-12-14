@@ -25,7 +25,7 @@ import type { GroundWeapon } from './weapons';
  * 배운 것은 상태의 memory(회귀해도 남는다)에 적어, 한 번 해낸 조작은 다시 알려 주지 않는다.
  */
 
-/** 안내하는 조작. 그리는 쪽이 키 그림으로 바꾼다(interact는 E, attack은 J, dash는 SHIFT, jump는 SPACE). */
+/** 안내하는 조작. 그리는 쪽이 키 그림으로 바꾼다(interact는 E, attack은 J나 X(view/hintView.ts의 attackLabel), dash는 SHIFT, jump는 SPACE). */
 export type HintKey = 'interact' | 'attack' | 'dash' | 'jump';
 
 /** 키 그림을 붙일 자리. talker는 인물의 발밑(말풍선 위에 띄운다), above는 그 점의 바로 위, tori는 토리의 위다. */

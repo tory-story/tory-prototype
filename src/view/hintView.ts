@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import type { Point } from '../rooms/rooms';
 import type { HintKey, HintMark } from '../sim/hints';
 import type { Simulation } from '../sim/simulation';
+import type { MoveKeys } from './inputReader';
 import { keyRow } from './keyCap';
 import type { KeyLabel } from './keyCap';
 
@@ -12,8 +13,16 @@ import type { KeyLabel } from './keyCap';
 
 /** 연타 표시(48)와 같은 높이에 그린다. 말풍선(45)보다 앞이고 꼬리 조준 표시(50)보다 뒤다. */
 const DEPTH = 48;
-/** 조작마다 그리는 키. 대시는 정리가 적은 Shift를 그린다(Z로도 된다, ui/controlsGuide.ts). */
+/** 조작마다 그리는 키. 대시는 정리가 적은 Shift를 그린다(Z로도 된다, ui/controlsGuide.ts). 공격은 attackLabel이 고른다. */
 const LABELS: Record<HintKey, KeyLabel> = { interact: 'E', attack: 'J', dash: 'SHIFT', jump: 'SPACE' };
+
+/**
+ * 공격 키 그림. 방향키로 움직이는 사람에게는 X를, A/D로 움직이는 사람에게는 J를 그린다. 둘 다 공격 키이고, 방향키를 쥔 손에서는 X가 가깝다
+ * (2026-12-15 개발 담당 결정, PLAN 10절 8단계).
+ */
+export function attackLabel(keys: MoveKeys): KeyLabel {
+  return keys === 'arrows' ? 'X' : 'J';
+}
 /**
  * 키 그림의 가운데까지의 높이(m). talker는 인물의 발밑에서 잰다. 말풍선의 위 끝이 발밑에서 1.97m라(view/roomView.ts의 drawBubble)
  * 그 위로 0.12m를 띄우고 키의 절반(0.13m)을 더했다. above는 가리킨 점에서, tori는 몸통 가운데에서 잰다.
@@ -42,9 +51,11 @@ export class HintView {
   private readonly shown = new Map<string, Shown>();
   private time = 0;
 
+  /** moveKeys는 지금 움직이는 데 쓰는 키의 묶음을 준다(view/inputReader.ts) */
   constructor(
     scene: Phaser.Scene,
     private readonly sim: Simulation,
+    private readonly moveKeys: () => MoveKeys = () => 'letters',
   ) {
     this.graphics = scene.add.graphics().setDepth(DEPTH);
   }
@@ -71,7 +82,7 @@ export class HintView {
   }
 
   private draw(g: Phaser.GameObjects.Graphics, { mark, alpha }: Shown): void {
-    const labels = mark.keys.map((key) => LABELS[key]);
+    const labels = mark.keys.map((key) => (key === 'attack' ? attackLabel(this.moveKeys()) : LABELS[key]));
     const { x, y } = this.spot(mark);
     const center = { x, y: y + (1 - alpha) * FADE.rise };
     keyRow(g, center, labels, pressedAt(this.time, labels.length, mark.gap ?? 0), alpha);

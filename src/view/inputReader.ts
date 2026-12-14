@@ -73,8 +73,13 @@ const RIGHT_KEYS = ['KeyD', 'ArrowRight'];
 const GAME_KEYS = new Set([...Object.keys(ACTION_KEYS), ...LEFT_KEYS, ...RIGHT_KEYS]);
 
 /** 키보드와 마우스를 읽어 InputState에 적는다 */
+/** 움직이는 데 쓰는 키의 묶음. A/D면 letters, 방향키면 arrows다. 공격 키 그림을 여기에 맞춘다(view/hintView.ts의 attackLabel). */
+export type MoveKeys = 'letters' | 'arrows';
+
 export class InputReader {
   readonly state = createInputState();
+  /** 마지막으로 누른 움직이는 키의 묶음. 아직 움직이지 않았으면 A/D로 본다 */
+  moveKeys: MoveKeys = 'letters';
   private readonly down = new Set<string>();
   private readonly client = { x: 0, y: 0 };
   private readonly listeners = new AbortController();
@@ -209,6 +214,8 @@ export class InputReader {
     // 누르고 있으면 keydown이 반복해서 온다. 눌린 순간은 한 번만 센다.
     if (this.down.has(code)) return;
     this.down.add(code);
+    if (code === 'KeyA' || code === 'KeyD') this.moveKeys = 'letters';
+    else if (code === 'ArrowLeft' || code === 'ArrowRight') this.moveKeys = 'arrows';
     for (const action of ACTION_KEYS[code] ?? []) {
       this.state.pressed[action] = true;
       this.state.held[action] = true;
