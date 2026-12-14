@@ -233,7 +233,10 @@ export class RoomScene extends Phaser.Scene {
       confine: (goal, half) => (config.camera.confine ? confineView(this.viewAreas, anchor, goal, half, config.camera.confineMinWidth) : goal),
     });
     // 눈꺼풀은 카메라를 옮긴 뒤의 토리 머리 높이에서 만난다
-    this.wake.update(this.sim.blackout, toPx(head.y) - this.cameras.main.scrollY);
+    // 자를 때 화면은 토리 몸통을 가운데로 동그랗게 모이고, 위기의 비네트도 그 자리를 가운데로 한다(10절 3단계)
+    const camera = this.cameras.main;
+    const center = { x: toPx(torso.x) - camera.scrollX, y: toPx(torso.y) - camera.scrollY };
+    this.wake.update(this.sim.blackout, toPx(head.y) - camera.scrollY, center, this.sim.vignette);
     this.pixels.update(view.pixelSize);
     this.debugDraw.draw(this.sim);
     this.panel.setFps(this.game.loop.actualFps);
@@ -294,6 +297,8 @@ export class RoomScene extends Phaser.Scene {
       gauge: state.gauge,
       health: this.sim.healthRatio,
       cells: config.road.health,
+      cut: this.sim.tailCut,
+      regrow: this.sim.waking ? this.sim.blackout.eyes : 1,
     });
   }
 

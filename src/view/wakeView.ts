@@ -15,13 +15,33 @@ const FEATHER_ALPHA = 0.12;
 const LINE_RANGE = [0.2, 0.8] as const;
 /** 눈꺼풀 가장자리 곡선을 나누는 수 */
 const SAMPLES = 40;
+/** 동그란 구멍 그림과 비네트 그림의 크기(px)와 키 */
+const TEXTURE_SIZE = 256;
+const IRIS_KEY = 'wake-iris';
+const VIGNETTE_KEY = 'wake-vignette';
+/** 구멍 그림에서 다 비친 구멍의 반지름(그림 반 폭에 대한 비율). 그 밖에서 그림 끝까지 가장자리가 흐려진다. */
+const IRIS_HOLE = 0.8;
+/** 비네트 그림에서 가운데 비어 있는 반지름과, 가장 짙어지는 반지름(그림 반 폭에 대한 비율) */
+const VIGNETTE_CLEAR = 0.3;
+const VIGNETTE_FULL = 0.95;
+
+/** 화면 위의 한 점(px) */
+export interface ScreenPoint {
+  x: number;
+  y: number;
+}
 
 /**
- * 회귀 연출을 화면 위에 그린다(PLAN 7.4). 꼬리를 자른 뒤 화면 전체가 어두워지고, 회귀한 뒤에는
- * 위아래 눈꺼풀이 토리의 머리 높이에서 만나 있다가 꿈뻑이며 열린다. 언제 얼마나 뜨는지는 Simulation.blackout이 정한다.
+ * 회귀 연출을 화면 위에 그린다(PLAN 7.4, 10절 3단계). 위기에는 화면 가장자리에 검은 비네트가 걸리고, 꼬리를 자르면 화면이
+ * 토리를 가운데로 동그랗게 모이며 깜깜해진다. 회귀한 뒤에는 위아래 눈꺼풀이 토리의 머리 높이에서 만나 있다가 꿈뻑이며 열린다.
+ * 언제 얼마나 그릴지는 Simulation.blackout과 Simulation.vignette가 정한다.
  */
 export class WakeView {
   private readonly graphics: Phaser.GameObjects.Graphics;
+  /** 가운데가 동그랗게 비고 가장자리가 흐린 검은 판. 밖은 graphics가 덮는다. */
+  private readonly hole: Phaser.GameObjects.Image;
+  /** 가운데가 비고 바깥으로 갈수록 짙어지는 검은 판 */
+  private readonly shade: Phaser.GameObjects.Image;
   private readonly width: number;
   private readonly height: number;
   private drawn = false;
@@ -29,13 +49,32 @@ export class WakeView {
   constructor(scene: Phaser.Scene) {
     this.width = scene.scale.width;
     this.height = scene.scale.height;
+    paintRadial(scene, IRIS_KEY, [
+      [0, 'rgba(0,0,0,0)'],
+      [IRIS_HOLE, 'rgba(0,0,0,0)'],
+      [1, 'rgba(0,0,0,1)'],
+    ]);
+    paintRadial(scene, VIGNETTE_KEY, [
+      [0, 'rgba(0,0,0,0)'],
+      [VIGNETTE_CLEAR, 'rgba(0,0,0,0)'],
+      [(VIGNETTE_CLEAR + VIGNETTE_FULL) / 2, 'rgba(0,0,0,0.45)'],
+      [VIGNETTE_FULL, 'rgba(0,0,0,1)'],
+      [1, 'rgba(0,0,0,1)'],
+    ]);
+    this.shade = scene.add.image(0, 0, VIGNETTE_KEY).setScrollFactor(0).setDepth(DEPTH).setVisible(false);
+    this.hole = scene.add.image(0, 0, IRIS_KEY).setScrollFactor(0).setDepth(DEPTH).setVisible(false);
     this.graphics = scene.add.graphics().setScrollFactor(0).setDepth(DEPTH);
   }
 
-  /** lineY는 눈꺼풀이 만날 화면 높이(px)다. 토리의 머리 높이를 넘긴다. */
-  update({ darkness, eyes }: Blackout, lineY: number): void {
+  /**
+   * lineY는 눈꺼풀이 만날 화면 높이(px)이고 토리의 머리 높이를 넘긴다. center는 동그랗게 모이는 가운데와 비네트의 가운데로,
+   * 토리 몸통의 화면 자리(px)다. vignette는 비네트의 짙기(0~1)다.
+   */
+  update({ darkness, eyes, iris }: Blackout, lineY: number, center: ScreenPoint, vignette = 0): void {
+    this.drawShade(vignette, center);
     const g = this.graphics;
-    if (darkness <= 0 && eyes >= 1) {
+    this.hole.setVisible(false);
+    if (darkness <= 0 && eyes >= 1 && iris >= 1) {
       if (this.drawn) g.clear();
       this.drawn = false;
       return;
@@ -43,12 +82,62 @@ export class WakeView {
     g.clear();
     this.drawn = true;
     if (darkness > 0) this.cover(Math.min(1, darkness));
+    if (iris <= 0) this.cover(1);
+    else if (iris < 1) this.drawIris(iris, center);
     if (eyes <= 0) this.cover(1);
     else if (eyes < 1) this.drawLids(eyes, lineY);
   }
 
   destroy(): void {
     this.graphics.destroy();
+    this.hole.destroy();
+    this.shade.destroy();
+  }
+
+  /** 가운데에서 가장 먼 화면 모서리까지의 거리(px) */
+  private reach({ x, y }: ScreenPoint): number {
+    const dx = Math.max(x, this.width - x);
+    const dy = Math.max(y, this.height - y);
+    return Math.hypot(dx, dy);
+  }
+
+  /** 비네트. 가장 먼 모서리가 가장 짙은 고리에 들도록 크기를 잡는다. */
+  private drawShade(level: number, center: ScreenPoint): void {
+    if (level <= 0.001) {
+      this.shade.setVisible(false);
+      return;
+    }
+    const size = (2 * this.reach(center)) / VIGNETTE_FULL;
+    this.shade.setVisible(true).setPosition(center.x, center.y).setDisplaySize(size, size).setAlpha(Math.min(1, level));
+  }
+
+  /**
+   * 토리를 가운데로 동그랗게 열린 구멍. open이 1이면 흐린 가장자리까지 가장 먼 모서리 밖에 있고, 0에 다가가면 한 점으로 모인다.
+   * 구멍 그림 밖은 검게 덮는다.
+   */
+  private drawIris(open: number, center: ScreenPoint): void {
+    const size = (2 * this.reach(center) * open) / IRIS_HOLE;
+    const half = size / 2;
+    this.hole.setVisible(true).setPosition(center.x, center.y).setDisplaySize(size, size);
+    const { width: w, height: h, graphics: g } = this;
+    const left = -MARGIN * w;
+    const top = -MARGIN * h;
+    const right = (1 + MARGIN) * w;
+    const bottom = (1 + MARGIN) * h;
+    // 그림과 덮개가 겹치는 자리에 실금이 보이지 않게 1px씩 겹친다
+    const x0 = center.x - half + 1;
+    const x1 = center.x + half - 1;
+    const y0 = center.y - half + 1;
+    const y1 = center.y + half - 1;
+    g.fillStyle(0x000000, 1);
+    if (y0 > top) g.fillRect(left, top, right - left, y0 - top);
+    if (y1 < bottom) g.fillRect(left, y1, right - left, bottom - y1);
+    const midTop = Math.max(top, y0);
+    const midBottom = Math.min(bottom, y1);
+    if (midBottom > midTop) {
+      if (x0 > left) g.fillRect(left, midTop, x0 - left, midBottom - midTop);
+      if (x1 < right) g.fillRect(x1, midTop, right - x1, midBottom - midTop);
+    }
   }
 
   /** 화면 전체를 검게 덮는다 */
@@ -102,4 +191,18 @@ export class WakeView {
     g.closePath();
     g.fillPath();
   }
+}
+
+/** 가운데에서 바깥으로 stops의 색이 바뀌는 둥근 그림을 한 번 만든다. 이미 있으면 그대로 쓴다. */
+function paintRadial(scene: Phaser.Scene, key: string, stops: readonly (readonly [number, string])[]): void {
+  if (scene.textures.exists(key)) return;
+  const canvas = scene.textures.createCanvas(key, TEXTURE_SIZE, TEXTURE_SIZE);
+  if (!canvas) return;
+  const { context } = canvas;
+  const half = TEXTURE_SIZE / 2;
+  const gradient = context.createRadialGradient(half, half, 0, half, half, half);
+  for (const [offset, color] of stops) gradient.addColorStop(offset, color);
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
+  canvas.refresh();
 }

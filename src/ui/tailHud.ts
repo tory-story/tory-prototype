@@ -11,6 +11,13 @@ export interface TailStatus {
   health: number | null;
   /** 체력 칸 수. 길의 체력(road.health)이다. 싸움의 체력도 같은 칸 수로 나눠 보인다. */
   cells: number;
+  /**
+   * 자르고 나서 지난 시간(초)과 화면이 다 깜깜해지는 때(Simulation.tailCut). 자른 뒤 회귀하기 전이 아니면 null이다.
+   * lights는 이미 하나 꺼진 수라서, 깜깜해지기 전에는 하나 더 켜 보이다가 깜깜해진 뒤 꼬리가 끊기며 꺼진다(10절 3단계).
+   */
+  cut?: { seconds: number; darkAt: number } | null;
+  /** 끊긴 꼬리 끝이 다시 보이는 정도(0~1). 회귀한 뒤 눈을 뜨는 만큼 돌아온다. 평소에는 1이다. */
+  regrow?: number;
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -26,6 +33,24 @@ const SPINES: readonly { x: number; y: number; tilt: number }[] = [
   { x: 77, y: 45, tilt: 0 },
   { x: 47, y: 42, tilt: -18 },
 ];
+/**
+ * 꼬리가 끊기는 금. 위에서 아래로 꼬리를 가로지르는 꺾은선이다. 이 왼쪽이 끊겨 떨어지는 꼬리 끝이고, 가시 셋은 모두 오른쪽에 있다.
+ * PIVOT은 끝이 떨어지며 도는 가운데다.
+ */
+const CRACK = [
+  [31, 22],
+  [35, 34],
+  [29, 42],
+  [35, 50],
+  [30, 58],
+  [33, 70],
+] as const;
+const PIVOT = { x: 31, y: 50 };
+/** 깜깜해진 뒤 끊기는 움직임의 시간표(초). 금이 가며 떨고, 끝이 떨어지고, 그 사이에 불빛 하나가 번쩍이고 꺼진다. 그림을 키워 눈에 띄게 한다. */
+const BREAK = { crackAt: 0.15, fallSeconds: 0.7, offAt: 0.35, fadeSeconds: 0.35, zoomSeconds: 0.2, zoom: 1.35 };
+/** 끊겨 떨어지는 꼬리 끝이 내려가는 거리와 도는 각(도) */
+const FALL = { drop: 46, drift: -6, turn: -40 };
+
 /** 불빛의 반지름과 가시 윗변에서 불빛 가운데까지의 높이 */
 const LIGHT = { r: 5.2, rise: 8 };
 
@@ -57,6 +82,9 @@ export class TailHud {
   private readonly cellRow = element('div', 'health-cells');
   private cells: HTMLElement[] = [];
   private shown = '';
+  private readonly picture: SVGSVGElement;
+  /** 끊겨 떨어지는 꼬리 끝 */
+  private readonly tip: SVGGElement;
 
   constructor() {
     this.root.setAttribute('aria-hidden', 'true');
@@ -66,9 +94,26 @@ export class TailHud {
     glow.append(svg('stop', { offset: '0%', 'stop-color': COLORS.lit, 'stop-opacity': 0.75 }), svg('stop', { offset: '100%', 'stop-color': COLORS.lit, 'stop-opacity': 0 }));
     defs.append(glow);
     picture.append(defs);
-    picture.append(svg('path', { d: TAIL_PATH, fill: COLORS.tail, stroke: COLORS.outline, 'stroke-width': 2.4, 'stroke-linejoin': 'round' }));
-    // 꼬리 아랫변의 그늘
-    picture.append(svg('path', { d: 'M126 49 C 100 55, 76 57, 52 55 C 30 54, 14 42, 9 24 C 8 40, 24 58, 52 60 C 76 62, 100 60, 126 55 Z', fill: COLORS.tailShade, opacity: 0.7 }));
+    // 꼬리는 금을 따라 둘로 잘라 그린다. 평소에는 하나로 보이고, 자를 때 왼쪽의 끝만 떨어진다
+    const crack = CRACK.map(([x, y]) => `${x} ${y}`);
+    const bodyClip = svg('clipPath', { id: 'tail-hud-body' });
+    bodyClip.append(svg('polygon', { points: [...crack, '140 70', '140 -10', `${CRACK[0][0]} -10`].join(' ') }));
+    const tipClip = svg('clipPath', { id: 'tail-hud-tip' });
+    tipClip.append(svg('polygon', { points: [...crack, '-10 70', '-10 -10', `${CRACK[0][0]} -10`].join(' ') }));
+    defs.append(bodyClip, tipClip);
+    const tailParts = (): SVGElement[] => [
+      svg('path', { d: TAIL_PATH, fill: COLORS.tail, stroke: COLORS.outline, 'stroke-width': 2.4, 'stroke-linejoin': 'round' }),
+      // 꼬리 아랫변의 그늘
+      svg('path', { d: 'M126 49 C 100 55, 76 57, 52 55 C 30 54, 14 42, 9 24 C 8 40, 24 58, 52 60 C 76 62, 100 60, 126 55 Z', fill: COLORS.tailShade, opacity: 0.7 }),
+    ];
+    const body = svg('g', { 'clip-path': 'url(#tail-hud-body)' });
+    body.append(...tailParts());
+    const tipInner = svg('g', { 'clip-path': 'url(#tail-hud-tip)' });
+    tipInner.append(...tailParts());
+    this.tip = svg('g', {});
+    this.tip.append(tipInner);
+    picture.append(this.tip, body);
+    this.picture = picture;
     SPINES.forEach((spine, k) => {
       const group = svg('g', { transform: `translate(${spine.x} ${spine.y}) rotate(${spine.tilt})` });
       group.append(svg('path', { d: 'M-9 1 L0 -17 L9 1 Z', fill: COLORS.spine, stroke: COLORS.outline, 'stroke-width': 1.8, 'stroke-linejoin': 'round' }));
@@ -91,16 +136,27 @@ export class TailHud {
 
   /** 프레임마다 불러도 바뀔 때만 고친다 */
   show(status: TailStatus): void {
-    const key = `${status.lights}|${status.maxLights}|${status.gauge.toFixed(3)}|${status.health?.toFixed(3) ?? '-'}|${status.cells}`;
+    const since = status.cut ? status.cut.seconds - status.cut.darkAt : null;
+    const regrow = status.regrow ?? 1;
+    const key = `${status.lights}|${status.maxLights}|${status.gauge.toFixed(3)}|${status.health?.toFixed(3) ?? '-'}|${status.cells}|${since?.toFixed(3) ?? '-'}|${regrow.toFixed(3)}`;
     if (key === this.shown) return;
     this.shown = key;
-    const filling = status.lights < status.maxLights ? status.lights : -1;
+    this.showBreak(since, regrow);
+    // 자른 뒤 꺼지는 불빛(이미 꺼진 수의 자리)은 깜깜해진 뒤 offAt까지 켜 있다가 번쩍이며 꺼진다
+    const dying = status.cut ? status.lights : -1;
+    const fade = since === null || since < BREAK.offAt ? 0 : Math.min(1, (since - BREAK.offAt) / BREAK.fadeSeconds);
+    const filling = status.lights < status.maxLights && dying < 0 ? status.lights : -1;
     this.lights.forEach((light, k) => {
       const present = k < status.maxLights;
-      const lit = present && k < status.lights;
+      const going = k === dying && fade < 1;
+      const lit = present && (k < status.lights || going);
       light.glow.style.display = lit ? '' : 'none';
       light.core.style.display = lit ? '' : 'none';
-      light.off.style.display = present && !lit ? '' : 'none';
+      light.off.style.display = present && (!lit || going) ? '' : 'none';
+      // 꺼지는 불빛은 한 번 크게 번지며 옅어진다
+      light.glow.style.opacity = going ? String(1 - fade) : '';
+      light.core.style.opacity = going ? String(1 - fade) : '';
+      light.glow.setAttribute('r', String(LIGHT.r * 2.4 * (going ? 1 + 1.2 * Math.sin(Math.PI * Math.min(1, fade * 1.5)) : 1)));
       const level = k === filling ? Math.max(0, Math.min(1, status.gauge)) : 0;
       const height = LIGHT.r * 2 * level;
       light.fill.setAttribute('height', String(height));
@@ -108,6 +164,36 @@ export class TailHud {
       light.fill.style.display = level > 0 ? '' : 'none';
     });
     this.showCells(status);
+  }
+
+  /**
+   * 꼬리 끝이 끊겨 떨어지는 모습. since는 깜깜해진 뒤 지난 시간(초)이고, 자른 뒤가 아니면 null이다.
+   * 금이 가면 떨다가 끝이 아래로 돌며 떨어져 사라지고, 회귀한 뒤 눈을 뜨는 만큼(regrow) 제자리에 다시 보인다.
+   * 그동안 그림을 키워 깜깜한 화면에서 눈에 띄게 한다.
+   */
+  private showBreak(since: number | null, regrow: number): void {
+    let transform = '';
+    let opacity = 1;
+    let zoom = 0;
+    if (since !== null && since >= 0) {
+      zoom = Math.min(1, since / BREAK.zoomSeconds);
+      if (since < BREAK.crackAt) {
+        transform = `translate(${(Math.sin(since * 90) * 1.2).toFixed(2)} 0)`;
+      } else {
+        const p = Math.min(1, (since - BREAK.crackAt) / BREAK.fallSeconds);
+        const { x, y } = PIVOT;
+        transform = `translate(${(FALL.drift * p).toFixed(2)} ${(FALL.drop * p * p).toFixed(2)}) rotate(${(FALL.turn * p).toFixed(2)} ${x} ${y})`;
+        opacity = 1 - p;
+      }
+    } else if (since === null && regrow < 1) {
+      // 회귀한 뒤 눈을 뜨는 동안. 끝이 제자리에 다시 보이고, 키운 그림이 원래 크기로 돌아온다
+      opacity = regrow;
+      zoom = 1 - regrow;
+    }
+    this.tip.setAttribute('transform', transform);
+    this.tip.style.opacity = opacity >= 1 ? '' : String(Math.max(0, opacity));
+    const scale = 1 + (BREAK.zoom - 1) * zoom * zoom * (3 - 2 * zoom);
+    this.picture.style.transform = scale > 1.0001 ? `scale(${scale.toFixed(4)})` : '';
   }
 
   private showCells({ health, cells }: TailStatus): void {

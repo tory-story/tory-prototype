@@ -111,7 +111,8 @@ export class ToriView {
     const pointed = isPointed(config, links);
     // 프레임에서 끊어 그릴 구간 수. 2026-12-14부터 꼬리는 잘려 짧아지지 않아(PLAN 6.2) 늘 0이다. 끊어 그리는 코드는 그림을 다시 받을 때를 위해 남긴다
     const cuts = Math.max(0, config.tail.sections - links[links.length - 1].section);
-    const lit = this.sim.state.lights;
+    // 자른 뒤 화면이 깜깜해질 때까지는 꺼진 불빛도 켜 보인다(10절 3단계)
+    const lit = this.sim.shownLights;
     /** 프레임으로 그린 장의 가시 셋. 코드로 그리면 null이다 */
     let onFrame: Spine[] | null = null;
     const { frames } = config;
@@ -269,14 +270,13 @@ export class ToriView {
   /**
    * 꼬리가 일하는 중인지. 공격 동작을 재생하거나, 무언가를 노리거나 잡고 있거나, 자르려고 키를 누르고 있을 때다.
    * 프레임에는 쉬는 꼬리가 그려져 있어서, 이때는 계산한 꼬리가 보이도록 코드로 그린다(frames.attack을 켜지 않았다면).
-   * #2의 첫 절단에서 덫에 묶여 연타하는 동안도 그렇다. 잘리는 것은 계산한 꼬리라, 그림 속 꼬리를 보여 주면 잘린 조각이
-   * 엉뚱한 자리에서 떨어진다(known-issues 78번).
+   * #2의 첫 절단에서 덫에 묶여 연타하는 동안은 2026-12-14부터 꼬리가 잘려 떨어지지 않고 버둥거리는 모습도 없앴으므로(10절 3단계)
+   * 프레임으로 그린다.
    * 1타나 독니 공격을 프레임으로 그리면(strikeFramed) 꼬리는 그 그림에 있고, 마지막 장을 넘긴 뒤의 남은 동작은 평소의 프레임으로 그리므로 공격으로 치지 않는다.
    */
   private tailBusy(strikeFramed: boolean): boolean {
     const { controller, tori } = this.sim;
     const attacking = controller instanceof AutoTail && controller.move !== null && !strikeFramed;
-    if (this.sim.hazards.mashing) return true;
     return attacking || controller.target !== null || tori.grab.hooked || tori.grab.holding !== null || this.sim.cutHoldProgress > 0;
   }
 }

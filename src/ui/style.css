@@ -361,6 +361,9 @@ kbd {
 
 .tail-picture {
   display: block;
+  /* 자를 때 끊긴 꼬리 끝이 그림 아래로 떨어지고, 그림이 왼쪽 위를 기준으로 커진다(10절 3단계) */
+  overflow: visible;
+  transform-origin: 0 0;
 }
 
 .health-cells {
