@@ -52,6 +52,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     airDashes: number;
     jumpGraceSeconds: number;
     jumpFirstSeconds: number;
+    airArc: boolean;
     jumpHeight: number;
     jumpDistance: number;
     jumpRiseSeconds: number;
@@ -487,9 +488,12 @@ export const DEFAULTS: GameConfig = {
     cooldownSeconds: 0.5, // 대시를 시작한 뒤 다시 대시할 수 있을 때까지
     airDashes: 1, // 땅에 닿기 전에 공중에서 할 수 있는 대시 수
     jumpGraceSeconds: 0.1, // 대시가 끝난 뒤에도 점프를 대시 점프로 받아 주는 시간
-    // 땅에서 보통 점프로 뛴 뒤 이 시간 안에 대시를 누르면 대시 점프로 바꾼다. 점프를 먼저 누르고 대시하는 사람(할로우 나이트, 셀레스트의 순서)을 위한 것이다
-    // (2026-12-06 사용자 지적). 보통 점프가 꼭대기에 닿는 시간(jump.riseSeconds 0.45초)과 같게 두었다. 0이면 끈다
-    jumpFirstSeconds: 0.45,
+    // 땅에서 보통 점프로 뛴 뒤 이 시간 안에 대시를 누르면 대시 점프로 바꾼다. 점프를 먼저 누르고 대시하는 사람(할로우 나이트, 셀레스트의 순서)을 위해
+    // 2026-12-06에 0.45초로 넣었다. 2026-12-14 팀 회의에서 점프 뒤 대시가 위로 더 오르지 않고 점프와 대시가 따로 더해지게 해 달라고 해서 껐다(0)
+    jumpFirstSeconds: 0,
+    // 켜면 공중에서 시작한 대시는 가로만 바꾸고, 세로는 뛰던 곡선 그대로 오르내린다(2026-12-14 팀 회의). 점프한 뒤 대시해도 꼭대기는 보통 점프 높이다.
+    // 끄면 2026-12-14 전처럼 공중 대시 동안 떨어지지 않는다(할로우 나이트, 셀레스트)
+    airArc: true,
     // m. 대시 점프의 높이. 계획의 자리값은 2.0m(300px)였는데, #2의 21도 오르막에서 굴러 내려오는 바위를 넘으려면 모자라
     // 2.4m로 올렸다(2026-12-06 측정, tests/hazards.test.ts). 오르막에서는 앞으로 가는 만큼 땅이 올라와 땅 위로 뜨는 높이가 준다. 보통 점프는 1.33m다
     jumpHeight: 2.4,
@@ -871,17 +875,19 @@ export const DEFAULTS: GameConfig = {
     enabled: true, // 끄면 키 그림을 띄우지 않고 멈춰 서지도 않는다
     range: 3, // m. 알려 주는 인물과 쳐 볼 나무상자에 이만큼 가까이 오면 공격 키가 뜬다
     weaponLift: 0.55, // m. 주울 수 있는 무기가 놓인 자리에서 이만큼 위에 키 그림을 띄운다. 떠 있는 무기와 그 둘레의 고리(0.52m)보다 위다
-    dashShowAhead: 4.5, // m. 회귀한 뒤 덫의 이만큼 앞에서부터 대시와 점프 키가 토리의 머리 위에 뜬다
-    // m. 덫의 이만큼 앞에 닿으면 멈춰 선다. #2의 덫은 대시를 먼저 누르면 줄기의 1.75~4.15m 앞, 점프를 먼저 누르면 1.05~3.85m 앞에서
-    // 뛰어야 넘는다(rooms/giSection.ts의 TRAP_PLANT). 멈춘 자리에서 바로 눌러도 넘도록 그 가운데로 잡았다(tests/hints.test.ts)
-    dashStopAhead: 3,
+    dashShowAhead: 5.3, // m. 회귀한 뒤 덫의 이만큼 앞에서부터 대시와 점프 키가 토리의 머리 위에 뜬다. 멈추는 자리보다 1.5m 앞이다
+    // m. 덫의 이만큼 앞에 닿으면 멈춰 선다. #2의 덫은 대시 점프로 줄기의 1.75~4.15m 앞에서 뛰어야 넘는다(rooms/giSection.ts의 TRAP_PLANT).
+    // 2026-12-14 전에는 점프를 먼저 누르는 대시 점프(1.05~3.85m)와 함께 맞춰 3m였다. 점프 뒤 대시가 대시 점프가 아니게 되어
+    // (dash.jumpFirstSeconds 0), 대시를 누른 뒤 대시하는 동안 아무 때나(0~0.33초) Space를 눌러도 넘는 3.8m로 물렸다(tests/hints.test.ts)
+    dashStopAhead: 3.8,
     // 멈춰 서는 시간. 누르고 있던 방향 키로는 나아가지 않고, 대시나 점프를 누르거나 방향 키를 뗐다가 다시 누르면 바로 풀린다.
     // 키 그림을 처음 보고 두 키를 찾아 누를 시간이다. 0이면 멈추지 않는다
     dashStopSeconds: 1.2,
     // 켜면 대시 점프의 키 그림을 SPACE 다음 SHIFT로, SPACE를 누르고 0.15초 뒤에 SHIFT를 누르는 모습으로 그린다(sim/hints.ts의 dashJumpMark).
     // 끄면 SHIFT와 SPACE를 함께 누르는 모습이다. 덫 앞에 멈춘 자리에서 재니 점프를 먼저 누르면 0.32~0.45초까지 넘고, 대시를 먼저 누르면
-    // 0.1초 이내라야 넘었다(2026-12-12, PLAN 2.5의 [제안], known-issues 108번)
-    jumpFirstKeys: true,
+    // 0.1초 이내라야 넘었다(2026-12-12, PLAN 2.5의 [제안], known-issues 108번). 2026-12-14 팀 회의 뒤로 점프 뒤의 대시는 대시 점프가 아니라서
+    // (dash.jumpFirstSeconds 0) 끄고 SHIFT와 SPACE를 함께 누르는 그림으로 돌렸다
+    jumpFirstKeys: false,
   },
   // 무기의 묶음. 튜닝 패널의 자리는 config/panelLayout.ts가 정한다
   ...WEAPON_DEFAULTS,
@@ -1112,6 +1118,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'dash.airDashes': { label: '공중 대시 횟수', min: 0, max: 3, step: 1 },
   'dash.jumpGraceSeconds': { label: '대시 뒤 대시 점프 허용 (초)', min: 0, max: 0.3, step: 0.01 },
   'dash.jumpFirstSeconds': { label: '점프 뒤 대시 점프로 바꾸기 (초)', min: 0, max: 0.8, step: 0.05 },
+  'dash.airArc': { label: '공중 대시에도 점프 곡선 그대로' },
   'dash.jumpHeight': { label: '대시 점프 높이 (m)', min: 0.5, max: 4, step: 0.05 },
   'dash.jumpDistance': { label: '대시 점프 거리 (m)', min: 1, max: 10, step: 0.1 },
   'dash.jumpRiseSeconds': { label: '대시 점프 꼭대기까지 (초)', min: 0.2, max: 1.2, step: 0.01 },

@@ -41,17 +41,23 @@ export interface HintMark {
 
 /** 점프를 먼저 누르는 대시 점프의 키 그림에서 두 키 사이(초). 넘는 간격(서서 0~0.32초, 오른쪽 키를 누른 채 0~0.45초)의 가운데쯤이다. */
 const JUMP_FIRST_GAP = 0.15;
+/**
+ * 대시를 먼저 누르는 대시 점프의 키 그림에서 두 키 사이(초). 덫의 3.8m 앞(hint.dashStopAhead)에 멈춘 자리에서는 대시하는 동안과
+ * 끝난 뒤 0.1초까지(0~0.33초) 어느 때 Space를 눌러도 넘어서, 그 가운데쯤이다(2026-12-14 측정, tests/hints.test.ts).
+ */
+const DASH_FIRST_GAP = 0.15;
 
 /**
  * 대시 점프의 키 그림(PLAN 2.5, 2.7). 그림의 순서와 박자대로 누르면 #2의 덫 앞에 멈춘 자리에서 덫을 넘어야 한다(tests/hints.test.ts).
- * hint.jumpFirstKeys를 켜면 SPACE를 누르고 0.15초 뒤에 SHIFT를 누른다. 점프를 먼저 누르면 dash.jumpFirstSeconds(0.45초)까지
- * 대시 점프로 바뀌어, 멈춘 자리에서 오른쪽 키를 뗀 채 0.32초, 누른 채 0.45초까지 넘는다. 끄면 SHIFT와 SPACE를 함께 누른다.
- * 대시를 먼저 누르면 대시가 0.22초에 2.4m를 가서 뛰어도 되는 자리를 금방 지나치므로, 0.1초 이내에 점프해야 넘는다.
+ * hint.jumpFirstKeys를 켜면 SPACE를 누르고 0.15초 뒤에 SHIFT를 누른다. 점프를 먼저 누르면 dash.jumpFirstSeconds 안이면
+ * 대시 점프로 바뀌던 때(2026-12-14 전, 0.45초)의 그림이다. 끄면(기본) SHIFT를 누르고 0.15초 뒤에 SPACE를 누른다.
+ * 덫 3m 앞에 멈추던 때는 대시가 0.22초에 2.4m를 가서 뛰어도 되는 자리를 금방 지나쳐 0.1초 이내에 점프해야 넘었다.
+ * 2026-12-14에 멈추는 자리를 3.8m 앞으로 물려, 대시하는 동안 아무 때나 뛰어도 넘는다.
  * 2026-12-12까지는 SHIFT를 누르고 0.33초 뒤에 SPACE를 누르는 모습이라, 오른쪽 키를 누른 채 그대로 따라 누르면 덫에 걸렸다(known-issues 108번).
  */
 export function dashJumpMark(config: GameConfig): HintMark {
   const at: HintAnchor = { kind: 'tori' };
-  return config.hint.jumpFirstKeys ? { keys: ['jump', 'dash'], gap: JUMP_FIRST_GAP, at } : { keys: ['dash', 'jump'], gap: 0, at };
+  return config.hint.jumpFirstKeys ? { keys: ['jump', 'dash'], gap: JUMP_FIRST_GAP, at } : { keys: ['dash', 'jump'], gap: DASH_FIRST_GAP, at };
 }
 
 /** 안내를 정할 때 보는 것. Simulation이 스텝마다, 그리고 그리는 쪽이 물을 때 넘긴다. */

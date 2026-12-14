@@ -43,12 +43,11 @@ export const COMMON_KEYS: readonly KeyRow[] = [
 
 /**
  * 대시가 열린 뒤에만 도움말에 나오는 키(PLAN 2.5, 10절 묶음 타). Shift를 다섯 번 연달아 누르면 윈도우의 고정 키 창이 뜰 수 있어
- * Z를 먼저 적는다(PLAN 12절). 대시 점프는 두 순서 모두 되어 두 줄로 적고, 덫 앞의 키 그림처럼 너그러운 점프 먼저를 앞에 적는다
- * (PLAN 2.5, 2.7, dash.jumpFirstSeconds, known-issues 108번).
+ * Z를 먼저 적는다(PLAN 12절). 2026-12-14 팀 회의 뒤로 점프한 뒤의 대시는 옆으로만 가는 공중 대시라(dash.airArc, dash.jumpFirstSeconds),
+ * 대시 점프는 대시하며 점프하는 한 줄만 적는다(PLAN 2.5, 2.7, known-issues 108번).
  */
 const DASH_KEYS: readonly KeyRow[] = [
   ['Z 또는 Shift', '대시'],
-  ['점프하고 바로 대시', '대시 점프'],
   ['대시하며 Space', '대시 점프'],
 ];
 

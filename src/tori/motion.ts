@@ -26,9 +26,10 @@ export interface MoveIntent {
  * 한 스텝의 이동 거리는 처음과 끝 속도의 평균으로 계산한다. 가속이 일정하면 정확해서 점프 높이가 스텝 길이에 휘둘리지 않는다.
  *
  * 대시(PLAN 2.7, 10절 묶음 타): 대시 키를 누르면 누르고 있는 쪽(없으면 보는 쪽)으로 dash.seconds 동안 dash.distance만큼 나아간다.
- * 속도는 정해 둔 곡선(dashShape)을 따라 붙었다가 잦아들고, 공중에서는 그동안 떨어지지 않는다. 땅에서 시작한 대시 중이나 끝난 뒤
- * dash.jumpGraceSeconds 안에 점프를 누르면 대시 점프다. 순서를 거꾸로 해 보통 점프로 뛴 뒤 dash.jumpFirstSeconds 안에 대시를 눌러도
- * 대시 점프로 바뀌고, 꼭대기는 뛴 자리에서 dash.jumpHeight다. 대시 점프는 높이(dash.jumpHeight)와 평지 거리(dash.jumpDistance)에서
+ * 속도는 정해 둔 곡선(dashShape)을 따라 붙었다가 잦아든다. 공중에서 시작한 대시는 가로만 바꾸고 세로는 뛰던 곡선 그대로라,
+ * 점프한 뒤 대시하면 꼭대기는 보통 점프 높이 그대로이고 옆으로만 더 간다(dash.airArc, 2026-12-14 팀 회의). 땅에서 시작한 대시 중이나 끝난 뒤
+ * dash.jumpGraceSeconds 안에 점프를 누르면 대시 점프다. dash.jumpFirstSeconds를 0보다 크게 두면 예전처럼 보통 점프로 뛴 뒤
+ * 그 시간 안에 누른 대시를 대시 점프로 바꾸고, 꼭대기는 뛴 자리에서 dash.jumpHeight다(2026-12-14에 껐다). 대시 점프는 높이(dash.jumpHeight)와 평지 거리(dash.jumpDistance)에서
  * 처음 속도, 중력, 가로 속도를 계산하고, 내려앉을 때까지 가로 속도를 이어 간다. 반대쪽을 누르면 이어 가던 속도를 놓고 보통 공중 조작으로 돌아온다.
  */
 export class Locomotion {
@@ -180,11 +181,18 @@ export class Locomotion {
       // 걷는 속도로 붙으면 출발의 쏠림이 다시 생겨 몸 기울기가 꺾였다(tests/motion.test.ts의 걷다 대시).
       const walk = Math.max(0, intent.moveX * this.dashSide) * this.config.move.maxSpeed;
       this.velocity.x = this.dashSide * Math.max(dashSpeed, walk);
-      // 공중에서 대시하는 동안에는 떨어지지 않는다(할로우 나이트, 셀레스트)
-      this.velocity.y = 0;
       this.pushed = false;
       if (!this.config.move.instant) this.accelX = (this.velocity.x - vx0) / dt;
-      return { x: ((vx0 + this.velocity.x) / 2) * dt, y: 0 };
+      const dashX = ((vx0 + this.velocity.x) / 2) * dt;
+      // 공중에서 시작한 대시는 가로만 바꾸고 세로는 뛰던 곡선 그대로 오르내린다(dash.airArc, 2026-12-14 팀 회의).
+      // 점프는 위로, 대시는 옆으로 따로 더해진다. 끄면 예전처럼 대시하는 동안 떨어지지 않는다(할로우 나이트, 셀레스트)
+      if (!this.dashFromGround && this.config.dash.airArc && !this.grounded) {
+        const gravity = vy0 < 0 ? this.riseGravity : this.fallGravity;
+        this.velocity.y = Math.min(vy0 + gravity * dt, Math.max(jump.maxFallSpeed, 0.5));
+        return { x: dashX, y: ((vy0 + this.velocity.y) / 2) * dt };
+      }
+      this.velocity.y = 0;
+      return { x: dashX, y: 0 };
     }
     this.velocity.x = this.carriedVelocityX(intent.moveX) ?? this.nextVelocityX(intent.moveX, surface, dt);
     if (!this.config.move.instant) this.accelX = (this.velocity.x - vx0) / dt;

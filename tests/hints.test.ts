@@ -29,7 +29,7 @@ const [CRATE_1, CRATE_2] = GI_SECTION.crates!;
 const AFTER_FIRST_CUT: Partial<GameState> = { rewinds: 1, sectionsLeft: FULL - 1, checkpoints: [2] };
 const { hint } = DEFAULTS;
 
-const DASH_JUMP: HintMark = { keys: ['jump', 'dash'], gap: 0.15, at: { kind: 'tori' } };
+const DASH_JUMP: HintMark = { keys: ['dash', 'jump'], gap: 0.15, at: { kind: 'tori' } };
 const talkerMark = (key: 'interact' | 'attack', { x, y }: Point): HintMark => ({ keys: [key], at: { kind: 'talker', x, y } });
 const aboveMark = (key: 'interact' | 'attack', x: number, y: number): HintMark => ({ keys: [key], at: { kind: 'above', x, y } });
 
@@ -248,7 +248,7 @@ describe('#2의 대시 점프 안내', () => {
     expect(run.walkIntoTrap()).toEqual({ shown: false, halted: false, bound: true });
   });
 
-  it('회귀한 뒤에는 덫의 4.5m 앞에서 토리 위에 Space와 Shift가 뜨고, 3m 앞에서 1.2초 멈춰 섰다가 다시 걷는다', () => {
+  it('회귀한 뒤에는 덫의 5.3m 앞에서 토리 위에 Shift와 Space가 뜨고, 3.8m 앞에서 1.2초 멈춰 섰다가 다시 걷는다', () => {
     const run = Run.afterCut();
     run.wait(0.3);
     expect(run.marks).toEqual([]);
@@ -280,13 +280,14 @@ describe('#2의 대시 점프 안내', () => {
     expect(run.stoodStill()).toBe(false);
   });
 
-  it('멈춰 선 자리에서 Shift와 Space를 어느 쪽부터 0.1초 안에 눌러도, 방향 키를 누르고 있든 뗐든 덫을 넘는다', () => {
+  it('멈춰 선 자리에서 Shift를 누르고 대시하는 동안(0~0.33초) Space를 누르면, 방향 키를 누르고 있든 뗐든 덫을 넘는다', () => {
+    // 2026-12-14 팀 회의 뒤로 점프 뒤의 대시는 옆으로만 가는 공중 대시라 점프 먼저는 대시 점프가 아니다(dash.jumpFirstSeconds 0)
     const cases = [
       ['dash', 0],
       ['dash', 3],
       ['dash', 6],
-      ['jump', 3],
-      ['jump', 6],
+      ['dash', 12],
+      ['dash', 19],
     ] as const;
     for (const hold of [true, false]) {
       for (const [first, after] of cases) {
@@ -304,13 +305,17 @@ describe('#2의 대시 점프 안내', () => {
     }
   });
 
-  it('키 그림의 순서와 박자대로 누르면 멈춘 자리에서 덫을 넘는다(0.1초 이르거나 늦어도, 방향 키를 누르고 있든 뗐든). 설정을 끄면 Shift와 Space를 함께 누르는 그림이다', () => {
-    // 2026-12-12까지 그림은 Shift를 누르고 0.33초 뒤에 Space를 누르는 모습이라, 오른쪽 키를 누른 채 따라 누르면 덫에 걸렸다(known-issues 108번)
-    const dashFirst = cloneConfig(DEFAULTS);
-    dashFirst.hint.jumpFirstKeys = false;
+  it('키 그림의 순서와 박자대로 누르면 멈춘 자리에서 덫을 넘는다(0.15초 이르거나 늦어도, 방향 키를 누르고 있든 뗐든). 예전 설정(점프 뒤 대시를 대시 점프로)을 켜면 Space 다음 Shift 그림이다', () => {
+    // 2026-12-12까지 그림은 Shift를 누르고 0.33초 뒤에 Space를 누르는 모습이라, 덫 3m 앞에서 오른쪽 키를 누른 채 따라 누르면 덫에 걸렸다(known-issues 108번).
+    // 2026-12-14에 멈추는 자리를 3.8m 앞으로 물려 대시하는 동안 아무 때나 뛰어도 넘는다
+    const jumpFirst = cloneConfig(DEFAULTS);
+    jumpFirst.hint.jumpFirstKeys = true;
+    jumpFirst.hint.dashStopAhead = 3;
+    jumpFirst.dash.jumpFirstSeconds = 0.45;
+    jumpFirst.dash.airArc = false;
     const cases = [
-      { config: cloneConfig(DEFAULTS), keys: ['jump', 'dash'], early: 0.1, late: 0.1 },
-      { config: dashFirst, keys: ['dash', 'jump'], early: 0, late: 0.05 },
+      { config: cloneConfig(DEFAULTS), keys: ['dash', 'jump'], early: 0.15, late: 0.15 },
+      { config: jumpFirst, keys: ['jump', 'dash'], early: 0.1, late: 0.1 },
     ] as const;
     for (const { config, keys, early, late } of cases) {
       const probe = Run.afterCut({}, config);

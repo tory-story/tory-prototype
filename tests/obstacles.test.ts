@@ -153,8 +153,9 @@ describe('#7의 덩굴 덫', () => {
     expect(jumps.filter((result) => result === 'caught').length).toBeGreaterThan(5);
     // 대시 점프로 넘는 뜀 자리가 3m 넘게 넓다(2026-12-07에 재니 턱 끝에서 0.75~4.15m)
     expect(takeoffs.filter((at) => land(at, 'dash') === 'step').length).toBeGreaterThan(15);
-    // 점프를 먼저 누르고 0.1초 뒤에 대시해도 넘는다(0.75~3.75m)
-    expect(takeoffs.filter((at) => land(at, 'jumpFirst') === 'step').length).toBeGreaterThan(14);
+    // 점프를 먼저 누르고 0.1초 뒤에 대시하면 꼭대기가 보통 점프 높이라 계단에 서지 못한다. 2026-12-14 팀 회의에서 점프와 대시가
+    // 따로 더해지게 해 달라고 하기 전에는 대시 점프로 바뀌어 0.75~3.75m에서 넘었다(dash.jumpFirstSeconds, dash.airArc)
+    expect(takeoffs.filter((at) => land(at, 'jumpFirst') === 'step')).toEqual([]);
   });
 
   it('몬스터와 싸우거나 몬스터에게 대시해 부딪는 동안에는 덫에 걸리지 않는다', () => {
@@ -333,7 +334,7 @@ describe('#9의 구르는 바위', () => {
     });
   });
 
-  it('보통 점프로는 넘지 못하고, 대시 점프로는 오른쪽을 누른 채 0.5초, 멈춰 서서 0.9초 넘게 넘을 수 있다(어느 키를 먼저 눌러도)', () => {
+  it('보통 점프로는 넘지 못하고, 대시 점프(대시 먼저)로는 오른쪽을 누른 채 0.5초, 멈춰 서서 0.9초 넘게 넘을 수 있다', () => {
     for (const boulder of boulders) {
       const room = alone(boulder);
       // 계기 선을 넘어 바위가 구르기 시작한 뒤 wait초에 누른다. 사람의 두 키 사이는 대시 먼저 50ms, 점프 먼저 100ms로 잡는다(known-issues 75번).
@@ -355,10 +356,9 @@ describe('#9의 구르는 바위', () => {
       const window = (hold: boolean, keys: 'jump' | ['dash' | 'jump', number]): number =>
         waits.filter((wait) => over(hold, wait, keys)).length * 0.1;
       expect({ id: boulder.id, jump: window(true, 'jump') }).toEqual({ id: boulder.id, jump: 0 });
+      // 2026-12-14 팀 회의 뒤로 점프 뒤의 대시는 꼭대기가 보통 점프 높이(1.33m)라 지름 1.5m 바위를 넘지 못해, 대시 먼저만 잰다
       expect(window(true, ['dash', 3])).toBeGreaterThanOrEqual(0.5);
-      expect(window(true, ['jump', 6])).toBeGreaterThanOrEqual(0.5);
       expect(window(false, ['dash', 3])).toBeGreaterThanOrEqual(0.9);
-      expect(window(false, ['jump', 6])).toBeGreaterThanOrEqual(0.9);
     }
   });
 

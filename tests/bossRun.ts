@@ -80,7 +80,7 @@ export function walkTo(run: Duelist, x: number, seconds = 8): Duelist {
 
 /**
  * i번째 위쪽 발판에 바닥에서 대시 점프로 올라, 바깥 끝에서 back(m) 안쪽에 바깥을 보고 선다.
- * 대시를 누른 다음 스텝에 점프를 누른다(같은 스텝에 눌러도, 점프를 먼저 눌러도 대시 점프가 된다, tori/motion.ts).
+ * 대시를 누른 다음 스텝에 점프를 누른다(같은 스텝에 눌러도 대시 점프가 된다, tori/motion.ts).
  */
 export function mount(run: Duelist, i: number, back = 0.3): Duelist {
   const { box } = run.duel.perches[i];

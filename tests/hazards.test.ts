@@ -390,7 +390,7 @@ describe('회귀한 뒤의 #2(회귀 1번)', () => {
     expect(run.until(0.1, () => run.sim.hazards.boulders[0].phase === 'rolling')).toBe(true);
   });
 
-  it('덫 너머에 내려선 뒤 바위를 넘을 여유가 넉넉하다(어느 키를 먼저 눌러도 오른쪽을 누른 채 0.5초, 멈춰 서서 0.9초 넘게)', () => {
+  it('덫 너머에 내려선 뒤 바위를 넘을 여유가 넉넉하다(대시 먼저, 오른쪽을 누른 채 0.5초, 멈춰 서서 0.9초 넘게)', () => {
     // 내려선 뒤 wait초에 first를 누르고 after 스텝 뒤에 다른 키를 누른다. 사람의 두 키 사이는 대시 먼저 50ms, 점프 먼저 100ms로 잡는다.
     // 2026-12-06에 지름 1.2m 바위는 대시 먼저 50ms로 누르면 넘는 때가 0.1초 안팎이라, 키를 알고도 넘지 못했다(known-issues 75번).
     const overBoulder = (hold: boolean, wait: number, first: 'dash' | 'jump', after: number): boolean => {
@@ -406,10 +406,9 @@ describe('회귀한 뒤의 #2(회귀 1번)', () => {
     const waits = Array.from({ length: 21 }, (_, i) => i * 0.1);
     const window = (hold: boolean, first: 'dash' | 'jump', after: number): number =>
       waits.filter((wait) => overBoulder(hold, wait, first, after)).length * 0.1;
+    // 2026-12-14 팀 회의 뒤로 점프 뒤의 대시는 대시 점프가 아니라서(dash.jumpFirstSeconds 0) 대시 먼저만 잰다
     expect(window(true, 'dash', 3)).toBeGreaterThanOrEqual(0.5);
-    expect(window(true, 'jump', 6)).toBeGreaterThanOrEqual(0.5);
     expect(window(false, 'dash', 3)).toBeGreaterThanOrEqual(0.9);
-    expect(window(false, 'jump', 6)).toBeGreaterThanOrEqual(0.9);
   });
 
   it('덫에 걸리면 꼬리 구간은 그대로이고, 굴러온 바위에 맞아 #2의 입구로 돌아간다', () => {
@@ -473,10 +472,9 @@ describe('회귀한 뒤의 #2(회귀 1번)', () => {
     const dashFirst = befores.filter((before) => clears(before, 'dash'));
     expect(dashFirst.length).toBeGreaterThan(20);
     expect(Math.min(...dashFirst)).toBeLessThan(1.9);
-    // 점프를 먼저 누르고 0.1초 뒤에 대시해도 넘는다(1.05~3.85m 앞)
-    const jumpFirst = befores.filter((before) => clears(before, 'jumpFirst'));
-    expect(jumpFirst.length).toBeGreaterThan(20);
-    expect(Math.min(...jumpFirst)).toBeLessThan(1.3);
+    // 점프를 먼저 누르고 0.1초 뒤에 대시하면 꼭대기가 보통 점프 높이라 넘지 못한다. 2026-12-14 팀 회의에서 점프와 대시가 따로 더해지게
+    // 해 달라고 하기 전에는 대시 점프로 바뀌어 1.05~3.85m 앞에서 넘었다(dash.jumpFirstSeconds, dash.airArc)
+    expect(befores.filter((before) => clears(before, 'jumpFirst'))).toEqual([]);
   });
 
   it('땅에서 대시로 지나가도 걸리고, 뛰어서 줄기 위에 내려앉아도 걸린다', () => {
