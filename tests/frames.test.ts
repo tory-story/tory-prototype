@@ -574,17 +574,17 @@ describe('숨은 무기의 독니 공격 프레임', () => {
     expect(drawsFang({ ...frames, cutTail: false }, { manualTail: false, cuts: 1 })).toBe(false);
   });
 
-  it('일곱 장을 몸을 세워 입을 벌리고 거꾸로 돌아오는 차례로 넘기고, 차례의 길이가 동작의 길이와 같다', () => {
+  it('여덟 장을 몸을 세워 입을 벌리고 다문 뒤 2번 장을 거쳐 돌아오는 차례로 넘기고, 차례의 길이가 동작의 길이와 같다', () => {
     const fps = DEFAULTS.frames.fangFps;
-    expect([0, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85].map((t) => fangIndex(t, fps, 7))).toEqual([0, 1, 2, 3, 4, 5, 6, 3, 1]);
-    expect(fangIndex(0.95, fps, 7)).toBeNull();
-    expect(fangIndex(-0.1, fps, 7)).toBe(0);
+    expect([0, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85].map((t) => fangIndex(t, fps, 8))).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 1]);
+    expect(fangIndex(0.95, fps, 8)).toBeNull();
+    expect(fangIndex(-0.1, fps, 8)).toBe(0);
     // 장이 모자라면 자르는 선과 장이 어긋나므로 그리지 않는다
-    expect(fangIndex(0.3, fps, 6)).toBeNull();
+    expect(fangIndex(0.3, fps, 7)).toBeNull();
     expect(FANG_ORDER.length / fps).toBeCloseTo(playSeconds(MOVES[FANG_MOVE], DEFAULTS), 9);
     // 무는 판정은 입을 다 벌린 5~7번 장(차례의 다섯째~일곱째) 동안이다
     const [from, to] = MOVES[FANG_MOVE].strike;
-    expect([fangIndex(from + 0.01, fps, 7), fangIndex(to - 0.01, fps, 7)]).toEqual([4, 6]);
+    expect([fangIndex(from + 0.01, fps, 8), fangIndex(to - 0.01, fps, 8)]).toEqual([4, 6]);
   });
 
   it('첫 장은 걷기 1번 장과 같은 축척과 자리에 놓이고 같은 선으로 꼬리를 끊으며, 왼쪽을 물면 뒤집힌다', () => {
