@@ -870,7 +870,7 @@ export class Simulation {
   /** 꿈틀거림이 끝나면 meta를 고치고 timeline을 되돌린 뒤 방을 다시 만들어 마지막 저장 지점에 선다(PLAN 7.4) */
   private finishRewind(): void {
     this.sequence.stop();
-    rewindState(this.state, this.checkpoint, this.config.weapon.loseMostUsed);
+    rewindState(this.state, this.checkpoint, this.config.weapon.loseMostUsed, this.gateKeys());
     this.roadHealth = this.config.road.health;
     this.backToCheckpoint();
   }
@@ -962,11 +962,22 @@ export class Simulation {
     this.rebuildWorld(exit.arrive ?? next.spawn);
   }
 
+  /**
+   * 되돌릴 때에 아직 닫힌 가시덤불을 여는 무기. 회귀해도 잃지 않는다(state/rewind.ts). 덤불은 불로만 타므로(PLAN 2.10),
+   * 첫 전투에서 불 무기로 싸우다 져 그 무기를 잃으면 덤불 너머의 고리와 독니에 영영 가지 못했다(2026-12-14 사용자 지적).
+   * 저장한 뒤에 태운 덤불은 되돌리면 다시 닫히므로, 체크포인트의 timeline으로 본다.
+   */
+  private gateKeys(): string[] {
+    const opened = this.checkpoint.timeline.wallsOpened;
+    const closed = (this.roomData.vineWalls ?? []).some(({ id, burnOnly }) => burnOnly && !opened.includes(id));
+    return closed && this.config.weaponHeavy.flame ? ['heavy'] : [];
+  }
+
   /** 연출 중에 방을 옮기면, 남은 연출을 건너뛰고 회귀의 상태 부분만 마친다 */
   private settleRewind(): void {
     if (!this.sequence.active) return;
     this.sequence.stop();
-    rewindState(this.state, this.checkpoint, this.config.weapon.loseMostUsed);
+    rewindState(this.state, this.checkpoint, this.config.weapon.loseMostUsed, this.gateKeys());
   }
 
   /** 설정의 구간 수가 바뀌었으면 자른 횟수를 그대로 두고 남은 구간을 맞춘다 */

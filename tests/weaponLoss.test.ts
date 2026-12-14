@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import type { WeaponId } from '../src/config/weapons';
 import { initPhysics } from '../src/physics/world';
-import { GI_SECTION } from '../src/rooms/giSection';
+import { GI_SECTION, THORN_4 } from '../src/rooms/giSection';
 import type { RoomData } from '../src/rooms/rooms';
 import { LOST_ROOM, takeCheckpoint } from '../src/state/checkpoints';
 import { createGameState } from '../src/state/gameState';
@@ -93,9 +93,10 @@ describe('#8의 첫 전투', () => {
   }
 
   /** 무기를 달고 #8에서 싸우다 쓰러져 E 연타로 잘라 회귀한다. 회귀 직전에 센 횟수를 준다. */
-  function fightAndRewind(weapon: WeaponId | null, settings: Record<string, boolean | number> = {}) {
-    // 상대의 체력을 크게 해 이기지 않게 하고, 토리는 몇 대 맞으면 쓰러지게 한다
-    const run = new Duelist('B', AT_8, { 'duel.toriHealth': 30, 'foe1.maxHealth': 100000, ...settings }, { ...ARRIVED, weapon });
+  function fightAndRewind(weapon: WeaponId | null, settings: Record<string, boolean | number> = {}, burned = true) {
+    // 상대의 체력을 크게 해 이기지 않게 하고, 토리는 몇 대 맞으면 쓰러지게 한다. burned면 #4의 가시덤불을 이미 태웠다
+    const opened = burned ? { wallsOpened: [THORN_4] } : {};
+    const run = new Duelist('B', AT_8, { 'duel.toriHealth': 30, 'foe1.maxHealth': 100000, ...settings }, { ...ARRIVED, ...opened, weapon });
     run.until(() => run.duel.phase === 'fighting', DEFAULTS.duel.startSeconds + 1);
     attackUntilDown(run, 60);
     expect(run.duel.phase).toBe('downed');
@@ -112,6 +113,13 @@ describe('#8의 첫 전투', () => {
     expect(counted.hits.heavy).toBeGreaterThan(0);
     expect(run.sim.state).toMatchObject({ rewinds: 2, weapon: null, weaponsLost: ['heavy'], weaponHits: { hits: {} } });
     expect(run.sim.tori.weapon.id).toBeNull();
+  });
+
+  it('#4의 가시덤불을 태우기 전이면 불 무기로 싸우다 져도 잃지 않는다(덤불을 여는 열쇠라서)', () => {
+    const { run, counted } = fightAndRewind('heavy', {}, false);
+    expect(counted.hits.heavy).toBeGreaterThan(0);
+    expect(run.sim.state).toMatchObject({ rewinds: 2, weapon: 'heavy', weaponsLost: [] });
+    expect(run.sim.tori.weapon.id).toBe('heavy');
   });
 
   it('이기면 센 횟수를 비워, 이긴 뒤 길에서 회귀해도 잃는 무기가 없다', () => {

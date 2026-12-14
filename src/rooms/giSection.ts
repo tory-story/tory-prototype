@@ -670,12 +670,13 @@ const ROAD_TRAPS: readonly (readonly [id: string, x: number, near: number])[] = 
 ];
 
 /**
- * 길의 덩굴 덫(PLAN 2.3, 10절 묶음 타, 너). 한 자리에서 위로 말려 자란 식물 한 줄기다. #2의 덫은 처음(회귀 0번)에는 숨어 있다가
- * 그 자리에 들어서면 솟아 묶고, 회귀한 뒤에는 처음부터 보인다. 첫 절단은 #2의 덫과 바위에서만 일어난다(firstCut).
- * #7의 덫은 처음부터 보이고, 걸리면 2.5초 묶였다가 풀린다. 보스전의 덫은 묶음 하의 결투가 맡는다. 덫은 그림이 올 때까지 코드로 그린 식물이다.
+ * 길의 덩굴 덫(PLAN 2.3). 한 자리에서 위로 말려 자란 식물 한 줄기다. 모든 덫은 처음부터 보인다. #2의 덫은 첫 방문(회귀 0번)에
+ * 숨어 있다가 다가가면 끝이 나왔다 들어갔는데, 다른 덫은 처음부터 서 있어 따로 놀았다(2026-12-14 사용자 지시로 통일).
+ * #2의 덫은 오르막에 서서 보통 점프로는 넘지 못하므로, 보여도 첫 방문에는 묶이고 첫 절단은 그대로 일어난다(firstCut, tests/hazards.test.ts).
+ * 걸리면 2.5초 묶였다가 풀린다. 보스전의 덫은 결투가 맡는다. 덫은 그림이 올 때까지 코드로 그린 식물이다.
  */
 const TRAPS: readonly TrapData[] = [
-  { id: 'scene-2-trap', ...onGround(TRAP_2_X, 1329), ...TRAP_PLANT, visibleFrom: 1, firstCut: true },
+  { id: 'scene-2-trap', ...onGround(TRAP_2_X, 1329), ...TRAP_PLANT, firstCut: true },
   { id: 'scene-7-trap', ...onGround(TRAP_7_X, TRAP_7_Y), width: TRAP_PLANT.width, height: TRAP_7_HEIGHT },
   // 묶음 레-5에서 #6에서 #8까지의 길과 열쇠를 얻고 돌아가는 길에 더 놓은 덫(PLAN 2.10의 "덫은 길마다 더 놓는다"). 평지의 한 줄기라
   // 보통 점프로 넘는다. 오가는 길에 서 있어 돌아갈 때 다시 넘는다. 자리값이다

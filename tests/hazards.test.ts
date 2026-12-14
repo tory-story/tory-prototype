@@ -192,14 +192,13 @@ describe('#2의 첫 절단(회귀 0번)', () => {
     expect(surfacesAt(GI_SECTION.terrain, TRAP.x).some((top) => Math.abs(top - trap.root.y) < 1e-6)).toBe(true);
   });
 
-  it('덫은 숨어 있다가, 오르막을 걸어 오르면 묶이고 보이며, 연타하지 않으면 바위가 굴러와 깔린다', () => {
+  it('덫은 처음부터 보이고, 오르막을 걸어 오르면 묶이며, 연타하지 않으면 바위가 굴러와 깔린다', () => {
     const run = Run.firstVisit();
     const { hazards } = run.sim;
-    expect(hazards.traps[0].revealed).toBe(false);
+    expect(hazards.traps[0].revealed).toBe(true);
     expect(hazards.mashing).toBe(false);
     run.input.moveX = 1;
     expect(run.until(15, () => hazards.bound)).toBe(true);
-    expect(hazards.traps[0].revealed).toBe(true);
     // 묶인 순간부터 꼬리 위에 연타 표시가 뜬다(정리의 #2)
     expect(hazards.mashing).toBe(true);
     expect(hazards.gauge.value).toBe(0);
@@ -212,6 +211,20 @@ describe('#2의 첫 절단(회귀 0번)', () => {
     expect(run.until(5, () => hazards.pinnedBy !== null)).toBe(true);
     expect(run.events).toEqual(expect.arrayContaining(['trap-caught', 'boulder-roll', 'pinned']));
     expect(run.events).not.toContain('boulder-hit');
+  });
+
+  it('덫이 보여도 첫 방문에는 대시가 없어, 오르막의 어느 자리에서 점프를 끝까지 눌러 뛰어도 넘지 못하고 묶인다', () => {
+    const cleared: number[] = [];
+    for (let before = 3; before >= 0.3 - 1e-9; before -= 0.1) {
+      const run = Run.firstVisit();
+      run.input.moveX = 1;
+      if (!run.until(15, () => run.x >= TRAP.x - before || run.sim.hazards.bound)) continue;
+      run.input.pressed.jump = true;
+      run.input.held.jump = true;
+      const caught = run.until(3, () => run.sim.hazards.bound || run.x > TRAP_RIGHT + 0.5);
+      if (!caught || !run.sim.hazards.bound) cleared.push(Number(before.toFixed(1)));
+    }
+    expect(cleared).toEqual([]);
   });
 
   it('묶인 동안 E를 연타해 게이지를 채우면 바위가 닿기 전에 꼬리가 끊기고, #2의 입구로 회귀하며 가시가 둘 남는다', () => {
@@ -384,8 +397,12 @@ describe('#2의 첫 절단(회귀 0번)', () => {
 });
 
 describe('덫과 바위의 조짐(2026-12-14 팀 회의)', () => {
+  // 길의 덫은 모두 처음부터 보이게 바꿔(2026-12-14 사용자 지시) 숨은 덫이 없다. 들썩임은 데이터의 visibleFrom으로 다시 숨기면 쓰이므로,
+  // #2의 덫을 숨긴 방으로 잰다
+  const HIDDEN: RoomData = { ...GI_SECTION, traps: GI_SECTION.traps!.map((trap, i) => (i === 0 ? { ...trap, visibleFrom: 1 } : trap)) };
+
   it('숨은 덫은 묶기 전에 걸어서 0.5초 넘게 들썩이고, 들썩이기 시작할 때 한 번 소리를 낸다', () => {
-    const run = Run.firstVisit();
+    const run = Run.firstVisit(HIDDEN);
     const trap = run.sim.hazards.traps[0];
     run.input.moveX = 1;
     let stirred = 0;
@@ -403,7 +420,7 @@ describe('덫과 바위의 조짐(2026-12-14 팀 회의)', () => {
   it('들썩이는 거리를 0으로 하면(hazard.trapStirAhead) 들썩이지 않고 묶는다', () => {
     const config = cloneConfig(DEFAULTS);
     config.hazard.trapStirAhead = 0;
-    const run = Run.firstVisit(GI_SECTION, config);
+    const run = Run.firstVisit(HIDDEN, config);
     run.input.moveX = 1;
     expect(run.until(15, () => run.sim.hazards.traps[0].stirring || run.sim.hazards.bound)).toBe(true);
     expect(run.sim.hazards.bound).toBe(true);

@@ -11,12 +11,14 @@ export function canCut(state: GameState): boolean {
 /**
  * 회귀의 상태 부분. meta를 고친 뒤(남은 구간 -1, 회귀 횟수 +1) 체크포인트의 timeline을 복원한다.
  * loseWeapon(설정의 weapon.loseMostUsed)이 켜져 있으면 방금 전투에서 가장 많이 맞힌 무기를 잃는다(PLAN 11.10). 꺼져 있어도 센 횟수는 비운다.
+ * 다만 keys에 든 무기는 잃지 않는다. 되돌린 때에 아직 닫힌 길을 여는 무기라서, 잃으면 그 길이 영영 막힌다(sim/simulation.ts의 gateKeys).
  * 그 앞의 자르기와 꿈틀거림, 그 뒤의 방 다시 만들기는 sim/simulation.ts가 한다.
  */
-export function rewindState(state: GameState, checkpoint: Checkpoint, loseWeapon = false): void {
+export function rewindState(state: GameState, checkpoint: Checkpoint, loseWeapon = false, keys: readonly string[] = []): void {
   state.sectionsLeft = Math.max(0, state.sectionsLeft - 1);
   state.rewinds += 1;
-  const lost = loseWeapon ? mostUsedWeapon(state.weaponHits) : null;
+  const used = loseWeapon ? mostUsedWeapon(state.weaponHits) : null;
+  const lost = used !== null && !keys.includes(used) ? used : null;
   if (lost !== null && !state.weaponsLost.includes(lost)) state.weaponsLost = [...state.weaponsLost, lost];
   state.weaponHits = { duel: null, hits: {}, last: null };
   restoreCheckpoint(state, checkpoint);
