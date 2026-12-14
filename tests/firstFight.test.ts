@@ -49,6 +49,16 @@ function dashThrough(run: Duelist): void {
 }
 
 describe('#8의 첫 전투', () => {
+  it('상대를 맞혀 체력을 깎을 때마다 꼬리 게이지가 tailGauge.firstFight만큼 찬다(PLAN 6.2, 2026-12-15)', () => {
+    const run = fighting(new Duelist('B', AT_8, {}, ARRIVED));
+    run.foe.hurt(10, 0, run.center.x);
+    run.seconds(0.1);
+    expect(run.sim.state.gauge).toBeCloseTo(DEFAULTS.tailGauge.firstFight, 6);
+    run.foe.hurt(10, 0, run.center.x);
+    run.seconds(0.1);
+    expect(run.sim.state.gauge).toBeCloseTo(2 * DEFAULTS.tailGauge.firstFight, 6);
+  });
+
   it('돌진을 대시로 지나가면 맞지 않고, 상대가 벽에 닿아 설정값만큼 굳는다', () => {
     const run = fighting(new Duelist('B', AT_8, DASH_ONLY, ARRIVED));
     const side = Math.sign(run.foe.x - run.center.x);

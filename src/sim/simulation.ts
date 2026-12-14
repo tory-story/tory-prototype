@@ -942,14 +942,15 @@ export class Simulation {
   // ---- 자르기와 회귀 ----
 
   /**
-   * 꼬리 게이지(PLAN 6.2). 이번 스텝에 쓰러뜨린 경비 몬스터, 이긴 첫 전투, 부순 나무상자마다 정해진 양(config의 tailGauge)만큼 채우고,
-   * 다 차면 꺼진 불빛 하나를 켠다. 보스전은 이겨도 차지 않는다. 불빛이 켜지면 'light-on'을 알린다.
+   * 꼬리 게이지(PLAN 6.2). 이번 스텝에 공격이 경비 몬스터, 첫 전투 상대, 보스, 나무상자에 맞을 때마다 정해진 양(config의 tailGauge)만큼
+   * 채우고, 다 차면 꺼진 불빛 하나를 켠다. 불빛이 켜지면 'light-on'을 알린다. 2026-12-15 전에는 쓰러뜨리거나 이기거나 부술 때만 찼다.
+   * 나무상자는 한 번 맞으면 부서지므로 부서진 수가 맞힌 수다.
    */
   private chargeGauge(): void {
     const { tailGauge, tail } = this.config;
     let amount = 0;
-    for (const guard of this.room.guards.takeDowned()) amount += guard.armor === false ? tailGauge.smallGuard : tailGauge.bigGuard;
-    for (const duel of this.room.duels) if (duel.takeWon() && !duel.data.finale) amount += tailGauge.firstFight;
+    for (const guard of this.room.guards.takeHits()) amount += guard.armor === false ? tailGauge.smallGuard : tailGauge.bigGuard;
+    for (const duel of this.room.duels) amount += duel.takeHits() * (duel.data.finale ? tailGauge.boss : tailGauge.firstFight);
     amount += this.room.breakables.takeBroken() * tailGauge.crate;
     // 다 차면 넘친 양은 버리고 빈 게이지에서 다시 시작한다(PLAN 6.2의 "게이지는 빈다")
     if (fillGauge(this.state, amount, tail.sections)) this.events.push('light-on');

@@ -176,17 +176,17 @@ export class Guard {
 export class Guards {
   readonly list: readonly Guard[];
   private readonly emit: (event: GuardEvent) => void;
-  /** 이번 스텝에 쓰러진 몬스터. 꼬리 게이지를 채우려고 Simulation이 꺼낸다(takeDowned, PLAN 6.2). */
-  private downed: GuardData[] = [];
+  /** 지난번에 꺼낸 뒤 맞은 몬스터. 한 번 맞을 때마다 하나씩 들어간다. 꼬리 게이지를 채우려고 Simulation이 꺼낸다(takeHits, PLAN 6.2). */
+  private hits: GuardData[] = [];
 
   constructor(physics: PhysicsWorld, data: readonly GuardData[], state: GameState, emit: (event: GuardEvent) => void) {
     this.list = data.filter(({ id }) => !state.guardsDown.includes(id)).map((guard) => new Guard(physics, guard));
     this.emit = emit;
   }
 
-  /** 지난번에 꺼낸 뒤 쓰러진 몬스터를 꺼낸다 */
-  takeDowned(): GuardData[] {
-    return this.downed.splice(0);
+  /** 지난번에 꺼낸 뒤 맞은 몬스터를 맞은 횟수만큼 꺼낸다. 방어구에 튕긴 것은 들어가지 않는다 */
+  takeHits(): GuardData[] {
+    return this.hits.splice(0);
   }
 
   /**
@@ -271,10 +271,10 @@ export class Guards {
       return;
     }
     this.emit('guard-hit');
+    this.hits.push(guard.data);
     // 쓰러지면 벽이 사라진다
     if (guard.blocking) return;
     if (!state.guardsDown.includes(guard.data.id)) state.guardsDown.push(guard.data.id);
-    this.downed.push(guard.data);
     this.emit('guard-down');
   }
 }

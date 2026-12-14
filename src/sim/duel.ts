@@ -151,8 +151,8 @@ export class Duel {
   private retrying = false;
   /** 이번 스텝에 켜진 꼬리 불빛이 남았는지(자를 수 있는지) */
   private canCut = true;
-  /** 이겼는데 Simulation이 아직 꺼내지 않았는지. 첫 전투를 이기면 꼬리 게이지가 찬다(takeWon, PLAN 6.2). */
-  private wonPending = false;
+  /** Simulation이 아직 꺼내지 않은, 상대를 맞혀 체력을 깎은 횟수. 맞힐 때마다 꼬리 게이지가 찬다(takeHits, PLAN 6.2). */
+  private hitsPending = 0;
   /** 깐 덫에 붙이는 번호 */
   private snareCount = 0;
   /** 떨어뜨린 바위 조각에 붙이는 번호. 그림의 모양을 정한다. */
@@ -610,6 +610,7 @@ export class Duel {
       this.struckSeen = this.opponent.struck;
     }
     if (this.opponent.wounds !== this.woundsSeen) {
+      this.hitsPending += Math.max(0, this.opponent.wounds - this.woundsSeen);
       this.woundsSeen = this.opponent.wounds;
       this.emit('foe-hit');
     }
@@ -696,11 +697,11 @@ export class Duel {
     this.emit('tori-hurt');
   }
 
-  /** 지난번에 꺼낸 뒤 이겼으면 true를 주고 비운다 */
-  takeWon(): boolean {
-    const won = this.wonPending;
-    this.wonPending = false;
-    return won;
+  /** 지난번에 꺼낸 뒤 상대를 맞혀 체력을 깎은 횟수를 꺼낸다. 매달린 줄을 친 것과 독으로 깎인 것은 세지 않는다 */
+  takeHits(): number {
+    const hits = this.hitsPending;
+    this.hitsPending = 0;
+    return hits;
   }
 
   private win(state: GameState): void {
@@ -709,7 +710,6 @@ export class Duel {
     this.openWalls();
     for (const collider of this.vanishing) collider.setEnabled(true);
     if (!state.duelsWon.includes(this.data.id)) state.duelsWon.push(this.data.id);
-    this.wonPending = true;
     // 이긴 싸움에서 센 횟수는 비운다. 이긴 뒤 길에서 쓰러져 회귀했을 때 이긴 싸움의 무기를 잃지 않게 한다(PLAN 11.10)
     state.weaponHits = { duel: null, hits: {}, last: null };
     this.emit('won');

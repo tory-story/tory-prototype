@@ -301,6 +301,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     smallGuard: number;
     bigGuard: number;
     firstFight: number;
+    boss: number;
     crate: number;
   };
   key: {
@@ -861,13 +862,18 @@ export const DEFAULTS: GameConfig = {
     foeWornBelow: 2 / 3,
     foeBrokenBelow: 1 / 3,
   },
-  // 꼬리 게이지(PLAN 6.2). 적을 쓰러뜨리거나 나무상자를 부수면 이만큼 찬다(게이지 전체가 1). 다 차면 꺼진 꼬리 불빛 하나가 켜지고 빈다.
-  // 불빛이 다 켜져 있으면 차지 않는다. 확률로 주는 것은 없다. 모두 플레이테스트에서 맞출 자리값이다. 작은 경비 몬스터는 방어구가 없는
-  // 몬스터(rooms.ts의 GuardData.armor가 false)이고, 나머지 경비 몬스터가 큰 경비 몬스터다. 보스는 이겨도 차지 않는다
+  // 꼬리 게이지(PLAN 6.2). 공격이 적이나 나무상자에 한 번 맞을 때마다 이만큼 찬다(게이지 전체가 1, 2026-12-15 개발 담당 결정).
+  // 다 차면 꺼진 꼬리 불빛 하나가 켜지고 빈다. 불빛이 다 켜져 있으면 차지 않는다. 확률로 주는 것은 없다. 모두 플레이테스트에서 맞출 자리값이다.
+  // 작은 경비 몬스터는 방어구가 없는 몬스터(rooms.ts의 GuardData.armor가 false)이고, 나머지 경비 몬스터가 큰 경비 몬스터다.
+  // 방어구에 튕긴 타, 보스가 매달린 줄을 친 타, 독으로 깎인 체력은 세지 않는다. 2026-12-15 전에는 쓰러뜨리면 작은 몬스터 0.25,
+  // 큰 몬스터 0.5, 첫 전투를 이기면 1, 상자 0.2가 찼고 보스전은 차지 않았다. 맨꼬리로 이기는 데 드는 타 수(2026-12-15 측정:
+  // 작은 몬스터 1, 큰 몬스터 1은 6과 2는 3, 첫 전투 6, 보스 10)로 나눠 한 싸움에서 차는 양이 예전과 비슷하게 잡았다.
+  // 무기로 치면 타 수가 줄어 덜 찬다(첫 전투 3~6타, 보스 4~10타).
   tailGauge: {
     smallGuard: 0.25,
-    bigGuard: 0.5,
-    firstFight: 1,
+    bigGuard: 0.1,
+    firstFight: 0.17,
+    boss: 0.1,
     crate: 0.2,
   },
   // 열쇠와 열쇠 문(PLAN 2.4, 10절 묶음 파). 열쇠와 문의 자리는 방 데이터(rooms.ts의 keys, keyDoors)에 있다. 모두 자리값이다.
@@ -1442,10 +1448,11 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'crisis.dangerBelow': { label: '붉음이 짙어지는 체력 비율', min: 0, max: 1, step: 0.05 },
   'crisis.foeWornBelow': { label: '상대에 금 1단계 체력 비율', min: 0, max: 1, step: 0.01 },
   'crisis.foeBrokenBelow': { label: '상대에 금 2단계 체력 비율', min: 0, max: 1, step: 0.01 },
-  'tailGauge.smallGuard': { label: '작은 경비 몬스터로 차는 양', min: 0, max: 1, step: 0.05 },
-  'tailGauge.bigGuard': { label: '큰 경비 몬스터로 차는 양', min: 0, max: 1, step: 0.05 },
-  'tailGauge.firstFight': { label: '첫 전투를 이기면 차는 양', min: 0, max: 1, step: 0.05 },
-  'tailGauge.crate': { label: '나무상자로 차는 양', min: 0, max: 1, step: 0.05 },
+  'tailGauge.smallGuard': { label: '작은 경비 몬스터를 맞힐 때', min: 0, max: 1, step: 0.01 },
+  'tailGauge.bigGuard': { label: '큰 경비 몬스터를 맞힐 때', min: 0, max: 1, step: 0.01 },
+  'tailGauge.firstFight': { label: '첫 전투 상대를 맞힐 때', min: 0, max: 1, step: 0.01 },
+  'tailGauge.boss': { label: '보스를 맞힐 때', min: 0, max: 1, step: 0.01 },
+  'tailGauge.crate': { label: '나무상자를 맞힐 때', min: 0, max: 1, step: 0.01 },
   'ground.friction': { label: '물건의 바닥 마찰', min: 0, max: 2, step: 0.01 },
   'ground.slipperyAccel': { label: '미끄러운 바닥 가속 배율', min: 0.02, max: 1, step: 0.02 },
   'ground.slipperyDecel': { label: '미끄러운 바닥 감속 배율', min: 0.02, max: 1, step: 0.02 },

@@ -207,6 +207,8 @@ describe('경비 몬스터(묶음 거)', () => {
       const { hits, shoves } = fight(sim, guard);
       expect({ hits, shoves, down: sim.state.guardsDown }).toEqual({ hits: guard.id === GUARD_1.id ? 6 : 3, shoves: 0, down: [guard.id] });
       expect(guardIn(sim, guard.id).blocking).toBe(false);
+      // 꼬리 게이지는 맞힐 때마다 찬다(PLAN 6.2, 2026-12-15). 방어구에 튕긴 타는 세지 않는다
+      expect(sim.state.gauge).toBeCloseTo(hits * DEFAULTS.tailGauge.bigGuard, 6);
       // 쓰러진 자리를 걸어서 지나간다
       hold(sim, Math.round(2.5 / FIXED_DT), (input) => {
         input.moveX = -guard.facing;

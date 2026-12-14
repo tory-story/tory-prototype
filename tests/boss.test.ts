@@ -153,6 +153,13 @@ describe('#10의 보스전', () => {
     expect(health - run.foe.health).toBeCloseTo(10, 6);
   });
 
+  it('보스를 맞혀 체력을 깎을 때마다 꼬리 게이지가 tailGauge.boss만큼 찬다(PLAN 6.2, 2026-12-15)', () => {
+    const run = fighting(new Duelist('B', AT_10, { 'boss.measureMinSeconds': 20, 'boss.measureMaxSeconds': 20 }, ARRIVED));
+    run.foe.hurt(10, 0, run.center.x);
+    run.seconds(0.1);
+    expect(run.sim.state.gauge).toBeCloseTo(DEFAULTS.tailGauge.boss, 6);
+  });
+
   it('몰리지 않았을 때는 받는 피해가 줄어든다', () => {
     const run = fighting(new Duelist('B', AT_10, { 'boss.measureMinSeconds': 20, 'boss.measureMaxSeconds': 20 }, ARRIVED));
     expect(run.foe.cornered).toBe(false);

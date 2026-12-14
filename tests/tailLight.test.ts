@@ -12,7 +12,8 @@ import { wakeTotal } from '../src/state/rewind';
 beforeAll(() => initPhysics());
 
 /**
- * 꼬리 불빛과 꼬리 게이지(PLAN 6.2). 적을 쓰러뜨리거나 나무상자를 부수면 config의 tailGauge만큼 게이지가 차고, 다 차면 꺼진 불빛 하나가 켜진다.
+ * 꼬리 불빛과 꼬리 게이지(PLAN 6.2). 공격이 적이나 나무상자에 맞을 때마다 config의 tailGauge만큼 게이지가 차고, 다 차면 꺼진 불빛 하나가 켜진다.
+ * 큰 경비 몬스터, 첫 전투 상대, 보스를 맞힐 때 차는 것은 tests/guards.test.ts, firstFight.test.ts, boss.test.ts가 본다.
  * 불빛이 다 켜져 있으면 차지 않는다. 불빛과 게이지는 회귀해도 남는다.
  */
 const FULL = DEFAULTS.tail.sections;
@@ -67,7 +68,7 @@ describe('꼬리 게이지', () => {
     expect(sim.state).toMatchObject({ lights: 2, gauge: 0 });
   });
 
-  it('작은 경비 몬스터를 쓰러뜨리면 smallGuard만큼 찬다', () => {
+  it('작은 경비 몬스터를 맞히면(한 번에 쓰러진다) smallGuard만큼 찬다', () => {
     if (!SMALL) throw new Error('#1의 작은 경비 몬스터가 방 데이터에 없다');
     const front = SMALL.x + (SMALL.facing * SMALL.width) / 2;
     const sim = standAt({ x: front + SMALL.facing * 1.4, y: SMALL.y }, { rewinds: 1, lights: 1 }, { smallGuard: 0.4 });
