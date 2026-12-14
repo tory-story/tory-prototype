@@ -66,7 +66,9 @@ describe('장면 목록(방 5)', () => {
     const attack = { [LEARNED.attack]: true };
     const both = { ...attack, [LEARNED.dashJump]: true };
     expect(arrivalState(GI_SECTION, 1, FULL)).toEqual({ room: 5, checkpoints: [], talkedTo: [], duelsWon: [], keys: [], ...empty, rewinds: 0, sectionsLeft: FULL, memory: {} });
-    expect(arrivalState(GI_SECTION, 2, FULL)).toEqual({ room: 5, checkpoints: [2], talkedTo: [], duelsWon: [], keys: [], ...empty, rewinds: 0, sectionsLeft: FULL, memory: attack });
+    // #1의 작은 경비 몬스터(묶음 레-2)는 쓰러뜨리고 왔다
+    const pastOne = ['scene-1-guard'];
+    expect(arrivalState(GI_SECTION, 2, FULL)).toEqual({ room: 5, checkpoints: [2], talkedTo: [], duelsWon: [], keys: [], ...empty, guardsDown: pastOne, rewinds: 0, sectionsLeft: FULL, memory: attack });
     // #2의 끝에서 첫 절단으로 한 번 회귀한 뒤 #3에 온다(PLAN 2.8). #4의 문은 #4에 들어설 때는 아직 닫혀 있다. #3의 덩굴 벽은 열고 왔다(묶음 너).
     expect(arrivalState(GI_SECTION, 3, FULL)).toMatchObject({ wallsOpened: [] });
     expect(arrivalState(GI_SECTION, 4, FULL)).toEqual({
@@ -76,6 +78,7 @@ describe('장면 목록(방 5)', () => {
       duelsWon: [],
       keys: [],
       ...empty,
+      guardsDown: pastOne,
       wallsOpened: ['scene-3-wall'],
       rewinds: 1,
       sectionsLeft: FULL - 1,

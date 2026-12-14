@@ -24,14 +24,14 @@ const DOOR_OPEN: Partial<GameState> = { talkedTo: ['scene-4-boss'], wallsOpened:
  * 이것을 쓴다(known-issues 72번). 덫과 바위를 겪으며 처음부터 #4까지 가는 경로와 #9를 지나는 경로는 tests/hazards.test.ts가,
  * 경비 몬스터를 쓰러뜨리고 지나가는 경로는 tests/guards.test.ts가 본다. #3의 덩굴 벽은 남겨 두어, 처음부터 걷는 테스트가 쳐서 연다.
  */
-const PATH_ONLY: RoomData = { ...GI_SECTION, traps: [], boulders: [], launchers: [], guards: [] };
+const PATH_ONLY: RoomData = { ...GI_SECTION, traps: [], boulders: [], launchers: [], guards: [], pits: [] };
 
 /**
  * #8의 첫 전투와 #9 입구의 열쇠 문을 뺀 기 구간(묶음 파). 위층 왼쪽 끝 방과 위층 복도에서 길만 보는 테스트가 이것을 쓴다(known-issues 72번).
  * 결투가 시작되면 #8의 임시 발판이 사라지고, 열쇠 문은 열쇠 없이는 막혀 있어서다. 싸움과 문을 겪으며 가는 경로는 아래 "첫 전투와 열쇠"가 본다.
  * 경비 몬스터도 뺀다(묶음 거). #7의 덫과 #9의 바위, 덩굴을 쏘는 장치도 뺀다(묶음 너, tests/hazards.test.ts가 본다).
  */
-const WAY: RoomData = { ...GI_SECTION, duels: [], keyDoors: [], guards: [], traps: [], boulders: [], launchers: [] };
+const WAY: RoomData = { ...GI_SECTION, duels: [], keyDoors: [], guards: [], traps: [], boulders: [], launchers: [], pits: [] };
 
 /** 결투장 윗단의 오른쪽 끝. 여기서 결투장 바닥으로 2.9m 내려선다. */
 const STEP_EDGE = m(15317);
@@ -79,6 +79,30 @@ class Walker {
   }
 
   /**
+   * walk와 같은데, 땅에 선 채 0.2초 동안 0.1m도 나아가지 못하면 뛴다(#1의 턱, 묶음 레-2). 넘지 못하는 문과 벽 앞에서는 제자리에서 뛰기만 한다.
+   */
+  hop(dir: number, seconds: number, until: () => boolean): boolean {
+    this.input.moveX = dir;
+    let mark = this.center.x;
+    let since = 0;
+    for (let i = 0; i < Math.round(seconds / FIXED_DT); i += 1) {
+      this.input.held.jump = false;
+      since += 1;
+      if (Math.abs(this.center.x - mark) > 0.1) {
+        mark = this.center.x;
+        since = 0;
+      } else if (since > Math.round(0.2 / FIXED_DT) && this.sim.tori.grounded) {
+        this.input.pressed.jump = true;
+        this.input.held.jump = true;
+        since = 0;
+      }
+      this.sim.step(this.input);
+      if (until()) return true;
+    }
+    return false;
+  }
+
+  /**
    * 오른쪽으로 걸어 #3의 덩굴 벽 앞에 서서, 열릴 때까지 0.25초마다 꼬리 공격을 누른다(묶음 너). 열었으면 참이다.
    * 벽에 막히면 몸통 중심이 벽면에서 0.71m 앞에 선다. 벽 앞에 다가서지 못하거나 seconds 안에 열리지 않으면 거짓이다.
    */
@@ -86,7 +110,7 @@ class Walker {
     const wall = this.sim.breakables.walls.find(({ data }) => data.id === 'scene-3-wall');
     if (!wall) return false;
     const face = wall.data.x - wall.data.width / 2;
-    if (!this.walk(1, seconds, () => this.center.x >= face - 0.8)) return false;
+    if (!this.hop(1, seconds, () => this.center.x >= face - 0.8)) return false;
     this.input.moveX = 0;
     for (let i = 0; i < Math.round(10 / FIXED_DT); i += 1) {
       this.input.pressed.attack = i % 15 === 0;
@@ -183,7 +207,7 @@ describe('기 구간(방 5)', () => {
 
   it('정해 둔 입력으로 마을을 지나 다리 복도의 들머리에 닿는다', () => {
     const run = new Walker(PATH_ONLY);
-    expect(run.walk(1, 30, () => run.center.x >= m(-1600))).toBe(true);
+    expect(run.hop(1, 30, () => run.center.x >= m(-1600))).toBe(true);
     // 오르막 끝(피그마 690)과 다리 복도 바닥(669) 높이에 서 있다
     expect(run.center.y).toBeLessThan(m(690));
   });

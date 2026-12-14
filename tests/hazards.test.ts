@@ -688,8 +688,9 @@ describe('대시 점프로 넘지 말아야 할 것', () => {
 const PATH_ONLY: RoomData = { ...GI_SECTION, traps: [], boulders: [] };
 
 describe('처음부터 #4까지', () => {
-  it('시작 자리에서 걸어 #2에서 첫 절단을 겪고, 회귀한 뒤 대시 점프로 덫과 바위를 넘어 #4의 문 앞에 닿는다', () => {
-    const run = new Run(GI_SECTION);
+  it('#2의 입구에서 걸어 첫 절단을 겪고, 회귀한 뒤 대시 점프로 덫과 바위를 넘어 #4의 문 앞에 닿는다', () => {
+    // #1의 턱과 작은 경비 몬스터, #3의 가시 띠(묶음 레-2)는 tests/level.test.ts가 본다. 여기서는 #2의 덫과 바위만 겪는다
+    const run = new Run({ ...GI_SECTION, pits: [], spawn: { x: SCENE_2.entry.x - 1.5, y: SCENE_2.entry.y - 0.8 } });
     run.input.moveX = 1;
     expect(run.until(40, () => run.sim.hazards.bound)).toBe(true);
     expect(run.sim.state.checkpoints).toEqual([2]);

@@ -25,6 +25,15 @@ const TRAP = GI_SECTION.traps!.find(({ id }) => id === 'scene-2-trap')!;
 const TRAP_RIGHT = TRAP.x + TRAP.width / 2;
 const FRIEND = GI_SECTION.talkers.find(({ id }) => id === 'scene-1-friend')!;
 const [CRATE_1, CRATE_2] = GI_SECTION.crates!;
+/**
+ * #1의 턱(임시 블록)과 작은 경비 몬스터를 뺀 기 구간(묶음 레-2). 안내만 보는 테스트가 턱에 막히거나 밀치기에 맞지 않게 한다.
+ * 턱과 몬스터를 겪으며 #1을 지나는 것은 tests/level.test.ts가 본다.
+ */
+const PLAIN: RoomData = {
+  ...GI_SECTION,
+  terrain: GI_SECTION.terrain.filter(({ look, points }) => !(look === 'temporary' && points[0].x < FRIEND.x)),
+  guards: GI_SECTION.guards!.filter(({ id }) => id !== 'scene-1-guard'),
+};
 /** 첫 회귀를 마친 상태. #2의 입구를 지나 저장했고 가시가 둘이다. */
 const AFTER_FIRST_CUT: Partial<GameState> = { rewinds: 1, sectionsLeft: FULL - 1, checkpoints: [2] };
 const { hint } = DEFAULTS;
@@ -38,14 +47,14 @@ class Run {
   readonly input = createInputState();
   readonly events: SimEvent[] = [];
 
-  constructor(room: RoomData = GI_SECTION, initial: Partial<GameState> = {}, config: GameConfig = cloneConfig(DEFAULTS)) {
+  constructor(room: RoomData = PLAIN, initial: Partial<GameState> = {}, config: GameConfig = cloneConfig(DEFAULTS)) {
     this.sim = new Simulation(config, room, 'B', initial);
   }
 
   /** 땅 위의 점(ground)에 선다. 몸통 중심이 땅 위 0.5m다. */
   static on(ground: Point, initial: Partial<GameState> = {}, config = cloneConfig(DEFAULTS)): Run {
-    const run = new Run(GI_SECTION, initial, config);
-    run.sim.enterRoom(GI_SECTION, { x: ground.x, y: ground.y - 0.5 });
+    const run = new Run(PLAIN, initial, config);
+    run.sim.enterRoom(PLAIN, { x: ground.x, y: ground.y - 0.5 });
     return run;
   }
 

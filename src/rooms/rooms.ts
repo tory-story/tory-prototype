@@ -407,6 +407,11 @@ export interface VineWallData {
  */
 export interface PitData extends AreaData {
   id: string;
+  /**
+   * 땅 위에 세운 가시 띠인지. 그림에 없는 구멍을 낼 수 없는 자리(#3의 다리, known-issues 40번)에서 틈 대신 쓴다. 켜면 네모의 아래 끝을
+   * 땅 윗면 조금 밑에 두고 위 끝을 걷는 몸통보다 높게 잡아, 뛰어 넘지 않고 걸어 들어가면 빠진 것과 같다. 그림은 검게 칠하지 않고 가시만 세운다.
+   */
+  spikes?: boolean;
 }
 
 /**

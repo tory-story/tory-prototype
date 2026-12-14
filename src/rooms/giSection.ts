@@ -16,6 +16,7 @@ import type {
   TrapData,
   BoulderData,
   WeaponData,
+  PitData,
   LauncherData,
   VineWallData,
   CrateData,
@@ -23,6 +24,7 @@ import type {
 } from './rooms';
 import { surfacesAt } from './mapSheet';
 import type { PacePoint } from './pace';
+import { SPIKE_SINK } from './pits';
 
 /**
  * 기 구간(방 5, PLAN 9.1, 10절 묶음 가-1, 가-2a, 가-2b 1부). 디자인 담당이 피그마에 그린 맵이고, 주소에 방이 없으면 여는 방이다.
@@ -247,9 +249,19 @@ const FAR_WEST_RAMP: readonly (readonly [number, number])[] = [
 /** 첫 전투(#8)의 결투 이름. 상태의 duelsWon에 이 이름으로 적힌다. */
 const DUEL_8 = 'scene-8-duel';
 
+/**
+ * #1의 뛰어넘는 턱(PLAN 2.10의 방마다 맡는 장치, 묶음 레-2). 시작 자리에서 1.7m 앞, 친구 인물 앞에 놓은 임시 블록이라
+ * 걷기, 점프, 꼬리 공격(인물, 나무상자, 작은 경비 몬스터)의 차례가 된다. 높이 0.8m(120px)는
+ * 걸어 오르는 턱(torso.stepHeight)보다 높고 보통 점프(1.33m)보다 0.2m 넘게 낮다. 폭은 1.2m다. 자리값이다.
+ */
+const VILLAGE_LEDGE = { left: -7380, right: -7200, height: 120 };
+/** 마을 첫째 장의 바닥 선 */
+const VILLAGE_FLOOR = 1813;
+
 const TERRAIN: readonly TerrainData[] = [
   // 마을 첫째 장. 맨 아래 검은 띠의 윗변이다.
-  ...floor([[-7939, 1813], [-5150, 1813]], 2013, 'picture'),
+  ...floor([[-7939, VILLAGE_FLOOR], [-5150, VILLAGE_FLOOR]], 2013, 'picture'),
+  block(VILLAGE_LEDGE.left, VILLAGE_LEDGE.right, VILLAGE_FLOOR - VILLAGE_LEDGE.height, VILLAGE_FLOOR, 'added'),
   // 마을 두 장은 바닥 선이 0.87m 어긋나게 그려져 있어 이음매에 걸어서 오르는 짧은 오르막(약 18도)을 놓는다
   ...floor([[-5150, 1813], [-4741, 1678]], 2013, 'added'),
   // 마을 둘째 장의 오르막(10~35도). 보랏빛 길의 윗변이다. -2341부터 오른쪽은 2026-12-04에 배경 위에 충돌 선을 겹쳐 찍어(npm run ground)
@@ -526,7 +538,17 @@ function smallGuard(rung: number): GuardData {
   const inset = (SMALL_GUARD.width / 2 + 0.1) * FIGMA_PER_M;
   return { id: `scene-4-guard-${rung}`, ...at(onLeftColumn ? left + inset : right - inset, top), ...SMALL_GUARD, facing: onLeftColumn ? 1 : -1 };
 }
+/** 땅 위(피그마 x, 바닥 높이 near 근처)에 선 작은 경비 몬스터. facing은 보는 쪽이다(오는 토리 쪽). 장면 번호를 적지 않아 밀려도 입구로 가지 않는다. */
+function smallGuardOn(id: string, x: number, near: number, facing: 1 | -1): GuardData {
+  return { id, ...onGround(x, near), ...SMALL_GUARD, facing };
+}
+/**
+ * #1의 작은 경비 몬스터(PLAN 2.10, 묶음 레-2). 나무상자 다음, 마을 첫째 장의 오른쪽 끝 바닥에 서서 오는 토리를 본다. 맨꼬리 한 번에
+ * 쓰러져, 친구 인물에게 배운 꼬리 공격을 상자 다음에 적에게 써 보게 한다. 자리값이다.
+ */
+const VILLAGE_GUARD_X = -5350;
 const GUARDS: readonly GuardData[] = [
+  smallGuardOn('scene-1-guard', VILLAGE_GUARD_X, VILLAGE_FLOOR, -1),
   smallGuard(3),
   smallGuard(6),
   smallGuard(9),
@@ -667,12 +689,12 @@ const VINE_WALLS: readonly VineWallData[] = [
 
 /**
  * #1의 나무상자 둘(PLAN 2.7, 2.8, 10절 묶음 너). 정리는 마을 첫 그림의 65~84%와 오른쪽 끝이다. 오른쪽 끝(-4794)은 다음 그림으로
- * 오르는 비탈이라, 평지 위의 65%(-5900)와 84%(-5300)에 둔다. 꼬리로 한 번 치면 부서지고, 길을 막지 않는다(토리가 지나간다).
+ * 오르는 비탈이라 평지 위에 둔다. 묶음 레-2에서 턱(VILLAGE_LEDGE)과 작은 경비 몬스터 사이로 당겨 -6100과 -5750에 둔다. 꼬리로 한 번 치면 부서지고, 길을 막지 않는다(토리가 지나간다).
  * 부서진 것은 저장하지 않아서, 회귀하거나 #2의 입구로 돌아가 방을 다시 만들면 제자리에 있다. 자리와 크기는 자리값이다.
  */
 const CRATES: readonly CrateData[] = [
-  { id: 'scene-1-crate-1', ...onGround(-5900, 1813), size: 0.6 },
-  { id: 'scene-1-crate-2', ...onGround(-5300, 1813), size: 0.6 },
+  { id: 'scene-1-crate-1', ...onGround(-6100, VILLAGE_FLOOR), size: 0.6 },
+  { id: 'scene-1-crate-2', ...onGround(-5750, VILLAGE_FLOOR), size: 0.6 },
 ];
 
 /**
@@ -683,6 +705,25 @@ const LESSONS: LessonsData = {
   attack: { talker: 'scene-1-friend', crates: CRATES.map(({ id }) => id) },
   dash: { trap: 'scene-2-trap', boulder: 'scene-2-boulder', scene: 2, doneX: m(-1830) },
 };
+
+/**
+ * #3의 가시 띠 둘(PLAN 2.10의 #3, 묶음 레-2). 다리 그림은 끊겨 있지 않아 그림에 없는 구멍을 내지 않고(known-issues 40번), 다리 위에
+ * 구덩이와 같은 규칙의 가시 띠를 세운다. 걸어 들어가면 마지막으로 디딘 자리로 돌아가고 길의 체력이 한 칸 깎인다.
+ * 첫째(1.6m)는 보통 점프로 넘고, 둘째(4.0m)는 보통 점프의 거리(3.4~3.7m)보다 넓고 대시 점프의 거리(5.6m)보다 좁아 대시 점프로만 넘는다.
+ * 2026-12-14에 재니 둘째는 띠 앞 0.25~1.3m에서 대시 점프하면 넘고, 보통 점프로는 어디서 뛰어도 빠졌다. 4.4m로 두었을 때는 대시 점프로
+ * 넘는 자리가 0.25~1.0m뿐이었다. 둘 사이의 디딜 자리는 3.0m다. 둘째 띠를 넘으면 덩굴 벽(850) 앞에 내려선다. 다리 가운데를 끊는 그림을 디자인 담당이 주면 진짜 구덩이로 바꾼다.
+ * 네모의 위 끝은 바닥에서 0.7m 위라, 걷는 몸통 중심(바닥 위 약 0.5m)은 걸리고 뛰어 넘는 몸통은 걸리지 않는다. 자리는 자리값이다.
+ */
+const BRIDGE_FLOOR = 669;
+const SPIKE_TOP = 0.7;
+function spikeStrip(id: string, left: number, right: number, ground: number): PitData {
+  return { id, x: m(left), y: m(ground) - SPIKE_TOP, width: m(right - left), height: SPIKE_TOP + SPIKE_SINK, spikes: true };
+}
+const BRIDGE_SPIKES = { short: [-880, -640], long: [-190, 410] } as const;
+const PITS: readonly PitData[] = [
+  spikeStrip('scene-3-spikes-1', ...BRIDGE_SPIKES.short, BRIDGE_FLOOR),
+  spikeStrip('scene-3-spikes-2', ...BRIDGE_SPIKES.long, BRIDGE_FLOOR),
+];
 
 /**
  * 장면이 끊기는 선(PLAN 10절 묶음 차, 2.9). 디자인 담당이 짚은 자리는 다리 그림(gi-hall-1)의 양쪽 끝이다. 왼쪽 끝은 마을 둘째 그림과
@@ -778,6 +819,9 @@ const EXITS: readonly ExitData[] = [{ x: m(17704), y: m(ARENA_FLOOR), width: 1, 
  */
 const PATH_PX: readonly (readonly [x: number, y: number, scene: number, act?: string])[] = [
   [-7639, 1813, 1],
+  [-7440, 1813, 1],
+  [-7290, 1693, 1, 'ledge'],
+  [-7140, 1813, 1],
   [-5150, 1813, 1],
   [-4741, 1678, 2],
   [-3091, 1318, 2],
@@ -833,6 +877,7 @@ export const GI_SECTION: RoomData = {
   launchers: LAUNCHERS,
   vineWalls: VINE_WALLS,
   crates: CRATES,
+  pits: PITS,
   lessons: LESSONS,
   keys: KEYS,
   keyDoors: KEY_DOORS,

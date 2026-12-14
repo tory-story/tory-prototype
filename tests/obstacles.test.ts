@@ -461,8 +461,8 @@ describe('#9 지나가기', () => {
 describe('#3의 덩굴 벽', () => {
   const wall = byId(GI_SECTION.vineWalls, 'scene-3-wall');
   const face = wall.x - wall.width / 2;
-  /** 다리 위, 벽 앞 4m */
-  const start = { x: face - 4, y: m(669) };
+  /** 다리 위, 벽 앞 2.4m. 그보다 왼쪽은 #3의 긴 가시 띠다(묶음 레-2) */
+  const start = { x: face - 2.4, y: m(669) };
 
   it('다리 오른쪽 끝의 장면 전환 선(1242) 앞, 토리 앞에 그린 검은 둔덕이 솟기 시작하는 자리에 서 있고, 대시 점프로 넘지 못할 만큼 높다', () => {
     expect(wall.x).toBeGreaterThan(m(766));
@@ -532,8 +532,8 @@ describe('#1의 나무상자', () => {
   const crates = GI_SECTION.crates ?? [];
   const floor = m(1813);
 
-  it('마을 첫 그림의 평지(65%와 84%)에 둘이 있고, 길을 막지 않는다', () => {
-    expect(crates.map(({ x }) => x)).toEqual([m(-5900), m(-5300)]);
+  it('마을 첫 그림의 평지에 둘이 있고(묶음 레-2에서 턱과 작은 경비 몬스터 사이로 당김), 길을 막지 않는다', () => {
+    expect(crates.map(({ x }) => x)).toEqual([m(-6100), m(-5750)]);
     for (const crate of crates) {
       expect(crate.y).toBeCloseTo(floor, 6);
       expect(sceneAt(GI_SECTION, { x: crate.x, y: crate.y - 0.5 })?.number).toBe(1);

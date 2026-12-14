@@ -432,8 +432,8 @@ describe('#4의 작은 경비 몬스터 셋(2026-12-08)', () => {
     }
     expect(guardIn(sim, GUARD_1.id).armored(DEFAULTS)).toBe(true);
     // 장면 건너뛰기로 #5부터 오면 셋을 쓰러뜨리고 숨은 무기를 얻은 것으로 본다
-    expect(arrivalState(GI_SECTION, 5, FULL)?.guardsDown).toEqual(small.map(({ id }) => id));
-    expect(arrivalState(GI_SECTION, 4, FULL)?.guardsDown).toEqual([]);
+    expect(arrivalState(GI_SECTION, 5, FULL)?.guardsDown).toEqual(['scene-1-guard', ...small.map(({ id }) => id)]);
+    expect(arrivalState(GI_SECTION, 4, FULL)?.guardsDown).toEqual(['scene-1-guard']);
   });
 
   for (const guard of small) {

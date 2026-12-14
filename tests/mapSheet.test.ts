@@ -187,7 +187,9 @@ describe('순간이동', () => {
       const config = cloneConfig(DEFAULTS);
       // 결투는 이긴 것으로, 경비 몬스터는 쓰러뜨린 것으로 두어 상대가 끼어들지 않게 한다. 결투장 벽은 standSpot이 비킨다(아래 테스트).
       // 경비 몬스터의 벽과 #3의 덩굴 벽은 방 데이터의 땅이 아니라서 standSpot이 비키지 않는다(묶음 거, 너). 덩굴 벽은 연 것으로 둔다.
-      const sim = new Simulation(config, data, 'B', {
+      // 구덩이와 가시 띠(묶음 레)는 뺀다. 그 위를 누르면 마지막으로 디딘 자리로 돌아간다
+      const plain: RoomData = { ...data, pits: [] };
+      const sim = new Simulation(config, plain, 'B', {
         duelsWon: data.duels.map(({ id }) => id),
         guardsDown: (data.guards ?? []).map(({ id }) => id),
         wallsOpened: (data.vineWalls ?? []).map(({ id }) => id),
@@ -200,7 +202,7 @@ describe('순간이동', () => {
         const spot = standSpot(data, at, BODY);
         if (!spot) continue;
         placed += 1;
-        sim.enterRoom(data, { x: spot.x, y: spot.y - lift });
+        sim.enterRoom(plain, { x: spot.x, y: spot.y - lift });
         for (let i = 0; i < Math.round(1 / FIXED_DT); i += 1) sim.step(input);
         const { x, y } = sim.tori.position;
         const [dx, dy] = [x - spot.x, y - (spot.y - lift)];
