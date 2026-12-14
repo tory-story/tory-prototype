@@ -9,7 +9,7 @@ export interface TailStatus {
   gauge: number;
   /** 남은 체력 비율(0~1). 체력이 없으면(길의 체력을 끈 채 길에 있으면) null이고 칸을 숨긴다. */
   health: number | null;
-  /** 체력 칸 수. 길의 체력(road.health)이다. 싸움의 체력도 같은 칸 수로 나눠 보인다. */
+  /** 길의 체력(road.health). 0 이하면 체력 막대를 숨긴다. */
   cells: number;
   /**
    * 자르고 나서 지난 시간(초)과 화면이 다 깜깜해지는 때(Simulation.tailCut). 자른 뒤 회귀하기 전이 아니면 null이다.
@@ -73,14 +73,16 @@ function svg<K extends keyof SVGElementTagNameMap>(name: K, attributes: Record<s
 
 /**
  * 왼쪽 위의 꼬리 그림과 체력 칸(PLAN 6.2, 6.3). 꼬리 그림은 코드로 그린 SVG이고, 가시 셋의 불빛이 토리의 꼬리 가시와 같은 수만큼 켜진다.
- * 꼬리 게이지는 다음에 켜질 불빛(몸 쪽부터 켜진 불빛 바로 다음)이 아래부터 차오르는 모습으로 보인다. 체력 칸은 그 오른쪽에 한 줄로 놓인다.
+ * 꼬리 게이지는 다음에 켜질 불빛(몸 쪽부터 켜진 불빛 바로 다음)이 아래부터 차오르는 모습으로 보인다. 체력은 그 오른쪽의 빨간 막대다
+ * (2026-12-15 사용자 결정. 그 전의 크림색 칸은 체력으로 읽히지 않았다).
  * 디자인 담당이 그림을 주면 꼬리 그림을 그 그림으로 바꾼다(PLAN 11절).
  */
 export class TailHud {
   readonly root = element('div', 'tail-hud');
   private readonly lights: { glow: SVGCircleElement; core: SVGCircleElement; off: SVGCircleElement; fill: SVGRectElement }[] = [];
-  private readonly cellRow = element('div', 'health-cells');
-  private cells: HTMLElement[] = [];
+  private readonly bar = element('div', 'health-bar');
+  private readonly barLost = element('span', 'health-bar-lost');
+  private readonly barFill = element('span', 'health-bar-fill');
   private shown = '';
   private readonly picture: SVGSVGElement;
   /** 끊겨 떨어지는 꼬리 끝 */
@@ -131,7 +133,8 @@ export class TailHud {
       picture.append(group);
       this.lights.push({ glow: halo, core, off, fill });
     });
-    this.root.append(picture, this.cellRow);
+    this.bar.append(this.barLost, this.barFill);
+    this.root.append(picture, this.bar);
   }
 
   /** 프레임마다 불러도 바뀔 때만 고친다 */
@@ -163,7 +166,7 @@ export class TailHud {
       light.fill.setAttribute('y', String(-LIGHT.rise + 2 + LIGHT.r - height));
       light.fill.style.display = level > 0 ? '' : 'none';
     });
-    this.showCells(status);
+    this.showBar(status);
   }
 
   /**
@@ -196,22 +199,14 @@ export class TailHud {
     this.picture.style.transform = scale > 1.0001 ? `scale(${scale.toFixed(4)})` : '';
   }
 
-  private showCells({ health, cells }: TailStatus): void {
-    this.cellRow.hidden = health === null || cells <= 0;
+  /**
+   * 체력 막대. 남은 비율만큼 빨갛게 찬다. 길과 싸움 모두 같은 막대다. 방금 깎인 만큼은 밝게 잠깐 남았다가 줄어든다(CSS의 transition).
+   */
+  private showBar({ health, cells }: TailStatus): void {
+    this.bar.hidden = health === null || cells <= 0;
     if (health === null || cells <= 0) return;
-    while (this.cells.length < cells) {
-      const cell = element('span', 'health-cell');
-      cell.append(element('span', 'health-cell-fill'));
-      this.cells.push(cell);
-      this.cellRow.append(cell);
-    }
-    while (this.cells.length > cells) this.cells.pop()?.remove();
-    // 길의 체력은 칸 하나가 한 번 맞는 양이다. 싸움의 체력은 같은 칸 수로 나눠, 깎인 칸은 남은 만큼만 찬다
-    const filled = health * cells;
-    this.cells.forEach((cell, i) => {
-      const part = Math.max(0, Math.min(1, filled - i));
-      (cell.firstElementChild as HTMLElement).style.height = `${Math.round(part * 1000) / 10}%`;
-      cell.classList.toggle('empty', part <= 0);
-    });
+    const width = `${Math.round(Math.max(0, Math.min(1, health)) * 1000) / 10}%`;
+    this.barFill.style.width = width;
+    this.barLost.style.width = width;
   }
 }

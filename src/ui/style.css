@@ -366,33 +366,38 @@ kbd {
   transform-origin: 0 0;
 }
 
-.health-cells {
-  display: flex;
-  gap: 4px;
+.health-bar {
+  position: relative;
+  width: 150px;
+  height: 12px;
   margin-top: 14px;
+  overflow: hidden;
+  border: 2px solid #1a0d0c;
+  border-radius: 3px;
+  background: rgb(30 12 12 / 70%);
 }
 
-.health-cells[hidden] {
+.health-bar[hidden] {
   display: none;
 }
 
-.health-cell {
-  position: relative;
-  width: 12px;
-  height: 18px;
-  overflow: hidden;
-  border: 2px solid #1d1b16;
-  border-radius: 3px;
-  background: rgb(20 24 29 / 55%);
-}
-
-.health-cell-fill {
+/* 체력 막대(2026-12-15 사용자 결정, 빨간 이어진 막대). 방금 깎인 만큼은 밝게 0.35초 남았다가 줄어든다 */
+.health-bar-fill,
+.health-bar-lost {
   position: absolute;
-  right: 0;
+  top: 0;
   bottom: 0;
   left: 0;
-  background: #f1e9d2;
-  transition: height 0.15s ease-out;
+}
+
+.health-bar-lost {
+  background: #ffe1c8;
+  transition: width 0.3s ease-in 0.35s;
+}
+
+.health-bar-fill {
+  background: linear-gradient(#f0675c 0 35%, #d23a30 35% 100%);
+  transition: width 0.1s ease-out;
 }
 
 /* 토리의 위기 표현(PLAN 2.3, 6.3). 체력이 거의 다 깎이면 화면 가장자리가 붉어진다. 1단계(crisis.warnBelow 아래)는 모서리의 불투명도가 약 0.35,
