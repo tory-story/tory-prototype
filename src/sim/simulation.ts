@@ -691,11 +691,19 @@ export class Simulation {
     return { x: x + local.x * cos - local.y * sin, y: y + local.x * sin + local.y * cos };
   }
 
-  /** (x, y)에서 아래로 maxDistance까지 디딜 바닥을 찾아 그 y를 준다. 다리 그림이 쓴다. */
+  /**
+   * (x, y)에서 아래로 maxDistance까지 디딜 바닥을 찾아 그 y를 준다. 토리 그림(다리와 프레임을 땅에 붙이는 계산)만 쓴다.
+   * 그림은 프레임 사이로 보간한 자리에 그리므로, 움직이는 물체(리프트)에 닿으면 이번 스텝의 자리가 아니라 그려지는 자리의 높이를 준다.
+   * 이번 스텝의 자리를 주었더니 리프트가 움직이는 동안 그려진 발과 바닥의 차이가 프레임마다 0~5cm로 바뀌어,
+   * 발을 바닥에 붙이는 계산이 토리를 오르내려 덜덜 떨렸다(2026-12-15 사용자 지적, known-issues 124번).
+   */
   groundBelow(x: number, y: number, maxDistance: number): number | null {
     const ray = new RAPIER.Ray({ x, y }, { x: 0, y: 1 });
     const hit = this.world.castRay(ray, maxDistance, true, undefined, groundProbeGroups());
-    return hit ? y + hit.timeOfImpact : null;
+    if (!hit) return null;
+    const body = hit.collider.parent();
+    const drawn = body ? this.poseOf(body).y - body.translation().y : 0;
+    return y + hit.timeOfImpact + drawn;
   }
 
   // ---- 대화하는 인물 ----

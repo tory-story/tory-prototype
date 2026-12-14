@@ -290,6 +290,31 @@ describe('기 구간(방 5)', () => {
     expect(run.center.y).toBeGreaterThan(m(-1889) - 1);
   });
 
+  it('리프트로 오르내리는 동안 그림이 재는 바닥은 프레임마다 그려진 발과 판의 높이에 있다(덜덜 떨리지 않는다)', () => {
+    // 144Hz 화면처럼 고정 스텝보다 짧은 프레임으로 진행해, 스텝 사이로 보간한 그림의 자리에서 잰다(known-issues 124번)
+    const run = new Walker({ ...WAY, spawn: { x: (LIFT.left + LIFT.right) / 2, y: LIFT.low - 0.6 } });
+    const lift = run.sim.lifts.items[0];
+    let frames = 0;
+    let worst = 0;
+    for (let i = 0; i < 144 * 14; i += 1) {
+      run.sim.advance(1 / 144, run.input);
+      if (i === 144 * 7) {
+        // 위에서 오른쪽 입구로 내렸다가 다시 올라서 내려간다
+        expect(walkTo(run, ENTRANCE_X)).toBe(true);
+        expect(walkTo(run, (LIFT.left + LIFT.right) / 2)).toBe(true);
+      }
+      if (!lift.moving) continue;
+      const { torso } = run.sim.toriLook();
+      const feet = torso.y + run.sim.tori.standDistance;
+      const plate = run.sim.poseOf(lift.body).y - LIFT.thickness / 2;
+      const ground = run.sim.groundBelow(torso.x, torso.y, 2);
+      frames += 1;
+      worst = Math.max(worst, Math.abs((ground ?? Infinity) - feet), Math.abs(plate - feet));
+    }
+    expect(frames).toBeGreaterThan(144 * 8);
+    expect(worst).toBeLessThan(0.002);
+  });
+
   it('입구 층의 승강장에 서면 리프트가 올라오고, 올라서면 긴 발판으로 내려간다', () => {
     const run = new Walker({ ...WAY, spawn: { x: m(7000), y: m(-1889) - 0.5 } });
     const lift = run.sim.lifts.items[0];
