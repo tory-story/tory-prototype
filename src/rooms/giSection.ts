@@ -608,6 +608,8 @@ const VILLAGE_GUARD_X = -5350;
 const GUARDS: readonly GuardData[] = [
   smallGuardOn('scene-1-guard', VILLAGE_GUARD_X, VILLAGE_FLOOR, -1),
   ...LOOP_GUARD_RUNGS.map(loopGuard),
+  // 위층 왼쪽 방의 지붕(묶음 레-5). 계단을 올라 지붕에 선 토리를 본다. #7과 #8 사이의 빈 걸음을 나눈다. 자리값이다
+  smallGuardOn('scene-8-guard-roof', 3700, -3238, 1),
   {
     id: 'scene-5-guard',
     ...at(6002 + (GUARD_SIZE.width * FIGMA_PER_M) / 2, LONG_PLATFORM.top),
@@ -657,6 +659,12 @@ const TRAP_PLANT = { width: 0.4, height: 0.9 };
 const TRAP_7_X = 5135;
 const TRAP_7_Y = WEST_FLOOR;
 const TRAP_7_HEIGHT = 0.5;
+/** 길에 더 놓은 덫(이름, 피그마 x, 땅 높이 근처). 세로 통로 왼쪽의 아래층 바닥, 위층 왼쪽 방의 지붕, 위층 왼쪽 끝 방의 받침대다. */
+const ROAD_TRAPS: readonly (readonly [id: string, x: number, near: number])[] = [
+  ['scene-6-trap', 6500, -2590],
+  ['scene-8-trap-roof', 3500, -3238],
+  ['scene-8-trap-ledge', 2000, -3160],
+];
 
 /**
  * 길의 덩굴 덫(PLAN 2.3, 10절 묶음 타, 너). 한 자리에서 위로 말려 자란 식물 한 줄기다. #2의 덫은 처음(회귀 0번)에는 숨어 있다가
@@ -666,6 +674,9 @@ const TRAP_7_HEIGHT = 0.5;
 const TRAPS: readonly TrapData[] = [
   { id: 'scene-2-trap', ...onGround(TRAP_2_X, 1329), ...TRAP_PLANT, visibleFrom: 1, firstCut: true },
   { id: 'scene-7-trap', ...onGround(TRAP_7_X, TRAP_7_Y), width: TRAP_PLANT.width, height: TRAP_7_HEIGHT },
+  // 묶음 레-5에서 #6에서 #8까지의 길과 열쇠를 얻고 돌아가는 길에 더 놓은 덫(PLAN 2.10의 "덫은 길마다 더 놓는다"). 평지의 한 줄기라
+  // 보통 점프로 넘는다. 오가는 길에 서 있어 돌아갈 때 다시 넘는다. 자리값이다
+  ...ROAD_TRAPS.map(([id, x, near]) => ({ id, ...onGround(x, near), width: TRAP_PLANT.width, height: TRAP_7_HEIGHT })),
 ];
 
 /**
@@ -912,6 +923,19 @@ const PATH_PX: readonly (readonly [x: number, y: number, scene: number, act?: st
   [1170, -2372, 8],
   [1550, -2215, 8],
   [2050, -2215, 8],
+  // 열쇠를 얻고 #9의 열쇠 문까지 걸어 돌아가는 길(묶음 레-5). 장면 번호는 이야기 순서라 #8로 적는다
+  [1550, -2215, 8, 'return'],
+  [1170, -2372, 8],
+  [1170, -3002, 8],
+  [2000, -3160, 8],
+  [3050, -3238, 8],
+  [3975, -3238, 8],
+  [4715, -2780, 8],
+  [4835, -2590, 8],
+  [6672, -2590, 8],
+  [6880, -2451, 8],
+  [7466, -2313, 8],
+  [7297, -1889, 8],
   [7716, -1889, 9],
   [14407, -1889, 9],
   [15317, -1889, 10],

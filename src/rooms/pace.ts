@@ -73,6 +73,34 @@ function project(path: readonly PacePoint[], p: Point): { along: number; gap: nu
   return best;
 }
 
+/**
+ * 점 p가 길에서 reach 안에 드는 지나감마다 가장 가까운 자리. 길이 같은 곳을 두 번 지나면(열쇠를 얻고 돌아가는 길) 둘이다.
+ * 이어진 구간이 모두 reach 안이면 한 번의 지나감으로 본다.
+ */
+function passes(path: readonly PacePoint[], p: Point, reach: number): { along: number; index: number }[] {
+  const found: { along: number; index: number; gap: number }[] = [];
+  let walked = 0;
+  let inside = false;
+  for (let i = 0; i + 1 < path.length; i += 1) {
+    const [a, b] = [path[i], path[i + 1]];
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const length = Math.hypot(dx, dy);
+    const t = length < 1e-9 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (length * length)));
+    const gap = Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y);
+    if (gap <= reach) {
+      const last = found[found.length - 1];
+      if (!inside) found.push({ along: walked + length * t, index: i, gap });
+      else if (gap < last.gap) found[found.length - 1] = { along: walked + length * t, index: i, gap };
+    }
+    inside = gap <= reach;
+    walked += length;
+  }
+  return found.map(({ along, index }) => ({ along, index }));
+}
+
+/** 지날 때마다 다시 할 일이 되는 것. 쓰러뜨리거나 얻으면 없어지는 것(적, 상자, 무기, 열쇠)과 한 번 여는 것(문, 벽)은 처음 지날 때만 센다. */
+const STAYS = new Set(['trap', 'launcher', 'pit']);
+
 /** 꺾은선의 처음에서 i번째 점까지의 길이 */
 function lengthTo(path: readonly PacePoint[], i: number): number {
   let walked = 0;
@@ -87,6 +115,10 @@ function lengthTo(path: readonly PacePoint[], i: number): number {
 export function beatsAlong(room: RoomData, path: readonly PacePoint[]): Beat[] {
   const beats: Beat[] = [];
   for (const thing of thingsIn(room)) {
+    if (STAYS.has(thing.kind)) {
+      for (const { along, index } of passes(path, thing.at, PACE_REACH)) beats.push({ kind: thing.kind, id: thing.id, along, scene: path[index].scene });
+      continue;
+    }
     const { along, gap, index } = project(path, thing.at);
     if (gap <= PACE_REACH) beats.push({ kind: thing.kind, id: thing.id, along, scene: path[index].scene });
   }

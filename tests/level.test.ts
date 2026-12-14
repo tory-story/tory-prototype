@@ -280,5 +280,33 @@ describe('#4 큰 방(레-3): 인물, 가시덤불, 고리, 독니의 곁 발판'
   });
 });
 
+describe('#6~#8의 길에 더 놓은 덫과 작은 경비 몬스터(레-5)', () => {
+  const traps = ['scene-6-trap', 'scene-8-trap-roof', 'scene-8-trap-ledge'].map((id) => byId(GI_SECTION.traps, id));
+
+  for (const trap of traps) {
+    it(`${trap.id}: 걸어 들어가면 걸리고, 1m 앞에서 보통 점프로 뛰면 넘는다`, () => {
+      const walk = Run.on({ x: trap.x - 2, y: trap.y });
+      walk.walkTo(trap.x + 1, 3);
+      expect(walk.count('trap-caught')).toBe(1);
+      const jump = Run.on({ x: trap.x - 2, y: trap.y });
+      jump.walkTo(trap.x - 1);
+      jump.leap(false);
+      jump.wait(0.3);
+      expect(jump.count('trap-caught')).toBe(0);
+      expect(jump.x).toBeGreaterThan(trap.x + trap.width / 2);
+    });
+  }
+
+  it('지붕의 작은 경비 몬스터는 계단 쪽(오른쪽)을 보고, 맨꼬리 한 번에 쓰러진다', () => {
+    const guard = byId(GI_SECTION.guards, 'scene-8-guard-roof');
+    expect(guard).toMatchObject({ facing: 1, health: 1, armor: false });
+    const run = Run.on({ x: guard.x + guard.width / 2 + 1.4, y: guard.y });
+    run.input.moveX = -1;
+    run.until(1, () => run.x <= guard.x + guard.width / 2 + 0.9);
+    run.hammer(2, () => run.sim.state.guardsDown.includes(guard.id));
+    expect(run.sim.state.guardsDown).toContain(guard.id);
+  });
+});
+
 /** 다리의 바닥 높이(피그마 px) */
 const BRIDGE = 669;
