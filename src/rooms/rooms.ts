@@ -153,6 +153,11 @@ export interface SceneData {
    * 한 타임라인에서 한 번만 저장하므로, 되돌아 지나가도 회귀 지점이 뒤로 가지 않는다.
    */
   save?: AreaData;
+  /**
+   * 같은 저장 지점의 다른 입구(PLAN 2.10). 이 네모에 들어서도 save에 들어선 것과 같이 이 장면을 저장한다. 큰 방의 고리로 뚜껑을 지나
+   * #7에 들어오는 길이 그렇다. save가 있을 때만 쓴다.
+   */
+  alsoSave?: readonly AreaData[];
   /** 걸어서 이 장면에 왔을 때의 회귀 횟수. 디버그의 장면 건너뛰기가 이 값으로 상태를 맞춘다(rooms/scenes.ts). */
   arrivalRewinds: number;
 }
@@ -492,6 +497,8 @@ export interface RoomData {
   vineWalls?: readonly VineWallData[];
   /** 꼬리로 치면 부서지는 나무상자(PLAN 2.8의 #1). 없으면 상자가 없는 방이다. */
   crates?: readonly CrateData[];
+  /** 그림 속 땅을 비운 자리(뚜껑 밑, PLAN 2.10). 부딪히지 않고 검게 칠하기만 한다. */
+  holes?: readonly AreaData[];
   /** 떨어지면 마지막으로 디딘 자리로 돌아가는 구덩이(PLAN 2.10). 없으면 구덩이가 없는 방이다. */
   pits?: readonly PitData[];
   /** 조작을 알려 주는 자리(PLAN 2.5). 없으면 인물과 무기 앞의 상호작용 키만 뜬다. */

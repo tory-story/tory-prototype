@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
-import { GI_ARENA, GI_SECTION } from '../src/rooms/giSection';
+import { GI_ARENA, GI_LOOP, GI_SECTION, THORN_4 } from '../src/rooms/giSection';
 import type { Point, RoomData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
@@ -17,7 +17,7 @@ const m = (px: number): number => px / 150;
  * #4의 인물에게 말을 걸어 문을 열고, #3의 덩굴 벽을 꼬리로 쳐서 연 상태(묶음 너). 문 왼쪽에서 시작해 길만 보는 테스트가 문과 벽에
  * 막히지 않게 한다(known-issues 72번). 벽을 실제로 쳐서 여는 것은 아래 "시작 자리에서 결투장까지"의 경로 테스트가 본다.
  */
-const DOOR_OPEN: Partial<GameState> = { talkedTo: ['scene-4-boss'], wallsOpened: ['scene-3-wall'] };
+const DOOR_OPEN: Partial<GameState> = { talkedTo: ['scene-4-boss'], wallsOpened: ['scene-3-wall', THORN_4] };
 
 /**
  * #2와 #7의 덫, #2와 #9의 바위, #9의 덩굴을 쏘는 장치, #5와 #7의 경비 몬스터를 뺀 기 구간. 그 자리를 지나는 경로 테스트는 길만 보므로
@@ -271,24 +271,46 @@ describe('기 구간(방 5)', () => {
     expect(jumpWindow({ x: m(3500), y: m(719) - 0.5 }, rung, -1, m(3490), rung.right)).toBeGreaterThan(1.4);
   });
 
-  it('큰 기계가 있는 복도에서 임시 발판 10개를 올라 윗부분에 선다: 방향 키를 누른 채 발판 끝 가까이에서 뛰기만 한다', () => {
+  it('큰 방에서 두 칸과 고리의 칸을 올라 뚜껑을 뚫고 위층 왼쪽 방에 서면 #7에 저장된다: 방향 키를 누른 채 발판 끝 가까이에서 뛰기만 한다', () => {
+    const lid = box(GI_LOOP.lid.left, GI_LOOP.lid.right, GI_LOOP.lid.top);
     for (const lead of LEADS) {
       for (const release of [true, false]) {
-        const run = new Walker({ ...WAY, spawn: { x: m(1800), y: m(719) - 0.5 } });
+        const run = new Walker({ ...WAY, spawn: { x: m(1800), y: m(719) - 0.5 } }, { ...DOOR_OPEN, checkpoints: [2] });
         expect({ lead, release, first: leap(run, GIANT_UP[0], GIANT_UP[0].left - 1.5, 1, release) }).toEqual({ lead, release, first: true });
         runRoute(run, GIANT_UP, lead, release);
-        // 맨 위 칸은 윗부분 그림(위 끝 -2058, 아래 끝 -268) 안이다
-        expect(run.center.y).toBeLessThan(m(-268));
-        expect(run.center.y).toBeGreaterThan(m(-2058));
+        // 긴 칸의 오른쪽 끝, 한 줄로 겹친 칸 밑으로 걸어가 제자리에서 곧장 뛰어 하나씩 뚫고 오른다
+        const middle = (CHUTE_UP[0].left + CHUTE_UP[0].right) / 2;
+        expect(run.walk(1, 3, () => run.center.x >= middle)).toBe(true);
+        run.walk(0, 0.3, () => false);
+        for (const [i, to] of [...CHUTE_UP, lid].entries()) {
+          expect({ lead, release, chute: i, landed: leap(run, to, -Infinity, 0, release) }).toEqual({ lead, release, chute: i, landed: true });
+        }
+        expect(run.center.y).toBeLessThan(lid.top);
+        expect(run.sim.state.checkpoints).toEqual([2, 7]);
       }
     }
   });
 
-  it('큰 기계가 있는 복도의 어느 임시 발판에서도 걸어 나가면 복도 바닥에 내려서고, 바닥을 걸으면 발판 밑을 뛰지 않고 지나간다', () => {
-    for (const { left, right, top } of GIANT_UP) {
+  it('덤불을 태우지 않으면 둘째 칸에서 대시 점프로도 고리의 첫 칸에 오르지 못하고, 바닥에서는 고리의 첫 칸에 닿지 않는다', () => {
+    const [, second, first] = GIANT_UP;
+    for (const lead of [0.3, 0.9, 1.5]) {
+      const run = new Walker({ ...WAY, spawn: { x: second.left + 0.3, y: second.top - 0.5 } }, { talkedTo: ['scene-4-boss'], rewinds: 1, sectionsLeft: 2 });
+      run.walk(1, 3, () => run.center.x >= second.right - lead);
+      run.input.pressed.dash = true;
+      run.input.pressed.jump = true;
+      run.input.held.jump = true;
+      run.walk(1, 2, () => false);
+      expect({ lead, onLoop: run.center.x > first.left && run.center.y < first.top }).toEqual({ lead, onLoop: false });
+    }
+    expect(first.top).toBeLessThan(m(GI_LOOP.hallFloor) - DEFAULTS.dash.jumpHeight - 0.3);
+  });
+
+  it('큰 방 그림 안의 어느 칸에서도 걸어 나가면 바닥에 내려서고, 바닥을 걸으면 칸 밑을 뛰지 않고 지나간다', () => {
+    const onRung = (run: Walker) => HALL_RUNGS.some(({ left, right, top }) => run.center.x > left && run.center.x < right && Math.abs(run.center.y + 0.5 - top) < 0.15);
+    for (const { left, right, top } of HALL_RUNGS) {
       for (const dir of [-1, 1]) {
-        const run = new Walker({ ...WAY, spawn: { x: (left + right) / 2, y: top - 0.5 } });
-        const floor = run.walk(dir, 12, () => run.sim.tori.grounded && run.center.y > m(719) - 1);
+        const run = new Walker({ ...WAY, spawn: { x: (left + right) / 2, y: top - 0.5 } }, DOOR_OPEN);
+        const floor = run.walk(dir, 12, () => run.sim.tori.grounded && run.center.y > m(400) && !onRung(run));
         expect({ top, dir, floor }).toEqual({ top, dir, floor: true });
       }
     }
@@ -416,17 +438,6 @@ describe('기 구간(방 5)', () => {
     expect(GI_SECTION.events).toEqual([]);
   });
 
-  it('#4의 문은 큰 방의 위 끝까지 막아, 임시 발판에서 뛰어도 넘지 못한다', () => {
-    const { door } = talker('scene-4-boss');
-    const upper = GI_SECTION.backdrops?.find(({ file }) => file === 'gi-hall-2-upper');
-    if (!door || !upper) throw new Error('#4의 문이나 큰 방 윗부분의 그림이 없다');
-    expect(door.y - door.height).toBeLessThanOrEqual(upper.y + 1e-9);
-    // 문 바로 왼쪽의 임시 발판 꼭대기(바닥에서 11.5m 위)에서 오른쪽으로 뛰어도 문을 넘지 못한다
-    const run = new Walker({ ...WAY, spawn: { x: door.x - 1.5, y: door.y - 12 } });
-    run.input.pressed.jump = true;
-    expect(run.walk(1, 6, () => run.center.x > door.x)).toBe(false);
-  });
-
   it('#4의 인물은 임시 발판의 둘째 칸 위에 서 있어, 복도 바닥이나 첫째 칸에서는 말을 걸 수 없고 둘째 칸에 올라야 걸 수 있다', () => {
     const boss = talker('scene-4-boss');
     expect(boss.id).toBe('scene-4-boss');
@@ -466,6 +477,7 @@ describe('기 구간(방 5)', () => {
     expect(run.walk(-1, 20, () => run.center.x <= GIANT_UP[0].left - 1.5)).toBe(true);
     climbRoute(run, GIANT_UP.slice(0, 2), GIANT_UP[0].left - 1.5);
     expect(run.walk(1, 3, () => run.sim.nearTalker?.id === boss.id)).toBe(true);
+    const below = GIANT_UP[1];
     run.input.moveX = 0;
     run.talk();
     expect(run.sim.dialogue).toMatchObject({ talker: boss.id, speaker: '나루' });
@@ -473,7 +485,8 @@ describe('기 구간(방 5)', () => {
     expect(run.sim.checkpoint.timeline.talkedTo).toEqual([]);
     run.nextLine();
     expect(run.sim.dialogue).toBeNull();
-    // 큰 기계가 있는 복도의 끝까지 걷고, 임시 계단과 긴 발판, 세로 통로를 올라 위층 복도 입구에 선다
+    // 둘째 칸의 오른쪽 끝은 가시덤불이 막아, 왼쪽으로 걸어 바닥에 내려선다. 큰 기계가 있는 복도의 끝까지 걷고, 임시 계단과 긴 발판, 세로 통로를 올라 위층 복도 입구에 선다
+    expect(run.walk(-1, 5, () => run.sim.tori.grounded && run.center.y > below.top + 0.5)).toBe(true);
     expect(run.walk(1, 20, () => run.center.x >= m(4200))).toBe(true);
     climbShaft(run);
     // 열쇠를 지녔으니 입구의 열쇠 문이 다가가면 열린다
@@ -640,7 +653,14 @@ function climbShaft(run: Walker): void {
 }
 
 /** 큰 기계가 있는 복도의 바닥에서 윗부분으로 오르는 임시 발판 10개(왼쪽 줄부터 번갈아) */
-const GIANT_UP = [547, 375, 203, 31, -141, -313, -485, -657, -829, -1001].map((top, i) => (i % 2 === 0 ? box(2460, 2820, top) : box(3030, 3390, top)));
+/**
+ * 큰 방의 칸(묶음 레-3). 바닥에서 인물이 선 두 칸에 오르고, 덤불 너머 고리의 두 줄 12칸을 올라 계단 건물 밑의 한 칸으로 건너간다.
+ * 그 위 다섯 칸(CHUTE_UP)은 긴 칸의 오른쪽 끝 위에 한 줄로 겹쳐 있어 곧장 뛰어 뚫고 오르고, 맨 위에서 뚜껑을 뚫고 위층 왼쪽 방의 바닥에 선다.
+ */
+const GIANT_UP = [...GI_LOOP.talkRungs, ...GI_LOOP.rungs.slice(0, 13)].map(([left, right, top]) => box(left, right, top));
+const CHUTE_UP = GI_LOOP.rungs.slice(13).map(([left, right, top]) => box(left, right, top));
+/** 큰 방 그림(윗부분까지) 안의 칸. 고리의 13째 칸부터는 그림 오른쪽 바깥(검은 자리)이다. */
+const HALL_RUNGS = GIANT_UP.slice(0, 2 + 12);
 
 /** 위층 왼쪽 끝 방의 바닥에서 두 줄 발판 5개를 올라 받침대(그림)에 서는 길. 받침대에서 지붕까지는 비탈을 걸어 오른다. */
 const FAR_WEST_UP = [

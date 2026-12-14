@@ -17,6 +17,7 @@ import type {
   BoulderData,
   WeaponData,
   PitData,
+  AreaData,
   LauncherData,
   VineWallData,
   CrateData,
@@ -141,14 +142,58 @@ const zigzag = (first: Column, second: Column, tops: readonly number[]): Span[] 
   });
 
 /**
- * 큰 기계가 있는 복도의 윗부분(159:77)으로 오르는 임시 발판 10개. 디자인 담당의 맵 디자인 그림에서 이 복도는 윗부분과 한 방인 큰 방인데,
- * 윗부분 그림에는 디딜 곳이 그려져 있지 않고 복도 바닥에 서면 화면에 윗부분이 들어오지 않는다. 올라가서 볼 수 있게 두 줄 발판을 놓았다.
- * 높이 차는 1.15m(172px)이고, 맨 위 칸(위 끝 -1001)에 서면 화면이 -1931부터 -851까지라 윗부분의 위 끝(-2058)에서 127px 밑까지 보인다.
- * 기획 담당이 NPC를 표시한 자리(3398~3715)를 피해 그 왼쪽에 놓았다. 윗부분 그림을 복도 위로 옮기기 전에 정한 자리이고, 옮긴 뒤에는
- * 그림의 가로 범위(1426~4482) 가운데쯤이라 그대로 두었다. 디자인 담당이 윗부분에 얹어 둔 연두색 기둥 도형(159:84, 게임에는 넣지 않았다)은
- * 그림과 함께 옮기면 2555~2939라 왼쪽 줄과 겹친다. 디자인 담당이 오르는 길을 그려 주면 지운다(PLAN 9.3).
+ * 큰 방(#4, 묶음 레-3, PLAN 2.10의 구조와 방마다 맡는 장치). 큰 기계가 있는 복도(gi-hall-2)와 그 윗부분(gi-hall-2-upper)이다.
+ * 바닥에서 첫째 칸과 둘째 칸(TALK_RUNGS)에 오르면 둘째 칸에 보스와 같은 인물이 서 있고, 그 칸의 오른쪽 끝을 불로만 태우는 가시덤불(THORN_4)이
+ * 막는다. 덤불 너머로 두 줄 발판(LOOP_RUNGS)이 윗부분의 오른쪽으로 올라가고, 그림 오른쪽 바깥의 검은 자리를 지나 위층 왼쪽 방(gi-west-1)
+ * 바닥의 뚜껑(LID)을 아래에서 뚫고 올라선다. 이것이 큰 방의 고리다. 덤불은 #5에서 불 무기를 얻은 뒤 돌아와 태운다.
+ * 바닥, 첫째 칸, 둘째 칸 어디에서도 대시 점프로 덤불 너머의 칸에 닿지 않는다(첫 고리 칸은 바닥에서 3.4m 위다).
+ * 오른쪽 문(#4의 문, 4110)은 바닥 길만 막는다. 고리의 두 줄은 문 위를 건너지만, 고리에 오르려면 불이 있어야 하고 불은 문 너머(#5)에 있다.
+ * 칸의 두께, 가로 틈(1.4m), 높이 차(약 1.16m)는 PLAN 9.2의 치수다. 그림의 3.1m 천장 띠(위 끝 -2058부터) 안에는 놓지 않는다.
+ * 2026-12-14 전에는 2460~3390의 두 줄에 10칸을 놓고 맨 위 칸에 숨은 무기를 두었다.
  */
-const GIANT_ROOM_RUNGS = zigzag({ left: 2460, right: 2820 }, { left: 3030, right: 3390 }, [547, 375, 203, 31, -141, -313, -485, -657, -829, -1001]);
+const HALL_FLOOR = 719;
+export const THORN_4 = 'scene-4-thorn';
+const TALK_RUNGS: readonly Span[] = [
+  [2460, 2820, 547],
+  [3030, 3390, 375],
+];
+/** 고리의 두 줄. 덤불 너머 첫 칸은 왼쪽 줄이고, 둘째 칸에서 1.4m 오른쪽이다. */
+const LOOP_LEFT: Column = { left: 3600, right: 3960 };
+const LOOP_RIGHT: Column = { left: 4170, right: 4480 };
+/**
+ * 그림 오른쪽 바깥(검은 자리)의 칸. 열셋째 칸(BRIDGE_COLUMN)은 계단 건물 밑에서 뚜껑 밑까지 이어진 긴 칸이고 0.73m만 높여 둔다.
+ * 그 위 다섯 칸은 뚜껑 밑의 한 줄(CHUTE)에 0.84m씩 겹쳐 놓아, 긴 칸의 오른쪽 끝으로 걸어가 제자리에서 뛰며 한쪽 발판을 차례로 뚫고 오른다.
+ * 점프를 짧게 눌러도(올라가는 높이 1.13m) 닿는 높이다. 한 줄 칸이 좁아(1.13m) 옆에서 뛰어 건너면 지나쳐 떨어져서, 밑을 긴 칸으로 받쳤다.
+ * 위층 왼쪽 방의 계단 건물(4835 왼쪽) 밑에서는 머리가 걸려 그 오른쪽에 둔다. 뚜껑을 왼쪽으로 붙여, 뚜껑 오른쪽 바닥에
+ * #7의 덫과 경비 몬스터 2가 설 자리(그림 끝 6002까지)를 남긴다.
+ */
+const CHUTE_RIGHT = 5080;
+const BRIDGE_COLUMN: Column = { left: 4520, right: CHUTE_RIGHT };
+const CHUTE: Column = { left: 4910, right: CHUTE_RIGHT };
+/**
+ * 위층 왼쪽 방 바닥의 뚜껑(2.10의 고리). 아래에서는 뚫고 오르고 위에서는 디디는 한쪽 발판이고, 그림이 올 때까지 임시 무늬로 칠한다.
+ * 뚜껑 밑의 그림 속 땅(-2590~-2372)은 비워 검게 칠한다(HOLES). 계단 건물의 오른쪽 끝(4835)에서 덫 앞까지다.
+ */
+const LID = { left: 4835, right: 5100 };
+/** 고리 칸의 위 끝. 그림 안의 두 줄 12칸은 첫 칸(203)에서 175px(1.17m)씩 오르고, 이어서 건물 밑 한 칸, 뚜껑까지 한 줄 다섯 칸이다. */
+const HALL_STEP = 175;
+/** 뚜껑의 위 끝. 위층 왼쪽 방의 아래층 바닥(WEST_FLOOR, 아래에서 정한다)과 같다. */
+const LID_TOP = -2590;
+const BRIDGE_RISE = 110;
+const CHUTE_COUNT = 5;
+const HALL_TOPS = Array.from({ length: 12 }, (_, i) => 203 - i * HALL_STEP);
+const BRIDGE_TOP = HALL_TOPS[11] - BRIDGE_RISE;
+const CHUTE_TOPS = Array.from({ length: CHUTE_COUNT }, (_, i) => Math.round(BRIDGE_TOP - ((i + 1) * (BRIDGE_TOP - LID_TOP)) / (CHUTE_COUNT + 1)));
+const LOOP_RUNGS: readonly Span[] = [
+  ...HALL_TOPS.map((top, i): Span => {
+    const column = i % 2 === 0 ? LOOP_LEFT : LOOP_RIGHT;
+    return [column.left, column.right, top];
+  }),
+  [BRIDGE_COLUMN.left, BRIDGE_COLUMN.right, BRIDGE_TOP],
+  ...CHUTE_TOPS.map((top): Span => [CHUTE.left, CHUTE.right, top]),
+];
+/** 숨은 무기(독니)를 놓는 곁 발판. 고리의 아홉째 칸(왼쪽 줄)에서 왼쪽 위로 뛰어 오른다. 길에서 벗어난 자리다(2.10의 얻는 것의 자리). */
+const FANG_LEDGE: Span = [2990, 3390, HALL_TOPS[8] - HALL_STEP];
 
 /** 등이 달린 방의 긴 발판(그림). 바닥(738)에서 3.55m 위다. */
 const LONG_PLATFORM = { left: 5686, right: 6926, top: 206, bottom: 236 };
@@ -277,8 +322,11 @@ const TERRAIN: readonly TerrainData[] = [
   ),
   // 다리가 있는 복도와 큰 기계가 있는 복도. 다리 오른쪽 바위는 앞쪽 그림이라 그 앞을 지나간다.
   ...floor([[-1654, 690], [-1554, 669], [696, 669], [1342, 719], [4138, 719]], 1000, 'picture'),
-  // 큰 기계가 있는 복도의 윗부분으로 오르는 임시 발판
-  ...slabs(GIANT_ROOM_RUNGS, RUNG, 'added'),
+  // 큰 방(#4): 인물이 선 칸까지의 두 칸, 덤불 너머의 고리, 독니의 곁 발판, 위층 왼쪽 방 바닥의 뚜껑
+  ...slabs(TALK_RUNGS, RUNG, 'added'),
+  ...slabs(LOOP_RUNGS, RUNG, 'added'),
+  ...slabs([FANG_LEDGE], RUNG, 'added'),
+  platform(block(LID.left, LID.right, WEST_FLOOR, WEST_FLOOR + RUNG, 'added')),
   // 큰 기계가 있는 복도와 등이 달린 방 사이는 그림이 없어 검다
   ...floor([[4138, 719], [5076, 738]], 1000, 'added'),
   // 등이 달린 방. 그림에는 오른쪽 바닥에 아래로 내려가는 구멍(7226~7956)이 있지만, 2026-12-12에 기획 담당이 아래쪽을 없애기로 했다며
@@ -303,7 +351,7 @@ const TERRAIN: readonly TerrainData[] = [
   platform(block(6550, 7087, -2174, -2087, 'picture')),
   ...WEST_RUNGS.map(({ left, right, top }) => platform(block(left, right, top, top + RUNG, 'added'))),
   // 세로 통로 왼쪽 위의 방. 바닥과 띠, 건물의 계단과 지붕.
-  block(4835, 6672, WEST_FLOOR, WEST_BOTTOM, 'picture'),
+  block(LID.right, 6672, WEST_FLOOR, WEST_BOTTOM, 'picture'),
   ...WEST_STEPS.map(([left, right, top]) => block(left, right, top, WEST_BOTTOM, 'picture')),
   // 위층 복도 두 장(그림 아래 끝 115px이 바닥 판이다)
   block(7636, 14407, UPPER_FLOOR, -1774, 'picture'),
@@ -364,7 +412,7 @@ const DOOR_AHEAD = 180;
  */
 const FRIEND_X = -7030;
 const BOSS_2_X = -4330;
-const BOSS_4_X = 3270;
+const BOSS_4_X = 3130;
 const DOOR_4_X = 4110;
 const HOST_X = ARENA_LEFT - 450;
 const TALKERS: readonly TalkerData[] = [
@@ -373,9 +421,10 @@ const TALKERS: readonly TalkerData[] = [
   {
     id: 'scene-4-boss',
     role: 'boss',
-    ...at(BOSS_4_X, GIANT_ROOM_RUNGS[1][2]),
+    ...at(BOSS_4_X, TALK_RUNGS[1][2]),
     lines: 'scene-4-boss',
-    door: { ...at(DOOR_4_X, 719), width: DOOR.width, height: m(719 - FAR_WEST_BOTTOM) },
+    // 바닥 길만 막는다(묶음 레-3). 위로는 고리의 두 줄이 문 위를 건넌다
+    door: { ...at(DOOR_4_X, HALL_FLOOR), ...DOOR },
   },
   {
     id: 'scene-10-host',
@@ -421,8 +470,10 @@ const SCENES: readonly SceneData[] = [
   {
     number: 7,
     pictures: ['gi-west-1'],
-    entry: { ...onGround(5850, WEST_FLOOR), facing: -1 },
-    save: saveBand(5700, 6002, WEST_FLOOR),
+    entry: { ...onGround(5940, WEST_FLOOR), facing: -1 },
+    // 오른쪽(세로 통로)에서 들어오는 입구와 큰 방의 고리로 뚜껑을 지나 들어오는 입구(묶음 레-3, PLAN 2.10)
+    save: saveBand(5740, 6002, WEST_FLOOR),
+    alsoSave: [saveBand(LID.left, LID.right, WEST_FLOOR)],
     arrivalRewinds: 1,
   },
   { number: 8, pictures: ['gi-west-2'], entry: { ...onGround(2900, -3218), facing: -1 }, arrivalRewinds: 1 },
@@ -491,7 +542,7 @@ const DUELS: readonly DuelData[] = [
 
 /**
  * 길에 놓인 무기 셋(PLAN 2.4, 2.8, 10절 묶음 거). 자리는 기획 담당이 맵 화면 위에 얹은 표시에서 어림한 값이고 모두 자리값이다.
- * - 숨은 무기(#4): 큰 방을 오르는 임시 발판(GIANT_ROOM_RUNGS)의 맨 위 칸 가운데다. 정리의 표시(2460~3390, y -1001 근처)가 이 칸이다.
+ * - 숨은 무기(#4): 큰 방의 고리에서 벗어난 곁 발판(FANG_LEDGE) 가운데다(묶음 레-3, PLAN 2.10). 그 전에는 오르는 발판의 맨 위 칸이었다.
  * - 근접 강타 무기(#5, 불을 뿜는 스프레이): 긴 발판으로 오르는 임시 계단의 둘째 칸(PLATFORM_STEPS) 가운데다. 2026-12-12에 기획 담당이
  *   경비 몬스터 1을 만나기 전에 얻어 싸움에 쓰게 하자며 이 칸으로 옮겼다(피그마의 정리도 고쳤다고 했다). 그 전에는 바닥의 구멍 건너편(8200)에
  *   있어 대시 점프로 건너 얻었는데, 길에서 벗어난 자리라 굳이 가지 않을 것 같다고 했다.
@@ -499,10 +550,10 @@ const DUELS: readonly DuelData[] = [
  *   있었다. 무기의 값과 동작(config/weapons.ts, moves.ts)은 남겨 두어, 다시 넣으려면 아래에 { kind: 'quick', ...onGround(3700, -3238) }을 더한다.
  * - 덩굴을 끊는 무기(#9): 위층 복도 둘째 그림의 85%(13900)다.
  */
-const TOP_RUNG = GIANT_ROOM_RUNGS[GIANT_ROOM_RUNGS.length - 1];
+
 const SPRAY_STEP = PLATFORM_STEPS[1];
 const WEAPONS: readonly WeaponData[] = [
-  { kind: 'hidden', ...at((TOP_RUNG[0] + TOP_RUNG[1]) / 2, TOP_RUNG[2]) },
+  { kind: 'hidden', ...at((FANG_LEDGE[0] + FANG_LEDGE[1]) / 2, FANG_LEDGE[2]) },
   { kind: 'heavy', ...at((SPRAY_STEP[0] + SPRAY_STEP[1]) / 2, SPRAY_STEP[2]) },
   { kind: 'cutter', ...onGround(13900, UPPER_FLOOR) },
 ];
@@ -515,9 +566,11 @@ const WEAPONS: readonly WeaponData[] = [
  *   대시 점프로 사다리의 왼쪽 줄(6179~6539, 긴 발판에서 2.2m 위)에 올라 몬스터를 건너뛴다. 그래서 세로 통로의 왼쪽 벽(6002)이 긴 발판에
  *   닿는 자리에 세워, 몬스터의 벽이 통로 왼쪽 벽과 이어져 사다리 전체를 막게 했다. 몸의 오른쪽 끝이 사다리 왼쪽 줄의 왼쪽 끝(6179)보다 안쪽이다.
  *   막는 높이는 긴 발판에서 등이 달린 방 그림의 위 끝(-473)까지다. 몬스터 앞(긴 발판의 왼쪽 끝까지)은 2.1m라 밀치기를 세게 하면 떨어진다.
- * - 2(#7): 세로 통로 왼쪽 위 방의 아래층, 그림의 70%(5120)다. 오른쪽에서 오는 토리를 본다. 막는 높이는 문과 같은 4.2m다.
+ * - 2(#7): 세로 통로 왼쪽 위 방의 아래층, 덫과 #7의 입구 사이(GUARD_7_X)다. 오른쪽에서 오는 토리를 본다. 막는 높이는 문과 같은 4.2m다.
  */
 const GUARD_SIZE = { width: 1.18, height: 1.8 };
+/** 경비 몬스터 2의 자리. 묶음 레-3에서 뚜껑(LID)과 덫의 오른쪽으로 옮겼다. 뚜껑으로 들어오면 몬스터의 왼쪽에 선다(PLAN 2.10의 #7). 그 전에는 5120이었다. */
+const GUARD_7_X = 5330;
 /**
  * #4의 작은 경비 몬스터 셋(2026-12-08, PLAN 2.3과 11.7). 디자인 담당이 이쯤에 작은 몬스터 두세 마리가 나오면 좋겠다고 했고, 기획 담당이
  * 인물 위로 오르는 길에 경비 몬스터 3마리를 놓자고 했다. 정리의 작은 세모는 임시 발판(GIANT_ROOM_RUNGS)의 셋째, 여섯째, 아홉째 칸 위다.
@@ -531,12 +584,17 @@ const GUARD_SIZE = { width: 1.18, height: 1.8 };
  * - 막는 높이는 몸의 키라, 넘어가거나 머리 위에 설 수는 있다. 모두 자리값이다.
  */
 const SMALL_GUARD = { width: 0.72, height: 1.1, blockHeight: 1.1, health: 1, armor: false };
-/** 작은 경비 몬스터 하나. rung은 GIANT_ROOM_RUNGS의 몇째 칸인지(1부터)다. 왼쪽 줄의 칸에서는 오른쪽을, 오른쪽 줄의 칸에서는 왼쪽을 본다. */
-function smallGuard(rung: number): GuardData {
-  const [left, right, top] = GIANT_ROOM_RUNGS[rung - 1];
-  const onLeftColumn = left === GIANT_ROOM_RUNGS[0][0];
+/**
+ * 고리 칸 위의 작은 경비 몬스터 하나(묶음 레-3). index는 LOOP_RUNGS의 몇째 칸인지(0부터)다. 칸의 먼 쪽 끝(토리가 올라오는 쪽의 반대)에서
+ * 0.1m 안쪽에 서서 올라오는 쪽을 본다. 왼쪽 줄의 칸에는 오른쪽 아래 칸에서 올라오므로 왼쪽 끝에 서서 오른쪽을 본다.
+ */
+/** 작은 경비 몬스터가 서는 고리 칸(0부터). 넷째 칸마다 왼쪽 줄(2.4m 폭)에 선다. 오른쪽 줄은 2.07m라 올라설 자리(1.5m)가 남지 않는다. 자리값이다. */
+const LOOP_GUARD_RUNGS = [2, 6, 10];
+function loopGuard(index: number): GuardData {
+  const [left, right, top] = LOOP_RUNGS[index];
+  const fromRight = index % 2 === 0;
   const inset = (SMALL_GUARD.width / 2 + 0.1) * FIGMA_PER_M;
-  return { id: `scene-4-guard-${rung}`, ...at(onLeftColumn ? left + inset : right - inset, top), ...SMALL_GUARD, facing: onLeftColumn ? 1 : -1 };
+  return { id: `scene-4-guard-${index + 1}`, ...at(fromRight ? left + inset : right - inset, top), ...SMALL_GUARD, facing: fromRight ? 1 : -1 };
 }
 /** 땅 위(피그마 x, 바닥 높이 near 근처)에 선 작은 경비 몬스터. facing은 보는 쪽이다(오는 토리 쪽). 장면 번호를 적지 않아 밀려도 입구로 가지 않는다. */
 function smallGuardOn(id: string, x: number, near: number, facing: 1 | -1): GuardData {
@@ -549,9 +607,7 @@ function smallGuardOn(id: string, x: number, near: number, facing: 1 | -1): Guar
 const VILLAGE_GUARD_X = -5350;
 const GUARDS: readonly GuardData[] = [
   smallGuardOn('scene-1-guard', VILLAGE_GUARD_X, VILLAGE_FLOOR, -1),
-  smallGuard(3),
-  smallGuard(6),
-  smallGuard(9),
+  ...LOOP_GUARD_RUNGS.map(loopGuard),
   {
     id: 'scene-5-guard',
     ...at(6002 + (GUARD_SIZE.width * FIGMA_PER_M) / 2, LONG_PLATFORM.top),
@@ -561,7 +617,7 @@ const GUARDS: readonly GuardData[] = [
     facing: -1,
     scene: 5,
   },
-  { id: 'scene-7-guard', ...onGround(5120, WEST_FLOOR), ...GUARD_SIZE, blockHeight: DOOR.height, health: 2.7, facing: 1, scene: 7 },
+  { id: 'scene-7-guard', ...onGround(GUARD_7_X, WEST_FLOOR), ...GUARD_SIZE, blockHeight: DOOR.height, health: 2.7, facing: 1, scene: 7 },
 ];
 
 /** #8의 첫 전투를 이기면 나오는 열쇠. 기획 담당이 짚은 gi-west-2의 73%(2050), 바닥 위다(PLAN 2.8). 자리값이다. */
@@ -593,15 +649,13 @@ const TRAP_2_X = -3120;
 const TRAP_PLANT = { width: 0.4, height: 0.9 };
 
 /**
- * #7 덫의 자리(피그마 x). 계단 첫 턱(4715~4835, 아래층 바닥에서 1.27m)의 오른쪽 끝에서 0.25m 안쪽에 선다. 정리의 표시(그림의 50%, 4526)는
- * 계단 둘째 칸의 왼쪽 끝이고, 여기서 1.8m 오른쪽이다. 아래층 바닥에서 보통 점프(1.33m)로 첫 턱에 오르면 발이 턱 위 0.06m밖에 뜨지 않아
- * 어디서 뛰어도 줄기에 걸리고, 대시 점프(2.4m)로는 줄기 위로 넘어 계단에 선다. 경비 몬스터 2(5120)는 줄기에서 2.1m 오른쪽 아래에 있어
- * 싸우는 동안에는 걸리지 않는다. 턱 끝에서 0.25m보다 더 안쪽에 세우면 턱 끝에 내려선 뒤 보통 점프로 넘는 자리가 생긴다.
- * 키(TRAP_7_HEIGHT)는 2026-12-07에 재니 0.5m면 대시 점프로 턱 끝에서 0.75~4.15m 떨어진 어디서 뛰어도 넘었고, 0.6m부터는 2.15m보다
- * 가까이에서 뛰면 걸렸다(#2와 같은 0.9m면 2.65~3.65m에서만 넘는다). 그래서 #2의 줄기보다 작다. 자리값이다. tests/obstacles.test.ts가 잰다.
+ * #7 덫의 자리(피그마 x). 묶음 레-3에서 계단 첫 턱 위(4810)에서 아래층 바닥으로 내려, 뚜껑(LID)과 경비 몬스터 2 사이에 세웠다.
+ * 뚜껑으로 들어오면 덫과 몬스터의 왼쪽에 서야 해서다(PLAN 2.10의 #7). 오른쪽에서 오는 토리는 몬스터, 덫, 뚜껑, 계단 순으로 지난다.
+ * 키 0.5m는 평지에서 보통 점프로 넘는다. 무엇으로 넘게 할지는 묶음 레-5에서 다시 정한다. 자리값이다.
+ * 2026-12-07의 자리는 턱 끝에서 0.25m 안쪽이었고, 보통 점프로 턱에 오르면 줄기에 걸려 대시 점프로만 넘었다.
  */
-const TRAP_7_X = WEST_STEPS[WEST_STEPS.length - 1][1] - 0.25 * FIGMA_PER_M;
-const TRAP_7_Y = WEST_STEPS[WEST_STEPS.length - 1][2];
+const TRAP_7_X = 5135;
+const TRAP_7_Y = WEST_FLOOR;
 const TRAP_7_HEIGHT = 0.5;
 
 /**
@@ -685,6 +739,8 @@ const LAUNCHERS: readonly LauncherData[] = [9060, 10750].map((x, i) => ({
  */
 const VINE_WALLS: readonly VineWallData[] = [
   { id: 'scene-3-wall', ...onGround(850, 669), width: 0.6, height: DOOR.height, health: 4 },
+  // 큰 방의 고리 입구(묶음 레-3). 둘째 칸의 오른쪽 끝에 서서 칸과 고리 첫 칸 사이를 막는다. 불 무기의 불길이 닿아야만 탄다(PLAN 2.10)
+  { id: THORN_4, ...onGround(TALK_RUNGS[1][1] - 45, TALK_RUNGS[1][2]), width: 0.6, height: DOOR.height, health: 1, burnOnly: true },
 ];
 
 /**
@@ -720,6 +776,8 @@ function spikeStrip(id: string, left: number, right: number, ground: number): Pi
   return { id, x: m(left), y: m(ground) - SPIKE_TOP, width: m(right - left), height: SPIKE_TOP + SPIKE_SINK, spikes: true };
 }
 const BRIDGE_SPIKES = { short: [-880, -640], long: [-190, 410] } as const;
+/** 뚜껑(LID) 밑의 그림 속 땅을 비운 자리. 부딪히지 않는 검은 네모로 칠해 뚫린 것이 보이게 한다. */
+const HOLES: readonly AreaData[] = [{ x: m(LID.left), y: m(WEST_FLOOR + RUNG), width: m(LID.right - LID.left), height: m(WEST_BOTTOM - WEST_FLOOR - RUNG) }];
 const PITS: readonly PitData[] = [
   spikeStrip('scene-3-spikes-1', ...BRIDGE_SPIKES.short, BRIDGE_FLOOR),
   spikeStrip('scene-3-spikes-2', ...BRIDGE_SPIKES.long, BRIDGE_FLOOR),
@@ -790,8 +848,8 @@ const FOREGROUNDS: readonly ForegroundData[] = [
  * 둘째는 큰 방의 잠금 구역이다. 윗부분(gi-hall-2-upper)은 큰 기계가 있는 복도 바로 위에 붙어 있지만 가로 범위(1426~4482)가
  * 복도(1242~4138)와 다르고, 위 끝(-2058)은 위층 왼쪽 끝 방 그림의 아래 끝과 맞닿아 있다. 그림만으로 가두면 오른쪽 줄의 아래 발판 둘에서
  * 오른쪽을 볼 때 윗부분의 오른쪽 바깥(4482보다 오른쪽, 그림이 없다)이 372px까지 화면에 들어오고, 맨 위 발판에서 뛰면 위층 왼쪽 끝 방의
- * 바닥 밑이 73px 비친다. 그래서 토리의 몸통이 두 그림의 가로 범위가 겹치는 곳(1426~4138)에서 바닥 선보다 1m 넘게 위에 섰을 때(첫 임시
- * 발판부터)만 구역으로 세고, 그동안은 화면의 가로를 윗부분의 가로 범위에 맞추며 위로는 윗부분의 위 끝까지만 따라가게 한다.
+ * 바닥 밑이 73px 비친다. 그래서 토리의 몸통이 윗부분의 가로 범위(1426~4482)에서 바닥 선보다 1m 넘게 위에 섰을 때(첫 임시
+ * 발판부터)만 구역으로 세고(묶음 레-3에서 고리의 오른쪽 줄이 4170~4480에 서서 4138에서 넓혔다), 그동안은 화면의 가로를 윗부분의 가로 범위에 맞추며 위로는 윗부분의 위 끝까지만 따라가게 한다.
  * 복도 바닥에 서 있을 때는 구역 밖이라 그림만으로 가둔다. 두 그림이 붙어 있어서 바닥에서 뛰면 화면이 윗부분의 아래쪽 143px까지 따라 올라간다.
  * stand의 위 끝도 윗부분의 위 끝(-2058)이라, 위층 왼쪽 끝 방의 바닥을 걷는 토리(몸통 -2253)는 구역에 들지 않는다.
  * 2026-12-05에 윗부분을 피그마 자리(복도보다 1094px 오른쪽, 107px 위)에 놓았을 때는 두 그림 사이의 검은 띠와 윗부분의 왼쪽 바깥을
@@ -800,12 +858,14 @@ const FOREGROUNDS: readonly ForegroundData[] = [
 const GIANT_ROOM = { left: 1426, right: 4482, top: FAR_WEST_BOTTOM, bottom: 973 };
 const CAMERA_AREAS: readonly CameraAreaData[] = [
   { x: m(4138), y: m(-268), width: m(5076 - 4138), height: m(973 + 268) },
+  // 큰 방의 고리가 윗부분의 오른쪽 바깥(검은 자리)을 지나 뚜껑으로 오르는 곳(묶음 레-3). 위는 위층 왼쪽 방 그림의 아래 끝이다
+  { x: m(4482), y: m(WEST_BOTTOM), width: m(LID.right + 600 - 4482), height: m(-1500 - WEST_BOTTOM) },
   {
     x: m(GIANT_ROOM.left),
     y: m(GIANT_ROOM.top),
     width: m(GIANT_ROOM.right - GIANT_ROOM.left),
     height: m(GIANT_ROOM.bottom - GIANT_ROOM.top),
-    stand: { x: m(GIANT_ROOM.left), y: m(GIANT_ROOM.top), width: m(4138 - GIANT_ROOM.left), height: m(719 - GIANT_ROOM.top) - 1 },
+    stand: { x: m(GIANT_ROOM.left), y: m(GIANT_ROOM.top), width: m(GIANT_ROOM.right - GIANT_ROOM.left), height: m(719 - GIANT_ROOM.top) - 1 },
   },
 ];
 
@@ -831,8 +891,8 @@ const PATH_PX: readonly (readonly [x: number, y: number, scene: number, act?: st
   [1342, 719, 4],
   [2460, 719, 4],
   [2640, 547, 4],
-  [3210, 375, 4],
-  [3390, 719, 4],
+  [3130, 375, 4],
+  [2950, 719, 4],
   [4138, 719, 4],
   [4546, 728, 5],
   [4726, 551, 5],
@@ -858,6 +918,16 @@ const PATH_PX: readonly (readonly [x: number, y: number, scene: number, act?: st
   [15467, -1452, 10],
   [17070, -1452, 10],
 ];
+/** 큰 방 고리의 치수(피그마 px). 테스트가 칸과 뚜껑의 자리를 여기서 읽는다. */
+export const GI_LOOP = {
+  hallFloor: HALL_FLOOR,
+  talkRungs: TALK_RUNGS,
+  rungs: LOOP_RUNGS,
+  guardRungs: LOOP_GUARD_RUNGS,
+  lid: { ...LID, top: LID_TOP },
+  fang: FANG_LEDGE,
+  rungThickness: RUNG,
+};
 export const GI_PATH: readonly PacePoint[] = PATH_PX.map(([x, y, scene, act]) => ({ ...at(x, y), scene, ...(act ? { act } : {}) }));
 
 export const GI_SECTION: RoomData = {
@@ -878,6 +948,7 @@ export const GI_SECTION: RoomData = {
   vineWalls: VINE_WALLS,
   crates: CRATES,
   pits: PITS,
+  holes: HOLES,
   lessons: LESSONS,
   keys: KEYS,
   keyDoors: KEY_DOORS,

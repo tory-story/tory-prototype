@@ -6,7 +6,7 @@ import { playSeconds } from '../src/tori/moves';
 import { WEAPON_IDS, weaponStats } from '../src/config/weapons';
 import type { WeaponId } from '../src/config/weapons';
 import { initPhysics } from '../src/physics/world';
-import { GI_SECTION } from '../src/rooms/giSection';
+import { GI_LOOP, GI_SECTION } from '../src/rooms/giSection';
 import type { GuardData, RoomData } from '../src/rooms/rooms';
 import { arrivalState, findScene } from '../src/rooms/scenes';
 import type { Guard } from '../src/sim/guards';
@@ -403,16 +403,15 @@ describe('경비 몬스터(묶음 거)', () => {
   });
 });
 
-describe('#4의 작은 경비 몬스터 셋(2026-12-08)', () => {
-  /** 큰 방을 오르는 임시 발판의 셋째, 여섯째, 아홉째 칸(왼쪽 끝, 오른쪽 끝, 윗면의 피그마 px) */
-  const RUNGS = [
-    { rung: 3, left: 2460, right: 2820, top: 203 },
-    { rung: 6, left: 3030, right: 3390, top: -313 },
-    { rung: 9, left: 2460, right: 2820, top: -829 },
-  ];
+describe('#4의 작은 경비 몬스터 셋(2026-12-08, 묶음 레-3에서 큰 방의 고리로 옮김)', () => {
+  /** 고리 칸 가운데 작은 경비 몬스터가 서는 칸(왼쪽 끝, 오른쪽 끝, 윗면의 피그마 px) */
+  const RUNGS = GI_LOOP.guardRungs.map((index) => {
+    const [left, right, top] = GI_LOOP.rungs[index];
+    return { rung: index + 1, left, right, top };
+  });
   const small = RUNGS.map(({ rung }) => guardData(`scene-4-guard-${rung}`));
 
-  it('셋이 임시 발판의 셋째, 여섯째, 아홉째 칸의 먼 쪽 끝에 서서 올라오는 쪽을 본다. 방어구가 없고 장면 입구로 돌려보내지 않는다', () => {
+  it('셋이 고리 칸의 먼 쪽 끝에 서서 올라오는 쪽을 본다. 방어구가 없고 장면 입구로 돌려보내지 않는다', () => {
     const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', AFTER_CUT);
     hold(sim, 1, () => undefined);
     for (const [i, guard] of small.entries()) {
@@ -425,7 +424,7 @@ describe('#4의 작은 경비 몬스터 셋(2026-12-08)', () => {
       const room = guard.facing > 0 ? m(right) - frontOf(guard) : frontOf(guard) - m(left);
       expect(room).toBeGreaterThan(1.5);
       // 왼쪽 줄의 칸에는 오른쪽 줄에서 올라오고, 오른쪽 줄의 칸에는 왼쪽 줄에서 올라온다
-      expect(guard.facing).toBe(left === 2460 ? 1 : -1);
+      expect(guard.facing).toBe(left === GI_LOOP.rungs[0][0] ? 1 : -1);
       expect(guard).toMatchObject({ width: 0.72, height: 1.1, blockHeight: 1.1, health: 1, armor: false });
       expect(guard.scene).toBeUndefined();
       expect(guardIn(sim, guard.id).armored(DEFAULTS)).toBe(false);

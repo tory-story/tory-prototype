@@ -21,8 +21,9 @@ export function sceneAt(room: RoomData, point: Point): SceneData | null {
 }
 
 /** 몸통 중심이 저장 지점의 네모 안에 있는지 */
-export function inSaveArea({ save }: SceneData, { x, y }: Point): boolean {
-  return save !== undefined && x >= save.x && x <= save.x + save.width && y >= save.y && y <= save.y + save.height;
+export function inSaveArea({ save, alsoSave = [] }: SceneData, { x, y }: Point): boolean {
+  if (!save) return false;
+  return [save, ...alsoSave].some((area) => x >= area.x && x <= area.x + area.width && y >= area.y && y <= area.y + area.height);
 }
 
 /** 걸어서 장면에 왔을 때의 상태에서 장면 목록이 정하는 부분 */

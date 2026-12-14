@@ -159,8 +159,13 @@ export class RoomView {
  */
 const PIT_LOOK = { fill: 0x07080a, spike: 0xa9b2bc, edge: 0x2b3036, width: 0.3, height: 0.45, spikeSink: SPIKE_SINK };
 
-function drawPits(scene: Phaser.Scene, { pits }: RoomData): Phaser.GameObjects.Graphics {
+function drawPits(scene: Phaser.Scene, { pits, holes }: RoomData): Phaser.GameObjects.Graphics {
   const g = scene.add.graphics().setDepth(DEPTH.terrain + 1);
+  // 그림 속 땅을 비운 자리(뚜껑 밑)는 검게 칠한다
+  for (const { x, y, width, height } of holes ?? []) {
+    g.fillStyle(PIT_LOOK.fill, 1);
+    g.fillRect(toPx(x), toPx(y), toPx(width), toPx(height));
+  }
   for (const { x, y, width, height, spikes } of pits ?? []) {
     // 땅 위의 가시 띠는 땅 윗면(네모의 아래 끝에서 spikeSink 위)에 가시만 세운다
     const base = spikes ? y + height - PIT_LOOK.spikeSink : y + PIT_LOOK.height;

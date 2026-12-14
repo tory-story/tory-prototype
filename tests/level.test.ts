@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
-import { GI_SECTION } from '../src/rooms/giSection';
+import { GI_LOOP, GI_SECTION, THORN_4 } from '../src/rooms/giSection';
 import { surfacesAt } from '../src/rooms/mapSheet';
 import type { Point, RoomData } from '../src/rooms/rooms';
 import { sceneAt } from '../src/rooms/scenes';
@@ -207,6 +207,76 @@ describe('#3 다리(레-2): 보통 점프로 넘는 가시 띠, 대시 점프로
     expect(run.sim.roadHealth).toBe(full - DEFAULTS.road.pitDamage);
     expect(run.x).toBeGreaterThan(short.x + short.width);
     expect(run.x).toBeLessThan(long.x);
+  });
+});
+
+describe('#4 큰 방(레-3): 인물, 가시덤불, 고리, 독니의 곁 발판', () => {
+  const thorn = byId(GI_SECTION.vineWalls, THORN_4);
+  const boss = byId(GI_SECTION.talkers, 'scene-4-boss');
+  const fang = byId(GI_SECTION.weapons?.map((weapon) => ({ ...weapon, id: weapon.kind })), 'hidden');
+  const [, second] = GI_LOOP.talkRungs;
+  const face = thorn.x - thorn.width / 2;
+  const onSecond = (initial: Partial<GameState>): Run => Run.on({ x: m(second[0]) + 0.4, y: m(second[2]) }, initial);
+  /** 둘째 칸에서 덤불 앞까지 걸어가 공격을 연타한다 */
+  const strike = (run: Run, seconds: number): void => {
+    run.input.moveX = 1;
+    run.until(3, () => run.x >= face - 0.8);
+    run.hammer(seconds, () => run.sim.state.wallsOpened.includes(THORN_4));
+  };
+
+  it('덤불은 인물이 선 둘째 칸의 오른쪽 끝에 서고, 인물과 덤불이 한 칸 위에 있다', () => {
+    expect(thorn).toMatchObject({ burnOnly: true });
+    expect(thorn.y).toBeCloseTo(m(second[2]), 6);
+    expect(thorn.x + thorn.width / 2).toBeLessThanOrEqual(m(second[1]));
+    expect(boss.x).toBeLessThan(face - 1);
+    expect(boss.y).toBeCloseTo(m(second[2]), 6);
+  });
+
+  it('맨꼬리와 숨은 무기로는 덤불이 열리지 않고, 근접 강타 무기의 불로 치면 타서 고리의 첫 칸으로 건너간다', () => {
+    for (const weapon of [null, 'hidden'] as const) {
+      const run = onSecond({ ...AFTER_CUT, talkedTo: [boss.id], weapon });
+      strike(run, 4);
+      expect({ weapon, opened: run.sim.state.wallsOpened }).toEqual({ weapon, opened: [] });
+      expect(run.x).toBeLessThan(thorn.x);
+    }
+    const run = onSecond({ ...AFTER_CUT, talkedTo: [boss.id], weapon: 'heavy' });
+    strike(run, 4);
+    expect(run.sim.state.wallsOpened).toEqual([THORN_4]);
+    const [left, , top] = GI_LOOP.rungs[0];
+    run.input.moveX = 1;
+    run.until(3, () => run.x >= m(second[1]) - 0.3);
+    run.leap(false);
+    expect(run.x).toBeGreaterThan(m(left));
+    expect(run.sim.tori.position.y).toBeLessThan(m(top));
+  });
+
+  it('숨은 무기는 고리의 아홉째 칸에서 왼쪽 위로 한 번 뛰어 오르는 곁 발판 위에 있다', () => {
+    const [ledgeLeft, ledgeRight, ledgeTop] = GI_LOOP.fang;
+    expect(fang.x).toBeGreaterThan(m(ledgeLeft));
+    expect(fang.x).toBeLessThan(m(ledgeRight));
+    const [left, , top] = GI_LOOP.rungs[8];
+    expect(top - ledgeTop).toBeLessThan(DEFAULTS.jump.height * 150 - 20);
+    const run = Run.on({ x: m(left) + 0.6, y: m(top) }, AFTER_CUT);
+    run.input.moveX = -1;
+    run.until(2, () => run.x <= m(left) + 0.2);
+    run.input.pressed.jump = true;
+    run.input.held.jump = true;
+    run.wait(0.35);
+    run.input.held.jump = false;
+    run.until(2, () => run.sim.tori.grounded);
+    run.input.moveX = 0;
+    expect(run.x).toBeLessThan(m(ledgeRight));
+    expect(run.sim.tori.position.y).toBeLessThan(m(ledgeTop));
+  });
+
+  it('뚜껑 위는 #7의 저장 띠이고, 덫과 경비 몬스터 2는 뚜껑의 오른쪽에 있다', () => {
+    const run = Run.on({ x: m((GI_LOOP.lid.left + GI_LOOP.lid.right) / 2), y: m(GI_LOOP.lid.top) }, { ...AFTER_CUT, checkpoints: [2] });
+    run.wait(0.3);
+    expect(run.sim.state.checkpoints).toEqual([2, 7]);
+    const trap = byId(GI_SECTION.traps, 'scene-7-trap');
+    const guard = byId(GI_SECTION.guards, 'scene-7-guard');
+    expect(trap.x - trap.width / 2).toBeGreaterThan(m(GI_LOOP.lid.right));
+    expect(guard.x).toBeGreaterThan(trap.x);
   });
 });
 

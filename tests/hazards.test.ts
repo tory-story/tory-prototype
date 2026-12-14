@@ -602,8 +602,8 @@ describe('대시 점프로 넘지 말아야 할 것', () => {
     const doors = GI_SECTION.talkers.filter(({ door }) => door).map(({ id, door }) => ({ id, door: door! }));
     expect(doors.map(({ id }) => id)).toEqual(['scene-4-boss', 'scene-10-host']);
     for (const { id, door } of doors) {
-      // #4는 문 바로 왼쪽의 임시 발판 꼭대기(바닥에서 11.5m 위)에서, #10은 문 앞의 바닥에서 뛴다
-      const height = id === 'scene-4-boss' ? 12 : 0.5;
+      // 둘 다 문 앞의 바닥에서 뛴다. #4의 문 위를 건너는 고리의 칸은 가시덤불을 불로 태워야 오르고, 불 무기는 문 너머(#5)에 있다(묶음 레-3)
+      const height = 0.5;
       for (const lead of [0.6, 1.2, 1.8, 2.4]) {
         const run = new Run({ ...GI_SECTION, spawn: { x: door.x - 3, y: door.y - height } }, { rewinds: 1, sectionsLeft: 2 });
         run.wait(0.3);
