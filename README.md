@@ -20,7 +20,8 @@ https://tory-story.github.io/tory-prototype/
 
 | 폴더 | 들어 있는 것 |
 |---|---|
-| [src/assets/](src/assets) | 그림 파일. 배경은 `backdrops/`, 타이틀 화면은 이름이 `title-`로 시작하는 그림 세 장, 토리의 움직임 프레임은 `tori/` |
+| [src/assets/](src/assets) | 그림과 소리 파일. 배경은 `backdrops/`, 타이틀 화면은 이름이 `title-`로 시작하는 그림 세 장, 토리의 움직임 프레임은 `tori/`, 보스(나루)는 `naru/`, 무기와 덤불 덫은 `weapons/`와 `traps/`, 효과음은 `sounds/` |
+| [src/art/](src/art) | 코드로 그린 길의 물건과 경비 몬스터. 경비 몬스터는 그림이 올 때까지 쓰는 자리표시 그림임. `npm run props`로 배경 위에 찍어 볼 수 있음 |
 | [src/rooms/](src/rooms) | 방과 맵 데이터. 배경 그림을 놓는 자리, 땅, 발판, 장면과 대화하는 인물, 결투장의 자리 |
 | [src/config/](src/config) | 숫자와 설정값. 걷는 빠르기, 점프 높이, 공격 동작, 토리의 색 |
 | [src/tori/](src/tori) | 토리의 몸, 자세, 꼬리 계산과 토리의 모양 |
@@ -50,6 +51,9 @@ https://tory-story.github.io/tory-prototype/
 | 프레임 그림을 불러오고 놓는 방법을 바꿈 | [src/view/toriFrames.ts](src/view/toriFrames.ts), [src/view/toriView.ts](src/view/toriView.ts) |
 | 걷는 빠르기와 점프 높이를 고침 | [src/config/defaults.ts](src/config/defaults.ts)의 `move`, `jump` |
 | 꼬리 공격 동작을 고침 | [src/config/moves.ts](src/config/moves.ts) |
+| 보스(나루)의 그림을 넣거나 바꿈 | 그림은 [src/assets/naru/](src/assets/naru), 불러오고 놓는 곳은 [src/view/naruArt.ts](src/view/naruArt.ts). 서 있는 모습 말고 나머지 자세는 [src/view/duelView.ts](src/view/duelView.ts)가 코드로 그림 |
+| 경비 몬스터의 생김새를 바꿈 | 지금은 코드로 그린 자리표시 그림임. 모양은 [src/art/guard.ts](src/art/guard.ts), 화면에 놓는 곳은 [src/view/guardView.ts](src/view/guardView.ts) |
+| 대화하는 인물의 생김새를 바꿈 | 지금은 역할마다 색을 달리한 자리표시 도형임. [src/view/roomView.ts](src/view/roomView.ts) |
 | 화면 흔들림과 번쩍임 같은 연출을 고침 | [src/scenes/RoomScene.ts](src/scenes/RoomScene.ts)의 `playEvents()` |
 | 카메라를 고침 | [src/view/camera.ts](src/view/camera.ts), [src/config/defaults.ts](src/config/defaults.ts)의 `camera` |
 | 첫 화면, 화면 위의 글자와 단추를 고침 | [src/ui/](src/ui) |
@@ -66,7 +70,7 @@ https://tory-story.github.io/tory-prototype/
 | [docs/art-guide.svg](docs/art-guide.svg), [docs/map-guide.svg](docs/map-guide.svg) | 위 문서에 들어가는 안내 그림 |
 | [docs/PLAN.md](docs/PLAN.md) | 개발 계획 전체. 길어서 필요한 절만 찾아 읽으면 됨. 팀이 정한 것은 2절, 폴더 구조는 6절, 길과 맵은 9절, 지금 따르는 순서는 10절 맨 앞에 있음 |
 | [known-issues.md](known-issues.md) | 개발하다 밟은 함정의 목록. 코드를 고치기 전에 제목 줄을 훑어보면 됨 |
-| [CLAUDE.md](CLAUDE.md), [AGENTS.md](AGENTS.md) | AI 도구가 읽는 작업 규칙 |
+| [CLAUDE.md](CLAUDE.md), [AGENTS.md](AGENTS.md) | AI 도구가 읽는 작업 규칙. 팀원이 AI 도구로 작업할 때 지킬 것은 `CLAUDE.md` 맨 아래의 "팀원과 일할 때"에 있음 |
 | [session_logs/](session_logs) | 날짜별 개발 일지 |
 
 ## 내려받아 이 PC에서 띄우기

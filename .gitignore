@@ -8,3 +8,4 @@ motion-sheets/
 .DS_Store
 Thumbs.db
 .claude/settings.local.json
+.claude/worktrees/
