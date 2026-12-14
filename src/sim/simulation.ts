@@ -1007,6 +1007,11 @@ export class Simulation {
     this.events.push('rewind');
   }
 
+  /** 오프닝이 끝나고 게임이 열릴 때 깜깜한 데서 눈을 뜨며 시작한다(scenes/RoomScene.ts). 회귀가 아니므로 'rewind' 이벤트는 내지 않는다 */
+  wakeUp(): void {
+    if (wakeTotal(this.config.cut) > 1e-9) this.wakeElapsed = 0;
+  }
+
   /**
    * 바위에 맞은 뒤 다시 선다(새 계획 6.1). 바위에 안전한 자리(BoulderData.safe)가 있으면 거기에, 없으면 그 장면의 입구에 선다.
    * 회귀가 아니라 상태는 그대로 두고 방만 다시 만들어, 덫과 바위가 처음 자리로 돌아간다. 화면은 어둡게 하지 않고 토리가 하얗게 번쩍인다.

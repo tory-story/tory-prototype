@@ -449,4 +449,22 @@ describe('회귀 연출: 암전과 눈 뜨기', () => {
     expect(run.sim.waking).toBe(false);
     expect(run.sim.nearTalker?.id).toBe('gate-1');
   });
+
+  it('오프닝 뒤에는 회귀 없이 깜깜한 데서 눈을 뜨며 시작하고, 다 뜨기 전에는 말을 걸지 못한다', () => {
+    const run = new Run('B', { ...TALKER_COURSE, spawn: NEAR_TALKER });
+    run.sim.drainEvents();
+    run.sim.wakeUp();
+    expect(run.sim.waking).toBe(true);
+    expect(run.sim.blackout).toEqual({ darkness: 0, eyes: 0, iris: 1 });
+    run.seconds(wakeTotal(timing) - 0.1, () => {
+      run.input.pressed.interact = true;
+    });
+    expect(run.sim.dialogue).toBeNull();
+    expect(run.sim.drainEvents()).not.toContain('rewind');
+    run.seconds(0.1 + FIXED_DT);
+    expect(run.sim.waking).toBe(false);
+    expect(run.sim.blackout).toEqual(CLEAR);
+    run.pressE();
+    expect(run.sim.dialogue?.talker).toBe('gate-1');
+  });
 });

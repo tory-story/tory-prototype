@@ -13,12 +13,13 @@ export class StartScene extends Phaser.Scene {
 
   create(): void {
     if (!hasTitle()) {
-      this.scene.start('Room');
+      this.scene.start('Room', { fromOpening: false });
       return;
     }
     const root = document.getElementById('hud') as HTMLElement;
-    // 타이틀 다음에 오프닝 씬을 틀고, 끝나거나 Esc로 건너뛰면 게임을 시작한다(2026-12-14 연출 담당, src/ui/opening.ts)
-    const screen = new StartScreen(root, () => void playOpening(root).then(() => this.scene.start('Room')));
+    // 타이틀 다음에 오프닝 씬을 틀고, 끝나거나 Esc로 건너뛰면 게임을 시작한다(2026-12-14 연출 담당, src/ui/opening.ts).
+    // 방 장면은 넘긴 값을 다음 start까지 들고 있으므로(Phaser Systems.start) 두 길 모두 fromOpening을 적는다
+    const screen = new StartScreen(root, () => void playOpening(root).then(() => this.scene.start('Room', { fromOpening: true })));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => screen.destroy());
   }
 }

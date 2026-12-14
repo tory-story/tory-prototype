@@ -104,7 +104,7 @@ export class RoomScene extends Phaser.Scene {
     this.session = session;
   }
 
-  create(): void {
+  create(data?: { fromOpening?: boolean }): void {
     const { session } = this;
     const missing = hasRoom(session.room) ? null : session.room;
     if (missing !== null) session.room = DEFAULT_ROOM;
@@ -115,6 +115,8 @@ export class RoomScene extends Phaser.Scene {
     this.shownCount = null;
     this.eliminatedFor = null;
     this.sim = new Simulation(session.config, roomByNumber(session.room), session.scheme);
+    // 오프닝의 되감기 뒤에는 회귀한 뒤처럼 깜깜한 데서 눈을 뜨며 첫 장면이 열린다(config cut.wakeAfterOpening)
+    if (data?.fromOpening && session.config.cut.wakeAfterOpening) this.sim.wakeUp();
     this.soundPlayer = new SoundPlayer(this, () => session.config.sound);
     this.follow = new FollowCamera(this.cameras.main);
     this.pixels = new PixelFilter(this.cameras.main);

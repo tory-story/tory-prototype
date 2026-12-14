@@ -208,6 +208,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     wakeSeconds: number;
     blinks: number;
     peek: number;
+    wakeAfterOpening: boolean;
   };
   talk: {
     talkRange: number;
@@ -725,6 +726,8 @@ export const DEFAULTS: GameConfig = {
     wakeSeconds: 2.2, // 눈을 꿈뻑이기 시작해 다 뜰 때까지
     blinks: 2, // 다 뜨기 전에 떴다 감는 횟수. 뜰 때마다 조금씩 더 크게 뜬다
     peek: 0.2, // 마지막으로 떴다 감을 때 뜨는 정도. 1이면 눈꺼풀이 화면 밖까지 걷힌다
+    // 오프닝이 되감기로 끝나면 깜깜한 데서 위 시간대로 눈을 뜨며 첫 장면이 열린다(2026-12-15, 회귀 뒤 눈 뜨기와 같은 모습). 자리값이다
+    wakeAfterOpening: true,
   },
   talk: {
     talkRange: 1.4, // 인물의 발밑에서 토리 몸통 중심까지 가로로 이 안이면 말을 걸 수 있다
@@ -1334,6 +1337,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'cut.wakeSeconds': { label: '눈 다 뜰 때까지 (초)', min: 0, max: 5, step: 0.1 },
   'cut.blinks': { label: '눈 꿈뻑이는 횟수', min: 0, max: 4, step: 1 },
   'cut.peek': { label: '꿈뻑일 때 눈 뜨는 정도', min: 0.05, max: 0.8, step: 0.01 },
+  'cut.wakeAfterOpening': { label: '오프닝 뒤 눈 뜨며 시작' },
   'talk.talkRange': { label: '말 거는 가로 거리 (m)', min: 0.3, max: 4, step: 0.05 },
   'talk.talkHeight': { label: '말 거는 위쪽 거리 (m)', min: 0.3, max: 4, step: 0.05 },
   'talk.talkBelow': { label: '말 거는 아래쪽 거리 (m)', min: 0, max: 2, step: 0.05 },
