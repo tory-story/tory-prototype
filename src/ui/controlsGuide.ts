@@ -27,7 +27,7 @@ export const SCHEME_GUIDES: Record<Scheme, SchemeGuide> = {
     // 예전 안내의 "가지에 걸기"는 기획서에 없는 동작이라 다시 넣지 않는다(PLAN 3.2).
     keys: [
       ['J 또는 X', '꼬리로 치기'],
-      ['J 두 번', '이어서 내려찍기'],
+      ['J 또는 X 두 번', '이어서 내려찍기'],
     ],
   },
 };
