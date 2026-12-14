@@ -179,6 +179,28 @@ describe('경비 몬스터(묶음 거)', () => {
       expect(closest).toBeGreaterThan(0);
     });
 
+    if (guard === GUARD_1)
+      // PLAN 10절 8단계: #5에서는 몬스터 1을 쓰러뜨려야 #6(세로 통로)의 리프트로 가는 길이 열린다. 긴 발판 위는 위의 테스트가 보고,
+      // 여기서는 밀려 떨어지거나 걸어 내려간 긴 발판 밑의 바닥에서 몬스터의 오른쪽 긴 발판(리프트가 서는 자리)으로 오를 길이 없는지 본다.
+      // 큰 방 고리(#4에서 #7로)로 돌아가는 길은 사용자가 정한 이음이라 여기서 보지 않는다.
+      it(`${guard.id}: 긴 발판 밑의 바닥에서는 뛰거나 대시 점프해도 몬스터 오른쪽의 긴 발판에 오르지 못한다`, () => {
+        const right = guard.x + guard.width / 2;
+        for (const start of [5300, 5900, 6600]) {
+          const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', AFTER_CUT);
+          sim.enterRoom(GI_SECTION, { x: m(start), y: m(738) - 0.5 });
+          let highest = Infinity;
+          hold(sim, Math.round(6 / FIXED_DT), (input, i) => {
+            const beat = i % 50;
+            input.moveX = i < Math.round(3 / FIXED_DT) ? 1 : -1;
+            input.pressed.dash = beat === 0;
+            input.pressed.jump = beat === 2 || beat === 25;
+            input.held.jump = beat >= 2 && beat < 20;
+            if (sim.tori.position.x > right) highest = Math.min(highest, sim.tori.position.y + sim.tori.standDistance);
+          });
+          expect({ start, onPlatform: highest <= LONG_PLATFORM.top + 0.05 }).toEqual({ start, onPlatform: false });
+        }
+      });
+
     it(`${guard.id}: 예고를 끌어내 피하고 쉬는 틈에 맨꼬리로 정한 횟수만큼 치면, 밀쳐 나지 않고 쓰러뜨려 길이 열린다`, () => {
       // 길이 열렸는지만 보려고 덫과 바위를 뺀 방에서 잰다
       const sim = inFront(guard, 2, AFTER_CUT, NO_HAZARDS);
