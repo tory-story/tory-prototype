@@ -24,6 +24,11 @@ const IRIS_HOLE = 0.8;
 /** 비네트 그림에서 가운데 비어 있는 반지름과, 가장 짙어지는 반지름(그림 반 폭에 대한 비율) */
 const VIGNETTE_CLEAR = 0.3;
 const VIGNETTE_FULL = 0.95;
+/**
+ * 비네트가 가장 짙어지는 반지름(화면 대각선의 반에 대한 비율). 토리가 화면 어디에 있든 같은 크기로 둘러싸고, 그 밖은 같은 짙기로 덮는다.
+ * 1280×720에서 약 400px이라, 토리 둘레 130px쯤만 맑고 화면 가장자리는 거의 검다.
+ */
+const VIGNETTE_REACH = 0.55;
 
 /** 화면 위의 한 점(px) */
 export interface ScreenPoint {
@@ -40,8 +45,9 @@ export class WakeView {
   private readonly graphics: Phaser.GameObjects.Graphics;
   /** 가운데가 동그랗게 비고 가장자리가 흐린 검은 판. 밖은 graphics가 덮는다. */
   private readonly hole: Phaser.GameObjects.Image;
-  /** 가운데가 비고 바깥으로 갈수록 짙어지는 검은 판 */
+  /** 가운데가 비고 바깥으로 갈수록 짙어지는 검은 판과, 그 밖을 같은 짙기로 덮는 판 */
   private readonly shade: Phaser.GameObjects.Image;
+  private readonly shadeEdge: Phaser.GameObjects.Graphics;
   private readonly width: number;
   private readonly height: number;
   private drawn = false;
@@ -62,6 +68,7 @@ export class WakeView {
       [1, 'rgba(0,0,0,1)'],
     ]);
     this.shade = scene.add.image(0, 0, VIGNETTE_KEY).setScrollFactor(0).setDepth(DEPTH).setVisible(false);
+    this.shadeEdge = scene.add.graphics().setScrollFactor(0).setDepth(DEPTH);
     this.hole = scene.add.image(0, 0, IRIS_KEY).setScrollFactor(0).setDepth(DEPTH).setVisible(false);
     this.graphics = scene.add.graphics().setScrollFactor(0).setDepth(DEPTH);
   }
@@ -92,6 +99,7 @@ export class WakeView {
     this.graphics.destroy();
     this.hole.destroy();
     this.shade.destroy();
+    this.shadeEdge.destroy();
   }
 
   /** 가운데에서 가장 먼 화면 모서리까지의 거리(px) */
@@ -101,35 +109,31 @@ export class WakeView {
     return Math.hypot(dx, dy);
   }
 
-  /** 비네트. 가장 먼 모서리가 가장 짙은 고리에 들도록 크기를 잡는다. */
+  /** 비네트. 토리를 가운데로 화면 크기에 맞춘 같은 크기로 그리고, 그림 밖은 같은 짙기로 덮는다. */
   private drawShade(level: number, center: ScreenPoint): void {
+    this.shadeEdge.clear();
     if (level <= 0.001) {
       this.shade.setVisible(false);
       return;
     }
-    const size = (2 * this.reach(center)) / VIGNETTE_FULL;
-    this.shade.setVisible(true).setPosition(center.x, center.y).setDisplaySize(size, size).setAlpha(Math.min(1, level));
+    const alpha = Math.min(1, level);
+    const size = (VIGNETTE_REACH * Math.hypot(this.width, this.height)) / VIGNETTE_FULL;
+    this.shade.setVisible(true).setPosition(center.x, center.y).setDisplaySize(size, size).setAlpha(alpha);
+    this.fillAround(this.shadeEdge, center, size / 2, alpha);
   }
 
-  /**
-   * 토리를 가운데로 동그랗게 열린 구멍. open이 1이면 흐린 가장자리까지 가장 먼 모서리 밖에 있고, 0에 다가가면 한 점으로 모인다.
-   * 구멍 그림 밖은 검게 덮는다.
-   */
-  private drawIris(open: number, center: ScreenPoint): void {
-    const size = (2 * this.reach(center) * open) / IRIS_HOLE;
-    const half = size / 2;
-    this.hole.setVisible(true).setPosition(center.x, center.y).setDisplaySize(size, size);
-    const { width: w, height: h, graphics: g } = this;
+  /** 가운데에서 half만큼 떨어진 네모 밖을 검게 덮는다. 그림과 덮개가 겹치는 자리에 실금이 보이지 않게 1px씩 겹친다. */
+  private fillAround(g: Phaser.GameObjects.Graphics, center: ScreenPoint, half: number, alpha: number): void {
+    const { width: w, height: h } = this;
     const left = -MARGIN * w;
     const top = -MARGIN * h;
     const right = (1 + MARGIN) * w;
     const bottom = (1 + MARGIN) * h;
-    // 그림과 덮개가 겹치는 자리에 실금이 보이지 않게 1px씩 겹친다
     const x0 = center.x - half + 1;
     const x1 = center.x + half - 1;
     const y0 = center.y - half + 1;
     const y1 = center.y + half - 1;
-    g.fillStyle(0x000000, 1);
+    g.fillStyle(0x000000, alpha);
     if (y0 > top) g.fillRect(left, top, right - left, y0 - top);
     if (y1 < bottom) g.fillRect(left, y1, right - left, bottom - y1);
     const midTop = Math.max(top, y0);
@@ -138,6 +142,16 @@ export class WakeView {
       if (x0 > left) g.fillRect(left, midTop, x0 - left, midBottom - midTop);
       if (x1 < right) g.fillRect(x1, midTop, right - x1, midBottom - midTop);
     }
+  }
+
+  /**
+   * 토리를 가운데로 동그랗게 열린 구멍. open이 1이면 흐린 가장자리까지 가장 먼 모서리 밖에 있고, 0에 다가가면 한 점으로 모인다.
+   * 구멍 그림 밖은 검게 덮는다.
+   */
+  private drawIris(open: number, center: ScreenPoint): void {
+    const size = (2 * this.reach(center) * open) / IRIS_HOLE;
+    this.hole.setVisible(true).setPosition(center.x, center.y).setDisplaySize(size, size);
+    this.fillAround(this.graphics, center, size / 2, 1);
   }
 
   /** 화면 전체를 검게 덮는다 */
