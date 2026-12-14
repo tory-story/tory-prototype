@@ -694,6 +694,12 @@ const TRAPS: readonly TrapData[] = [
  * #9의 구르는 바위 둘(scene-9-boulder-1, -2)은 새 계획 3.2와 10절 1단계에서 뺐다. 평평한 복도에서 보이지 않는 선을 넘으면 저절로 굴러와
  * 보스의 일과 닿지 않았다. #9에는 보스 2페이즈처럼 위에서 떨어지는 바위 조각 둘을 6단계에서 놓는다.
  */
+/**
+ * 회귀한 뒤 #2의 바위에 맞으면 다시 서는 자리(피그마 x, 새 계획 6.1). 바위는 덫을 넘어야 굴러오므로 덫과 바위를 한 위험으로 보고
+ * 덫 앞의 오르막에 세운다. 덫의 줄기에서 4.5m 앞이라, 대시 키가 뜨는 거리(hint.dashShowAhead 5.3m) 안이고 덫 앞에 멈춰 서는
+ * 자리(hint.dashStopAhead 3.8m)보다 뒤다. 그대로 오른쪽으로 걸으면 키 그림을 보며 멈춰 섰다가 다시 대시 점프로 넘는다. 자리값이다.
+ */
+const BOULDER_2_SAFE_X = TRAP_2_X - 4.5 * FIGMA_PER_M;
 const BOULDERS: readonly BoulderData[] = [
   {
     id: 'scene-2-boulder',
@@ -704,6 +710,7 @@ const BOULDERS: readonly BoulderData[] = [
     speed: 3,
     trigger: { trap: 'scene-2-trap', pastX: m(TRAP_2_X) + TRAP_PLANT.width / 2 },
     scene: 2,
+    safe: onGround(BOULDER_2_SAFE_X, 1470),
     firstCut: true,
   },
 ];

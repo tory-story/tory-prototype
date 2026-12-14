@@ -509,18 +509,33 @@ describe('회귀한 뒤의 #2(회귀 1번)', () => {
     expect(window(false, 'dash', 3)).toBeGreaterThanOrEqual(0.9);
   });
 
-  it('덫에 걸리면 꼬리 구간은 그대로이고, 굴러온 바위에 맞아 #2의 입구로 돌아간다', () => {
+  it('덫에 걸리면 꼬리 구간은 그대로이고, 굴러온 바위에 맞으면 길의 체력 한 칸을 잃고 화면을 어둡게 하지 않은 채 덫 앞에 하얗게 번쩍이며 선다', () => {
     const run = Run.afterCut();
+    const health = run.sim.roadHealth;
+    const safe = GI_SECTION.boulders!.find(({ id }) => id === 'scene-2-boulder')!.safe!;
+    expect(safe.x).toBeLessThan(TRAP.x - DEFAULTS.hint.dashStopAhead);
+    expect(safe.x).toBeGreaterThan(SCENE_2.entry.x);
     run.input.moveX = 1;
     expect(run.until(15, () => run.sim.hazards.bound)).toBe(true);
     expect(run.until(5, () => run.events.includes('boulder-hit'))).toBe(true);
-    // 돌아가는 동안 화면이 어두워진다
-    run.wait(DEFAULTS.hazard.returnSeconds / 2);
-    expect(run.sim.blackout.darkness).toBeGreaterThan(0);
-    expect(run.until(DEFAULTS.hazard.returnSeconds, () => run.events.includes('back-to-entry'))).toBe(true);
-    expect(run.near(SCENE_2.entry)).toBe(true);
-    run.wait(DEFAULTS.hazard.returnFadeSeconds + 0.1);
+    expect(run.sim.roadHealth).toBe(health - DEFAULTS.road.boulderDamage);
+    // 새 계획 6.1: 맞은 뒤 다시 설 때까지 화면은 한 번도 어두워지지 않는다
+    let darkest = 0;
+    expect(
+      run.until(DEFAULTS.hazard.returnSeconds + 0.1, () => {
+        darkest = Math.max(darkest, run.sim.blackout.darkness);
+        return run.events.includes('respawn');
+      }),
+    ).toBe(true);
+    expect(darkest).toBe(0);
+    expect(run.events).not.toContain('back-to-entry');
+    expect(run.near(safe)).toBe(true);
+    expect(run.sim.tori.facing).toBe(1);
+    expect(run.sim.respawnFlash).not.toBeNull();
+    run.wait(DEFAULTS.hazard.flashSeconds + 0.1);
+    expect(run.sim.respawnFlash).toBeNull();
     expect(run.sim.blackout.darkness).toBe(0);
+    expect(run.sim.roadHealth).toBe(health - DEFAULTS.road.boulderDamage);
     expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });
     expect(run.events).not.toContain('cut');
     expect(run.events).not.toContain('pinned');

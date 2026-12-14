@@ -67,6 +67,7 @@ export type SimEvent =
   | 'rewind'
   | 'no-room'
   | 'back-to-entry'
+  | 'respawn'
   | 'pit-fall'
   | 'weapon-taken'
   | 'heavy-hit'
@@ -148,8 +149,11 @@ export class Simulation {
   private readonly blockedInput = createInputState();
   /** 덫에 묶인 동안의 입력. 꼬리 공격만 받는다(PLAN 2.3). */
   private readonly boundInput = createInputState();
-  /** 바위에 맞아 장면 입구로 돌아간 뒤 화면이 밝아지는 동안 지난 시간. 밝아졌으면 null이다. */
-  private brighten: number | null = null;
+  /**
+   * 땅의 위험에 맞거나 구덩이에 빠져 다시 선 뒤 지난 시간. 그동안 토리가 하얗게 번쩍인다(hazard.flashSeconds, 새 계획 6.1).
+   * 다 번쩍였으면 null이다.
+   */
+  private flashing: number | null = null;
   private keptGrab = { grab: false, pointerGrab: false };
   /** 상태를 만들 때의 tail.sections. 패널에서 구간 수를 바꾸면 자른 횟수를 그대로 두고 맞춘다. */
   private fullSections: number;
@@ -299,12 +303,15 @@ export class Simulation {
     const { cut } = this.config;
     if (this.sequence.active) return { darkness: fadeDarkness(this.sequence.seconds, cut), eyes: 1 };
     if (this.wakeElapsed !== null) return { darkness: 0, eyes: eyeOpening(this.wakeElapsed, cut) };
-    // 바위에 맞아 장면 입구로 돌아가는 동안 어두워졌다가, 돌아간 뒤 밝아진다. 회귀가 아니라서 눈을 뜨는 연출은 없다.
-    const { hazard } = this.config;
-    const back = this.room.hazards;
-    if (back.returnScene !== null) return { darkness: Math.min(1, back.returnElapsed / Math.max(hazard.returnSeconds, FIXED_DT)), eyes: 1 };
-    if (this.brighten !== null) return { darkness: Math.max(0, 1 - this.brighten / Math.max(hazard.returnFadeSeconds, FIXED_DT)), eyes: 1 };
+    // 바위에 맞거나 구덩이에 빠져 다시 설 때는 어둡게 하지 않는다. 어두워졌다가 눈을 뜨는 화면은 회귀에만 쓴다(새 계획 6.1).
     return CLEAR;
+  }
+
+  /**
+   * 땅의 위험에 맞아 다시 선 뒤 번쩍이는 동안 지난 시간(초). 번쩍이지 않으면 null이다. 그리기 쪽이 이 동안 토리를 하얗게 깜빡인다(새 계획 6.1).
+   */
+  get respawnFlash(): number | null {
+    return this.flashing;
   }
 
   /** 말을 걸 수 있는 인물. 대화 중이거나 회귀 연출 중이면 없다. */
@@ -514,11 +521,11 @@ export class Simulation {
     this.passSavePoints();
     this.noteMap();
     this.advanceWake();
-    this.advanceBrighten();
+    this.advanceFlash();
     // 방을 다시 만들면 지금 월드를 지우므로 스텝의 맨 끝에서 한다
     if (this.sequence.advance(FIXED_DT, config.cut.rewindSeconds)) this.finishRewind();
     else if (this.room.duels.some((duel) => duel.retryDue)) this.retry();
-    else if (this.room.hazards.returnDue) this.backToEntry(this.room.hazards.returnScene);
+    else if (this.room.hazards.returnDue) this.goBack();
     else if (this.fellInPit) this.outOfPit();
     else this.passExit();
     // 한 프레임에 여러 스텝이 돌아도 누른 순간은 한 번만 쓴다. 스텝이 돌지 않은 프레임의 입력은 다음까지 남는다.
@@ -768,7 +775,7 @@ export class Simulation {
     this.rebuildWorld(footing.at, footing.facing);
     if (healths) this.room.guards.restore(healths);
     this.footing = footing;
-    this.brighten = 0;
+    this.flashing = 0;
     this.events.push('pit-fall');
     this.hurtOnRoad(this.config.road.pitDamage, -footing.facing);
   }
@@ -904,8 +911,26 @@ export class Simulation {
   }
 
   /**
+   * 바위에 맞은 뒤 다시 선다(새 계획 6.1). 바위에 안전한 자리(BoulderData.safe)가 있으면 거기에, 없으면 그 장면의 입구에 선다.
+   * 회귀가 아니라 상태는 그대로 두고 방만 다시 만들어, 덫과 바위가 처음 자리로 돌아간다. 화면은 어둡게 하지 않고 토리가 하얗게 번쩍인다.
+   */
+  private goBack(): void {
+    const { returnTo, returnScene } = this.room.hazards;
+    if (!returnTo) {
+      this.backToEntry(returnScene);
+      return;
+    }
+    const healths = this.config.guard.healOnReturn ? null : this.room.guards.healths();
+    // 스텝 안이므로 stepper는 비우지 않는다(known-issues 17번)
+    this.rebuildWorld({ x: returnTo.at.x, y: returnTo.at.y - standDistance(this.config.torso) }, returnTo.facing);
+    if (healths) this.room.guards.restore(healths);
+    this.flashing = 0;
+    this.events.push('respawn');
+  }
+
+  /**
    * 바위나 경비 몬스터의 밀치기에 맞아 장면 입구로 돌려보낸다(PLAN 2.2, config의 guard.sendBack). 회귀가 아니라 상태는 그대로 두고
-   * 방만 다시 만들어, 덫과 바위가 처음 자리로 돌아간다.
+   * 방만 다시 만들어, 덫과 바위가 처음 자리로 돌아간다. 화면은 어둡게 하지 않고 토리가 하얗게 번쩍인다(새 계획 6.1).
    * 그 장면이 없으면 방의 처음 자리다.
    */
   private backToEntry(sceneNumber: number | null): void {
@@ -916,15 +941,15 @@ export class Simulation {
     if (scene) this.rebuildWorld(this.entryOf(scene), scene.entry.facing);
     else this.rebuildWorld(this.roomData.spawn);
     if (healths) this.room.guards.restore(healths);
-    this.brighten = 0;
+    this.flashing = 0;
     this.events.push('back-to-entry');
   }
 
-  /** 입구로 돌아간 뒤 화면을 밝힌다 */
-  private advanceBrighten(): void {
-    if (this.brighten === null) return;
-    this.brighten += FIXED_DT;
-    if (this.brighten + 1e-9 >= this.config.hazard.returnFadeSeconds) this.brighten = null;
+  /** 다시 선 뒤 번쩍이는 시간을 센다 */
+  private advanceFlash(): void {
+    if (this.flashing === null) return;
+    this.flashing += FIXED_DT;
+    if (this.flashing + 1e-9 >= this.config.hazard.flashSeconds) this.flashing = null;
   }
 
   /** 눈을 다 뜨면 조작을 돌려준다 */
@@ -1021,7 +1046,7 @@ export class Simulation {
     this.dialogueRest = [];
     // 다시 만들면 눈을 뜨던 것도 그친다. 회귀는 다시 만든 뒤에 눈을 뜨기 시작한다.
     this.wakeElapsed = null;
-    this.brighten = null;
+    this.flashing = null;
     this.keptGrab = { grab: false, pointerGrab: false };
     this.cutHold = 0;
     this.atExit = null;

@@ -274,7 +274,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     hitPush: number;
     hitLift: number;
     returnSeconds: number;
-    returnFadeSeconds: number;
+    flashSeconds: number;
     pinLift: number;
     pinAhead: number;
     trapStirAhead: number;
@@ -791,11 +791,14 @@ export const DEFAULTS: GameConfig = {
     cutStopSeconds: 0.3, // 꼬리를 자른 뒤 굴러오던 바위가 느려지다 멈추는 데 걸리는 시간. 결투에서 자르면 상대가 멈추는 것과 같다
     // 깔린 동안 심판이 센다(결투의 duel.countTo와 countSeconds). 다 세도록 자르지 않으면 탈락이다. 끄면 자를 때까지 기다린다(PLAN 11.5의 [제안] 기본)
     firstCutCounted: false,
-    repinCuts: false, // 회귀한 뒤 바위에 맞으면 처음처럼 깔려 꼬리를 자른다. 끄면 꼬리는 그대로 두고 장면 입구로 돌려보낸다(PLAN 2.2의 [제안])
+    // 회귀한 뒤 바위에 맞으면 처음처럼 깔려 꼬리를 자른다. 끄면 꼬리는 그대로 두고 그 위험 앞의 안전한 자리(BoulderData.safe)로 돌려보낸다(새 계획 6.1)
+    repinCuts: false,
     hitPush: 4, // m/s. 바위에 맞아 밀려나는 가로 속도
     hitLift: 3, // m/s. 바위에 맞아 튀어 오르는 속도
-    returnSeconds: 0.7, // 바위에 맞은 뒤 화면이 어두워져 장면 입구로 돌아갈 때까지
-    returnFadeSeconds: 0.35, // 입구로 돌아간 뒤 화면이 밝아지는 시간
+    // 땅의 위험(바위, 구덩이)에 맞아 밀려난 뒤 안전한 자리에 다시 서기까지. 그동안 입력을 막는다. 화면은 어둡게 하지 않는다(새 계획 6.1).
+    // 2026-12-14까지는 0.7초 동안 화면이 어두워져 장면 입구로 돌아갔다. 자리값이다
+    returnSeconds: 0.5,
+    flashSeconds: 0.6, // 다시 선 토리가 하얗게 번쩍이는 시간. 회귀의 어두워짐과 가르려고 밝게 번쩍인다(새 계획 6.1). 자리값이다
     pinLift: 0.15, // m. 토리를 깐 바위의 아랫면이 땅에서 뜬 높이. 납작해진 토리 위에 얹힌다
     pinAhead: 0.3, // m. 토리를 깐 바위의 가운데가 토리보다 앞(보는 쪽)에 있는 거리. 꼬리가 바위 뒤로 나온다
     // 조짐(2026-12-14 팀 회의 "덩굴이 너무 갑자기 나온다, 화면이 흔들린다거나 해서 조짐이 보이게"). 모두 자리값이다.
@@ -1374,8 +1377,8 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'hazard.repinCuts': { label: '회귀 뒤 바위에 맞으면 자르기' },
   'hazard.hitPush': { label: '바위에 밀려나는 속도 (m/s)', min: 0, max: 10, step: 0.1 },
   'hazard.hitLift': { label: '바위에 튀는 속도 (m/s)', min: 0, max: 8, step: 0.1 },
-  'hazard.returnSeconds': { label: '맞고 입구로 돌아가기까지 (초)', min: 0.1, max: 3, step: 0.05 },
-  'hazard.returnFadeSeconds': { label: '입구에서 밝아지는 시간 (초)', min: 0, max: 2, step: 0.05 },
+  'hazard.returnSeconds': { label: '맞고 다시 서기까지 (초)', min: 0.1, max: 3, step: 0.05 },
+  'hazard.flashSeconds': { label: '다시 서서 번쩍이는 시간 (초)', min: 0, max: 2, step: 0.05 },
   'hazard.pinLift': { label: '깐 바위가 뜬 높이 (m)', min: 0, max: 0.6, step: 0.01 },
   'hazard.pinAhead': { label: '깐 바위 앞으로 (m)', min: -1, max: 1, step: 0.05 },
   'hazard.trapStirAhead': { label: '숨은 덫이 들썩이는 거리 (m)', min: 0, max: 6, step: 0.1 },

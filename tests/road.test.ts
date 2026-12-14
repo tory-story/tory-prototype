@@ -188,7 +188,7 @@ describe('길의 체력(2026-12-08)', () => {
     expect(sim.danger).toBe(0);
   });
 
-  it('회귀한 뒤 #2의 바위에 맞으면 한 칸 깎이고 입구로 돌아간다. 마지막 칸이면 돌아가지 않고 쓰러진다', () => {
+  it('회귀한 뒤 #2의 바위에 맞으면 한 칸 깎이고 덫 앞의 안전한 자리에 다시 선다(새 계획 6.1). 마지막 칸이면 돌아가지 않고 쓰러진다', () => {
     const entry = findScene(GI_SECTION, 2)!.entry;
     const walkIn = (health: number): { sim: Simulation; events: SimEvent[] } => {
       const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', AFTER_CUT);
@@ -202,13 +202,15 @@ describe('길의 체력(2026-12-08)', () => {
     const hit = walkIn(HEALTH);
     expect(tally(hit.events, 'boulder-hit')).toBe(1);
     expect(tally(hit.events, 'road-hurt')).toBe(1);
-    expect(tally(hit.events, 'back-to-entry')).toBe(1);
+    expect(tally(hit.events, 'respawn')).toBe(1);
+    expect(tally(hit.events, 'back-to-entry')).toBe(0);
     expect(hit.sim.roadHealth).toBe(HEALTH - 1);
     expect(hit.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: FULL - 1 });
 
     const last = walkIn(1);
     expect(tally(last.events, 'boulder-hit')).toBe(1);
     expect(tally(last.events, 'down')).toBe(1);
+    expect(tally(last.events, 'respawn')).toBe(0);
     expect(tally(last.events, 'back-to-entry')).toBe(0);
     expect(last.sim.hazards.collapsed).toBe(true);
     expect(last.sim.hazards.count).not.toBeNull();

@@ -369,10 +369,10 @@ describe('#2의 대시 점프 안내', () => {
     expect(again.walkIntoTrap()).toEqual({ shown: false, halted: false, bound: true });
   });
 
-  it('덫에 걸려 바위에 맞고 입구로 돌아가면, 다시 다가올 때 또 멈춰 선다', () => {
+  it('덫에 걸려 바위에 맞고 덫 앞에 다시 서면, 다시 다가올 때 또 멈춰 선다', () => {
     const run = Run.afterCut();
     expect(run.walkUntilHalted()).toBe(true);
-    expect(run.until(10, () => run.events.includes('back-to-entry'))).toBe(true);
+    expect(run.until(10, () => run.events.includes('respawn'))).toBe(true);
     expect(run.sim.state.memory[LEARNED.dashJump]).toBeUndefined();
     run.wait(0.5);
     expect(run.walkUntilHalted()).toBe(true);

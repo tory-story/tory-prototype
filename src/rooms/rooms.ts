@@ -360,8 +360,13 @@ export interface BoulderData extends Appearance {
   /** 가로로 가는 빠르기(m/s) */
   speed: number;
   trigger: BoulderTrigger;
-  /** 맞은 토리를 돌려보낼 장면(SceneData.number) */
+  /** 이 바위가 있는 장면(SceneData.number). 맞은 토리를 다시 세울 자리(safe)가 없으면 이 장면의 입구로 돌려보낸다. */
   scene: number;
+  /**
+   * 맞은 토리를 다시 세울 자리(발밑). 그 위험 앞의 안전한 땅이다(새 계획 6.1). 토리는 바위가 오는 쪽을 보고 선다.
+   * 없으면 scene의 입구로 돌아간다. 자리값이다.
+   */
+  safe?: Point;
   /** #2의 첫 절단에 쓰는 바위인지. 회귀 0번이고 hazard.firstCutForced가 켜져 있으면 사라지는 x를 무시하고 와서 토리를 깐다(PLAN 2.2). */
   firstCut?: boolean;
 }

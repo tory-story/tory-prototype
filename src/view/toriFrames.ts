@@ -842,6 +842,16 @@ export class FrameSprite {
     this.shown = null;
   }
 
+  /**
+   * 하얗게 칠하거나(on) 칠을 지운다. fill과 normal은 Phaser.TintModes의 채우기와 곱하기 값이다.
+   * 땅의 위험에 맞아 다시 선 토리를 번쩍일 때 쓴다(새 계획 6.1, view/toriView.ts).
+   */
+  whiten(on: boolean, fill: number, normal: number): void {
+    if (!this.image) return;
+    if (on) this.image.setTint(0xffffff).setTintMode(fill);
+    else this.image.clearTint().setTintMode(normal);
+  }
+
   /** 재 둔 꼬리 끝(1타). 다각형으로 끊었으면 끊긴 끝이다(ATTACK1_CUTS). 없으면 무기는 계산한 꼬리 끝에 붙는다(guardView.ts). */
   private fixedTip(index: number, cut: FrameCut): FrameTailTip | null {
     if (!this.tips) return null;

@@ -112,6 +112,16 @@ export class PaintSurface {
     this.image?.setVisible(false);
   }
 
+  /**
+   * 하얗게 칠하거나(on) 칠을 지운다. fill과 normal은 Phaser.TintModes의 채우기와 곱하기 값이다.
+   * 땅의 위험에 맞아 다시 선 토리를 번쩍일 때 쓴다(새 계획 6.1, view/toriView.ts).
+   */
+  whiten(on: boolean, fill: number, normal: number): void {
+    if (!this.image) return;
+    if (on) this.image.setTint(0xffffff).setTintMode(fill);
+    else this.image.clearTint().setTintMode(normal);
+  }
+
   /** 그림 전체의 투명도(0~1) */
   setAlpha(alpha: number): void {
     this.image?.setAlpha(alpha);

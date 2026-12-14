@@ -15,7 +15,7 @@ import { Vine } from './vines';
 /**
  * 길의 위험(PLAN 2.3, 10절 묶음 타): 덩굴 덫과 구르는 바위, 그리고 #2의 첫 절단.
  * 길에는 체력이 없다. 덫은 한 자리에서 위로 말려 자란 식물 한 줄기이고, 그 줄기에 들어서면 토리를 묶는다.
- * 바위는 토리를 밀어내 장면 입구로 돌려보낸다. 회귀 0번에 #2에 들어서면 덫에 묶이고 바위가 굴러온다. 묶인 순간부터
+ * 바위는 토리를 밀어내 그 위험 앞의 안전한 자리(BoulderData.safe, 없으면 장면 입구)에 다시 세운다(새 계획 6.1). 회귀 0번에 #2에 들어서면 덫에 묶이고 바위가 굴러온다. 묶인 순간부터
  * 결투의 버둥거림과 같은 게이지가 꼬리 위에 뜨고, E를 연타해 다 채우면 바위가 닿기 전에 꼬리를 자른다(정리의 #2, PLAN 2.2).
  * 다 채우기 전에 바위가 닿으면 깔린 채로 이어서 채운다. 심판 카운트는 없고, 자를 때까지 기다린다.
  * 덫과 바위는 물리 바디가 아니다. 판정은 이 파일이 하고, 바위는 땅의 윗면(방 데이터의 지형)을 따라 코드가 옮긴다(CLAUDE.md 반드시 지킬 것 4번).
@@ -249,8 +249,10 @@ export class Hazards {
   collapsed = false;
   /** 이번 스텝에 토리를 밀어낸 바위가 굴러가던 쪽. Simulation이 길의 체력을 깎으며 꺼내 간다(takeStruck). */
   private struck: number | null = null;
-  /** 바위에 맞아 돌아갈 장면. 돌아가기 전까지 화면이 어두워진다. */
+  /** 바위에 맞아 돌아갈 장면. 돌아가기 전까지 입력을 막는다. 화면은 어둡게 하지 않는다(새 계획 6.1). */
   returnScene: number | null = null;
+  /** 돌아가서 설 안전한 자리(발밑)와 보는 쪽. null이면 returnScene의 입구로 간다. */
+  returnTo: { at: Point; facing: 1 | -1 } | null = null;
   /** 바위에 맞은 뒤 지난 시간 */
   returnElapsed = 0;
   /** 지난 스텝에 본 토리의 가로 자리. 서 있는 식물이 지나온 자리를 볼 때 쓴다. */
@@ -301,23 +303,24 @@ export class Hazards {
     return this.pinnedBy !== null || this.collapsed || (this.config.hazard.firstCutWhileBound && this.firstBind);
   }
 
-  /** 입력을 모두 막아야 하는지(깔렸거나, 길에서 쓰러졌거나, 바위에 맞아 입구로 돌아가는 중) */
+  /** 입력을 모두 막아야 하는지(깔렸거나, 길에서 쓰러졌거나, 바위에 맞아 다시 서기 전) */
   get holdsTori(): boolean {
     return this.pinnedBy !== null || this.collapsed || this.returnScene !== null;
   }
 
-  /** 입구로 돌아갈 때가 됐는지. Simulation이 스텝 끝에서 보고 방을 다시 만든다. */
+  /** 돌아갈 때가 됐는지. Simulation이 스텝 끝에서 보고 방을 다시 만든다(안전한 자리가 있으면 거기, 없으면 장면 입구). */
   get returnDue(): boolean {
     return this.returnScene !== null && this.returnElapsed + 1e-9 >= this.config.hazard.returnSeconds;
   }
 
   /**
-   * 길의 다른 것(경비 몬스터의 밀치기)에 맞아 바위에 맞았을 때처럼 장면 입구로 돌아간다. 화면이 어두워지는 동안 입력을 막고,
+   * 길의 다른 것(경비 몬스터의 밀치기)에 맞아 장면 입구로 돌아간다(config의 guard.sendBack, 기본은 끔). 그동안 입력을 막고,
    * returnSeconds 뒤에 Simulation이 방을 다시 만든다. 이미 돌아가는 중이면 그대로 두고, 길에서 쓰러졌으면 돌아가지 않는다.
    */
   sendBack(scene: number): void {
     if (this.returnScene !== null || this.collapsed) return;
     this.returnScene = scene;
+    this.returnTo = null;
     this.returnElapsed = 0;
   }
 
@@ -338,6 +341,7 @@ export class Hazards {
     for (const trap of this.traps) this.release(trap);
     this.vineBind = 0;
     this.returnScene = null;
+    this.returnTo = null;
     this.collapsed = true;
     this.countElapsed = 0;
     this.gauge.reset();
@@ -542,7 +546,8 @@ export class Hazards {
 
   /**
    * 바위가 토리에 닿았다. 첫 절단이거나 다시 깔리게 둔 설정(hazard.repinCuts)이면 토리를 깔고 멈춘다.
-   * 아니면 토리를 바위가 가는 쪽으로 밀어내고, 화면이 어두워진 뒤 그 장면의 입구로 돌려보낸다. 꼬리는 그대로다(PLAN 2.2).
+   * 아니면 토리를 바위가 가는 쪽으로 밀어내고, returnSeconds 뒤에 그 위험 앞의 안전한 자리(safe, 없으면 장면 입구)에 다시 세운다.
+   * 화면은 어둡게 하지 않는다. 꼬리는 그대로이고 길의 체력이 깎인다(새 계획 6.1, Simulation이 takeStruck으로 깎는다).
    */
   private hit(tori: Tori, boulder: Boulder): void {
     const { hazard } = this.config;
@@ -563,10 +568,16 @@ export class Hazards {
     }
     tori.motion.stopDash();
     tori.knockback(boulder.data.direction, hazard.hitPush, hazard.hitLift);
-    this.returnScene = boulder.data.scene;
-    this.returnElapsed = 0;
+    this.goBack(boulder);
     this.struck = boulder.data.direction;
     this.emit('boulder-hit');
+  }
+
+  /** 바위 앞의 안전한 자리(없으면 그 장면의 입구)로 돌아가기 시작한다. 토리는 바위가 오는 쪽을 보고 선다. */
+  private goBack({ data }: Boulder): void {
+    this.returnScene = data.scene;
+    this.returnTo = data.safe ? { at: data.safe, facing: data.direction === 1 ? -1 : 1 } : null;
+    this.returnElapsed = 0;
   }
 
   /** 심판이 세는 때인지. 길에서 쓰러졌으면 늘 세고, 바위에 깔렸으면 설정(hazard.firstCutCounted)을 켰을 때만 센다. */
@@ -584,7 +595,7 @@ export class Hazards {
   /**
    * 첫 절단의 덫에 묶였거나 바위에 깔렸거나 길에서 쓰러져 있을 때. 연타하면 게이지가 차고, 다 차면 true를 준다.
    * 첫 절단에는 심판 카운트가 없고(PLAN 2.2), 길에서 쓰러졌을 때는 결투처럼 센다. 다 세면 탈락이다.
-   * 깔렸는데 자를 구간이 없으면 게이지가 차지 않으므로, 잠시 뒤 장면 입구로 돌려보내 갇히지 않게 한다.
+   * 깔렸는데 자를 구간이 없으면 게이지가 차지 않으므로, 잠시 뒤 바위 앞의 안전한 자리(없으면 장면 입구)로 돌려보내 갇히지 않게 한다.
    * 쓰러졌는데 자를 구간이 없으면 결투에서처럼 카운트가 끝나 탈락한다.
    */
   private struggle(tori: Tori, input: InputState, canCut: boolean): boolean {
@@ -605,10 +616,7 @@ export class Hazards {
       tori.struggle(this.gauge.count % 2 === 0 ? 1 : -1);
       this.emit('struggle');
     }
-    if (!canCut && this.returnScene === null && this.pinnedBy) {
-      this.returnScene = this.pinnedBy.data.scene;
-      this.returnElapsed = 0;
-    }
+    if (!canCut && this.returnScene === null && this.pinnedBy) this.goBack(this.pinnedBy);
     return full;
   }
 }

@@ -1,4 +1,4 @@
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import type { GameConfig } from '../config/defaults';
 import type { MoveName } from '../config/moves';
 import type { Point } from '../rooms/rooms';
@@ -48,6 +48,8 @@ const GROUND_SEARCH = 1.3;
  * 대시의 모습이 따라가는 시간(초). 대시 점프로 대시가 끊겨도 늘이고 숙인 그림이 한 프레임에 돌아가지 않고 이만큼 걸려 돌아간다.
  */
 const DASH_LOOK_SECONDS = 0.08;
+/** 다시 선 토리가 하얗게 켜졌다 꺼지는 한 번의 길이(초). 0.6초 동안 네 번쯤 번쩍인다. */
+const FLASH_BLINK_SECONDS = 0.075;
 
 /**
  * 토리를 그린다. 디자인 담당이 그린 프레임이 있는 움직임(걷기, 걷기 프레임에 멈춰 서는 서 있기와 공중, 자르지 않은 꼬리의 1타,
@@ -186,7 +188,15 @@ export class ToriView {
       });
       this.body.draw(pose, paints, config.look.detail);
     }
+    this.flash();
     this.drawSevered();
+  }
+
+  /** 땅의 위험에 맞아 다시 선 뒤 hazard.flashSeconds 동안 토리를 하얗게 깜빡인다(새 계획 6.1). 회귀의 어두워짐과 가르려고 밝게 번쩍인다. */
+  private flash(): void {
+    const since = this.sim.respawnFlash;
+    const white = since !== null && Math.floor(since / FLASH_BLINK_SECONDS) % 2 === 0;
+    for (const sprite of [this.frames, this.strike, this.fang, this.body]) sprite.whiten(white, Phaser.TintModes.FILL, Phaser.TintModes.MULTIPLY);
   }
 
   /**

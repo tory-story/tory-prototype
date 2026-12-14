@@ -71,6 +71,7 @@ export const SOUND_OF: Record<SimEvent, SoundName | null> = {
   // 회귀와 돌아감
   rewind: 'rewind',
   'back-to-entry': 'return',
+  respawn: 'return',
   'pit-fall': 'return',
   'no-room': null,
 };
