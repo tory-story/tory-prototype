@@ -4,6 +4,7 @@ import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
 import type { SecondPhaseConfig } from '../config/opponents';
 import { collisionGroups } from '../physics/groups';
+import { markOneWay } from '../physics/world';
 import type { PhysicsWorld } from '../physics/world';
 import type { DuelData, ScriptedEventData } from '../rooms/rooms';
 import type { GameState } from '../state/gameState';
@@ -377,7 +378,8 @@ export class Duel {
       if (tori.colliders.some((collider) => boxOverlaps(collider, near))) continue;
       const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation((left + right) / 2, (top + bottom) / 2));
       const desc = RAPIER.ColliderDesc.cuboid((right - left) / 2, (bottom - top) / 2).setCollisionGroups(collisionGroups('Terrain'));
-      this.world.createCollider(desc, body);
+      // 길의 발판처럼 아래에서는 뚫고 오르고 위에서는 디딘다(2026-12-14 팀 회의, TerrainData.oneWay)
+      markOneWay(this.world, this.world.createCollider(desc, body), top);
       perch.body = body;
     }
   }

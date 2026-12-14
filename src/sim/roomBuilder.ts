@@ -3,6 +3,7 @@ import type { Abilities } from '../config/abilities';
 import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
 import { collisionGroups } from '../physics/groups';
+import { markOneWay } from '../physics/world';
 import type { PhysicsWorld } from '../physics/world';
 import type { Grabbable } from '../tori/grab';
 import { appears } from '../rooms/rooms';
@@ -131,11 +132,12 @@ export class Room {
     }
   }
 
-  private addTerrain(world: RAPIER.World, body: RAPIER.RigidBody, { points, surface }: TerrainData): RAPIER.Collider {
+  private addTerrain(world: RAPIER.World, body: RAPIER.RigidBody, { points, surface, oneWay }: TerrainData): RAPIER.Collider {
     const desc = RAPIER.ColliderDesc.convexHull(new Float32Array(points.flatMap(({ x, y }) => [x, y])));
     if (!desc) throw new Error('지형 다각형의 점이 한 직선 위에 있다');
     const collider = world.createCollider(desc.setCollisionGroups(collisionGroups('Terrain')), body);
     this.surfaces.set(collider.handle, surface);
+    if (oneWay) markOneWay(world, collider, Math.min(...points.map(({ y }) => y)));
     return collider;
   }
 }

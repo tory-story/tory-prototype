@@ -109,10 +109,16 @@ function block(left: number, right: number, top: number, bottom: number, drawn: 
 const LOOKS: Record<Drawn, Pick<TerrainData, 'look'>> = { picture: { look: 'picture' }, added: { look: 'temporary' }, edge: {}, black: { look: 'black' } };
 const look = (drawn: Drawn): Pick<TerrainData, 'look'> => LOOKS[drawn];
 
-/** [왼쪽, 오른쪽, 위 끝](피그마 px)으로 적은 네모들. 아래 끝은 위 끝에서 thickness만큼이다. */
+/**
+ * 떠 있는 판(발판, 받침대)을 아래에서 뚫고 오르고 위에서 디디는 한쪽 발판으로 만든다(2026-12-14 팀 회의, TerrainData.oneWay).
+ * 밑에서 뛰면 머리가 위 칸의 밑면에 걸리던 것(known-issues 39, 44, 66번)도 함께 없어진다. 바닥, 벽, 계단처럼 땅까지 찬 덩어리에는 쓰지 않는다.
+ */
+const platform = (piece: TerrainData): TerrainData => ({ ...piece, oneWay: true });
+
+/** [왼쪽, 오른쪽, 위 끝](피그마 px)으로 적은 발판들. 아래 끝은 위 끝에서 thickness만큼이고, 모두 한쪽 발판이다. */
 type Span = readonly [left: number, right: number, top: number];
 const slabs = (spans: readonly Span[], thickness: number, drawn: Drawn): TerrainData[] =>
-  spans.map(([left, right, top]) => block(left, right, top, top + thickness, drawn));
+  spans.map(([left, right, top]) => platform(block(left, right, top, top + thickness, drawn)));
 
 /**
  * 더 놓은 발판의 두께(피그마 px). 0.2m. 임시 발판의 치수는 2026-12-05에 다시 쟀다(PLAN 9.2, known-issues 66번).
@@ -268,21 +274,21 @@ const TERRAIN: readonly TerrainData[] = [
   ...floor([[7200, 738], [8000, 738]], 1000, 'black'),
   ...floor([[8000, 738], [8459, 738]], 1000, 'picture'),
   // 등이 달린 방의 긴 발판(그림)과 거기로 오르는 임시 계단
-  block(LONG_PLATFORM.left, LONG_PLATFORM.right, LONG_PLATFORM.top, LONG_PLATFORM.bottom, 'picture'),
+  platform(block(LONG_PLATFORM.left, LONG_PLATFORM.right, LONG_PLATFORM.top, LONG_PLATFORM.bottom, 'picture')),
   ...slabs(PLATFORM_STEPS, RUNG, 'added'),
   // 세로 통로
   ...ladder,
-  block(DESIGNER_LOW.left, DESIGNER_LOW.right, DESIGNER_LOW.top, DESIGNER_LOW.bottom, 'picture'),
+  platform(block(DESIGNER_LOW.left, DESIGNER_LOW.right, DESIGNER_LOW.top, DESIGNER_LOW.bottom, 'picture')),
   // 디자인 담당의 두 발판 사이를 잇는 임시 발판 둘과 입구를 늘린 조각. 높이 차는 0.93~0.99m(140~149px)로, 두 발판의 높이 차(2.86m)를
   // 세 번에 나눈 값이라 더 띄우지 못한다. 첫째는 2.0m에서 2.67m로 늘렸다. 왼쪽 아래 발판에서 뛰어 4m/s로 내려앉은 뒤 돌아서면 오른쪽 끝에서 떨어졌다(2026-12-03)
-  block(SHAFT_RIGHT.left, 7149, -1609, -1609 + RUNG, 'added'),
-  block(DESIGNER_LOW.left, DESIGNER_LOW.right, -1749, -1749 + RUNG, 'added'),
+  platform(block(SHAFT_RIGHT.left, 7149, -1609, -1609 + RUNG, 'added')),
+  platform(block(DESIGNER_LOW.left, DESIGNER_LOW.right, -1749, -1749 + RUNG, 'added')),
   // 위층 복도 입구 발판(159:67)의 왼쪽 끝을 같은 높이로 늘린다. 왼쪽 아래 발판에서 1.4m 틈을 두고 뛰어 오른다.
-  block(SHAFT_RIGHT.left, DESIGNER_HIGH.left, UPPER_FLOOR, UPPER_FLOOR + RUNG, 'added'),
-  block(DESIGNER_HIGH.left, DESIGNER_HIGH.right, DESIGNER_HIGH.top, DESIGNER_HIGH.bottom, 'picture'),
-  // 그 위의 발판(159:69). 복도 입구에서 뛰면 머리가 닿으므로 아래까지 막고, 임시 발판을 거쳐 올라선다.
-  block(6550, 7087, -2174, -2087, 'picture'),
-  ...WEST_RUNGS.map(({ left, right, top }) => block(left, right, top, top + RUNG, 'added')),
+  platform(block(SHAFT_RIGHT.left, DESIGNER_HIGH.left, UPPER_FLOOR, UPPER_FLOOR + RUNG, 'added')),
+  platform(block(DESIGNER_HIGH.left, DESIGNER_HIGH.right, DESIGNER_HIGH.top, DESIGNER_HIGH.bottom, 'picture')),
+  // 그 위의 발판(159:69). 2026-12-14 전에는 복도 입구에서 뛰면 머리가 닿아 임시 발판을 거쳐 올라섰다. 한쪽 발판이라 밑에서 뚫고 오른다.
+  platform(block(6550, 7087, -2174, -2087, 'picture')),
+  ...WEST_RUNGS.map(({ left, right, top }) => platform(block(left, right, top, top + RUNG, 'added'))),
   // 세로 통로 왼쪽 위의 방. 바닥과 띠, 건물의 계단과 지붕.
   block(4835, 6672, WEST_FLOOR, WEST_BOTTOM, 'picture'),
   ...WEST_STEPS.map(([left, right, top]) => block(left, right, top, WEST_BOTTOM, 'picture')),
@@ -293,7 +299,7 @@ const TERRAIN: readonly TerrainData[] = [
   block(15317, 17779, ARENA_FLOOR, -1396, 'picture'),
   // 위층 왼쪽 끝 방. 바닥, 높은 받침대, 지붕으로 가는 비탈, 가는 임시 발판. 오른쪽 아래는 왼쪽 위 방의 건물 밑이라 벽으로 막는다.
   block(-808, 3110, FAR_WEST_FLOOR, FAR_WEST_BOTTOM, 'picture'),
-  block(FAR_WEST_DECK.left, FAR_WEST_DECK.right, FAR_WEST_DECK.top, FAR_WEST_DECK.bottom, 'picture'),
+  platform(block(FAR_WEST_DECK.left, FAR_WEST_DECK.right, FAR_WEST_DECK.top, FAR_WEST_DECK.bottom, 'picture')),
   ...floor(FAR_WEST_RAMP, FAR_WEST_DECK.bottom, 'added'),
   ...slabs(FAR_WEST_RUNGS, RUNG, 'added').map((piece) => ({ ...piece, vanishWith: DUEL_8 })),
   block(3060, 3110, WEST_BOTTOM, FAR_WEST_FLOOR, 'picture'),

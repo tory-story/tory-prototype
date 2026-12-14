@@ -13,6 +13,44 @@ export function initPhysics(): Promise<void> {
 export const toPx = (meters: number): number => meters * PPM;
 export const toMeters = (px: number): number => px / PPM;
 
+/**
+ * 아래에서 뚫고 오르는 발판(TerrainData.oneWay, 2026-12-14 팀 회의)의 윗면 y. 월드마다 콜라이더 핸들로 적는다.
+ * 방을 다시 만들면 월드도 새로 만들어서(known-issues 17번) 지난 방의 핸들이 남지 않는다.
+ */
+const oneWayTops = new WeakMap<RAPIER.World, Map<number, number>>();
+/**
+ * 발이 발판 윗면보다 이만큼(m) 아래까지는 윗면 위에 있는 것으로 본다. 서 있을 때 발은 윗면에 닿아 있고, 내려앉는 스텝의 셈 오차를 받는다.
+ * 이보다 깊이 들어간 발판은 뚫고 오르는 중이라 막지 않는다.
+ */
+export const ONE_WAY_SLACK = 0.02;
+
+/** 콜라이더를 아래에서 뚫고 오르는 발판으로 적는다. top은 윗면의 y다(y는 아래로 커진다). */
+export function markOneWay(world: RAPIER.World, collider: RAPIER.Collider, top: number): void {
+  let tops = oneWayTops.get(world);
+  if (!tops) oneWayTops.set(world, (tops = new Map()));
+  tops.set(collider.handle, top);
+}
+
+/**
+ * 토리의 질의(이동, 턱 오르기, 바닥 찾기)가 쓰는 거르개. 기준 y(발이나 빛을 쏘는 자리)가 발판 윗면 위에 있을 때만 발판을 잡는다.
+ * 그래서 발판은 위에서 내려앉으면 막고, 아래나 옆에서는 지나간다(플랫포머의 한쪽 발판). 발판이 없는 월드면 undefined라 거르지 않는다.
+ */
+export function oneWayFilter(world: RAPIER.World, y: number): ((collider: RAPIER.Collider) => boolean) | undefined {
+  const tops = oneWayTops.get(world);
+  if (!tops || tops.size === 0) return undefined;
+  return (collider) => {
+    const top = tops.get(collider.handle);
+    return top === undefined || y <= top + ONE_WAY_SLACK;
+  };
+}
+
+/** 한쪽 발판을 모두 빼는 거르개. 머리 높이에서 앞을 잴 때 쓴다(머리는 발판의 옆과 밑을 지나간다). */
+export function skipOneWay(world: RAPIER.World): ((collider: RAPIER.Collider) => boolean) | undefined {
+  const tops = oneWayTops.get(world);
+  if (!tops || tops.size === 0) return undefined;
+  return (collider) => !tops.has(collider.handle);
+}
+
 /** 위치(미터)와 각도(라디안) */
 export interface Pose {
   x: number;

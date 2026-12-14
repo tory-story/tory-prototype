@@ -5,6 +5,7 @@ import type { GameConfig } from '../config/defaults';
 import { BARE } from '../config/weapons';
 import type { WeaponStats } from '../config/weapons';
 import { collisionGroups, ghostGroups, Group, groundProbeGroups } from '../physics/groups';
+import { oneWayFilter, skipOneWay } from '../physics/world';
 import type { PhysicsWorld } from '../physics/world';
 import type { Point, Surface } from '../rooms/rooms';
 import type { InputState } from '../sim/inputState';
@@ -381,7 +382,9 @@ export class Tori {
       return { x: 0, y: 0 };
     }
     const groups = this.solidGroups(Group.Terrain | Group.Prop);
-    this.controller.computeColliderMovement(this.moveCollider, desired, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups);
+    // 한쪽 발판은 발이 윗면 위에 있을 때만 막는다. 밑에서 뛰어오르거나 옆에서 걸어 들어오면 지나간다(TerrainData.oneWay)
+    const platforms = oneWayFilter(this.world, this.at.y + this.standDistance);
+    this.controller.computeColliderMovement(this.moveCollider, desired, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups, platforms);
     const { x, y } = this.controller.computedMovement();
     return { x, y };
   }
@@ -402,11 +405,14 @@ export class Tori {
     const raise = height + SKIN;
     const flags = RAPIER.QueryFilterFlags.EXCLUDE_SENSORS | RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC;
     const groups = this.solidGroups(Group.Terrain | Group.Prop);
-    const free = (point: Point): boolean => this.world.intersectionWithShape(point, rotation, shape, flags, groups, this.moveCollider) === null;
+    // 발보다 위에 윗면이 있는 한쪽 발판은 옆에서 지나가므로 턱으로 보지 않는다
+    const platforms = oneWayFilter(this.world, at.y + this.standDistance);
+    const free = (point: Point): boolean =>
+      this.world.intersectionWithShape(point, rotation, shape, flags, groups, this.moveCollider, undefined, platforms) === null;
     const up = { x: at.x, y: at.y - raise };
     const ahead = { x: up.x + direction * STEP_PROBE, y: up.y };
     if (!free(up) || !free(ahead)) return null;
-    const hit = this.world.castShape(ahead, rotation, DOWN, shape, 0, raise, true, flags, groups, this.moveCollider);
+    const hit = this.world.castShape(ahead, rotation, DOWN, shape, 0, raise, true, flags, groups, this.moveCollider, undefined, platforms);
     if (!hit) return null;
     const rise = raise - hit.time_of_impact - SKIN;
     if (rise <= 0.001) return null;
@@ -454,7 +460,16 @@ export class Tori {
     const from = { x: this.at.x, y: this.at.y - head.neckY - head.up };
     const ahead = Math.max(0, desired.x * facing);
     const groups = this.solidGroups(Group.Terrain);
-    const hit = this.world.castRay(new RAPIER.Ray(from, { x: facing, y: 0 }), reach + ahead, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups);
+    const hit = this.world.castRay(
+      new RAPIER.Ray(from, { x: facing, y: 0 }),
+      reach + ahead,
+      true,
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      groups,
+      undefined,
+      undefined,
+      skipOneWay(this.world),
+    );
     if (!hit) return;
     const allowed = Math.max(hit.timeOfImpact - reach, -HEAD_BACKOFF_SPEED * dt);
     if (allowed >= desired.x * facing) return;
@@ -536,7 +551,7 @@ export class Tori {
     this.probeLines = [];
     for (const offset of [-probeSpread, 0, probeSpread]) {
       const from = { x: this.at.x + offset, y: this.at.y };
-      const hit = this.world.castRay(new RAPIER.Ray(from, DOWN), length, true, undefined, groups);
+      const hit = this.world.castRay(new RAPIER.Ray(from, DOWN), length, true, undefined, groups, undefined, undefined, oneWayFilter(this.world, from.y));
       const distance = hit?.timeOfImpact ?? length;
       this.probeLines.push({ from, to: { x: from.x, y: from.y + distance }, hit: hit !== null });
       if (hit) hits.push({ x: from.x, y: from.y + distance, offset, collider: hit.collider });
@@ -574,7 +589,8 @@ export class Tori {
 
   /** (x, y)에서 아래로 maxDistance까지 디딜 바닥을 찾아 그 y를 준다. solid가 false면 지형 안에서 쏜 빛은 바깥 면까지 지나간다. */
   private castDown(x: number, y: number, maxDistance: number, solid: boolean): number | null {
-    const hit = this.world.castRay(new RAPIER.Ray({ x, y }, DOWN), maxDistance, solid, undefined, groundProbeGroups());
+    const platforms = oneWayFilter(this.world, y);
+    const hit = this.world.castRay(new RAPIER.Ray({ x, y }, DOWN), maxDistance, solid, undefined, groundProbeGroups(), undefined, undefined, platforms);
     return hit ? y + hit.timeOfImpact : null;
   }
 }
