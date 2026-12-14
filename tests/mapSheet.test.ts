@@ -222,11 +222,11 @@ describe('순간이동', () => {
   }
 
   it('꼬리 상태와 체크포인트는 그대로다', () => {
-    const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', { sectionsLeft: 1 });
+    const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', { lights: 1 });
     const before = JSON.stringify(sim.checkpoint);
     const spot = standSpot(GI_SECTION, { x: m(-200), y: m(300) }, BODY)!;
     sim.enterRoom(GI_SECTION, { x: spot.x, y: spot.y - standDistance(DEFAULTS.torso) });
-    expect(sim.state.sectionsLeft).toBe(1);
+    expect(sim.state.lights).toBe(1);
     expect(JSON.stringify(sim.checkpoint)).toBe(before);
   });
 });

@@ -20,7 +20,7 @@ export const ARRIVED: Partial<GameState> = {
   keys: ['scene-8-key'],
   duelsWon: ['scene-8-duel'],
   rewinds: 1,
-  sectionsLeft: DEFAULTS.tail.sections - 1,
+  lights: DEFAULTS.tail.sections - 1,
 };
 
 /** 보스의 대사를 닫고 싸움이 시작될 때까지 돌린다 */

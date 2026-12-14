@@ -143,8 +143,10 @@ export class Duel {
   private vanishing: readonly RAPIER.Collider[] = [];
   /** 깔린 뒤 버둥거림으로 자르지 않고 다시 하기를 기다리는 중인지 */
   private retrying = false;
-  /** 이번 스텝에 자를 구간이 남았는지 */
+  /** 이번 스텝에 켜진 꼬리 불빛이 남았는지(자를 수 있는지) */
   private canCut = true;
+  /** 이겼는데 Simulation이 아직 꺼내지 않았는지. 첫 전투를 이기면 꼬리 게이지가 찬다(takeWon, PLAN 6.2). */
+  private wonPending = false;
   /** 깐 덫에 붙이는 번호 */
   private snareCount = 0;
   /** 떨어뜨린 바위 조각에 붙이는 번호. 그림의 모양을 정한다. */
@@ -669,12 +671,20 @@ export class Duel {
     this.emit('tori-hurt');
   }
 
+  /** 지난번에 꺼낸 뒤 이겼으면 true를 주고 비운다 */
+  takeWon(): boolean {
+    const won = this.wonPending;
+    this.wonPending = false;
+    return won;
+  }
+
   private win(state: GameState): void {
     this.clearVines();
     this.enter('won');
     this.openWalls();
     for (const collider of this.vanishing) collider.setEnabled(true);
     if (!state.duelsWon.includes(this.data.id)) state.duelsWon.push(this.data.id);
+    this.wonPending = true;
     // 이긴 싸움에서 센 횟수는 비운다. 이긴 뒤 길에서 쓰러져 회귀했을 때 이긴 싸움의 무기를 잃지 않게 한다(PLAN 11.10)
     state.weaponHits = { duel: null, hits: {}, last: null };
     this.emit('won');

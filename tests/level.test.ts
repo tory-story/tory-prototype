@@ -23,7 +23,7 @@ function byId<T extends { id: string }>(list: readonly T[] | undefined, id: stri
 }
 
 /** 첫 절단 뒤(대시가 열림)의 상태 */
-const AFTER_CUT: Partial<GameState> = { rewinds: 1, sectionsLeft: 2 };
+const AFTER_CUT: Partial<GameState> = { rewinds: 1, lights: 2 };
 
 class Run {
   readonly sim: Simulation;

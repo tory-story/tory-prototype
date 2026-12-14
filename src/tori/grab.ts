@@ -26,11 +26,6 @@ export class TailGrab {
     return false;
   }
 
-  /** 자르기 전에 잡기를 정리하고, 잘린 꼬리와 함께 떨어질 물건을 준다 */
-  detachForCut(): Grabbable | null {
-    return null;
-  }
-
   /** 대상의 겉에서 point에 가장 가까운 점 */
   static closestPoint({ collider }: Grabbable, point: Point): Point {
     return collider.projectPoint(point, true)?.point ?? collider.translation();

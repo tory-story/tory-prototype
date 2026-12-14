@@ -24,7 +24,7 @@ const GAP: RoomData = {
   spawn: { x: 10, y: -0.5 },
 };
 
-const UNLOCKED: Partial<GameState> = { rewinds: 1, sectionsLeft: 2 };
+const UNLOCKED: Partial<GameState> = { rewinds: 1, lights: 2 };
 
 function setup(roomData: RoomData, initial: Partial<GameState> = UNLOCKED, config: GameConfig = cloneConfig(DEFAULTS)) {
   const sim = new Simulation(config, roomData, 'B', initial);

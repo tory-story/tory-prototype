@@ -39,15 +39,15 @@ export type ArrivalState = Pick<
   | 'guardsDown'
   | 'wallsOpened'
   | 'rewinds'
-  | 'sectionsLeft'
+  | 'lights'
   | 'memory'
 >;
 
 /**
  * 처음부터 걸어서 그 장면의 입구에 왔을 때의 상태(디버그의 장면 건너뛰기, PLAN 10절 묶음 카). 없는 장면이면 null이다.
  * 장면 번호가 길을 가는 순서라서, 번호가 그 장면 이하인 저장 지점은 모두 지난 것으로 적고, 앞 장면에서 문을 여는 인물에게는 말을 건 것으로 적는다.
- * 문이 없는 인물에게 말을 걸었는지는 길을 가는 데 상관이 없어 적지 않는다. 회귀 횟수는 장면의 arrivalRewinds이고, 남은 꼬리 구간은
- * 처음 구간 수(fullSections)에서 그만큼 뺀 값이다. 대시가 열렸는지는 회귀 횟수에서 읽으므로(묶음 타) 따로 채우지 않는다.
+ * 문이 없는 인물에게 말을 걸었는지는 길을 가는 데 상관이 없어 적지 않는다. 회귀 횟수는 장면의 arrivalRewinds이고, 켜진 꼬리 불빛은
+ * 처음 불빛 수(fullSections, 꼬리 가시 수)에서 그만큼 뺀 값이다. 꼬리 게이지는 비어 있다. 대시가 열렸는지는 회귀 횟수에서 읽으므로(묶음 타) 따로 채우지 않는다.
  * 앞 장면의 결투는 이긴 것으로, 앞 장면의 열쇠는 얻은 것으로 적는다(묶음 파. #9부터는 #8의 결투를 이기고 열쇠를 지닌 상태다).
  * 앞 장면의 경비 몬스터는 쓰러뜨린 것으로, 앞 장면의 덩굴 벽은 연 것으로 적는다(묶음 거, 너). 무기는 앞 장면의 것을 길을 가는 순서대로 집은 것으로 본다. 마지막에 집은 것을
  * 달고 있고, 그 앞의 것은 다음 무기를 집을 때 그 자리에 놓고 왔다(바꿔 달면 달고 있던 것이 집은 무기의 자리에 놓인다).
@@ -69,7 +69,7 @@ export function arrivalState(room: RoomData, number: number, fullSections: numbe
     guardsDown: (room.guards ?? []).filter((guard) => before({ x: guard.x, y: guard.y - 0.5 })).map(({ id }) => id),
     wallsOpened: (room.vineWalls ?? []).filter((wall) => before({ x: wall.x, y: wall.y - 0.5 })).map(({ id }) => id),
     rewinds,
-    sectionsLeft: fullSections - rewinds,
+    lights: fullSections - rewinds,
     memory: learnedBefore(room, number),
   };
 }

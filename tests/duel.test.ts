@@ -14,7 +14,6 @@ import { linkCount } from '../src/tori/sections';
 
 beforeAll(() => initPhysics());
 
-const { baseLinks } = DEFAULTS.tail;
 const TORSO_HALF = DEFAULTS.torso.length / 2;
 /** 쓰러진 뒤 탈락할 때까지 */
 const COUNT_SECONDS = DEFAULTS.duel.countTo * DEFAULTS.duel.countSeconds;
@@ -34,9 +33,9 @@ describe('꼬리 타격 피해', () => {
 
   // 자른 꼬리는 그림보다 판정을 늘리고(hit.minTailLength), 타격의 속도도 늘린 판정에서 잰다. 짧은 마디의 속도로 재거나
   // 판정을 덜 늘리면 1타가 빠르게 휘두르는 동안 상대에 닿지 못해 2타만 맞았다(2026-12-04 사용자 보고, known-issues 59번)
-  it.each([2, 1, 0])('B 방식: 꼬리를 잘라 구간이 %i개 남아도 1타가 자르기 전과 같은 거리에서 맞는다', (sectionsLeft) => {
-    const run = new Duelist('B', faceToFace(0.8), PASSIVE, { sectionsLeft }).seconds(1.5);
-    expect(run.sim.tori.tail.links.length).toBeLessThan(linkCount(DEFAULTS.tail, DEFAULTS.tail.sections));
+  it.each([2, 1, 0])('B 방식: 꼬리 불빛이 %i개 남아도 꼬리 길이가 그대로이고 1타가 같은 거리에서 맞는다(PLAN 6.2)', (lights) => {
+    const run = new Duelist('B', faceToFace(0.8), PASSIVE, { lights }).seconds(1.5);
+    expect(run.sim.tori.tail.links.length).toBe(linkCount(DEFAULTS.tail, DEFAULTS.tail.sections));
     const before = run.foe.health;
     run.input.pressed.attack = true;
     run.seconds(0.6);
@@ -96,17 +95,18 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
   }
 
   for (const scheme of ['A', 'B'] as const) {
-    it(`${scheme} 방식: E를 연타해 버둥거림 게이지가 차면 꼬리가 끊기고 처음 자리로 회귀한다(저장 지점이 없는 방)`, () => {
+    it(`${scheme} 방식: E를 연타해 버둥거림 게이지가 차면 꼬리 불빛 하나가 꺼지고 처음 자리로 회귀한다(저장 지점이 없는 방)`, () => {
       const run = knockedDown(scheme);
       run.seconds(1, mashE(run));
       expect(run.duel.gauge.value).toBeGreaterThan(0.5);
       run.seconds(1, mashE(run));
       expect(run.sim.rewinding).toBe(true);
       expect(run.events).toContain('cut');
-      expect(run.sim.tori.tail.links.length).toBe(linkCount(DEFAULTS.tail, DEFAULTS.tail.sections - 1));
+      expect(run.sim.state.lights).toBe(DEFAULTS.tail.sections - 1);
+      expect(run.sim.tori.tail.links.length).toBe(linkCount(DEFAULTS.tail, DEFAULTS.tail.sections));
       run.seconds(DEFAULTS.cut.rewindSeconds + wakeTotal(DEFAULTS.cut) + 0.1);
       expect(run.events).toContain('rewind');
-      expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });
+      expect(run.sim.state).toMatchObject({ rewinds: 1, lights: DEFAULTS.tail.sections - 1 });
       expect(Math.abs(run.center.x - START.x)).toBeLessThan(0.5);
       expect(run.sim.dialogue).toBeNull();
       expect(run.sim.tori.downed).toBe(false);
@@ -157,13 +157,13 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
     expect(run.duel.phase).toBe('lost');
     expect(run.sim.eliminated).toBe(true);
     expect(run.events).toContain('lost');
-    expect(run.sim.state).toMatchObject({ rewinds: 0, sectionsLeft: DEFAULTS.tail.sections });
+    expect(run.sim.state).toMatchObject({ rewinds: 0, lights: DEFAULTS.tail.sections });
     expect([...phases].filter((phase) => phase === 'windup' || phase === 'attack')).toEqual([]);
     expect(run.foe.gapTo(run.center.x, TORSO_HALF)).toBeGreaterThan(2);
   });
 
-  it('남은 구간이 0이면 버둥거려도 게이지가 차지 않아 자르지 못하고 탈락한다', () => {
-    const run = knockedDown('B', { sectionsLeft: 0 });
+  it('켜진 꼬리 불빛이 없으면 버둥거려도 게이지가 차지 않아 자르지 못하고 탈락한다', () => {
+    const run = knockedDown('B', { lights: 0 });
     let fullest = 0;
     run.seconds(COUNT_SECONDS + 0.5, (time) => {
       mashE(run)(time);
@@ -172,8 +172,8 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
     expect(fullest).toBe(0);
     expect(run.duel.gauge.count).toBeGreaterThan(50);
     expect(run.sim.eliminated).toBe(true);
-    expect(run.sim.state).toMatchObject({ rewinds: 0, sectionsLeft: 0 });
-    expect(run.sim.tori.tail.links.length).toBe(baseLinks);
+    expect(run.sim.state).toMatchObject({ rewinds: 0, lights: 0 });
+    expect(run.sim.tori.tail.links.length).toBe(linkCount(DEFAULTS.tail, DEFAULTS.tail.sections));
     expect(run.events).not.toContain('cut');
   });
 });
@@ -249,8 +249,8 @@ describe('결투 1 상대', () => {
 
 describe('B 방식 휘두르기', () => {
   /** 넓은 평지에서 휘두른다. 몸 앞(몸통 앞 끝부터, 바닥에서 상대의 키까지)에 기준 속도를 넘은 마디가 처음 들어온 시각과 그동안의 최대 기울기 */
-  function swing(sectionsLeft: number, facing: 1 | -1): { front: number | null; tilt: number } {
-    const run = new Duelist('B', { ...room([ground(0, 60)]), spawn: { x: 30, y: -0.5 } }, {}, { sectionsLeft });
+  function swing(lights: number, facing: 1 | -1): { front: number | null; tilt: number } {
+    const run = new Duelist('B', { ...room([ground(0, 60)]), spawn: { x: 30, y: -0.5 } }, {}, { lights });
     if (facing === -1) {
       run.input.moveX = -1;
       run.seconds(FIXED_DT);
@@ -277,19 +277,19 @@ describe('B 방식 휘두르기', () => {
   }
 
   // 1타는 누르고 0.4초 뒤(그림의 5번 장)부터 맞는다(2026-12-09, config/moves.ts의 spinLash). 예전에는 0.3초 안이었다
-  for (const sectionsLeft of [3, 2]) {
-    it(`남은 구간 ${sectionsLeft}: 키를 누른 뒤 0.5초 안에 몸 앞을 친다`, () => {
+  for (const lights of [3, 2]) {
+    it(`남은 구간 ${lights}: 키를 누른 뒤 0.5초 안에 몸 앞을 친다`, () => {
       for (const facing of [1, -1] as const) {
-        const { front } = swing(sectionsLeft, facing);
+        const { front } = swing(lights, facing);
         expect(front, `${facing}`).not.toBeNull();
         expect(front as number, `${facing}`).toBeLessThanOrEqual(0.5 + 1e-9);
       }
     });
   }
 
-  for (const sectionsLeft of [3, 2, 1, 0]) {
-    it(`남은 구간 ${sectionsLeft}: 휘두르는 동안 몸통 기울기가 M2에서 잰 값(최대 34도)보다 커지지 않는다`, () => {
-      for (const facing of [1, -1] as const) expect(swing(sectionsLeft, facing).tilt, `${facing}`).toBeLessThan(34);
+  for (const lights of [3, 2, 1, 0]) {
+    it(`남은 구간 ${lights}: 휘두르는 동안 몸통 기울기가 M2에서 잰 값(최대 34도)보다 커지지 않는다`, () => {
+      for (const facing of [1, -1] as const) expect(swing(lights, facing).tilt, `${facing}`).toBeLessThan(34);
     });
   }
 

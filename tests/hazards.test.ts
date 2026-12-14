@@ -29,7 +29,7 @@ const JUMP_AT = TRAP.x - 2.4;
 /** #2의 끝. 다리 복도로 넘어가는 끊기는 선(-1654) 조금 앞이다. */
 const SCENE_2_END = m(-1700);
 /** 첫 회귀를 마친 상태. #2의 입구를 지나 저장했고 가시가 둘이다. */
-const AFTER_FIRST_CUT: Partial<GameState> = { rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1, checkpoints: [2] };
+const AFTER_FIRST_CUT: Partial<GameState> = { rewinds: 1, lights: DEFAULTS.tail.sections - 1, checkpoints: [2] };
 /** 굴러오는 바위와 이만큼(m, 가운데 사이) 가까워지면 대시 점프한다. 사람이 바위를 보고 뛰는 거리다. */
 const BOULDER_JUMP_DISTANCE = 4;
 /** 자르고 회귀해 눈을 다 뜰 때까지 */
@@ -250,7 +250,7 @@ describe('#2의 첫 절단(회귀 0번)', () => {
     expect(run.events).toContain('rewind');
     expect(run.events).not.toContain('pinned');
     expect(run.events).not.toContain('boulder-hit');
-    expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1, checkpoints: [2] });
+    expect(run.sim.state).toMatchObject({ rewinds: 1, lights: DEFAULTS.tail.sections - 1, checkpoints: [2] });
     expect(run.near(SCENE_2.entry)).toBe(true);
     // 돌아온 #2에서는 덫이 처음부터 보이고, 바위는 처음 자리에서 기다린다. 대시가 열렸다.
     expect(run.sim.hazards.traps[0]).toMatchObject({ revealed: true, phase: 'armed' });
@@ -301,7 +301,7 @@ describe('#2의 첫 절단(회귀 0번)', () => {
         return false;
       });
       expect(passed, `${delay.toFixed(1)}초 뒤부터`).toBe(false);
-      expect(run.sim.state, `${delay.toFixed(1)}초 뒤부터`).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });
+      expect(run.sim.state, `${delay.toFixed(1)}초 뒤부터`).toMatchObject({ rewinds: 1, lights: DEFAULTS.tail.sections - 1 });
       expect(run.near(SCENE_2.entry)).toBe(true);
     }
   });
@@ -322,7 +322,7 @@ describe('#2의 첫 절단(회귀 0번)', () => {
     run.mash(FIRST_CUT_PRESSES);
     expect(run.events).toContain('cut');
     run.wait(REWIND_SECONDS);
-    expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1, checkpoints: [2] });
+    expect(run.sim.state).toMatchObject({ rewinds: 1, lights: DEFAULTS.tail.sections - 1, checkpoints: [2] });
     expect(run.near(SCENE_2.entry)).toBe(true);
   });
 
@@ -371,7 +371,7 @@ describe('#2의 첫 절단(회귀 0번)', () => {
     expect(run.until(5, () => run.sim.hazards.pinnedBy !== null)).toBe(true);
     run.wait(60);
     expect(run.sim.hazards.pinnedBy).not.toBeNull();
-    expect(run.sim.state.sectionsLeft).toBe(DEFAULTS.tail.sections);
+    expect(run.sim.state.lights).toBe(DEFAULTS.tail.sections);
     expect(run.sim.eliminated).toBe(false);
     expect(run.events).not.toContain('cut');
     expect(run.events).not.toContain('rewind');
@@ -472,7 +472,7 @@ describe('회귀한 뒤의 #2(회귀 1번)', () => {
     expect(run.events).toContain('boulder-roll');
     expect(run.events).not.toContain('trap-caught');
     expect(run.events).not.toContain('boulder-hit');
-    expect(run.sim.state.sectionsLeft).toBe(DEFAULTS.tail.sections - 1);
+    expect(run.sim.state.lights).toBe(DEFAULTS.tail.sections - 1);
   });
 
   it('덫을 넘는 동안에는 바위가 기다리고, 덫 너머에 내려서면 굴러온다', () => {
@@ -536,7 +536,7 @@ describe('회귀한 뒤의 #2(회귀 1번)', () => {
     expect(run.sim.respawnFlash).toBeNull();
     expect(run.sim.blackout.darkness).toBe(0);
     expect(run.sim.roadHealth).toBe(health - DEFAULTS.road.boulderDamage);
-    expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });
+    expect(run.sim.state).toMatchObject({ rewinds: 1, lights: DEFAULTS.tail.sections - 1 });
     expect(run.events).not.toContain('cut');
     expect(run.events).not.toContain('pinned');
     // 덫과 바위는 처음 자리로 돌아와 다시 넘을 수 있다
@@ -637,14 +637,14 @@ describe('대시 점프로 넘지 말아야 할 것', () => {
       // 둘 다 문 앞의 바닥에서 뛴다. #4의 문 위를 건너는 고리의 칸은 가시덤불을 불로 태워야 오르고, 불 무기는 문 너머(#5)에 있다(묶음 레-3)
       const height = 0.5;
       for (const lead of [0.6, 1.2, 1.8, 2.4]) {
-        const run = new Run({ ...GI_SECTION, spawn: { x: door.x - 3, y: door.y - height } }, { rewinds: 1, sectionsLeft: 2 });
+        const run = new Run({ ...GI_SECTION, spawn: { x: door.x - 3, y: door.y - height } }, { rewinds: 1, lights: 2 });
         run.wait(0.3);
         run.dashJump(door.x - lead - 0.9, door.x - lead);
         run.input.pressed.jump = true;
         run.until(3, () => false);
         expect({ id, lead, past: run.x > door.x }).toEqual({ id, lead, past: false });
         // 점프를 먼저 누르고 꼭대기 바로 앞(0.43초)에서 대시하면 가장 멀리 간다. 꼭대기 높이는 같다.
-        const late = new Run({ ...GI_SECTION, spawn: { x: door.x - 3, y: door.y - height } }, { rewinds: 1, sectionsLeft: 2 });
+        const late = new Run({ ...GI_SECTION, spawn: { x: door.x - 3, y: door.y - height } }, { rewinds: 1, lights: 2 });
         late.wait(0.3);
         late.jumpThenDash(door.x - lead - 1.5, 26);
         late.until(3, () => false);
@@ -660,7 +660,7 @@ describe('대시 점프로 넘지 말아야 할 것', () => {
       [bounds.right - 2.5, 1],
     ] as const) {
       const floor = surfacesAt(GI_SECTION.terrain, x).sort((a, b) => b - a)[0];
-      const run = new Run({ ...GI_SECTION, spawn: { x, y: floor - 0.5 } }, { rewinds: 1, sectionsLeft: 2 });
+      const run = new Run({ ...GI_SECTION, spawn: { x, y: floor - 0.5 } }, { rewinds: 1, lights: 2 });
       run.wait(0.3);
       run.input.moveX = dir;
       run.input.pressed.dash = true;
@@ -669,7 +669,7 @@ describe('대시 점프로 넘지 말아야 할 것', () => {
       run.wait(2.5);
       expect(run.x).toBeGreaterThan(bounds.left);
       expect(run.x).toBeLessThan(bounds.right);
-      const late = new Run({ ...GI_SECTION, spawn: { x, y: floor - 0.5 } }, { rewinds: 1, sectionsLeft: 2 });
+      const late = new Run({ ...GI_SECTION, spawn: { x, y: floor - 0.5 } }, { rewinds: 1, lights: 2 });
       late.wait(0.3);
       late.input.moveX = dir;
       late.press('jump', 'dash', 26);
@@ -697,7 +697,7 @@ describe('대시 점프로 넘지 말아야 할 것', () => {
           [-1, 'jump'],
           [1, 'jump'],
         ] as const) {
-          const run = new Run({ ...PATH_ONLY, spawn: { x, y: top - 0.5 } }, { rewinds: 1, sectionsLeft: 2 });
+          const run = new Run({ ...PATH_ONLY, spawn: { x, y: top - 0.5 } }, { rewinds: 1, lights: 2 });
           run.wait(0.2);
           if (!run.sim.tori.grounded) continue;
           tried += 1;
@@ -732,7 +732,7 @@ describe('처음부터 #4까지', () => {
     expect(run.events).toContain('cut');
     expect(run.events).not.toContain('pinned');
     run.wait(REWIND_SECONDS);
-    expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });
+    expect(run.sim.state).toMatchObject({ rewinds: 1, lights: DEFAULTS.tail.sections - 1 });
     expect(run.near(SCENE_2.entry)).toBe(true);
     expect(run.dashJump(DASH_AT, JUMP_AT)).toBe(true);
     expect(run.dashJumpOverBoulder()).toBe(true);

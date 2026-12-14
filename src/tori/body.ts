@@ -16,7 +16,6 @@ import { onSpine, spineAngle, torsoMid } from './look';
 import { Locomotion } from './motion';
 import { lerpLook, PoseRig, toPoseLocal } from './pose';
 import type { ToriLook } from './pose';
-import { SeveredTail } from './tail';
 import type { Tail, TailCommand } from './tail';
 
 /** 디버그 그리기용 레이캐스트 한 줄 */
@@ -85,7 +84,6 @@ export class Tori {
   ghost = false;
 
   private readonly config: GameConfig;
-  private readonly physics: PhysicsWorld;
   private readonly world: RAPIER.World;
   private readonly surroundings: Surroundings;
   private readonly controller: RAPIER.KinematicCharacterController;
@@ -118,7 +116,6 @@ export class Tori {
     facing: 1 | -1 = 1,
   ) {
     this.config = config;
-    this.physics = physics;
     this.world = physics.raw;
     this.surroundings = surroundings;
     this.motion = new Locomotion(config);
@@ -255,19 +252,6 @@ export class Tori {
   /** 방을 지우기 전에 부른다 */
   free(): void {
     this.world.removeCharacterController(this.controller);
-  }
-
-  /**
-   * 꼬리 끝 구간을 떼어 낸다. 잡기를 먼저 정리하고, 잘린 조각은 잘린 순간의 자세 그대로 물리 바디로 떨어뜨린다.
-   * 자를 구간이 없으면 null이다.
-   */
-  cutTail(): SeveredTail | null {
-    if (this.tail.sectionCount === 0) return null;
-    const carried = this.grab.detachForCut();
-    const piece = this.tail.sever();
-    if (!piece) return null;
-    this.looks.current = this.rig.look();
-    return new SeveredTail(this.physics, this.config, piece, this.turn >= 0 ? 1 : -1, carried);
   }
 
   /** 맞아서 밀려난다. 몸 전체를 적어도 speed로 direction 쪽으로, lift로 위로 움직이게 한다. */

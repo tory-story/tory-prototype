@@ -46,7 +46,7 @@ interface Strip {
 }
 
 /** 첫 회귀를 마친 상태(대시가 열림) */
-const DASH_OPEN: Partial<GameState> = { rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 };
+const DASH_OPEN: Partial<GameState> = { rewinds: 1, lights: DEFAULTS.tail.sections - 1 };
 
 const FLAT: RoomData = { ...room([ground(0, 60)]), spawn: { x: 30, y: -0.5 } };
 /** 0.2m 턱을 오르고, 0.2m 계단을 내려온다 */

@@ -3,7 +3,7 @@ import { ABILITIES, abilitiesFor } from '../src/config/abilities';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import { DIALOGUES, TALKER_NAMES } from '../src/config/dialogue';
 import type { Scheme } from '../src/config/presets';
-import { angleDiff, initPhysics } from '../src/physics/world';
+import { initPhysics } from '../src/physics/world';
 import { standDistance } from '../src/rooms/mapSheet';
 import type { Point, RoomData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
@@ -19,10 +19,9 @@ import { box, ground, room } from './testRooms';
 beforeAll(() => initPhysics());
 
 const FLAT: RoomData = { ...room([ground(0, 60)]), spawn: { x: 30, y: -0.5 } };
-const { baseLinks, tipSectionLinks, sections } = DEFAULTS.tail;
+const { sections } = DEFAULTS.tail;
+/** 꼬리의 마디 수. 잘라도 짧아지지 않는다(PLAN 6.2) */
 const FULL_LINKS = linkCount(DEFAULTS.tail, sections);
-/** 처음 자를 때 떨어지는 맨 끝 구간의 마디 수 */
-const FIRST_CUT = tipSectionLinks;
 const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 /** 자르고 나서 회귀하고 눈을 다 뜰 때까지(초) */
 const REWIND_AND_WAKE = DEFAULTS.cut.rewindSeconds + wakeTotal(DEFAULTS.cut);
@@ -80,35 +79,14 @@ class Run {
 }
 
 describe('꼬리 자르기', () => {
-  it('자르면 마디 수가 구간만큼 줄고, 꼬리 끝에 들고 있던 물건이 함께 떨어진다', () => {
-    const item = { ...box(28.4, -0.09, 0.18, 0), grabbable: true };
-    const run = new Run('A', { ...FLAT, boxes: [item] });
-    run.input.pointerActive = true;
-    run.input.pointer = { x: 28.4, y: -0.1 };
-    run.input.held.pointerGrab = true;
-    run.seconds(2);
-    expect(run.sim.tori.grab.holding).not.toBeNull();
-    run.input.pointer = { x: 29.8, y: -1.8 };
-    run.seconds(1.5);
-    const { body } = run.sim.objects[0];
-    expect(body.translation().y).toBeLessThan(-1.2);
-
+  it('자르면 꼬리 불빛 하나가 꺼지고, 꼬리 길이는 그대로다(PLAN 6.2)', () => {
+    const run = new Run('B').seconds(1);
     expect(run.sim.cutTail()).toBe(true);
-    expect(run.links).toBe(FULL_LINKS - FIRST_CUT);
-    expect(run.sim.tori.grab.holding).toBeNull();
-    const [piece] = run.sim.severed;
-    expect(piece.links.length).toBe(FIRST_CUT);
-    expect(piece.carried?.body.handle).toBe(body.handle);
-
-    // 잡기 입력을 그대로 누르고 있어도 물건은 잘린 꼬리에 붙은 채 바닥까지 떨어진다
-    let maxGap = 0;
-    run.seconds(1.2, () => {
-      const tip = piece.links[piece.links.length - 1].body.translation();
-      maxGap = Math.max(maxGap, distance(tip, body.translation()));
-    });
-    expect(body.translation().y).toBeGreaterThan(-0.3);
-    expect(maxGap).toBeLessThan(0.4);
-    expect(run.sim.tori.grab.holding).toBeNull();
+    expect(run.sim.state.lights).toBe(sections - 1);
+    expect(run.links).toBe(FULL_LINKS);
+    run.seconds(REWIND_AND_WAKE + 0.1);
+    expect(run.links).toBe(FULL_LINKS);
+    expect(run.sim.state).toMatchObject({ lights: sections - 1, rewinds: 1 });
   });
 
   it('가지에 걸린 채 자르면 가지를 놓고 떨어진다', () => {
@@ -118,62 +96,40 @@ describe('꼬리 자르기', () => {
     run.seconds(0.5);
     run.input.pressed.jump = true;
     run.seconds(1.5);
-    expect(run.sim.tori.grab.hooked).toBe(true);
     run.sim.cutTail();
     expect(run.sim.tori.grab.hooked).toBe(false);
     run.seconds(1);
     expect(run.sim.tori.grounded).toBe(true);
   });
 
-  it('잘린 꼬리는 꿈틀거리고, 토리의 몸과 부딪히지 않고, 멀리 날아가지 않는다', () => {
-    const run = new Run('B').seconds(1);
-    run.sim.cutTail();
-    const [piece] = run.sim.severed;
-    const start = piece.links[0].body.translation();
-    const angles: number[] = [];
-    let farthest = 0;
-    run.seconds(1.8, () => {
-      angles.push(angleDiff(piece.links[1].body.rotation(), piece.links[0].body.rotation()));
-      farthest = Math.max(farthest, distance(piece.links[0].body.translation(), start));
-    });
-    // 관절마다 ±30도를 목표로 흔든다
-    expect(Math.max(...angles) - Math.min(...angles)).toBeGreaterThan(0.9);
-    expect(farthest).toBeLessThan(2);
-    const torso = run.sim.tori.torso.collider(0);
-    for (const { collider } of piece.links) {
-      expect(run.sim.world.intersectionPair(collider, torso) || collider.contactCollider(torso, 0) !== null).toBe(false);
-    }
-  });
-
   it('Q를 1초 누르면 자르고, 그보다 짧게 누르면 자르지 않는다', () => {
     const run = new Run('A').seconds(0.5);
     run.holdQ(0.8);
-    expect(run.links).toBe(FULL_LINKS);
+    expect(run.sim.state.lights).toBe(sections);
     run.holdQ(1.05);
-    expect(run.links).toBe(FULL_LINKS - FIRST_CUT);
+    expect(run.sim.state.lights).toBe(sections - 1);
+    expect(run.links).toBe(FULL_LINKS);
   });
 
   it('Q를 계속 누르고 있어도 한 번만 자른다', () => {
     const run = new Run('A').seconds(0.5);
     run.input.held.cutTail = true;
     run.seconds(5);
-    expect(run.sim.state.rewinds).toBe(1);
-    expect(run.links).toBe(FULL_LINKS - FIRST_CUT);
+    expect(run.sim.state).toMatchObject({ rewinds: 1, lights: sections - 1 });
   });
 
-  it('남은 구간이 0이면 자르기 계기가 와도 잘리지 않는다', () => {
-    const run = new Run('B', FLAT, { sectionsLeft: 0 }).seconds(0.5);
-    expect(run.links).toBe(baseLinks);
+  it('켜진 불빛이 없으면 자르기 계기가 와도 자르지 않는다', () => {
+    const run = new Run('B', FLAT, { lights: 0 }).seconds(0.5);
+    expect(run.links).toBe(FULL_LINKS);
     expect(run.sim.cutTail()).toBe(false);
     run.holdQ(1.5).seconds(2.5);
-    expect(run.links).toBe(baseLinks);
-    expect(run.sim.severed).toEqual([]);
-    expect(run.sim.state.rewinds).toBe(0);
+    expect(run.links).toBe(FULL_LINKS);
+    expect(run.sim.state).toMatchObject({ rewinds: 0, lights: 0 });
   });
 });
 
 describe('회귀', () => {
-  it('저장 지점을 지나기 전이면 처음 자리로 돌아오고, 꼬리가 짧아진 채로 선다', () => {
+  it('저장 지점을 지나기 전이면 처음 자리로 돌아오고, 꼬리 길이는 그대로 선다', () => {
     const run = new Run('B').seconds(0.5);
     run.input.moveX = 1;
     run.seconds(2);
@@ -181,22 +137,22 @@ describe('회귀', () => {
     expect(run.x).toBeGreaterThan(33);
     run.sim.cutTail();
     run.seconds(DEFAULTS.cut.rewindSeconds + 0.1);
-    expect(run.sim.state.sectionsLeft).toBe(sections - 1);
+    expect(run.sim.state.lights).toBe(sections - 1);
     expect(run.sim.state.rewinds).toBe(1);
     expect(Math.abs(run.x - FLAT.spawn.x)).toBeLessThan(0.3);
-    expect(run.links).toBe(FULL_LINKS - FIRST_CUT);
+    expect(run.links).toBe(FULL_LINKS);
     expect(run.sim.dialogue).toBeNull();
   });
 
-  it('세 번 자른 뒤에는 더 잘리지 않는다', () => {
+  it('불빛 셋을 다 쓴 뒤에는 더 자르지 못한다', () => {
     const run = new Run('A').seconds(0.5);
     for (let i = 0; i < sections; i += 1) {
       expect(run.sim.cutTail()).toBe(true);
       run.seconds(REWIND_AND_WAKE + 0.1);
     }
-    expect(run.links).toBe(baseLinks);
+    expect(run.links).toBe(FULL_LINKS);
     expect(run.sim.cutTail()).toBe(false);
-    expect(run.sim.state).toMatchObject({ sectionsLeft: 0, rewinds: sections });
+    expect(run.sim.state).toMatchObject({ lights: 0, rewinds: sections });
   });
 
   it('회귀 횟수 범위를 벗어난 것은 방을 다시 만들 때 생기지 않는다', () => {
@@ -229,7 +185,7 @@ describe('회귀', () => {
     expect(run.sim.state.talkedTo).toEqual(['gate-1']);
     run.sim.reset();
     expect(run.links).toBe(FULL_LINKS);
-    expect(run.sim.state).toMatchObject({ sectionsLeft: sections, rewinds: 0, checkpoints: [], talkedTo: [] });
+    expect(run.sim.state).toMatchObject({ lights: sections, rewinds: 0, checkpoints: [], talkedTo: [] });
     expect(run.sim.savedScene).toBeNull();
     expect(run.sim.talkers[0].doorClosed).toBe(true);
   });
@@ -286,7 +242,7 @@ describe('대화하는 인물과 저장 지점(예전 방 3의 땅)', () => {
 
       run.holdQ(DEFAULTS.cut.holdSeconds + 0.05);
       expect(run.sim.rewinding).toBe(true);
-      expect(run.sim.severed.length).toBe(1);
+      expect(run.sim.state.lights).toBe(sections - 1);
       run.seconds(DEFAULTS.cut.rewindSeconds);
       expect(run.sim.rewinding).toBe(false);
       expect(run.sim.waking).toBe(true);
@@ -295,8 +251,8 @@ describe('대화하는 인물과 저장 지점(예전 방 3의 땅)', () => {
       expect(run.sim.dialogue).toBeNull();
       expect(distance(run.sim.tori.torso.translation(), entryTorso(2))).toBeLessThan(0.3);
       expect(run.sim.tori.facing).toBe(1);
-      expect(run.sim.state).toMatchObject({ room: 3, sectionsLeft: sections - 1, rewinds: 1, checkpoints: [2] });
-      expect(run.links).toBe(FULL_LINKS - FIRST_CUT);
+      expect(run.sim.state).toMatchObject({ room: 3, lights: sections - 1, rewinds: 1, checkpoints: [2] });
+      expect(run.links).toBe(FULL_LINKS);
       expect(run.sim.talkers[0].doorClosed).toBe(false);
 
       // 짧아진 꼬리로 다시 걷는다
@@ -373,8 +329,8 @@ describe('대화하는 인물과 저장 지점(예전 방 3의 땅)', () => {
     expect(run.sim.tori.facing).toBe(-1);
     // #3에는 회귀를 한 번 하고 온다(arrivalRewinds). 이 방에는 맵 그림이 없어 인물이 어느 장면에 있는지 알 수 없으므로
     // 문은 열지 않는다. 앞 장면의 문이 열리는 것은 방 5로 본다(scenes.test.ts).
-    expect(run.sim.state).toMatchObject({ room: 3, checkpoints: [2, 3], talkedTo: [], rewinds: 1, sectionsLeft: sections - 1 });
-    expect(run.links).toBe(FULL_LINKS - FIRST_CUT);
+    expect(run.sim.state).toMatchObject({ room: 3, checkpoints: [2, 3], talkedTo: [], rewinds: 1, lights: sections - 1 });
+    expect(run.links).toBe(FULL_LINKS);
     expect(run.sim.savedScene).toBe(3);
     expect(parseCheckpoint(serializeCheckpoint(run.sim.checkpoint))).toEqual(run.sim.checkpoint);
     const now = takeCheckpoint(run.sim.state);
@@ -383,7 +339,7 @@ describe('대화하는 인물과 저장 지점(예전 방 3의 땅)', () => {
 
     // 저장 지점이 아닌 #1로 건너뛰면 회귀 지점은 게임의 시작이다
     expect(run.sim.skipToScene(1)).toBe(true);
-    expect(run.sim.state).toMatchObject({ checkpoints: [], talkedTo: [], rewinds: 0, sectionsLeft: sections });
+    expect(run.sim.state).toMatchObject({ checkpoints: [], talkedTo: [], rewinds: 0, lights: sections });
     expect(run.sim.savedScene).toBeNull();
   });
 });

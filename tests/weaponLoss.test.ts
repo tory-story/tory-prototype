@@ -20,7 +20,7 @@ beforeAll(() => initPhysics());
 const [DUEL] = GI_SECTION.duels;
 const TORSO_HALF = DEFAULTS.torso.length / 2;
 const AT_8: RoomData = { ...GI_SECTION, spawn: { x: DUEL.startX + 0.5, y: DUEL.floorY - 0.5 } };
-const ARRIVED: Partial<GameState> = { checkpoints: [2, 7], talkedTo: ['scene-4-boss'], rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 };
+const ARRIVED: Partial<GameState> = { checkpoints: [2, 7], talkedTo: ['scene-4-boss'], rewinds: 1, lights: DEFAULTS.tail.sections - 1 };
 /** #5의 근접 강타 무기가 놓인 자리 */
 const HEAVY = GI_SECTION.weapons!.find(({ kind }) => kind === 'heavy')!;
 

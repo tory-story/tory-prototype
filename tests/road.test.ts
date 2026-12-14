@@ -22,7 +22,7 @@ beforeAll(() => initPhysics());
 const FULL = DEFAULTS.tail.sections;
 const HEALTH = DEFAULTS.road.health;
 /** 첫 절단을 겪고 #2의 입구에서 저장한 상태 */
-const AFTER_CUT: Partial<GameState> = { rewinds: 1, sectionsLeft: FULL - 1, checkpoints: [2] };
+const AFTER_CUT: Partial<GameState> = { rewinds: 1, lights: FULL - 1, checkpoints: [2] };
 /** 덫과 바위를 뺀 방 */
 const NO_HAZARDS: RoomData = { ...GI_SECTION, traps: [], boulders: [] };
 const SMALL = guardData('scene-4-guard-3');
@@ -119,7 +119,7 @@ describe('길의 체력(2026-12-08)', () => {
     expect(sim.eliminated).toBe(false);
     const after = run(sim, DEFAULTS.cut.rewindSeconds + 0.5, undefined, () => !sim.rewinding);
     expect(after).toContain('rewind');
-    expect(sim.state).toMatchObject({ rewinds: 2, sectionsLeft: FULL - 2 });
+    expect(sim.state).toMatchObject({ rewinds: 2, lights: FULL - 2 });
     expect(sim.roadHealth).toBe(HEALTH);
     expect(sim.hazards.collapsed).toBe(false);
     expect(sim.tori.downed).toBe(false);
@@ -152,7 +152,7 @@ describe('길의 체력(2026-12-08)', () => {
     expect(idle.hazards.count).toBeNull();
     expect(idle.hazards.mashing).toBe(false);
 
-    const spent = inFront(SMALL, 0.9, { rewinds: FULL, sectionsLeft: 0, checkpoints: [2] });
+    const spent = inFront(SMALL, 0.9, { rewinds: FULL, lights: 0, checkpoints: [2] });
     spent.roadHealth = 1;
     run(spent, 5, undefined, () => spent.hazards.collapsed);
     const events = run(spent, COUNT_SECONDS + 0.5, mashE);
@@ -205,7 +205,7 @@ describe('길의 체력(2026-12-08)', () => {
     expect(tally(hit.events, 'respawn')).toBe(1);
     expect(tally(hit.events, 'back-to-entry')).toBe(0);
     expect(hit.sim.roadHealth).toBe(HEALTH - 1);
-    expect(hit.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: FULL - 1 });
+    expect(hit.sim.state).toMatchObject({ rewinds: 1, lights: FULL - 1 });
 
     const last = walkIn(1);
     expect(tally(last.events, 'boulder-hit')).toBe(1);
@@ -247,13 +247,13 @@ describe('위기 단계(PLAN 2.3)', () => {
     expect([1, 0.5, 0.49, 0.25, 0.24, 0].map((ratio) => crisisStage(ratio, 0.5, 0.25))).toEqual([0, 0, 1, 1, 2, 2]);
   });
 
-  it('길에서는 길의 체력으로 정한다: 8칸 가운데 3칸부터 1단계, 1칸부터 2단계다. 끄면 늘 0이다', () => {
+  it('길에서는 길의 체력으로 정한다: 8칸 가운데 2칸부터 1단계, 1칸부터 2단계다(거의 다 깎였을 때만, PLAN 6.3). 끄면 늘 0이다', () => {
     const sim = inFront(SMALL, 1.45);
     const stages = [8, 5, 4, 3, 2, 1, 0].map((health) => {
       sim.roadHealth = health;
       return sim.danger;
     });
-    expect(stages).toEqual([0, 0, 0, 1, 1, 2, 2]);
+    expect(stages).toEqual([0, 0, 0, 0, 1, 2, 2]);
     const config = cloneConfig(DEFAULTS);
     config.crisis.enabled = false;
     const off = new Simulation(config, NO_HAZARDS, 'B', AFTER_CUT);

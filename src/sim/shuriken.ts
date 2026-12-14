@@ -77,7 +77,9 @@ export class Shurikens {
       this.pending.left -= FIXED_DT;
       if (this.pending.left > 1e-9) return;
     }
-    const { x, y } = tori.tail.tip;
+    // 꼬리 끝 구간이 붙는 관절(가장 바깥 가시 자리)에서 날린다. 2026-12-14까지는 #2에서 처음 자른 뒤 그 관절이 꼬리 끝이었고, #9와 보스전의
+    // 표창은 그 높이로 맞췄다. 꼬리가 짧아지지 않게 된 뒤 맨 끝에서 날리면 발밑에서 0.5m 넘게 떠서 땅을 기는 보스의 덩굴 위로 지나갔다
+    const { x, y } = tori.tail.cutPoint ?? tori.tail.tip;
     this.stars.push({ x, y, previousX: x, previousSpin: 0, direction: this.pending.side, travelled: 0, spin: 0, gone: false });
     this.pending = null;
     this.wait = params.starCooldown;

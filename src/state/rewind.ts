@@ -3,19 +3,36 @@ import { restoreCheckpoint } from './checkpoints';
 import type { Checkpoint } from './checkpoints';
 import type { GameState } from './schema';
 
-/** 남은 구간이 0이면 자를 수 없다. 자르기 계기가 와도 아무 일도 일어나지 않는다(PLAN 7.4). */
+/** 켜진 꼬리 불빛이 없으면 자를 수 없다(PLAN 6.1의 "더 자를 수 없을 때"). 자르기 계기가 와도 아무 일도 일어나지 않는다. */
 export function canCut(state: GameState): boolean {
-  return state.sectionsLeft > 0;
+  return state.lights > 0;
+}
+
+/** 자르는 순간 꼬리 불빛 하나가 꺼진다(PLAN 6.2). 꼬리는 짧아지지 않는다. */
+export function spendLight(state: GameState): void {
+  state.lights = Math.max(0, state.lights - 1);
 }
 
 /**
- * 회귀의 상태 부분. meta를 고친 뒤(남은 구간 -1, 회귀 횟수 +1) 체크포인트의 timeline을 복원한다.
+ * 꼬리 게이지를 amount(게이지 전체가 1)만큼 채운다(PLAN 6.2). 다 차면 꺼진 불빛 하나가 켜지고 게이지가 빈다.
+ * 불빛이 maxLights개 모두 켜져 있으면 차지 않는다. 불빛이 켜졌으면 true를 준다.
+ */
+export function fillGauge(state: GameState, amount: number, maxLights: number): boolean {
+  if (amount <= 0 || state.lights >= maxLights) return false;
+  state.gauge = Math.min(1, state.gauge + amount);
+  if (state.gauge + 1e-9 < 1) return false;
+  state.lights += 1;
+  state.gauge = 0;
+  return true;
+}
+
+/**
+ * 회귀의 상태 부분. meta를 고친 뒤(회귀 횟수 +1) 체크포인트의 timeline을 복원한다. 불빛은 자르는 순간에 이미 꺼졌다(spendLight).
  * loseWeapon(설정의 weapon.loseMostUsed)이 켜져 있으면 방금 전투에서 가장 많이 맞힌 무기를 잃는다(PLAN 11.10). 꺼져 있어도 센 횟수는 비운다.
  * 다만 keys에 든 무기는 잃지 않는다. 되돌린 때에 아직 닫힌 길을 여는 무기라서, 잃으면 그 길이 영영 막힌다(sim/simulation.ts의 gateKeys).
  * 그 앞의 자르기와 꿈틀거림, 그 뒤의 방 다시 만들기는 sim/simulation.ts가 한다.
  */
 export function rewindState(state: GameState, checkpoint: Checkpoint, loseWeapon = false, keys: readonly string[] = []): void {
-  state.sectionsLeft = Math.max(0, state.sectionsLeft - 1);
   state.rewinds += 1;
   const used = loseWeapon ? mostUsedWeapon(state.weaponHits) : null;
   const lost = used !== null && !keys.includes(used) ? used : null;
@@ -39,7 +56,7 @@ export function mostUsedWeapon({ hits, last }: GameState['weaponHits']): string 
 }
 
 /**
- * 자르기에서 회귀까지의 연출 시간. 꼬리가 잘린 순간 시작해, 잘린 꼬리가 꿈틀거리는 동안(자리값 2초) 이어진다.
+ * 자르기에서 회귀까지의 연출 시간. 꼬리 불빛이 꺼진 순간 시작해, 빛 조각이 떨어지는 동안(자리값 2초) 이어진다.
  * 시간만 센다. 연출 중에 무엇을 할지는 Simulation이 정한다.
  */
 export class RewindSequence {

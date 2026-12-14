@@ -25,7 +25,7 @@ const STUN = DEFAULTS.foe1Dash.wallStunSeconds;
 const AT_8: RoomData = { ...GI_SECTION, spawn: { x: DUEL.startX + 0.5, y: DUEL.floorY - 0.5 } };
 
 /** #8에 온 상태. #2와 #7을 지나 저장했고, 첫 절단으로 한 번 회귀해 대시가 열려 있다. */
-const ARRIVED: Partial<GameState> = { checkpoints: [2, 7], talkedTo: ['scene-4-boss'], rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 };
+const ARRIVED: Partial<GameState> = { checkpoints: [2, 7], talkedTo: ['scene-4-boss'], rewinds: 1, lights: DEFAULTS.tail.sections - 1 };
 
 /** 상대가 돌진만 하게 하는 설정. 세 번 베기는 닿을 수 없는 거리에만 쓴다. */
 const DASH_ONLY = { 'foe1Shove.minRange': 50, 'foe1Shove.maxRange': 60 };

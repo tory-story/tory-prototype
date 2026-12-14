@@ -155,7 +155,7 @@ describe('카운트와 사이렌', () => {
 
 /** 바닥 윗면이 y = 0인 평지. 대시가 열린 상태로 시작한다. */
 const FLAT: RoomData = { ...room([ground(0, 80)]), spawn: { x: 10, y: -0.5 } };
-const UNLOCKED: Partial<GameState> = { rewinds: 1, sectionsLeft: 2 };
+const UNLOCKED: Partial<GameState> = { rewinds: 1, lights: 2 };
 
 function setup(initial: Partial<GameState> = UNLOCKED, config: GameConfig = cloneConfig(DEFAULTS)) {
   const sim = new Simulation(config, FLAT, 'B', initial);
@@ -233,7 +233,7 @@ describe('경비 몬스터와 싸움 상대의 예고', () => {
     const guard = GI_SECTION.guards?.find((each) => each.id === 'scene-7-guard') as GuardData;
     const config = cloneConfig(DEFAULTS);
     config.guard.sendBack = false;
-    const sim = new Simulation(config, GI_SECTION, 'B', { rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 });
+    const sim = new Simulation(config, GI_SECTION, 'B', { rewinds: 1, lights: DEFAULTS.tail.sections - 1 });
     const front = guard.x + (guard.facing * guard.width) / 2;
     sim.enterRoom(GI_SECTION, { x: front + guard.facing * 0.5, y: guard.y - 0.5 });
     const events = collect(sim, createInputState(), 4);

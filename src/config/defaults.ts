@@ -134,8 +134,6 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     linksPerSection: number;
     tipSectionLinks: number;
     linkLength: number;
-    baseThickness: number;
-    tipThickness: number;
     hipX: number;
     hipY: number;
     jointLimitDeg: number;
@@ -205,15 +203,6 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     wakeSeconds: number;
     blinks: number;
     peek: number;
-    wriggleDeg: number;
-    wriggleHz: number;
-    wriggleLag: number;
-    wriggleStiffness: number;
-    wriggleDampingSeconds: number;
-    wriggleTorque: number;
-    linkMass: number;
-    armature: number;
-    friction: number;
   };
   talk: {
     talkRange: number;
@@ -297,6 +286,12 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     dangerBelow: number;
     foeWornBelow: number;
     foeBrokenBelow: number;
+  };
+  tailGauge: {
+    smallGuard: number;
+    bigGuard: number;
+    firstFight: number;
+    crate: number;
   };
   key: {
     pickupRange: number;
@@ -595,16 +590,15 @@ export const DEFAULTS: GameConfig = {
   },
   tail: {
     baseLinks: 2, // 자를 수 없는 밑동. 다 잘라도 이만큼은 남는다
-    // 자를 수 있는 구간 수. 디자인 담당의 걷기 프레임에서 등에서 꼬리로 난 가시 셋이 회귀 횟수라서(2026-12-02 팀의 답, PLAN 11.4의 14번)
-    // 2026-12-04에 넷에서 셋으로 줄였다. 가시 하나가 구간 하나와 함께 떨어진다(src/tori/sections.ts)
+    // 꼬리 가시 수이자 꼬리 불빛 수. 디자인 담당의 걷기 프레임에서 등에서 꼬리로 난 가시 셋이 회귀 횟수라서(2026-12-02 팀의 답, 옛 계획 11.4의 14번)
+    // 2026-12-04에 넷에서 셋으로 줄였다. 2026-12-14부터 꼬리는 잘려 짧아지지 않고, 가시마다 불빛이 하나씩 켜진다(PLAN 6.2).
+    // 처음에는 이만큼 켜져 있고, 한 번에 켜 둘 수 있는 불빛도 이만큼이다. 구간마다 마디 수가 정해진다(src/tori/sections.ts)
     sections: 3,
     linksPerSection: 2, // 맨 끝이 아닌 구간의 마디 수
     // 맨 끝 구간의 마디 수. 프레임의 가시는 밑동 쪽 절반에 몰려 있고 말려 올라간 끝에는 없어서, 맨 끝 구간이 가장 바깥 가시까지 덮게 길게 둔다.
     // 프레임에서 자르는 자리(frames.cutX1~3)로 남는 꼬리와 비율이 맞는 값이다. 밑동 2마디는 엉덩이 그림 속에 숨는다
     tipSectionLinks: 4,
     linkLength: 0.083, // 10마디면 꼬리 전체가 0.83m. 디자인 담당 그림의 꼬리 길이(622px)다(PLAN 7.3의 1.5m에서 줄였다)
-    baseThickness: 0.18, // 잘린 조각의 충돌 굵기. 그림의 굵기는 look.tailBase다
-    tipThickness: 0.05,
     // 몸통 중심에서 밑동까지 뒤쪽 거리. 0이면 밑동이 가운데라 돌아설 때 옮기지 않는다(PLAN 7.2의 나). 예전 0.37.
     // 2026-12-02에 몸을 걷기 프레임에 맞추며 줄였다. 프레임의 꼬리는 코끝에서 약 110px 뒤(몸 가운데에서 약 0.03m 뒤)에서 시작해 말려 올라간다.
     // 코드의 꼬리(0.83m)는 쉬는 자세에서 뒤로 0.8m 곧게 뻗어서, 밑동을 이보다 뒤에 두면 코끝에서 꼬리 끝까지가 프레임의 220px보다 10px 넘게 길어진다.
@@ -696,24 +690,14 @@ export const DEFAULTS: GameConfig = {
   },
   cut: {
     holdSeconds: 1, // 디버그 키 Q를 이만큼 누르고 있으면 자른다(PLAN 7.10)
-    rewindSeconds: 2, // 잘린 꼬리가 꿈틀거린 뒤 회귀할 때까지(PLAN 7.4)
-    // 회귀 연출(2026-12-04 사용자 요청). 꿈틀거림이 끝나 갈 때 화면이 어두워지고, 깜깜한 동안 마지막 저장 지점으로 돌아간 뒤
+    rewindSeconds: 2, // 불빛이 꺼지고 빛 조각이 떨어진 뒤 회귀할 때까지(PLAN 6.2, 옛 계획 7.4)
+    // 회귀 연출(2026-12-04 사용자 요청). 빛 조각이 떨어지고 나서 화면이 어두워지고, 깜깜한 동안 마지막 저장 지점으로 돌아간 뒤
     // 눈을 꿈뻑이며 뜬다. 눈을 다 뜰 때까지 조작을 막는다. 시간과 횟수는 자리값이다.
-    fadeSeconds: 0.6, // 꿈틀거림이 끝나기 이만큼 전부터 어두워진다
+    fadeSeconds: 0.6, // 회귀하기 이만큼 전부터 어두워진다
     darkSeconds: 0.5, // 회귀한 뒤 깜깜한 채 있는 시간
     wakeSeconds: 2.2, // 눈을 꿈뻑이기 시작해 다 뜰 때까지
     blinks: 2, // 다 뜨기 전에 떴다 감는 횟수. 뜰 때마다 조금씩 더 크게 뜬다
     peek: 0.2, // 마지막으로 떴다 감을 때 뜨는 정도. 1이면 눈꺼풀이 화면 밖까지 걷힌다
-    wriggleDeg: 30, // 잘린 꼬리의 관절마다 흔드는 폭. 관절 제한(35도) 안이어야 한다
-    wriggleHz: 4, // 잘린 도마뱀붙이 꼬리는 1초에 4~8번 움직인다(Higham과 Russell 2010의 보도 자료)
-    wriggleLag: 1.2, // 관절 하나마다 물결이 늦어지는 각(라디안). 크면 꼬리가 S자로 휜다
-    wriggleStiffness: 15, // N·m/rad
-    wriggleDampingSeconds: 0.01, // 감쇠를 강성으로 나눈 값. 0.05면 감쇠가 흔들림을 붙잡아 폭이 절반으로 준다
-    wriggleTorque: 4, // N·m. 관절 하나의 힘 상한. 이 값에서 2초 동안 바닥을 0.4m쯤 꿈틀거리며 움직인다
-    // 잘린 조각은 캐릭터가 아니라서 물리 바디로 떨어뜨린다(PLAN 2.9)
-    linkMass: 0.07, // kg. 잘린 마디 하나의 질량
-    armature: 0.02, // kg·m². 마디마다 더하는 회전 관성. 0이면 가벼운 마디들의 모터가 풀리지 않아 구겨진다(known-issues 12번)
-    friction: 0.5,
   },
   talk: {
     talkRange: 1.4, // 인물의 발밑에서 토리 몸통 중심까지 가로로 이 안이면 말을 걸 수 있다
@@ -828,15 +812,25 @@ export const DEFAULTS: GameConfig = {
     // 끄면 쓰러지자마자 빠른 엔딩으로 간다
     cutWhenDown: true,
   },
-  // 체력바를 대신하는 위기 표현(PLAN 2.3의 [결정], 10절 "싸움의 압박과 손맛" 3단계). 토리의 체력 비율이 warnBelow 아래면 화면 가장자리가
-  // 붉어지고 dangerBelow 아래면 짙어지며 천천히 뛴다. 길에서는 길의 체력을, 싸움에서는 싸움의 체력을 본다. 상대는 체력 비율이
+  // 위기 표현(옛 계획 2.3의 [결정]). 토리의 체력 비율이 warnBelow 아래면 화면 가장자리가 붉어지고 dangerBelow 아래면 짙어지며 천천히 뛴다.
+  // 길에서는 길의 체력을, 싸움에서는 싸움의 체력을 본다. 2026-12-14부터 체력은 왼쪽 위에 칸으로 보이므로(PLAN 6.3), 붉은 가장자리는
+  // 거의 다 깎였을 때의 경고로만 남겼다(길의 여덟 칸에서 둘 남으면 옅게, 하나 남으면 짙게). 상대는 체력 비율이
   // foeWornBelow와 foeBrokenBelow 아래로 내려갈 때마다 몸에 금이 한 단계씩 늘고, 둘째 단계에서는 비틀거린다. 모두 자리값이다.
   crisis: {
     enabled: true,
-    warnBelow: 0.5,
-    dangerBelow: 0.25,
+    warnBelow: 0.3,
+    dangerBelow: 0.15,
     foeWornBelow: 2 / 3,
     foeBrokenBelow: 1 / 3,
+  },
+  // 꼬리 게이지(PLAN 6.2). 적을 쓰러뜨리거나 나무상자를 부수면 이만큼 찬다(게이지 전체가 1). 다 차면 꺼진 꼬리 불빛 하나가 켜지고 빈다.
+  // 불빛이 다 켜져 있으면 차지 않는다. 확률로 주는 것은 없다. 모두 플레이테스트에서 맞출 자리값이다. 작은 경비 몬스터는 방어구가 없는
+  // 몬스터(rooms.ts의 GuardData.armor가 false)이고, 나머지 경비 몬스터가 큰 경비 몬스터다. 보스는 이겨도 차지 않는다
+  tailGauge: {
+    smallGuard: 0.25,
+    bigGuard: 0.5,
+    firstFight: 1,
+    crate: 0.2,
   },
   // 열쇠와 열쇠 문(PLAN 2.4, 10절 묶음 파). 열쇠와 문의 자리는 방 데이터(rooms.ts의 keys, keyDoors)에 있다. 모두 자리값이다.
   key: {
@@ -1218,12 +1212,10 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'legs.pelvisDeg': { label: '걸을 때 골반 도는 각 (도)', min: 0, max: 60, step: 1 },
   'legs.airPedal': { label: '공중에서 발 젓는 빠르기 (회/초)', min: 0, max: 5, step: 0.1 },
   'tail.baseLinks': { label: '자르지 못하는 밑동 마디 수', min: 1, max: 6, step: 1, rebuild: true },
-  'tail.sections': { label: '자를 수 있는 구간 수', min: 0, max: 5, step: 1, rebuild: true },
+  'tail.sections': { label: '꼬리 가시와 불빛 수', min: 0, max: 5, step: 1, rebuild: true },
   'tail.linksPerSection': { label: '구간마다 마디 수', min: 1, max: 4, step: 1, rebuild: true },
   'tail.tipSectionLinks': { label: '맨 끝 구간 마디 수', min: 1, max: 8, step: 1, rebuild: true },
   'tail.linkLength': { label: '마디 하나 길이 (m)', min: 0.05, max: 0.25, step: 0.005, rebuild: true },
-  'tail.baseThickness': { label: '잘린 조각 밑동 굵기 (m)', min: 0.06, max: 0.3, step: 0.01, rebuild: true },
-  'tail.tipThickness': { label: '잘린 조각 끝 굵기 (m)', min: 0.04, max: 0.3, step: 0.01, rebuild: true },
   'tail.hipX': { label: '몸통에서 꼬리 밑동까지 뒤쪽 (m)', min: 0, max: 0.8, step: 0.01, rebuild: true },
   'tail.hipY': { label: '꼬리 밑동 높이 (m)', min: -0.2, max: 0.2, step: 0.01, rebuild: true },
   'tail.jointLimitDeg': { label: '마디마다 꺾이는 한계 (도)', min: 5, max: 80, step: 1 },
@@ -1283,15 +1275,6 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'cut.wakeSeconds': { label: '눈 다 뜰 때까지 (초)', min: 0, max: 5, step: 0.1 },
   'cut.blinks': { label: '눈 꿈뻑이는 횟수', min: 0, max: 4, step: 1 },
   'cut.peek': { label: '꿈뻑일 때 눈 뜨는 정도', min: 0.05, max: 0.8, step: 0.01 },
-  'cut.wriggleDeg': { label: '잘린 꼬리 꿈틀 폭 (도)', min: 0, max: 35, step: 1 },
-  'cut.wriggleHz': { label: '잘린 꼬리 꿈틀 빠르기 (Hz)', min: 0.5, max: 10, step: 0.1 },
-  'cut.wriggleLag': { label: '잘린 꼬리 S자 휨 (rad)', min: 0, max: 3, step: 0.05 },
-  'cut.wriggleStiffness': { label: '잘린 꼬리 관절 힘 (N·m/rad)', min: 1, max: 60, step: 1 },
-  'cut.wriggleDampingSeconds': { label: '꿈틀 흔들림 줄이기 (초)', min: 0, max: 0.3, step: 0.01 },
-  'cut.wriggleTorque': { label: '잘린 꼬리 관절 힘 상한 (N·m)', min: 0.2, max: 20, step: 0.1 },
-  'cut.linkMass': { label: '잘린 마디 무게 (kg)', min: 0.02, max: 0.4, step: 0.01 },
-  'cut.armature': { label: '잘린 마디 회전 무게 (kg·m²)', min: 0.003, max: 0.1, step: 0.001 },
-  'cut.friction': { label: '잘린 꼬리 마찰', min: 0, max: 2, step: 0.01 },
   'talk.talkRange': { label: '말 거는 가로 거리 (m)', min: 0.3, max: 4, step: 0.05 },
   'talk.talkHeight': { label: '말 거는 위쪽 거리 (m)', min: 0.3, max: 4, step: 0.05 },
   'talk.talkBelow': { label: '말 거는 아래쪽 거리 (m)', min: 0, max: 2, step: 0.05 },
@@ -1397,7 +1380,11 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'crisis.dangerBelow': { label: '붉음이 짙어지는 체력 비율', min: 0, max: 1, step: 0.05 },
   'crisis.foeWornBelow': { label: '상대에 금 1단계 체력 비율', min: 0, max: 1, step: 0.01 },
   'crisis.foeBrokenBelow': { label: '상대에 금 2단계 체력 비율', min: 0, max: 1, step: 0.01 },
-  'ground.friction': { label: '잘린 꼬리와 물건의 바닥 마찰', min: 0, max: 2, step: 0.01 },
+  'tailGauge.smallGuard': { label: '작은 경비 몬스터로 차는 양', min: 0, max: 1, step: 0.05 },
+  'tailGauge.bigGuard': { label: '큰 경비 몬스터로 차는 양', min: 0, max: 1, step: 0.05 },
+  'tailGauge.firstFight': { label: '첫 전투를 이기면 차는 양', min: 0, max: 1, step: 0.05 },
+  'tailGauge.crate': { label: '나무상자로 차는 양', min: 0, max: 1, step: 0.05 },
+  'ground.friction': { label: '물건의 바닥 마찰', min: 0, max: 2, step: 0.01 },
   'ground.slipperyAccel': { label: '미끄러운 바닥 가속 배율', min: 0.02, max: 1, step: 0.02 },
   'ground.slipperyDecel': { label: '미끄러운 바닥 감속 배율', min: 0.02, max: 1, step: 0.02 },
   'props.density': { label: '밀도 (kg/m²)', min: 0.1, max: 10, step: 0.1 },
@@ -1523,6 +1510,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   hazard: '덫과 바위',
   road: '길의 체력',
   crisis: '위기 표현 (붉은 화면)',
+  tailGauge: '꼬리 게이지',
   key: '열쇠와 열쇠 문',
   guard: '경비 몬스터',
   launcher: '덩굴을 쏘는 장치',

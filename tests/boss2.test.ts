@@ -297,13 +297,13 @@ describe('#10의 보스전 2페이즈', () => {
   // 꼬리를 더 자르고 온 토리도 줄을 끊을 수 있어야 한다. 정리는 보스전에서 지면 마지막으로 꼬리를 자르고 가장 짧은 꼬리로 다시 온다고 적었다.
   // 타격 판정은 꼬리가 짧아도 hit.minTailLength(0.83m)까지 늘여서 닿는 거리가 같다(sim/strike.ts의 hitSegments).
   it('발판 위의 바깥 끝에서 치면 1타가 매달린 보스에 닿는다. 꼬리를 세 번 다 잘랐어도 닿는다', () => {
-    const cases: { weapon: WeaponId | null; sectionsLeft: number | undefined }[] = [
-      ...([null, 'hidden', 'heavy', 'cutter'] as const).map((weapon) => ({ weapon, sectionsLeft: ARRIVED.sectionsLeft })),
-      { weapon: null, sectionsLeft: 1 },
-      { weapon: null, sectionsLeft: 0 },
+    const cases: { weapon: WeaponId | null; lights: number | undefined }[] = [
+      ...([null, 'hidden', 'heavy', 'cutter'] as const).map((weapon) => ({ weapon, lights: ARRIVED.lights })),
+      { weapon: null, lights: 1 },
+      { weapon: null, lights: 0 },
     ];
-    for (const { weapon, sectionsLeft } of cases) {
-      const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, ...NO_ROCKS }, { ...withWeapon(weapon), sectionsLeft })));
+    for (const { weapon, lights } of cases) {
+      const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, ...NO_ROCKS }, { ...withWeapon(weapon), lights })));
       mount(run, 1);
       run.input.pressed.attack = true;
       run.seconds(1.3);

@@ -201,7 +201,7 @@ describe('체험판의 흐름', () => {
         if (Math.round(time / FIXED_DT) % 6 === 0) run.input.pressed.interact = true;
       });
       run.seconds(DEFAULTS.cut.rewindSeconds + wakeTotal(DEFAULTS.cut) + 0.2);
-      expect(run.sim.state).toMatchObject({ rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1, checkpoints: [], talkedTo: [] });
+      expect(run.sim.state).toMatchObject({ rewinds: 1, lights: DEFAULTS.tail.sections - 1, checkpoints: [], talkedTo: [] });
       expect(Math.abs(run.center.x - stand.x)).toBeLessThan(0.5);
       // 방 5에서는 결투장 바닥보다 2.9m 높은 윗단의 인물 앞이다
       expect(Math.abs(run.center.y - stand.y)).toBeLessThan(0.5);
@@ -222,7 +222,7 @@ describe('체험판의 흐름', () => {
     it(`${name}: 결투 1을 이기면 이긴 쪽 엔딩의 선택지가 뜬다`, () => {
       const arena = room.duels[0];
       const spawn = { x: arena.startX + 0.5, y: arena.floorY - 0.5 };
-      const run = new Walker('B', { ...room, spawn }, { rewinds: 1, sectionsLeft: 2 });
+      const run = new Walker('B', { ...room, spawn }, { rewinds: 1, lights: 2 });
       run.seconds(DEFAULTS.duel.startSeconds + 0.2);
       const [duel] = run.sim.duels;
       expect(duel.phase).toBe('fighting');
@@ -239,7 +239,7 @@ describe('기 구간(방 5)의 엔딩', () => {
   it('#8의 첫 전투를 이겨도 엔딩이 아니다(엔딩은 보스전에서 갈린다)', () => {
     const arena = GI_SECTION.duels[0];
     const spawn = { x: arena.startX + 0.5, y: arena.floorY - 0.5 };
-    const run = new Walker('B', { ...GI_SECTION, spawn }, { rewinds: 1, sectionsLeft: 2 });
+    const run = new Walker('B', { ...GI_SECTION, spawn }, { rewinds: 1, lights: 2 });
     run.seconds(DEFAULTS.duel.startSeconds + 0.2);
     const [duel] = run.sim.duels;
     expect(duel.phase).toBe('fighting');

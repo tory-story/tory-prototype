@@ -31,11 +31,14 @@ function onFlat(weapon: WeaponId | null, config: Record<string, ParamValue> = {}
   return run;
 }
 
-/** 공격을 times번(1타, 이어서 2타) 누르고 그동안 나온 표창을 처음 본 때의 꼬리 끝과 함께 모은다. 사라진 표창도 마지막 모습이 남는다. */
+/**
+ * 공격을 times번(1타, 이어서 2타) 누르고 그동안 나온 표창을 처음 본 때의 날리는 자리(꼬리 끝 구간이 붙는 관절, sim/shuriken.ts)와 함께 모은다.
+ * 사라진 표창도 마지막 모습이 남는다.
+ */
 function throwStars(run: Duelist, times = 1, seconds = 2): { star: Star; tipY: number }[] {
   const seen = new Map<Star, number>();
   run.seconds(seconds, (time) => {
-    for (const star of run.sim.shurikens.stars) if (!seen.has(star)) seen.set(star, run.sim.tori.tail.tip.y);
+    for (const star of run.sim.shurikens.stars) if (!seen.has(star)) seen.set(star, (run.sim.tori.tail.cutPoint ?? run.sim.tori.tail.tip).y);
     for (let i = 0; i < times; i += 1) if (Math.abs(time - i * 0.6) < FIXED_DT / 2) run.input.pressed.attack = true;
   });
   return [...seen].map(([star, tipY]) => ({ star, tipY }));
@@ -51,15 +54,15 @@ function trackY(run: Duelist, seconds: number): number[] {
 }
 
 describe('표창 날리기', () => {
-  it('1타와 이어 친 2타가 표창을 한 번씩 꼬리 끝 높이에서 날리고, 곧게 6m를 가서 사라진다', () => {
+  it('1타와 이어 친 2타가 표창을 한 번씩 가장 바깥 가시 높이에서 날리고, 곧게 6m를 가서 사라진다', () => {
     const run = onFlat('cutter');
     const thrown = throwStars(run, 2, 2.5);
     expect(thrown).toHaveLength(2);
     for (const { star, tipY } of thrown) {
       expect(star.y).toBeCloseTo(tipY, 6);
-      // 발(바닥 y 0)에서 0.8m 남짓 위다(2026-12-12 측정 0.81~0.85m)
-      expect(-star.y).toBeGreaterThan(0.6);
-      expect(-star.y).toBeLessThan(1.1);
+      // 발(바닥 y 0)에서 0.6m 안팎 위다(2026-12-14 측정 0.58~0.67m. 꼬리 맨 끝에서 날리던 12월 12일에는 0.81~0.85m)
+      expect(-star.y).toBeGreaterThan(0.45);
+      expect(-star.y).toBeLessThan(0.9);
       expect(star.direction).toBe(1);
       expect(star.gone).toBe(true);
       expect(star.travelled).toBeCloseTo(CUTTER.starRange, 6);
@@ -196,7 +199,7 @@ describe('표창이 맞히는 것', () => {
       config.guard.armor = armor;
       // 예고하지 않게 해서 서 있는 몬스터를 잰다
       config.guard.noticeRange = 0.5;
-      const sim = new Simulation(config, room, 'B', { rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1, weapon: 'cutter' });
+      const sim = new Simulation(config, room, 'B', { rewinds: 1, lights: DEFAULTS.tail.sections - 1, weapon: 'cutter' });
       const front = guard.x + (guard.facing * guard.width) / 2;
       sim.enterRoom(room, { x: front + guard.facing * 4, y: guard.y - 0.5 });
       const input = createInputState();

@@ -1,7 +1,7 @@
 /**
  * 게임 상태의 항목과, 항목마다 회귀하면 되돌아가는지(timeline) 남는지(meta)를 정한다(PLAN 7.4).
  * 어느 쪽인지는 아래 SCHEMA 한 곳에서만 정한다. 기획이 바뀌면 timeline(...)과 meta(...)만 바꿔 적는다.
- * 다른 코드는 쪽을 가리지 않고 state.room, state.sectionsLeft처럼 읽고 쓰므로 함께 고칠 곳이 없다.
+ * 다른 코드는 쪽을 가리지 않고 state.room, state.lights처럼 읽고 쓰므로 함께 고칠 곳이 없다.
  * 값은 JSON으로 적을 수 있는 것(숫자, 글자, 참거짓, null, 배열, 객체)만 둔다. 체크포인트를 JSON으로 저장하기 때문이다.
  * 이 폴더는 Phaser와 물리를 쓰지 않는다.
  */
@@ -55,8 +55,13 @@ export const SCHEMA = {
   keys: timeline<string[]>([]),
   /** 버릇 기록(3단계, PLAN 7.9) */
   habits: timeline<Record<string, number>>({}),
-  /** 남은 꼬리 구간. 새 판의 값은 설정의 tail.sections다. */
-  sectionsLeft: meta<number>(3),
+  /**
+   * 켜진 꼬리 불빛의 수(PLAN 6.2). 남은 회귀 수다. 새 판의 값은 설정의 tail.sections(꼬리 가시 수)다.
+   * 쓰러진 뒤 E 연타로 자르면 하나가 꺼지고, 꼬리 게이지(gauge)가 다 차면 꺼진 것 하나가 다시 켜진다. 꼬리는 짧아지지 않는다.
+   */
+  lights: meta<number>(3),
+  /** 꼬리 게이지(0~1, PLAN 6.2). 적을 쓰러뜨리거나 나무상자를 부수면 찬다(config의 tailGauge). 다 차면 불빛 하나가 켜지고 빈다. */
+  gauge: meta<number>(0),
   /** 회귀한 횟수 */
   rewinds: meta<number>(0),
   /**

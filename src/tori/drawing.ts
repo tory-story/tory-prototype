@@ -696,17 +696,17 @@ function tailShape(samples: TailSamples, caps: { body: boolean; tip: boolean }):
 }
 
 /**
- * 회귀 비늘. 자를 수 있는 구간마다 하나씩 있다(그림의 푸른 점). 붙어 있는 꼬리의 비늘은 켜져 있고(lit),
- * 잘려 나간 조각의 비늘은 꺼진다.
+ * 꼬리 불빛(PLAN 6.2). 꼬리 가시마다 하나씩 있다(그림의 푸른 점). 몸 쪽부터 lit개가 켜져 있고, 나머지는 꺼져 있다.
+ * 자르면 꼬리 끝 쪽 불빛부터 꺼진다.
  */
-function spotPaints(config: GameConfig, samples: TailSamples, lit: boolean): Paint[] {
+function spotPaints(config: GameConfig, samples: TailSamples, lit: number): Paint[] {
   const { look } = config;
   const out: Paint[] = [];
-  for (const p of spotPlaces(config, samples)) {
+  for (const [k, p] of spotPlaces(config, samples).entries()) {
     const r = Math.min(look.spotSize, p.r * SPOT_FILL);
     if (r <= 0) continue;
     const disc = { x: p.x, y: p.y, rx: r, ry: r };
-    if (lit) {
+    if (k < lit) {
       out.push({ kind: 'ellipse', x: p.x, y: p.y, rx: r * GLOW.scale, ry: r * GLOW.scale, fill: [[0, look.colorSpot, GLOW.alpha], [0.5, look.colorSpot, GLOW.alpha], [1, look.colorSpot, 0]] });
       out.push({ kind: 'ellipse', ...disc, fill: look.colorSpotRim });
       out.push({
@@ -733,27 +733,6 @@ function strokeAll(outlines: readonly (readonly Point[])[], grow: number, color:
 /** 바깥 밝은 테의 불투명도. 불투명하면 스티커 테두리처럼 보인다. */
 const RIM_ALPHA = 0.6;
 
-function rims(look: Look, outlines: readonly (readonly Point[])[], out: Paint[]): void {
-  if (look.rim > 0) strokeAll(outlines, look.outline + look.rim, look.colorRim, out, RIM_ALPHA);
-  if (look.outline > 0) strokeAll(outlines, look.outline, look.colorOutline, out);
-}
-
-/**
- * 잘려 나간 꼬리 조각. joints는 몸 쪽 관절부터 마디마다 먼 끝까지의 자리, first는 첫 마디의 꼬리 전체에서의 번호,
- * pointed는 원래 꼬리 끝이 붙어 있는지, side는 잘린 순간 토리가 보던 쪽이다. 잘린 자리는 평평하게 끝난다.
- */
-export function severedPaint(config: GameConfig, joints: readonly Point[], first: number, pointed: boolean, side: number): Paint[] {
-  const shade = shadeFor(config.look, side);
-  const samples = tailSamples(config, joints, first, pointed);
-  const shape = tailShape(samples, { body: false, tip: false });
-  const out: Paint[] = [];
-  rims(config.look, [shape.outline], out);
-  out.push({ kind: 'poly', points: shape.outline, fill: config.look.colorTail });
-  tubePaint(shape, () => TAIL_TONE, shade, out);
-  out.push(...spotPaints(config, samples, false));
-  return out;
-}
-
 // ---- 전체 ----
 
 export interface ToriPose {
@@ -769,6 +748,8 @@ export interface ToriPose {
   /** 첫 마디의 꼬리 전체에서의 번호와, 맨 끝이 자르지 않은 꼬리 끝인지 */
   tailFirst: number;
   pointed: boolean;
+  /** 켜진 꼬리 불빛 수(PLAN 6.2). 없으면 가시마다 다 켜져 있다. */
+  lights?: number;
   legs: readonly LegPose[];
   /** 몸통 아래 바닥의 높이(세계 y). 있으면 바닥에 그림자를 깐다. */
   ground?: number | null;
@@ -834,7 +815,7 @@ export function toriPaint(config: GameConfig, pose: ToriPose): Paint[] {
 
   out.push({ kind: 'poly', points: tail.outline, fill: look.colorTail });
   tubePaint(tail, () => TAIL_TONE, shade, out);
-  out.push(...spotPaints(config, samples, true));
+  out.push(...spotPaints(config, samples, pose.lights ?? config.tail.sections));
 
   // 몸통: 조각 사이로 바탕이 비치지 않게 한 번 칠하고 조각을 얹는다
   out.push({ kind: 'poly', points: trunk.outline, fill: look.colorBody });

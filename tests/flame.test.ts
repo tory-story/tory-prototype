@@ -87,7 +87,7 @@ describe('불 뿜기의 판정', () => {
 /** #8 바닥의 시작 자리 바로 오른쪽에서 시작하는 기 구간. 첫 스텝에 싸움이 시작된다(tests/firstFight.test.ts와 같다) */
 const [DUEL] = GI_SECTION.duels;
 const AT_8: RoomData = { ...GI_SECTION, spawn: { x: DUEL.startX + 0.5, y: DUEL.floorY - 0.5 } };
-const ARRIVED: Partial<GameState> = { checkpoints: [2, 7], talkedTo: ['scene-4-boss'], rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1, weapon: 'heavy' };
+const ARRIVED: Partial<GameState> = { checkpoints: [2, 7], talkedTo: ['scene-4-boss'], rewinds: 1, lights: DEFAULTS.tail.sections - 1, weapon: 'heavy' };
 /** 상대가 다가오지도 치지도 않게 하는 설정 */
 const STILL = { 'foe1.walkSpeed': 0, 'foe1Dash.minRange': 50, 'foe1Dash.maxRange': 60, 'foe1Shove.minRange': 50, 'foe1Shove.maxRange': 60 };
 const TORSO_HALF = DEFAULTS.torso.length / 2;

@@ -44,11 +44,11 @@ export type AbilityTable = Readonly<Record<string, Abilities>>;
 export const ABILITIES: AbilityTable = TABLE;
 
 /** 남은 구간 수의 줄. 그 줄이 없으면(설정에서 구간 수를 늘렸을 때) 번호가 가장 가까운 줄을 쓴다. */
-export function abilitiesFor(sectionsLeft: number, table: AbilityTable = ABILITIES): Abilities {
-  const exact = table[String(sectionsLeft)];
+export function abilitiesFor(lights: number, table: AbilityTable = ABILITIES): Abilities {
+  const exact = table[String(lights)];
   if (exact) return { ...exact };
   const rows = Object.keys(table).map(Number).filter(Number.isFinite);
   if (rows.length === 0) throw new Error('능력표가 비어 있다');
-  const nearest = rows.reduce((best, row) => (Math.abs(row - sectionsLeft) < Math.abs(best - sectionsLeft) ? row : best));
+  const nearest = rows.reduce((best, row) => (Math.abs(row - lights) < Math.abs(best - lights) ? row : best));
   return { ...table[String(nearest)] };
 }

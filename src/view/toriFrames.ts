@@ -116,6 +116,50 @@ export const ATTACK1_TIPS: readonly FrameTailTip[] = [
 
 type Pair = readonly [number, number];
 
+/** 그림 속 꼬리 가시 하나의 가운데와 반지름(그림 px) */
+export interface FrameSpine {
+  x: number;
+  y: number;
+  r: number;
+}
+
+const spines = (...list: readonly (readonly [number, number, number])[]): FrameSpine[] => list.map(([x, y, r]) => ({ x, y, r }));
+const WALK_1 = spines([293, 220, 19], [197, 220, 16.6], [111, 162, 15.2]);
+const ATTACK_TURNED = spines([578, 160, 17.2], [652, 138, 16.4], [720, 113, 11.4]);
+const FANG_BITE = spines([296, 610, 25.9], [205, 570, 20.9], [164, 502, 16.9]);
+
+/**
+ * 프레임 속 꼬리 가시 셋(그림 px, 오른쪽을 볼 때의 그림). 장마다 몸 쪽부터 꼬리 끝 쪽 차례다. 꼬리 불빛을 이 자리에 그린다(PLAN 6.2).
+ * 2026-12-14에 그림마다 청록 덩어리를 찾아 잰 가운데이고, 반지름은 덩어리 넓이와 같은 원의 1.1배다. 그림을 다시 받으면 다시 잰다.
+ * 1타 2번 장은 몸에 청록 점이 하나 더 있어(엉덩이의 둥근 점) 꼬리를 따라 놓인 셋만 적었다. 독니 8번 장은 가시가 보이지 않아 비워 둔다.
+ */
+export const FRAME_SPINES: Record<FrameSet, readonly (readonly FrameSpine[])[]> = {
+  walk: [
+    WALK_1,
+    spines([289, 221, 19], [195, 244, 14.3], [83, 215, 12.7]),
+    spines([284, 187, 18.9], [179, 187, 17], [87, 241, 17.3]),
+    spines([286, 183, 17.2], [187, 174, 9.5], [71, 213, 9.8]),
+  ],
+  attack1: [
+    spines([297, 231, 23.9], [251, 285, 21], [310, 336, 15]),
+    spines([316, 238, 17.5], [504, 363, 16.2], [575, 360, 14.7]),
+    spines([551, 233, 14.2], [644, 230, 12.8], [703, 211, 11.8]),
+    ATTACK_TURNED,
+    ATTACK_TURNED,
+    ATTACK_TURNED,
+  ],
+  fang: [
+    WALK_1.map(({ x, y, r }) => ({ x, y: y + 398, r })),
+    spines([292, 629, 26.7], [181, 608, 22.4], [121, 543, 16.1]),
+    spines([291, 619, 22.5], [188, 595, 18.4], [155, 532, 10.9]),
+    spines([292, 615, 22.4], [206, 576, 15.2], [159, 506, 11.5]),
+    FANG_BITE,
+    FANG_BITE,
+    FANG_BITE,
+    [],
+  ],
+};
+
 function areaCut(area: readonly Pair[], tip: Pair, back: Pair): AreaCut {
   return { area: area.map(([x, y]) => ({ x, y })), tip: { tip: { x: tip[0], y: tip[1] }, back: { x: back[0], y: back[1] } } };
 }
@@ -780,8 +824,12 @@ export class FrameSprite {
   /** 장마다 재 둔 꼬리 끝(1타). 없으면 그림에서 잰다(걷기, tailTipOf). */
   private readonly tips: readonly FrameTailTip[] | null;
   private image: Phaser.GameObjects.Image | null = null;
+  /** 장마다 잰 꼬리 가시(FRAME_SPINES) */
+  private readonly spineSet: readonly (readonly FrameSpine[])[];
   /** 마지막으로 놓은 장의 꼬리 끝(그림 px)과 놓은 자리. 숨기면 null이다. */
   private shown: { tip: FrameTailTip; place: FramePlace; canvas: { width: number; height: number } } | null = null;
+  /** 마지막으로 놓은 장의 번호와 놓은 자리. 숨기면 null이다. */
+  private placed: { index: number; place: FramePlace; canvas: { width: number; height: number } } | null = null;
 
   constructor(scene: Phaser.Scene, depth: number, set: FrameSet = 'walk') {
     this.scene = scene;
@@ -790,6 +838,7 @@ export class FrameSprite {
     const all = SETS[set].map(({ key }) => key);
     const loaded = all.filter((key) => sourceOf(scene, key) !== null);
     this.tips = set === 'attack1' ? ATTACK1_TIPS : null;
+    this.spineSet = FRAME_SPINES[set];
     this.keys = set !== 'walk' && loaded.length < all.length ? [] : loaded;
   }
 
@@ -817,6 +866,7 @@ export class FrameSprite {
     }
     const tip = this.tips ? this.fixedTip(index, cut) : this.measuredTip(source, key, cut, seed);
     this.shown = tip ? { tip, place, canvas: { width: source.width, height: source.height } } : null;
+    this.placed = { index: index % Math.max(1, this.keys.length), place, canvas: { width: source.width, height: source.height } };
     // 사본은 원본보다 크게 만들지 않는다. 돌아서며 접히는 동안에도 크기는 같다(flip은 화면에 놓을 때만 곱한다).
     const scale = Math.max(1, detail);
     const width = Math.max(1, Math.min(source.width, Math.round(toPx(place.width) * scale)));
@@ -840,6 +890,18 @@ export class FrameSprite {
   hide(): void {
     this.image?.setVisible(false);
     this.shown = null;
+    this.placed = null;
+  }
+
+  /**
+   * 화면에 놓인 장의 꼬리 가시 셋(방 좌표와 반지름, m). 몸 쪽부터 꼬리 끝 쪽 차례다. 그림이 숨어 있으면 null이고, 가시가 보이지 않는 장이면 빈 목록이다.
+   */
+  spines(): { x: number; y: number; r: number }[] | null {
+    if (!this.placed) return null;
+    const { index, place, canvas } = this.placed;
+    const toRoom = frameToRoom(place, canvas);
+    const perPx = place.width / canvas.width;
+    return (this.spineSet[index] ?? []).map((spine) => ({ ...toRoom(spine), r: spine.r * perPx }));
   }
 
   /**
@@ -873,12 +935,7 @@ export class FrameSprite {
   tailTip(): { tip: Point; back: Point } | null {
     if (!this.shown) return null;
     const { tip, place, canvas } = this.shown;
-    const [cos, sin] = [Math.cos(place.rotation), Math.sin(place.rotation)];
-    const toRoom = ({ x, y }: Point): Point => {
-      const dx = (x / canvas.width - place.originX) * place.width * place.flip;
-      const dy = (y / canvas.height - place.originY) * place.height;
-      return { x: place.x + dx * cos - dy * sin, y: place.y + dx * sin + dy * cos };
-    };
+    const toRoom = frameToRoom(place, canvas);
     return { tip: toRoom(tip.tip), back: toRoom(tip.back) };
   }
 
@@ -887,4 +944,14 @@ export class FrameSprite {
     this.image?.destroy();
     this.image = null;
   }
+}
+
+/** 놓인 자리(place)에서 그림 px를 방 좌표로 바꾸는 함수. 기준점에서 잰 거리에 뒤집기(flip)와 돌림(rotation)을 FrameSprite.draw와 같은 순서로 곱한다. */
+function frameToRoom(place: FramePlace, canvas: { width: number; height: number }): (point: Point) => Point {
+  const [cos, sin] = [Math.cos(place.rotation), Math.sin(place.rotation)];
+  return ({ x, y }) => {
+    const dx = (x / canvas.width - place.originX) * place.width * place.flip;
+    const dy = (y / canvas.height - place.originY) * place.height;
+    return { x: place.x + dx * cos - dy * sin, y: place.y + dx * sin + dy * cos };
+  };
 }

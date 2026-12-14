@@ -17,14 +17,13 @@ import { restoreCheckpoint, takeCheckpoint } from '../state/checkpoints';
 import type { Checkpoint } from '../state/checkpoints';
 import { createGameState } from '../state/gameState';
 import type { GameState } from '../state/gameState';
-import { canCut, CLEAR, eyeOpening, fadeDarkness, rewindState, RewindSequence, wakeTotal } from '../state/rewind';
+import { canCut, CLEAR, eyeOpening, fadeDarkness, fillGauge, rewindState, RewindSequence, spendLight, wakeTotal } from '../state/rewind';
 import type { Blackout } from '../state/rewind';
 import { Tori } from '../tori/body';
 import type { TailController } from '../tori/controllers/aim';
 import { AutoTail } from '../tori/controllers/autoTail';
 import { MouseTail } from '../tori/controllers/mouseTail';
 import type { ToriLook } from '../tori/pose';
-import type { SeveredTail } from '../tori/tail';
 import { crisisStage } from './crisis';
 import type { CrisisStage } from './crisis';
 import type { Duel, DuelEvent } from './duel';
@@ -64,6 +63,7 @@ const OUTRO_DELAY_SECONDS = 1;
  */
 export type SimEvent =
   | 'cut'
+  | 'light-on'
   | 'rewind'
   | 'no-room'
   | 'back-to-entry'
@@ -96,8 +96,6 @@ export class Simulation {
   private dialogueRest: Dialogue[] = [];
   /** 지금 대사 줄이 뜬 뒤 흐른 시간(초). talk.lineHoldSeconds가 지나기 전에는 넘기기 키를 받지 않는다(lineReady). */
   private lineAge = 0;
-  /** 떼어 내 꿈틀거리는 꼬리. 방을 다시 만들 때 사라진다. */
-  severed: SeveredTail[] = [];
   /**
    * 길의 체력(config의 road.health, PLAN 2.3). 경비 몬스터의 밀치기와 구르는 바위에 맞으면 깎이고, 저장 지점을 처음 지날 때와 회귀한 뒤에
    * 다시 꽉 찬다. 방을 다시 만들어도(맞아서 장면 입구로 돌아가도) 남는다. 다 깎이면 쓰러진다(Hazards.collapse). 화면에는 띄우지 않고
@@ -155,7 +153,7 @@ export class Simulation {
    */
   private flashing: number | null = null;
   private keptGrab = { grab: false, pointerGrab: false };
-  /** 상태를 만들 때의 tail.sections. 패널에서 구간 수를 바꾸면 자른 횟수를 그대로 두고 맞춘다. */
+  /** 상태를 만들 때의 tail.sections(꼬리 불빛 수). 패널에서 가시 수를 바꾸면 꺼진 불빛 수를 그대로 두고 맞춘다. */
   private fullSections: number;
   private cutHold = 0;
   private cutLatched = false;
@@ -178,7 +176,7 @@ export class Simulation {
     this.scheme = scheme;
     this.knownRooms.set(roomData.number, roomData);
     this.fullSections = config.tail.sections;
-    this.state = createGameState({ sectionsLeft: config.tail.sections, ...initial, room: roomData.number });
+    this.state = createGameState({ lights: config.tail.sections, ...initial, room: roomData.number });
     this.checkpoint = takeCheckpoint(this.state);
     this.roadHealth = config.road.health;
     this.build(roomData.spawn);
@@ -384,7 +382,7 @@ export class Simulation {
   reset(): void {
     this.sequence.stop();
     this.fullSections = this.config.tail.sections;
-    this.state = createGameState({ sectionsLeft: this.fullSections, room: this.roomData.number });
+    this.state = createGameState({ lights: this.fullSections, room: this.roomData.number });
     this.checkpoint = takeCheckpoint(this.state);
     this.roadHealth = this.config.road.health;
     this.stepper.reset();
@@ -407,14 +405,12 @@ export class Simulation {
   }
 
   /**
-   * 자르기 계기. 꼬리 끝 구간을 떼어 내고 회귀 연출을 시작한다. 디버그 키 Q와 버둥거림 게이지(묶음 나)가 부른다.
-   * 남은 구간이 0이거나 이미 연출 중이면 아무 일도 일어나지 않고 false를 준다.
+   * 자르기 계기. 꼬리 불빛 하나를 끄고 회귀 연출을 시작한다(PLAN 6.2). 꼬리는 짧아지지 않는다. 디버그 키 Q와 버둥거림 게이지(묶음 나)가 부른다.
+   * 켜진 불빛이 없거나 이미 연출 중이면 아무 일도 일어나지 않고 false를 준다.
    */
   cutTail(): boolean {
     if (this.sequence.active || this.waking || !canCut(this.state)) return false;
-    const piece = this.tori.cutTail();
-    if (!piece) return false;
-    this.severed.push(piece);
+    spendLight(this.state);
     this.dialogue = null;
     this.dialogueRest = [];
     this.sequence.start();
@@ -463,7 +459,6 @@ export class Simulation {
     const command = this.controller.update(live, { tori, config, grabbables: this.room.grabbables });
     tori.step(live, command);
     this.events.push(...this.moveCues.step(tori, command, config.weapon.ownMoves, config.sound.landFrom));
-    for (const piece of this.severed) piece.drive();
     const foes = this.room.duels.flatMap(({ target }) => (target ? [target] : []));
     this.strikes.before(tori, this.objects, foes);
     this.physics.step();
@@ -509,6 +504,7 @@ export class Simulation {
     this.shurikens.fly(this.world, config.weaponCutter, this.starHits(foes, power, mark));
     this.hitStop(config, tori.weapon);
     for (const duel of this.room.duels) duel.afterStep(tori, this.state);
+    this.chargeGauge();
     this.duelLines();
     if (!this.sequence.active) {
       this.room.hazards.afterStep(tori);
@@ -859,6 +855,20 @@ export class Simulation {
 
   // ---- 자르기와 회귀 ----
 
+  /**
+   * 꼬리 게이지(PLAN 6.2). 이번 스텝에 쓰러뜨린 경비 몬스터, 이긴 첫 전투, 부순 나무상자마다 정해진 양(config의 tailGauge)만큼 채우고,
+   * 다 차면 꺼진 불빛 하나를 켠다. 보스전은 이겨도 차지 않는다. 불빛이 켜지면 'light-on'을 알린다.
+   */
+  private chargeGauge(): void {
+    const { tailGauge, tail } = this.config;
+    let amount = 0;
+    for (const guard of this.room.guards.takeDowned()) amount += guard.armor === false ? tailGauge.smallGuard : tailGauge.bigGuard;
+    for (const duel of this.room.duels) if (duel.takeWon() && !duel.data.finale) amount += tailGauge.firstFight;
+    amount += this.room.breakables.takeBroken() * tailGauge.crate;
+    // 다 차면 넘친 양은 버리고 빈 게이지에서 다시 시작한다(PLAN 6.2의 "게이지는 빈다")
+    if (fillGauge(this.state, amount, tail.sections)) this.events.push('light-on');
+  }
+
   /** 디버그 키 Q를 cut.holdSeconds만큼 누르고 있으면 자른다. 한 번 자르면 키를 뗄 때까지 다시 자르지 않는다. */
   private holdCutKey(input: InputState): void {
     if (!input.held.cutTail) {
@@ -1009,9 +1019,9 @@ export class Simulation {
   private fitSections(): void {
     const { sections } = this.config.tail;
     if (sections === this.fullSections) return;
-    const cuts = this.fullSections - this.state.sectionsLeft;
+    const cuts = this.fullSections - this.state.lights;
     this.fullSections = sections;
-    this.state.sectionsLeft = Math.max(0, sections - cuts);
+    this.state.lights = Math.max(0, sections - cuts);
   }
 
   // ---- 만들기 ----
@@ -1029,11 +1039,12 @@ export class Simulation {
     const { config, state } = this;
     this.physics = new PhysicsWorld(config);
     // 남은 구간이 바뀌면 방을 다시 만들므로, 능력표도 여기서 다시 읽는다
-    this.abilities = abilitiesFor(state.sectionsLeft);
+    this.abilities = abilitiesFor(state.lights);
     this.room = new Room(this.physics, this.roomData, config, state, this.abilities, (event) => this.events.push(event));
     this.hints = new Hints(this.roomData, config);
     const surroundings = { surfaceOf: (c: RAPIER.Collider) => this.room.surfaceOf(c), grabbables: this.room.grabbables };
-    this.tori = new Tori(this.physics, config, spawn, surroundings, state.sectionsLeft, facing);
+    // 꼬리는 잘려 짧아지지 않는다(PLAN 6.2). 켜진 불빛 수와 상관없이 늘 가시 셋이 다 붙은 꼬리다
+    this.tori = new Tori(this.physics, config, spawn, surroundings, config.tail.sections, facing);
     this.tori.applyAbilities(this.abilities);
     this.tori.weapon = weaponStats(config, state.weapon);
     this.strikes = new Strikes();
@@ -1041,7 +1052,6 @@ export class Simulation {
     this.flames = new Flames();
     this.spray = null;
     this.controller = createController(this.scheme);
-    this.severed = [];
     this.dialogue = null;
     this.dialogueRest = [];
     // 다시 만들면 눈을 뜨던 것도 그친다. 회귀는 다시 만든 뒤에 눈을 뜨기 시작한다.

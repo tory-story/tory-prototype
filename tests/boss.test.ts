@@ -27,7 +27,7 @@ const ARRIVED: Partial<GameState> = {
   keys: ['scene-8-key'],
   duelsWon: ['scene-8-duel'],
   rewinds: 1,
-  sectionsLeft: DEFAULTS.tail.sections - 1,
+  lights: DEFAULTS.tail.sections - 1,
 };
 
 /** 보스가 덩굴만 쏘게 하는 설정과 덫만 깔게 하는 설정. 다른 공격은 닿을 수 없는 거리에만 쓴다. */
@@ -261,7 +261,7 @@ describe('#10의 보스전', () => {
   });
 
   it('자를 가시가 없으면 버둥거려도 자르지 못하고 진 쪽 엔딩으로 간다', () => {
-    const run = fighting(new Duelist('B', AT_10, { 'duel.toriHealth': 1 }, { ...ARRIVED, sectionsLeft: 0, rewinds: 3 }));
+    const run = fighting(new Duelist('B', AT_10, { 'duel.toriHealth': 1 }, { ...ARRIVED, lights: 0, rewinds: 3 }));
     run.until(() => run.duel.phase === 'downed', 30);
     run.seconds(DEFAULTS.duel.countTo * DEFAULTS.duel.countSeconds + 0.5, mashE(run));
     expect(run.events).not.toContain('cut');

@@ -294,7 +294,7 @@ describe('기 구간(방 5)', () => {
   it('덤불을 태우지 않으면 둘째 칸에서 대시 점프로도 고리의 첫 칸에 오르지 못하고, 바닥에서는 고리의 첫 칸에 닿지 않는다', () => {
     const [, second, first] = GIANT_UP;
     for (const lead of [0.3, 0.9, 1.5]) {
-      const run = new Walker({ ...WAY, spawn: { x: second.left + 0.3, y: second.top - 0.5 } }, { talkedTo: ['scene-4-boss'], rewinds: 1, sectionsLeft: 2 });
+      const run = new Walker({ ...WAY, spawn: { x: second.left + 0.3, y: second.top - 0.5 } }, { talkedTo: ['scene-4-boss'], rewinds: 1, lights: 2 });
       run.walk(1, 3, () => run.center.x >= second.right - lead);
       run.input.pressed.dash = true;
       run.input.pressed.jump = true;
@@ -534,7 +534,7 @@ describe('기 구간(방 5)', () => {
 });
 
 /** #9 입구의 열쇠 문 앞까지의 상태. 첫 절단으로 회귀해 대시가 열려 있다(arrivalRewinds 1). */
-const AFTER_CUT: Partial<GameState> = { rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 };
+const AFTER_CUT: Partial<GameState> = { rewinds: 1, lights: DEFAULTS.tail.sections - 1 };
 
 describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
   const [duel] = GI_SECTION.duels;

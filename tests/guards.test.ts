@@ -25,7 +25,7 @@ beforeAll(() => initPhysics());
 const m = (px: number): number => px / 150;
 const FULL = DEFAULTS.tail.sections;
 /** 첫 절단을 겪고 대시가 열린 상태(#3부터) */
-const AFTER_CUT: Partial<GameState> = { rewinds: 1, sectionsLeft: FULL - 1 };
+const AFTER_CUT: Partial<GameState> = { rewinds: 1, lights: FULL - 1 };
 const GUARD_1 = guardData('scene-5-guard');
 const GUARD_2 = guardData('scene-7-guard');
 /** 등이 달린 방의 긴 발판(왼쪽 끝과 윗면) */
@@ -209,7 +209,8 @@ describe('경비 몬스터(묶음 거)', () => {
         const events: string[] = [];
         hold(sim, Math.round(2 / FIXED_DT), () => events.push(...sim.drainEvents()));
         expect(events).not.toContain('back-to-entry');
-        expect(Math.abs(sim.tori.position.x - entryOf(guard).x)).toBeGreaterThan(2);
+        // #7의 몬스터 앞 2.4m 남짓에 입구가 있다. 2026-12-14부터 꼬리가 짧아지지 않아 방어구에 튕기는 만큼 입구 쪽으로 1.9m까지 밀린다
+        expect(Math.abs(sim.tori.position.x - entryOf(guard).x)).toBeGreaterThan(1.5);
         // 방어구를 끄면 연타가 들어간다
         if (weapon === null) expect(mash(inFront(guard, 2, AFTER_CUT, NO_HAZARDS, { armor: false }), guard).hits).toBeGreaterThan(0);
       });
@@ -357,7 +358,7 @@ describe('경비 몬스터(묶음 거)', () => {
   });
 
   it('꼬리를 세 번 자른 뒤(밑동만 남아도) 무기를 달고 쳐서 쓰러뜨린다', () => {
-    const sim = inFront(GUARD_2, 2, { rewinds: FULL, sectionsLeft: 0, weapon: 'heavy' }, NO_HAZARDS);
+    const sim = inFront(GUARD_2, 2, { rewinds: FULL, lights: 0, weapon: 'heavy' }, NO_HAZARDS);
     expect(fight(sim, GUARD_2).hits).toBe(2);
     expect(sim.state.guardsDown).toEqual([GUARD_2.id]);
   });

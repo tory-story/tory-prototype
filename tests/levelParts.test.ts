@@ -15,7 +15,7 @@ import { ground, room } from './testRooms';
 beforeAll(() => initPhysics());
 
 /** 대시가 열린 뒤(회귀 1번)의 상태. 첫 절단 전의 규칙이 끼지 않게 한다. */
-const AFTER_CUT: Partial<GameState> = { rewinds: 1, sectionsLeft: 2 };
+const AFTER_CUT: Partial<GameState> = { rewinds: 1, lights: 2 };
 
 class Run {
   readonly sim: Simulation;

@@ -31,7 +31,7 @@ export const PANEL_TOP: readonly Group[] = [
 export const PANEL_SECTIONS: readonly { label: string; groups: readonly Group[] }[] = [
   // 12월 9일~14일에 소리를 맞추는 동안 자주 연다(PLAN 10절)
   { label: '소리', groups: ['sound'] },
-  { label: '길의 장치와 진행', groups: ['hazard', 'road', 'crisis', 'breakable', 'key', 'hint', 'talk'] },
+  { label: '길의 장치와 진행', groups: ['hazard', 'road', 'tailGauge', 'crisis', 'breakable', 'key', 'hint', 'talk'] },
   { label: '토리의 움직임', groups: ['move', 'jump', 'dash', 'cut', 'tail', 'pose'] },
   { label: '토리의 몸과 그림', groups: ['frames', 'look', 'torso', 'head', 'legs'] },
   { label: '화면과 물리', groups: ['camera', 'sceneChange', 'view', 'physics', 'ground'] },
@@ -58,6 +58,8 @@ export const PANEL_LEGACY: readonly { label: string; params: readonly string[]; 
   { label: '방 4의 대본 사건', params: ['scripted'] },
   // 미끄러운 바닥(rooms.ts의 Surface)은 어느 방에도 없다
   { label: '미끄러운 바닥', params: ['ground.slipperyAccel', 'ground.slipperyDecel'] },
+  // 2026-12-14부터 꼬리는 잘려 짧아지지 않아(PLAN 6.2) 프레임의 꼬리를 끊어 그리는 일이 없다. 끊어 그리는 코드는 남겼다(view/toriFrames.ts)
+  { label: '프레임의 꼬리 끊어 그리기', params: ['frames.cutTail', 'frames.cutX1', 'frames.cutX2', 'frames.cutX3'] },
 ];
 
 export interface PanelFolder {

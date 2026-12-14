@@ -193,7 +193,7 @@ describe('움직임이 끊기지 않는다', () => {
     for (const [name, frames, script] of DASH_SCRIPTS) {
       it(`${scheme} 방식, ${name}: 프레임 사이의 머리, 꼬리 끝, 몸 기울기 변화와 그 변화율이 상한 안이다`, () => {
         const extra = (DASH_PEAK - DEFAULTS.move.maxSpeed) * FIXED_DT;
-        check(trace(scheme, frames, script, FLAT, { rewinds: 1, sectionsLeft: 2 }), LIMIT.head + extra, LIMIT.tip + extra);
+        check(trace(scheme, frames, script, FLAT, { rewinds: 1, lights: 2 }), LIMIT.head + extra, LIMIT.tip + extra);
       });
     }
   }

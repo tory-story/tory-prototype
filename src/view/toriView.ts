@@ -5,9 +5,9 @@ import type { Point } from '../rooms/rooms';
 import type { Simulation } from '../sim/simulation';
 import { dashShape } from '../tori/motion';
 import { AutoTail } from '../tori/controllers/autoTail';
-import { severedPaint, toriPaint } from '../tori/drawing';
-import { firstLinkIndex } from '../tori/look';
-import type { SeveredLink, TailLink } from '../tori/tail';
+import { toriPaint } from '../tori/drawing';
+import { firstLinkIndex, spotPlaces, tailSamples } from '../tori/look';
+import type { TailLink } from '../tori/tail';
 import { LegRig } from './legs';
 import { PaintSurface } from './paintSurface';
 import {
@@ -35,13 +35,14 @@ import {
   strikeTrack,
 } from './toriFrames';
 import type { FramePlace, Settle, StrikeTrack } from './toriFrames';
+import { TailLightView } from './tailLightView';
+import type { Spine } from './tailLightView';
 
-/** 잘린 꼬리는 토리 뒤에 온다 */
-const DEPTH = { severed: 12, body: 20 };
+const DEPTH = { body: 20 };
 /** 돌아서는 동안 그림 폭이 0이 되지 않게 남기는 비율 */
 const MIN_FLIP = 0.2;
-/** 캔버스 한 변(m). 토리는 꼬리를 어느 쪽으로 뻗어도 몸통 가운데에서 1.5m 안에 들고, 잘린 조각은 0.5m 안에 든다. */
-const SURFACE = { body: 3.2, severed: 1.4 };
+/** 캔버스 한 변(m). 토리는 꼬리를 어느 쪽으로 뻗어도 몸통 가운데에서 1.5m 안에 든다. */
+const SURFACE = { body: 3.2 };
 /** 바닥 그림자를 깔 바닥을 몸통 아래로 이만큼(m)까지 찾는다 */
 const GROUND_SEARCH = 1.3;
 /**
@@ -59,7 +60,6 @@ const FLASH_BLINK_SECONDS = 0.075;
  * 어느 움직임을 프레임으로 그릴지는 설정값(config.frames)이 정하고, 통째로 끄면 언제나 코드로 그린다.
  */
 export class ToriView {
-  private readonly scene: Phaser.Scene;
   private readonly sim: Simulation;
   private readonly config: GameConfig;
   private readonly rig = new LegRig();
@@ -71,18 +71,19 @@ export class ToriView {
   private readonly fang: FrameSprite;
   private readonly clock = new FrameClock();
   private readonly settle = new FrameSettle();
-  private readonly severed: PaintSurface[] = [];
+  /** 꼬리 가시의 불빛과, 꺼질 때 떨어지는 빛 조각(PLAN 6.2) */
+  private readonly lights: TailLightView;
   /** 대시의 모습(0~1). 늘이고 숙이는 정도다. */
   private dashLook = 0;
 
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig) {
-    this.scene = scene;
     this.sim = sim;
     this.config = config;
     this.body = new PaintSurface(scene, SURFACE.body, DEPTH.body);
     this.frames = new FrameSprite(scene, DEPTH.body);
     this.strike = new FrameSprite(scene, DEPTH.body, 'attack1');
     this.fang = new FrameSprite(scene, DEPTH.body, 'fang');
+    this.lights = new TailLightView(scene, config);
   }
 
   update(dt: number): void {
@@ -108,8 +109,11 @@ export class ToriView {
 
     const { links } = tori.tail;
     const pointed = isPointed(config, links);
-    // 잘라 낸 구간 수. 맨 끝 마디의 구간이 자르지 않은 꼬리의 마지막 구간보다 모자란 만큼이다
+    // 프레임에서 끊어 그릴 구간 수. 2026-12-14부터 꼬리는 잘려 짧아지지 않아(PLAN 6.2) 늘 0이다. 끊어 그리는 코드는 그림을 다시 받을 때를 위해 남긴다
     const cuts = Math.max(0, config.tail.sections - links[links.length - 1].section);
+    const lit = this.sim.state.lights;
+    /** 프레임으로 그린 장의 가시 셋. 코드로 그리면 null이다 */
+    let onFrame: Spine[] | null = null;
     const { frames } = config;
     const canvas = this.frames.canvas;
     const manualTail = !(this.sim.controller instanceof AutoTail);
@@ -146,6 +150,7 @@ export class ToriView {
       const settle = this.settleOn(dt, canvas, body, bite.side);
       const place = this.dashPlace(placeFang(frames, fangCanvas, canvas.width, body, tori.standDistance, bite.side, fangAt, settle), dt);
       this.fang.draw(fangAt, place, config.look.detail, fangLine, fangSeed());
+      onFrame = this.fang.spines();
       this.frames.hide();
       this.strike.hide();
       this.body.hide();
@@ -155,6 +160,7 @@ export class ToriView {
       const settle = this.settleOn(dt, canvas, body, swing.side);
       const place = this.dashPlace(placeStrike(frames, strikeCanvas, canvas.width, body, tori.standDistance, swing.side, settle), dt);
       this.strike.draw(strikeAt, place, config.look.detail, strikeLine, strikeSeed(strikeAt));
+      onFrame = this.strike.spines();
       this.frames.hide();
       this.fang.hide();
       this.body.hide();
@@ -168,6 +174,7 @@ export class ToriView {
       // 꼬리를 끊은 뒤에 남길 몸 안의 한 점. 몸통 가운데 줄에서 발 줄보다 0.2m 위다(그림 px)
       const seed = { x: frames.centerX, y: footLine(frames, index) - (0.2 * canvas.width) / frames.width };
       this.frames.draw(index, place, config.look.detail, cutLine(frames, cuts) ?? 0, seed);
+      onFrame = this.frames.spines();
       this.strike.hide();
       this.fang.hide();
       this.body.hide();
@@ -183,13 +190,15 @@ export class ToriView {
         tailJoints: look.tail,
         tailFirst: firstLinkIndex(config, links[0].section),
         pointed,
+        lights: lit,
         legs: this.rig.legs,
         ground: this.sim.groundBelow(pose.x, pose.y, GROUND_SEARCH),
       });
       this.body.draw(pose, paints, config.look.detail);
     }
     this.flash();
-    this.drawSevered();
+    const spots = onFrame ?? spotPlaces(config, tailSamples(config, look.tail, firstLinkIndex(config, links[0].section), pointed));
+    this.lights.update(dt, lit, onFrame, spots);
   }
 
   /** 땅의 위험에 맞아 다시 선 뒤 hazard.flashSeconds 동안 토리를 하얗게 깜빡인다(새 계획 6.1). 회귀의 어두워짐과 가르려고 밝게 번쩍인다. */
@@ -227,7 +236,8 @@ export class ToriView {
   }
 
   destroy(): void {
-    for (const surface of [this.body, ...this.severed]) surface.destroy();
+    this.body.destroy();
+    this.lights.destroy();
     this.frames.destroy();
     this.strike.destroy();
     this.fang.destroy();
@@ -268,33 +278,6 @@ export class ToriView {
     const attacking = controller instanceof AutoTail && controller.move !== null && !strikeFramed;
     if (this.sim.hazards.mashing) return true;
     return attacking || controller.target !== null || tori.grab.hooked || tori.grab.holding !== null || this.sim.cutHoldProgress > 0;
-  }
-
-  /** 잘린 조각의 관절 자리. 몸 쪽 관절부터 마디마다 먼 끝까지. 마디의 -y가 꼬리 끝 쪽이다. */
-  private joints(links: readonly SeveredLink[]): Point[] {
-    const half = this.config.tail.linkLength / 2;
-    return [this.sim.pointOf(links[0].body, { x: 0, y: half }), ...links.map(({ body }) => this.sim.pointOf(body, { x: 0, y: -half }))];
-  }
-
-  /**
-   * 잘린 꼬리는 조각마다 캔버스 한 장에, 잘린 순간 보던 쪽 그대로 그린다. 잘린 자리는 평평하고,
-   * 조각에 실려 간 회귀 비늘은 꺼진 채로 남는다.
-   */
-  private drawSevered(): void {
-    const { config } = this;
-    const pieces = this.sim.severed;
-    while (this.severed.length < pieces.length) this.severed.push(new PaintSurface(this.scene, SURFACE.severed, DEPTH.severed));
-    this.severed.forEach((surface, i) => {
-      const piece = pieces[i];
-      if (!piece) {
-        surface.hide();
-        return;
-      }
-      const joints = this.joints(piece.links);
-      const center = joints[Math.floor(joints.length / 2)];
-      const paints = severedPaint(config, joints, firstLinkIndex(config, piece.links[0].section), isPointed(config, piece.links), piece.side);
-      surface.draw(center, paints, config.look.detail);
-    });
   }
 }
 

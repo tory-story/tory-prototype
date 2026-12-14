@@ -65,10 +65,10 @@ describe('장면 목록(방 5)', () => {
     // 앞 장면에서 알려 주는 조작은 배운 것으로 적는다(#1의 꼬리 공격, #2의 대시 점프, sim/hints.ts)
     const attack = { [LEARNED.attack]: true };
     const both = { ...attack, [LEARNED.dashJump]: true };
-    expect(arrivalState(GI_SECTION, 1, FULL)).toEqual({ room: 5, checkpoints: [], talkedTo: [], duelsWon: [], keys: [], ...empty, rewinds: 0, sectionsLeft: FULL, memory: {} });
+    expect(arrivalState(GI_SECTION, 1, FULL)).toEqual({ room: 5, checkpoints: [], talkedTo: [], duelsWon: [], keys: [], ...empty, rewinds: 0, lights: FULL, memory: {} });
     // #1의 작은 경비 몬스터(묶음 레-2)는 쓰러뜨리고 왔다
     const pastOne = ['scene-1-guard'];
-    expect(arrivalState(GI_SECTION, 2, FULL)).toEqual({ room: 5, checkpoints: [2], talkedTo: [], duelsWon: [], keys: [], ...empty, guardsDown: pastOne, rewinds: 0, sectionsLeft: FULL, memory: attack });
+    expect(arrivalState(GI_SECTION, 2, FULL)).toEqual({ room: 5, checkpoints: [2], talkedTo: [], duelsWon: [], keys: [], ...empty, guardsDown: pastOne, rewinds: 0, lights: FULL, memory: attack });
     // #2의 끝에서 첫 절단으로 한 번 회귀한 뒤 #3에 온다(PLAN 2.8). #4의 문은 #4에 들어설 때는 아직 닫혀 있다. #3의 덩굴 벽은 열고 왔다(묶음 너).
     expect(arrivalState(GI_SECTION, 3, FULL)).toMatchObject({ wallsOpened: [] });
     expect(arrivalState(GI_SECTION, 4, FULL)).toEqual({
@@ -81,7 +81,7 @@ describe('장면 목록(방 5)', () => {
       guardsDown: pastOne,
       wallsOpened: ['scene-3-wall'],
       rewinds: 1,
-      sectionsLeft: FULL - 1,
+      lights: FULL - 1,
       memory: both,
     });
     expect(arrivalState(GI_SECTION, 5, FULL)).toMatchObject({ checkpoints: [2], talkedTo: ['scene-4-boss'] });
@@ -96,7 +96,7 @@ describe('장면 목록(방 5)', () => {
     expect(savedArrival(GI_SECTION, 8, FULL)).toEqual(arrivalState(GI_SECTION, 7, FULL));
     expect(savedArrival(GI_SECTION, 9, FULL)).toEqual(arrivalState(GI_SECTION, 9, FULL));
     // 꼬리 구간이 모자라면 회귀 횟수는 구간 수를 넘지 않는다
-    expect(arrivalState(GI_SECTION, 10, 0)).toMatchObject({ rewinds: 0, sectionsLeft: 0 });
+    expect(arrivalState(GI_SECTION, 10, 0)).toMatchObject({ rewinds: 0, lights: 0 });
   });
 });
 
@@ -173,7 +173,7 @@ describe('장면으로 건너뛰기(디버그)', () => {
     cutAndWake();
     expect(distance(sim.tori.torso.translation(), torsoAt(scene(7)))).toBeLessThan(0.3);
     expect(sim.tori.facing).toBe(-1);
-    expect(sim.state).toMatchObject({ checkpoints: [2, 7], rewinds: 2, sectionsLeft: FULL - 2 });
+    expect(sim.state).toMatchObject({ checkpoints: [2, 7], rewinds: 2, lights: FULL - 2 });
 
     sim.skipToScene(1);
     cutAndWake();

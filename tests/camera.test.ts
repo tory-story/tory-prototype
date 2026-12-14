@@ -16,9 +16,9 @@ const { anchorX } = DEFAULTS.camera;
 /** #8 받침대의 윗면(m). 받침대의 왼쪽 끝은 싸움의 시작 자리와 같은 x다(rooms/giSection.ts의 FAR_WEST_DECK). */
 const DECK_TOP = -3160 / 150;
 /** #8에 온 상태. tests/firstFight.test.ts와 같다. */
-const ARRIVED: Partial<GameState> = { checkpoints: [2, 7], talkedTo: ['scene-4-boss'], rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 };
+const ARRIVED: Partial<GameState> = { checkpoints: [2, 7], talkedTo: ['scene-4-boss'], rewinds: 1, lights: DEFAULTS.tail.sections - 1 };
 /** 대시가 열리고 #9까지 온 상태 */
-const AT_9: Partial<GameState> = { checkpoints: [2, 7, 9], rewinds: 1, sectionsLeft: DEFAULTS.tail.sections - 1 };
+const AT_9: Partial<GameState> = { checkpoints: [2, 7, 9], rewinds: 1, lights: DEFAULTS.tail.sections - 1 };
 const HALF_H = VIEW_HEIGHT / PPM / 2;
 
 /** 점프 하나를 찍은 결과(m). 바닥 선은 화면 아래 끝에서 잰 바닥의 높이다 */

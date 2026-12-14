@@ -6,7 +6,7 @@ import { initPhysics } from '../src/physics/world';
 import type { Point, RoomData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
-import { DRAWING_PX_PER_M, HEAD_AT, headOutline, HIP_AT, severedPaint, TORSO_AT, toriPaint, trunkOutline } from '../src/tori/drawing';
+import { DRAWING_PX_PER_M, HEAD_AT, headOutline, HIP_AT, TORSO_AT, toriPaint, trunkOutline } from '../src/tori/drawing';
 import type { LegPose, ToriPose } from '../src/tori/drawing';
 import { bendLocal, firstLinkIndex, outlineContrast, pathLength, SPINE_SPAN, spineTurn, spotPlaces, tailSamples, tailWidth, totalLinks } from '../src/tori/look';
 import type { Paint } from '../src/tori/paint';
@@ -57,8 +57,8 @@ describe('토리 겉모습의 윤곽', () => {
 
   for (const scheme of ['A', 'B'] as Scheme[]) {
     it(`${scheme} 방식에서 남은 구간 3, 2, 1, 0의 꼬리 띠 길이가 사슬 길이와 5% 안으로 맞는다`, () => {
-      for (let sectionsLeft = config.tail.sections; sectionsLeft >= 0; sectionsLeft -= 1) {
-        const sim = new Simulation(cloneConfig(DEFAULTS), FLAT, scheme, { sectionsLeft });
+      for (let lights = config.tail.sections; lights >= 0; lights -= 1) {
+        const sim = new Simulation(cloneConfig(DEFAULTS), FLAT, scheme, { lights });
         const input = createInputState();
         let checked = 0;
         for (let i = 0; i < Math.round(2 / FIXED_DT); i += 1) {
@@ -74,7 +74,7 @@ describe('토리 겉모습의 윤곽', () => {
           const samples = tailSamples(config, joints(sim), firstLinkIndex(config, links[0].section), pointed);
           const chain = links.length * config.tail.linkLength;
           const band = pathLength(samples);
-          expect(Math.abs(band - chain) / chain, `남은 구간 ${sectionsLeft}, ${i}번째 스텝`).toBeLessThan(0.05);
+          expect(Math.abs(band - chain) / chain, `남은 구간 ${lights}, ${i}번째 스텝`).toBeLessThan(0.05);
           for (let k = 1; k < samples.length; k += 1) expect(samples[k].r).toBeLessThanOrEqual(samples[k - 1].r + 1e-9);
           expect(samples[samples.length - 1].r > 0).toBe(!pointed);
           checked += 1;
@@ -169,10 +169,8 @@ describe('토리 겉모습의 윤곽', () => {
       expect(numbers.length).toBeGreaterThan(1000);
       expect(numbers.every(Number.isFinite)).toBe(true);
     }
-    // 잘려 나간 조각(3구간과 4구간)도 같다
-    const first = firstLinkIndex(config, config.tail.sections - 1);
-    const piece = restPose().tailJoints.slice(first);
-    for (const side of [1, -1]) expect(numbersOf(severedPaint(config, piece, first, true, side)).every(Number.isFinite)).toBe(true);
+    // 꼬리 불빛이 하나도 켜져 있지 않아도 같다
+    expect(numbersOf(toriPaint(config, { ...restPose(), lights: 0 })).every(Number.isFinite)).toBe(true);
   });
 
   it('목과 엉덩이가 뼈대를 따라가 이음매가 벌어지지 않는다', () => {

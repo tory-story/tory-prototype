@@ -7,12 +7,12 @@ import {
   takeCheckpoint,
 } from '../src/state/checkpoints';
 import { createGameState } from '../src/state/gameState';
-import { canCut, rewindState, RewindSequence } from '../src/state/rewind';
+import { canCut, fillGauge, rewindState, RewindSequence, spendLight } from '../src/state/rewind';
 import { META_KEYS, SCHEMA, STATE_KEYS, TIMELINE_KEYS } from '../src/state/schema';
 
 /** 저장 지점을 지나고 인물에게 말을 건 뒤 이것저것 바뀐 상태 */
 function playedState() {
-  const state = createGameState({ sectionsLeft: 3 });
+  const state = createGameState({ lights: 3 });
   state.room = 3;
   state.checkpoints.push(2);
   state.talkedTo.push('duel-1');
@@ -25,7 +25,7 @@ describe('상태 두 갈래', () => {
   it('모든 항목이 timeline과 meta 가운데 한쪽에만 있다', () => {
     expect([...TIMELINE_KEYS, ...META_KEYS].sort()).toEqual([...STATE_KEYS].sort());
     expect(TIMELINE_KEYS.filter((key) => (META_KEYS as string[]).includes(key))).toEqual([]);
-    expect(META_KEYS).toEqual(expect.arrayContaining(['sectionsLeft', 'rewinds', 'memory']));
+    expect(META_KEYS).toEqual(expect.arrayContaining(['lights', 'rewinds', 'memory']));
   });
 
   it('새 판의 상태를 고쳐도 처음 값은 그대로다', () => {
@@ -38,7 +38,7 @@ describe('상태 두 갈래', () => {
 });
 
 describe('체크포인트와 회귀', () => {
-  it('회귀하면 timeline은 마지막 체크포인트 시점으로 돌아가고, meta는 남은 구간과 회귀 횟수만 바뀐다', () => {
+  it('회귀하면 timeline은 마지막 체크포인트 시점으로 돌아가고, meta는 회귀 횟수만 바뀐다', () => {
     const state = playedState();
     const checkpoint = takeCheckpoint(state);
     // 체크포인트 뒤에 일어난 일
@@ -55,7 +55,8 @@ describe('체크포인트와 회귀', () => {
     expect(state.talkedTo).toEqual(['duel-1']);
     expect(state.duelsWon).toEqual([]);
     expect(state.npcs).toEqual({ friend: 'met' });
-    expect(state.sectionsLeft).toBe(2);
+    // 불빛은 자르는 순간에 꺼진다(spendLight). 회귀는 불빛을 건드리지 않는다
+    expect(state.lights).toBe(3);
     expect(state.rewinds).toBe(1);
     expect(state.memory).toEqual({ sawDrop: true });
   });
@@ -97,9 +98,33 @@ describe('체크포인트와 회귀', () => {
     expect(parseCheckpoint('[]')).toBeNull();
   });
 
-  it('남은 구간이 0이면 자를 수 없다', () => {
-    expect(canCut(createGameState({ sectionsLeft: 1 }))).toBe(true);
-    expect(canCut(createGameState({ sectionsLeft: 0 }))).toBe(false);
+  it('켜진 불빛이 없으면 자를 수 없다', () => {
+    expect(canCut(createGameState({ lights: 1 }))).toBe(true);
+    expect(canCut(createGameState({ lights: 0 }))).toBe(false);
+  });
+
+  it('자르면 불빛 하나가 꺼지고, 0 아래로 내려가지 않는다', () => {
+    const state = createGameState({ lights: 1 });
+    spendLight(state);
+    expect(state.lights).toBe(0);
+    spendLight(state);
+    expect(state.lights).toBe(0);
+  });
+
+  it('꼬리 게이지가 다 차면 꺼진 불빛 하나가 켜지고 게이지가 빈다. 셋이 다 켜져 있으면 차지 않는다', () => {
+    const state = createGameState({ lights: 1, gauge: 0 });
+    expect(fillGauge(state, 0.5, 3)).toBe(false);
+    expect(state).toMatchObject({ lights: 1, gauge: 0.5 });
+    expect(fillGauge(state, 0.5, 3)).toBe(true);
+    expect(state).toMatchObject({ lights: 2, gauge: 0 });
+    const full = createGameState({ lights: 3, gauge: 0 });
+    expect(fillGauge(full, 0.9, 3)).toBe(false);
+    expect(full).toMatchObject({ lights: 3, gauge: 0 });
+  });
+
+  it('꼬리 불빛과 게이지는 회귀해도 남는다(meta)', () => {
+    expect(SCHEMA.lights.side).toBe('meta');
+    expect(SCHEMA.gauge.side).toBe('meta');
   });
 });
 

@@ -35,7 +35,7 @@ const PLAIN: RoomData = {
   guards: GI_SECTION.guards!.filter(({ id }) => id !== 'scene-1-guard'),
 };
 /** 첫 회귀를 마친 상태. #2의 입구를 지나 저장했고 가시가 둘이다. */
-const AFTER_FIRST_CUT: Partial<GameState> = { rewinds: 1, sectionsLeft: FULL - 1, checkpoints: [2] };
+const AFTER_FIRST_CUT: Partial<GameState> = { rewinds: 1, lights: FULL - 1, checkpoints: [2] };
 const { hint } = DEFAULTS;
 
 const DASH_JUMP: HintMark = { keys: ['dash', 'jump'], gap: 0.15, at: { kind: 'tori' } };
@@ -393,7 +393,7 @@ describe('#2의 대시 점프 안내', () => {
 describe('말 걸기와 무기 줍기의 키', () => {
   it('주울 수 있는 무기 위에 E가 뜬다', () => {
     const heavy = GI_SECTION.weapons!.find(({ kind }) => kind === 'heavy')!;
-    const run = Run.on({ x: heavy.x - 0.3, y: heavy.y }, { rewinds: 1, sectionsLeft: FULL - 1, memory: { [LEARNED.attack]: true, [LEARNED.dashJump]: true } });
+    const run = Run.on({ x: heavy.x - 0.3, y: heavy.y }, { rewinds: 1, lights: FULL - 1, memory: { [LEARNED.attack]: true, [LEARNED.dashJump]: true } });
     run.wait(0.5);
     expect(run.sim.nearWeapon?.kind).toBe('heavy');
     expect(run.marks).toEqual([aboveMark('interact', heavy.x, heavy.y - hint.weaponLift)]);

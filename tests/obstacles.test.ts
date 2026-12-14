@@ -19,7 +19,7 @@ beforeAll(() => initPhysics());
 const m = (px: number): number => px / 150;
 const FULL = DEFAULTS.tail.sections;
 /** 첫 절단을 겪고 대시가 열린 상태(#3부터) */
-const AFTER_CUT: Partial<GameState> = { rewinds: 1, sectionsLeft: FULL - 1 };
+const AFTER_CUT: Partial<GameState> = { rewinds: 1, lights: FULL - 1 };
 /** 몸통 길이의 반. 몸통 중심에서 몸 앞까지다. */
 const TORSO_HALF = DEFAULTS.torso.length / 2;
 
@@ -201,7 +201,7 @@ describe('#7의 덩굴 덫(10절 1단계에서 계단 첫 턱 끝으로 되돌�
     run.wait(0.2);
     expect(run.sim.hazards.bound).toBe(false);
     expect(run.events).toContain('trap-free');
-    expect(run.sim.state.sectionsLeft).toBe(FULL - 1);
+    expect(run.sim.state.lights).toBe(FULL - 1);
   });
 
   it('계단을 내려올 때는 둘째 칸에서 보통 점프로 뛰면 줄기를 넘어 아래층 바닥에 선다', () => {
@@ -280,7 +280,7 @@ describe('#9의 덩굴을 쏘는 장치', () => {
         run.step();
         steps += 1;
       }
-      expect(run.sim.state.sectionsLeft).toBe(FULL - 1);
+      expect(run.sim.state.lights).toBe(FULL - 1);
       return steps * FIXED_DT;
     };
     expect(Math.abs(bound(false) - DEFAULTS.launcher.bindSeconds)).toBeLessThan(FIXED_DT * 1.5);
