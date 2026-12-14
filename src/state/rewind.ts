@@ -56,7 +56,7 @@ export function mostUsedWeapon({ hits, last }: GameState['weaponHits']): string 
 }
 
 /**
- * 자르기에서 회귀까지의 연출 시간. 꼬리 불빛이 꺼진 순간 시작해, 빛 조각이 떨어지는 동안(자리값 2초) 이어진다.
+ * 자르기에서 회귀까지의 연출 시간. 꼬리 불빛이 꺼진 순간 시작해 자리값 2초 동안 이어진다.
  * 시간만 센다. 연출 중에 무엇을 할지는 Simulation이 정한다.
  */
 export class RewindSequence {

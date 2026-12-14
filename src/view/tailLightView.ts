@@ -9,25 +9,12 @@ export interface Spine {
   r: number;
 }
 
-/** 프레임 위의 불빛은 토리 그림 바로 앞에, 떨어지는 빛 조각은 그보다 앞에 온다(토리 그림은 20) */
+/** 프레임 위의 불빛은 토리 그림 바로 앞에, 다시 켜질 때의 고리는 그보다 앞에 온다(토리 그림은 20) */
 const DEPTH = { light: 21, effect: 22 };
 /** 켜진 불빛이 천천히 숨 쉬듯 밝아졌다 어두워지는 빠르기(Hz)와 폭 */
 const PULSE = { hz: 0.8, depth: 0.18 };
-/**
- * 자를 때 꺼진 불빛에서 떨어지는 빛 조각(PLAN 6.2). 조각 수, 처음 빠르기(m/s), 중력(m/s²), 사는 시간(초), 크기(m).
- * 꼬리가 잘려 떨어지던 것을 대신한다. 회귀 연출(cut.rewindSeconds 2초) 안에 다 떨어져 사라진다.
- */
-const SHARDS = { count: 7, speed: 1.1, gravity: 6, seconds: 1.4, size: 0.026 };
 /** 게이지가 다 차서 불빛이 다시 켜질 때 퍼지는 고리. 사는 시간(초)과 가장 큰 반지름(m) */
 const FLASH = { seconds: 0.55, radius: 0.32 };
-
-interface Shard {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  age: number;
-}
 
 interface Flash {
   x: number;
@@ -37,14 +24,14 @@ interface Flash {
 
 /**
  * 꼬리 가시의 불빛(PLAN 6.2). 디자인 담당의 프레임으로 그리는 동안 가시 셋 위에 켜진 불빛과 꺼진 불빛을 얹는다. 코드로 그리는 동안에는
- * 불빛을 src/tori/drawing.ts가 꼬리와 함께 칠하므로 여기서는 얹지 않는다. 켜진 불빛 수가 줄면 꺼진 불빛에서 빛 조각이 떨어지고,
- * 늘면 다시 켜진 불빛에서 고리가 퍼진다. 몸 쪽부터 켜진 수만큼 켜 있고, 꼬리 끝 쪽부터 꺼진다.
+ * 불빛을 src/tori/drawing.ts가 꼬리와 함께 칠하므로 여기서는 얹지 않는다. 켜진 불빛 수가 늘면 다시 켜진 불빛에서 고리가 퍼진다.
+ * 몸 쪽부터 켜진 수만큼 켜 있고, 꼬리 끝 쪽부터 꺼진다. 자를 때 꺼지는 순간은 여기서 꾸미지 않는다. 자르는 연출(암전과
+ * 왼쪽 위 꼬리 그림에서 불빛이 꺼지는 것)은 10절 3단계가 맡는다(2026-12-14 개발 담당 결정).
  */
 export class TailLightView {
   private readonly config: GameConfig;
   private readonly light: Phaser.GameObjects.Graphics;
   private readonly effect: Phaser.GameObjects.Graphics;
-  private shards: Shard[] = [];
   private flashes: Flash[] = [];
   private shown: number | null = null;
   private time = 0;
@@ -57,14 +44,11 @@ export class TailLightView {
 
   /**
    * lights는 켜진 불빛 수, onFrame은 프레임 위 가시 셋의 자리(프레임으로 그리지 않으면 null), spots는 지금 보이는 가시 셋의 자리다
-   * (프레임이면 onFrame과 같고, 코드로 그리면 계산한 꼬리의 불빛 자리). 빛 조각과 고리는 spots에서 시작한다.
+   * (프레임이면 onFrame과 같고, 코드로 그리면 계산한 꼬리의 불빛 자리). 다시 켜질 때의 고리는 spots에서 시작한다.
    */
   update(dt: number, lights: number, onFrame: readonly Spine[] | null, spots: readonly Spine[]): void {
     this.time += dt;
-    if (this.shown !== null && lights !== this.shown) {
-      if (lights < this.shown) for (let k = lights; k < this.shown; k += 1) this.burst(spots[k]);
-      else for (let k = this.shown; k < lights; k += 1) this.relight(spots[k]);
-    }
+    if (this.shown !== null) for (let k = this.shown; k < lights; k += 1) this.relight(spots[k]);
     this.shown = lights;
     this.drawLights(lights, onFrame);
     this.drawEffects(dt);
@@ -73,17 +57,6 @@ export class TailLightView {
   destroy(): void {
     this.light.destroy();
     this.effect.destroy();
-  }
-
-  private burst(spot: Spine | undefined): void {
-    if (!spot) return;
-    for (let i = 0; i < SHARDS.count; i += 1) {
-      // 위쪽 반원으로 고르게 흩어진다. 조금씩 다르게 보이게 빠르기를 번갈아 바꾼다
-      const angle = Math.PI * (0.15 + (0.7 * i) / Math.max(1, SHARDS.count - 1));
-      const speed = SHARDS.speed * (i % 2 === 0 ? 1 : 0.65);
-      this.shards.push({ x: spot.x, y: spot.y, vx: Math.cos(angle) * speed, vy: -Math.sin(angle) * speed, age: 0 });
-    }
-    this.flashes.push({ x: spot.x, y: spot.y, age: 0 });
   }
 
   private relight(spot: Spine | undefined): void {
@@ -114,18 +87,6 @@ export class TailLightView {
     const g = this.effect;
     g.clear();
     const { look } = this.config;
-    for (const shard of this.shards) {
-      shard.age += dt;
-      shard.vy += SHARDS.gravity * dt;
-      shard.x += shard.vx * dt;
-      shard.y += shard.vy * dt;
-      const left = 1 - shard.age / SHARDS.seconds;
-      if (left <= 0) continue;
-      const size = toPx(SHARDS.size) * (0.6 + 0.4 * left);
-      g.fillStyle(look.colorSpot, 0.5 * left).fillCircle(toPx(shard.x), toPx(shard.y), size * 2.2);
-      g.fillStyle(look.colorSpotCore, left).fillCircle(toPx(shard.x), toPx(shard.y), size);
-    }
-    this.shards = this.shards.filter((shard) => shard.age < SHARDS.seconds);
     for (const flash of this.flashes) {
       flash.age += dt;
       const t = Math.min(1, flash.age / FLASH.seconds);

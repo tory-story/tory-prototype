@@ -71,7 +71,7 @@ export class ToriView {
   private readonly fang: FrameSprite;
   private readonly clock = new FrameClock();
   private readonly settle = new FrameSettle();
-  /** 꼬리 가시의 불빛과, 꺼질 때 떨어지는 빛 조각(PLAN 6.2) */
+  /** 꼬리 가시의 불빛과, 다시 켜질 때의 고리(PLAN 6.2) */
   private readonly lights: TailLightView;
   /** 대시의 모습(0~1). 늘이고 숙이는 정도다. */
   private dashLook = 0;
