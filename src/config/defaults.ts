@@ -298,6 +298,12 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     pickupHeight: number;
     openRange: number;
   };
+  lift: {
+    speed: number;
+    easeSeconds: number;
+    departSeconds: number;
+    callReach: number;
+  };
   guard: {
     noticeRange: number;
     windupSeconds: number;
@@ -838,6 +844,14 @@ export const DEFAULTS: GameConfig = {
     pickupHeight: 1.2, // m. 몸통 중심과 열쇠의 발밑 사이의 높이가 이 안이어야 얻는다
     openRange: 1.5, // m. 열쇠를 지닌 토리의 몸통 중심이 문에서 가로로 이 안에 오면 문이 열린다
   },
+  // 리프트(새 계획 7.4). 자리와 두 멈추는 높이는 방 데이터(rooms.ts의 lifts)에 있다. 모두 자리값이다.
+  // 토리가 올라서면 departSeconds 뒤에 반대쪽 끝으로 가서 멈추고, 리프트가 없는 쪽 끝의 승강장에 토리가 서면 그쪽으로 온다.
+  lift: {
+    speed: 3, // m/s. 오르내리는 빠르기(새 계획 7.4의 자리값)
+    easeSeconds: 0.35, // 출발할 때 빠르기가 붙고 멈출 때 잦아드는 시간. 0이면 한 스텝에 빠르기가 붙고 선다
+    departSeconds: 0.4, // 토리가 올라선 뒤 출발할 때까지. 그 사이에 내리면 출발하지 않는다
+    callReach: 1, // m. 판의 양 끝에서 이만큼 바깥까지가 승강장이다. 리프트가 없는 쪽 끝의 이 폭 안, 판과 같은 높이에 서면 리프트가 온다
+  },
   // 경비 몬스터(PLAN 2.3, 10절 묶음 거). 자리, 몸의 크기, 체력, 막는 높이는 방 데이터(rooms.ts의 guards)에 있다. 모두 자리값이다.
   // 토리의 체력은 깎지 않는다. 토리가 앞에 오면 예고하고, 예고가 끝날 때 아직 가까이 있으면 밀쳐 낸다. 밀친 뒤에는 잠깐 쉰다.
   guard: {
@@ -1318,6 +1332,10 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'key.pickupRange': { label: '열쇠 얻는 가로 거리 (m)', min: 0.2, max: 3, step: 0.05 },
   'key.pickupHeight': { label: '열쇠 얻는 높이 (m)', min: 0.2, max: 3, step: 0.05 },
   'key.openRange': { label: '문이 열리는 거리 (m)', min: 0.3, max: 5, step: 0.1 },
+  'lift.speed': { label: '리프트 빠르기 (m/s)', min: 0.5, max: 10, step: 0.1 },
+  'lift.easeSeconds': { label: '리프트 출발과 멈춤의 부드러움 (초)', min: 0, max: 1.5, step: 0.05 },
+  'lift.departSeconds': { label: '올라선 뒤 리프트가 떠나는 때 (초)', min: 0, max: 3, step: 0.1 },
+  'lift.callReach': { label: '리프트를 부르는 승강장 폭 (m)', min: 0, max: 3, step: 0.1 },
   'guard.noticeRange': { label: '밀치기 예고 시작 거리 (m)', min: 0.3, max: 5, step: 0.05 },
   'guard.windupSeconds': { label: '밀치기 예고 시간 (초)', min: 0.1, max: 3, step: 0.05 },
   'guard.shoveReach': { label: '밀치기가 닿는 거리 (m)', min: 0.3, max: 5, step: 0.05 },
@@ -1512,6 +1530,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   crisis: '위기 표현 (붉은 화면)',
   tailGauge: '꼬리 게이지',
   key: '열쇠와 열쇠 문',
+  lift: '리프트',
   guard: '경비 몬스터',
   launcher: '덩굴을 쏘는 장치',
   breakable: '나무상자와 덩굴 벽',

@@ -33,6 +33,7 @@ import type { Hazards, HazardEvent } from './hazards';
 import { Hints } from './hints';
 import type { HintContext, HintMark } from './hints';
 import type { Keys, KeyEvent } from './keys';
+import type { Lifts } from './lifts';
 import type { Guards, GuardEvent } from './guards';
 import type { Breakables, BreakableEvent } from './breakables';
 import { MoveCues } from './moveCues';
@@ -213,6 +214,11 @@ export class Simulation {
   /** 열쇠와 열쇠 문(PLAN 2.4) */
   get keys(): Keys {
     return this.room.keys;
+  }
+
+  /** 리프트(새 계획 7.4) */
+  get lifts(): Lifts {
+    return this.room.lifts;
   }
 
   /** 길을 막는 경비 몬스터(PLAN 2.1) */
@@ -466,6 +472,8 @@ export class Simulation {
     tori.weapon = weaponStats(config, this.state.weapon);
     const command = this.controller.update(live, { tori, config, grabbables: this.room.grabbables });
     tori.step(live, command);
+    // 리프트는 토리의 스텝 뒤, 물리 스텝 전에 옮긴다. 위에 선 토리를 같은 만큼 함께 옮겨 둘이 같은 물리 스텝에 움직인다(sim/lifts.ts)
+    this.room.lifts.step(tori, config, this.control() === 'blocked');
     this.events.push(...this.moveCues.step(tori, command, config.weapon.ownMoves, config.sound.landFrom));
     const foes = this.room.duels.flatMap(({ target }) => (target ? [target] : []));
     this.strikes.before(tori, this.objects, foes);

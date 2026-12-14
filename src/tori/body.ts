@@ -254,6 +254,20 @@ export class Tori {
     this.world.removeCharacterController(this.controller);
   }
 
+  /**
+   * 디딘 리프트가 이번 스텝에 dy(m, 아래가 +)만큼 움직였다. 몸을 같은 만큼 옮긴다(sim/lifts.ts). step 뒤, 물리 스텝 전에 부른다.
+   * 판과 몸이 같은 물리 스텝에 함께 옮겨져, 다음 스텝의 질의에서도 몸이 판 위에 선 채로 있다.
+   */
+  carry(dy: number): void {
+    if (dy === 0) return;
+    this.at = { x: this.at.x, y: this.at.y + dy };
+    this.torso.setNextKinematicTranslation(this.at);
+    if (this.groundY !== null) this.groundY += dy;
+    this.rig.carry(dy);
+    this.placeSensors();
+    this.looks.current = this.rig.look();
+  }
+
   /** 맞아서 밀려난다. 몸 전체를 적어도 speed로 direction 쪽으로, lift로 위로 움직이게 한다. */
   knockback(direction: number, speed: number, lift: number): void {
     this.motion.push(direction, speed, lift);

@@ -235,6 +235,28 @@ export interface KeyDoorData extends DoorData {
 }
 
 /**
+ * 리프트(새 계획 7.4). 줄 둘에 매달린 철판이고, 두 멈추는 자리(low, high) 사이를 오르내린다. 판은 한쪽 발판이라 밑에서 뚫고 지나가고
+ * 토리를 누르지 않는다. 코드가 옮기고(CLAUDE.md 반드시 지킬 것 4번), 위에 선 토리를 판이 움직인 만큼 함께 옮긴다(sim/lifts.ts).
+ * 길이는 m이고 y는 아래로 커진다. 빠르기와 기다리는 시간은 config의 lift에 있다.
+ */
+export interface LiftData {
+  id: string;
+  /** 판의 왼쪽과 오른쪽 끝 */
+  left: number;
+  right: number;
+  /** 아래 끝에 멈췄을 때 판 윗면의 y */
+  low: number;
+  /** 위 끝에 멈췄을 때 판 윗면의 y */
+  high: number;
+  /** 판의 두께 */
+  thickness: number;
+  /** 줄을 매단 높이(y). 그리기만 하고 부딪히지 않는다 */
+  ropeTop: number;
+  /** 방을 만들 때 판이 있는 쪽 */
+  start: 'low' | 'high';
+}
+
+/**
  * 땅에 놓인 무기(PLAN 2.4, 10절 묶음 거). 무기 앞에서 E를 누르면 꼬리 끝에 달고, 달고 있던 것은 그 자리에 놓인다.
  * 무기는 종류마다 하나뿐이라 종류(kind)가 이름이다. (x, y)는 처음 놓인 자리의 발밑 가운데(땅 윗면)이고 자리값이다.
  */
@@ -492,6 +514,8 @@ export interface RoomData {
   keys?: readonly KeyData[];
   /** 열쇠가 있어야 열리는 문 */
   keyDoors?: readonly KeyDoorData[];
+  /** 리프트(새 계획 7.4). 없으면 리프트가 없는 방이다. */
+  lifts?: readonly LiftData[];
   /** 땅에 놓인 무기(PLAN 2.4). 없으면 무기가 없는 방이다. */
   weapons?: readonly WeaponData[];
   /** 길을 막는 경비 몬스터(PLAN 2.1). 없으면 몬스터가 없는 방이다. */

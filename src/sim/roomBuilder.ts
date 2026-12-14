@@ -15,6 +15,7 @@ import { Talker } from './talker';
 import { Hazards } from './hazards';
 import type { HazardEvent } from './hazards';
 import { Keys } from './keys';
+import { Lifts } from './lifts';
 import type { KeyEvent } from './keys';
 import { Guards } from './guards';
 import type { GuardEvent } from './guards';
@@ -51,6 +52,8 @@ export class Room {
   readonly hazards: Hazards;
   /** 결투를 이기면 나오는 열쇠와 열쇠 문(PLAN 2.4) */
   readonly keys: Keys;
+  /** 리프트(새 계획 7.4). 방을 다시 만들면 처음 자리(LiftData.start)에서 시작한다. */
+  readonly lifts: Lifts;
   /** 길을 막는 경비 몬스터(PLAN 2.1). 쓰러뜨린 것(state.guardsDown)은 만들지 않는다. */
   readonly guards: Guards;
   /** 꼬리로 쳐서 부수는 나무상자와 여는 덩굴 벽(PLAN 2.7). 연 벽(state.wallsOpened)은 만들지 않는다. */
@@ -100,6 +103,7 @@ export class Room {
         return duel ? [duel.addEvent(event)] : [];
       });
     this.keys = new Keys(physics, data.keys ?? [], data.keyDoors ?? [], emit);
+    this.lifts = new Lifts(physics, data.lifts ?? []);
     this.guards = new Guards(physics, data.guards ?? [], state, emit);
     this.hazards = new Hazards(data, config, state.rewinds, emit);
     this.breakables = new Breakables(physics, data, state, emit);

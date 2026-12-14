@@ -31,7 +31,7 @@ export const PANEL_TOP: readonly Group[] = [
 export const PANEL_SECTIONS: readonly { label: string; groups: readonly Group[] }[] = [
   // 12월 9일~14일에 소리를 맞추는 동안 자주 연다(PLAN 10절)
   { label: '소리', groups: ['sound'] },
-  { label: '길의 장치와 진행', groups: ['hazard', 'road', 'tailGauge', 'crisis', 'breakable', 'key', 'hint', 'talk'] },
+  { label: '길의 장치와 진행', groups: ['hazard', 'road', 'tailGauge', 'crisis', 'breakable', 'key', 'lift', 'hint', 'talk'] },
   { label: '토리의 움직임', groups: ['move', 'jump', 'dash', 'cut', 'tail', 'pose'] },
   { label: '토리의 몸과 그림', groups: ['frames', 'look', 'torso', 'head', 'legs'] },
   { label: '화면과 물리', groups: ['camera', 'sceneChange', 'view', 'physics', 'ground'] },
