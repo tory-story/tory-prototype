@@ -120,7 +120,7 @@ Actions 탭에서 빨간 표시가 붙은 줄을 누르면 어느 단계에서 �
 
 Claude Code는 [CLAUDE.md](CLAUDE.md)를 스스로 읽음. 그 밖의 AI 도구는 [AGENTS.md](AGENTS.md)를 읽고, 그 파일이 `CLAUDE.md`의 규칙을 따르게 함.
 
-`CLAUDE.md`는 개발 담당의 작업 순서(묶음, 단계마다 보고)에 맞춰 쓴 것이라, 팀원이 쓸 때는 첫 말에 맡은 일을 밝혀야 함. 예를 들어 "나는 토리 팀의 연출 담당임. CLAUDE.md의 '팀원과 일할 때'를 따라 줘."라고 먼저 말하면, Claude가 개발 담당의 순서를 진행하지 않고 맡은 일만 함. Claude 데스크톱 앱의 Code 탭에서 저장소 폴더를 열면, Claude가 `npm run dev`로 띄운 게임을 앱 안에서 보여 줄 수 있음.
+`CLAUDE.md`는 개발 담당의 작업 순서(계획의 단계, 단계마다 보고)에 맞춰 쓴 것이라, 팀원이 쓸 때는 첫 말에 맡은 일을 밝혀야 함. 예를 들어 "나는 토리 팀의 연출 담당임. CLAUDE.md의 '팀원과 일할 때'를 따라 줘."라고 먼저 말하면, Claude가 개발 담당의 순서를 진행하지 않고 맡은 일만 함. Claude 데스크톱 앱의 Code 탭에서 저장소 폴더를 열면, Claude가 `npm run dev`로 띄운 게임을 앱 안에서 보여 줄 수 있음.
 
 처음 올릴 때 GitHub 로그인 창이 뜨면 로그인하면 됨. 창이 뜨지 않고 멈추면 [GitHub CLI](https://cli.github.com/)를 설치하고, 터미널에서 `gh auth login`을 한 번 치면 됨.
 

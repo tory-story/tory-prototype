@@ -68,7 +68,8 @@ https://tory-story.github.io/tory-prototype/
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 올리는 순서, 커밋 메시지, 같은 파일을 동시에 고치지 않는 방법, 올린 뒤 확인 |
 | [docs/art-spec.md](docs/art-spec.md) | 그림 규격. 화면과 캐릭터의 크기, 캐릭터 움직임 프레임, 타이틀 화면의 그림 세 장, 배경과 맵을 그릴 때 쓰는 숫자 |
 | [docs/art-guide.svg](docs/art-guide.svg), [docs/map-guide.svg](docs/map-guide.svg) | 위 문서에 들어가는 안내 그림 |
-| [docs/PLAN.md](docs/PLAN.md) | 개발 계획 전체. 길어서 필요한 절만 찾아 읽으면 됨. 팀이 정한 것은 2절, 폴더 구조는 6절, 길과 맵은 9절, 지금 따르는 순서는 10절 맨 앞에 있음 |
+| [docs/PLAN.md](docs/PLAN.md) | 개발 계획. 2026-12-14 밤에 새로 썼음. 모습과 뜻의 짝은 5절, 실패와 회귀는 6절, 장면마다 맡는 일은 8절, 할 일의 순서는 10절에 있음 |
+| [docs/archive/PLAN-2026-12-14.md](docs/archive/PLAN-2026-12-14.md) | 옛 개발 계획. 팀이 정한 것은 2절, 폴더 구조는 6절, 맵을 놓는 방법은 9절에 있음. 코드 주석에 나오는 절 번호는 이 문서를 가리킴 |
 | [known-issues.md](known-issues.md) | 개발하다 밟은 함정의 목록. 코드를 고치기 전에 제목 줄을 훑어보면 됨 |
 | [CLAUDE.md](CLAUDE.md), [AGENTS.md](AGENTS.md) | AI 도구가 읽는 작업 규칙. 팀원이 AI 도구로 작업할 때 지킬 것은 `CLAUDE.md` 맨 아래의 "팀원과 일할 때"에 있음 |
 | [session_logs/](session_logs) | 날짜별 개발 일지 |
