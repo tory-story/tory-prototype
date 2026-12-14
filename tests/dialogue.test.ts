@@ -10,11 +10,11 @@ beforeAll(() => initPhysics());
 /**
  * 대사를 넘기고 닫는 키(2026-12-14 팀 회의). Space와 Enter로 넘기고 E로는 말만 건다. Esc(Simulation.closeDialogue)는 남은 줄을
  * 끝까지 넘긴 것과 같게 닫는다. 줄이 뜨고 talk.lineHoldSeconds 안에 누른 것은 받지 않는다.
- * 줄이 둘인 #2 보스의 대사로 잰다. 결투 시험 방의 인물(x 3m)은 처음 자리(x 1.9m)에서 말을 걸 수 있다.
+ * 줄이 둘인 #4 보스의 대사로 잰다(#2는 2026-12-15에 한 줄이 되었다). 결투 시험 방의 인물(x 3m)은 처음 자리(x 1.9m)에서 말을 걸 수 있다.
  */
-const LINES = dialogueLines('scene-2-boss');
+const LINES = dialogueLines('scene-4-boss');
 const HOLD = DEFAULTS.talk.lineHoldSeconds;
-const talkRoom = () => ({ ...duelRoom(), talkers: [{ ...TALKER, lines: 'scene-2-boss' as const }] });
+const talkRoom = () => ({ ...duelRoom(), talkers: [{ ...TALKER, lines: 'scene-4-boss' as const }] });
 
 /** 땅에 서서 말을 건다. 첫 줄이 뜬 채로 준다 */
 function talking(): Duelist {

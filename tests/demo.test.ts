@@ -241,6 +241,10 @@ describe('기 구간(방 5)의 엔딩', () => {
     const arena = GI_SECTION.duels[0];
     const spawn = { x: arena.startX + 0.5, y: arena.floorY - 0.5 };
     const run = new Walker('B', { ...GI_SECTION, spawn }, { rewinds: 1, lights: 2 });
+    // 싸움 전에 첫 전투 상대의 한 줄이 뜬다(2026-12-15). 넘길 수 있을 때 닫아야 싸움이 시작된다
+    run.seconds(DEFAULTS.talk.lineHoldSeconds + 0.1);
+    expect(run.sim.dialogue).not.toBeNull();
+    run.input.pressed.nextLine = true;
     run.seconds(DEFAULTS.duel.startSeconds + 0.2);
     const [duel] = run.sim.duels;
     expect(duel.phase).toBe('fighting');

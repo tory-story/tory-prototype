@@ -556,6 +556,8 @@ const DUELS: readonly DuelData[] = [
     opponent: 'opponent-1',
     opponentX: m(2840),
     numbers: ['번호 1', '번호 2'],
+    // 시작 자리를 넘으면 싸움 전에 첫 전투 상대의 한 줄이 뜬다(2026-12-15, config/dialogue.ts). 이름 칸은 줄에서 비운다
+    intro: 'scene-8-opponent-before',
   },
   {
     id: DUEL_10,

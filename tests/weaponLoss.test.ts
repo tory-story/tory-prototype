@@ -97,7 +97,7 @@ describe('#8의 첫 전투', () => {
     // 상대의 체력을 크게 해 이기지 않게 하고, 토리는 몇 대 맞으면 쓰러지게 한다. burned면 #4의 가시덤불을 이미 태웠다
     const opened = burned ? { wallsOpened: [THORN_4] } : {};
     const run = new Duelist('B', AT_8, { 'duel.toriHealth': 30, 'foe1.maxHealth': 100000, ...settings }, { ...ARRIVED, ...opened, weapon });
-    run.until(() => run.duel.phase === 'fighting', DEFAULTS.duel.startSeconds + 1);
+    run.closeIntro().until(() => run.duel.phase === 'fighting', DEFAULTS.duel.startSeconds + 1);
     attackUntilDown(run, 60);
     expect(run.duel.phase).toBe('downed');
     const counted = structuredClone(run.sim.state.weaponHits);
@@ -124,7 +124,7 @@ describe('#8의 첫 전투', () => {
 
   it('이기면 센 횟수를 비워, 이긴 뒤 길에서 회귀해도 잃는 무기가 없다', () => {
     const run = new Duelist('B', AT_8, { 'foe1.maxHealth': 1 }, { ...ARRIVED, weapon: 'heavy' });
-    run.until(() => run.duel.phase === 'fighting', DEFAULTS.duel.startSeconds + 1);
+    run.closeIntro().until(() => run.duel.phase === 'fighting', DEFAULTS.duel.startSeconds + 1);
     attackUntilDown(run, 30);
     expect(run.duel.phase).toBe('won');
     expect(run.foe.struck).toBeGreaterThan(0);

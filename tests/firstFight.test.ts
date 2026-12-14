@@ -21,7 +21,7 @@ const [DUEL] = GI_SECTION.duels;
 const TORSO_HALF = DEFAULTS.torso.length / 2;
 const STUN = DEFAULTS.foe1Dash.wallStunSeconds;
 
-/** #8 바닥의 시작 자리 바로 오른쪽에서 시작하는 기 구간. 첫 스텝에 싸움이 시작된다. */
+/** #8 바닥의 시작 자리 바로 오른쪽에서 시작하는 기 구간. 첫 스텝에 첫 전투 상대의 한 줄이 뜨고, 닫으면 싸움이 시작된다. */
 const AT_8: RoomData = { ...GI_SECTION, spawn: { x: DUEL.startX + 0.5, y: DUEL.floorY - 0.5 } };
 
 /** #8에 온 상태. #2와 #7을 지나 저장했고, 첫 절단으로 한 번 회귀해 대시가 열려 있다. */
@@ -30,8 +30,9 @@ const ARRIVED: Partial<GameState> = { checkpoints: [2, 7], talkedTo: ['scene-4-b
 /** 상대가 돌진만 하게 하는 설정. 세 번 베기는 닿을 수 없는 거리에만 쓴다. */
 const DASH_ONLY = { 'foe1Shove.minRange': 50, 'foe1Shove.maxRange': 60 };
 
-/** 싸움이 시작될 때까지 돌린다 */
+/** 싸움 전에 뜨는 첫 전투 상대의 한 줄(2026-12-15)을 닫고 싸움이 시작될 때까지 돌린다 */
 function fighting(run: Duelist): Duelist {
+  run.closeIntro();
   run.until(() => run.duel.phase === 'fighting', DEFAULTS.duel.startSeconds + 1);
   expect(run.duel.phase).toBe('fighting');
   return run;

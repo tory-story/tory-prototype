@@ -13,6 +13,8 @@ export interface Dialogue {
   /** 이름 칸. 비어 있으면 이름 칸을 띄우지 않는다. */
   speaker: string;
   text: string;
+  /** 같은 상자의 끝에 작게 붙는 속마음(DialogueLine.aside). 없으면 빈 글이다. */
+  aside: string;
 }
 
 /** 대사 키의 줄들을 화면에 띄울 대사로 바꾼다. 이름 칸은 역할의 이름이고, 줄마다 바꾸거나 비울 수 있다. talker는 말하는 인물의 id다. */
@@ -22,6 +24,7 @@ export function spokenLines(key: DialogueKey, role: TalkerRole, talker: string):
     talker,
     speaker: line.speaker === undefined ? name : (line.speaker ?? ''),
     text: line.text,
+    aside: line.aside ?? '',
   }));
 }
 

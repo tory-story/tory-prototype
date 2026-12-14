@@ -57,12 +57,12 @@ export const MOVE_COURSE: RoomData = {
   ],
 };
 
-/** 예전 방 3의 기록관 자리에 선 대화하는 인물과 문. 말을 걸어야 문이 열리고, 말을 걸어도 저장하지 않는다. 대사는 두 줄짜리(#2의 것)를 빌려 쓴다. */
+/** 예전 방 3의 기록관 자리에 선 대화하는 인물과 문. 말을 걸어야 문이 열리고, 말을 걸어도 저장하지 않는다. 대사는 두 줄짜리(#4의 것)를 빌려 쓴다. */
 const TALKER: TalkerData = {
   id: 'gate-1',
   role: 'boss',
   ...at(5.5, 0),
-  lines: 'scene-2-boss',
+  lines: 'scene-4-boss',
   door: { ...at(6.7, 0), width: 0.3, height: 2.8 },
 };
 

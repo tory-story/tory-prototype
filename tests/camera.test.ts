@@ -149,8 +149,10 @@ describe('카메라', () => {
     // 2026-12-09 사용자 지적(known-issues 97번). 받침대 왼쪽 끝에서 떨어지며 오른쪽으로 틀면, 토리가 바닥에서 2m 안의 공중에 있을 때
     // 싸움이 시작된다. 그때의 몸통 높이로 화면을 붙잡았더니 화면이 1.4~1.7m 위에 멈춰 바닥 선이 화면 아래 끝보다 0.7m 밑에 있었다.
     const [duel] = GI_SECTION.duels;
-    // 받침대 왼쪽 끝에 붙은 리프트(10절 6단계)를 빼고 떨어진다. 리프트가 있어도 받침대에서 왼쪽으로 뛰어 리프트를 건너뛰면 이렇게 떨어진다
-    const run = new Duelist('B', { ...GI_SECTION, lifts: [], spawn: { x: duel.startX + 1, y: DECK_TOP - 0.5 } }, {}, ARRIVED);
+    // 받침대 왼쪽 끝에 붙은 리프트(10절 6단계)를 빼고 떨어진다. 리프트가 있어도 받침대에서 왼쪽으로 뛰어 리프트를 건너뛰면 이렇게 떨어진다.
+    // 싸움 전 대사(2026-12-15)를 빼서, 떨어지는 도중에 싸움이 시작되는 때의 화면을 잰다. 대사가 있으면 닫을 때쯤 이미 내려서 있다
+    const duels = GI_SECTION.duels.map((each) => ({ ...each, intro: undefined }));
+    const run = new Duelist('B', { ...GI_SECTION, lifts: [], duels, spawn: { x: duel.startX + 1, y: DECK_TOP - 0.5 } }, {}, ARRIVED);
     const camera = { width: VIEW_WIDTH, height: VIEW_HEIGHT, zoom: 1, centerY: 0, setBounds: () => {} };
     const follow = new FollowCamera({ ...camera, centerOn: (_x: number, y: number) => (camera.centerY = y) } as never);
     const { tori } = run.sim;

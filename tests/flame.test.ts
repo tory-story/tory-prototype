@@ -93,6 +93,8 @@ const STILL = { 'foe1.walkSpeed': 0, 'foe1Dash.minRange': 50, 'foe1Dash.maxRange
 const TORSO_HALF = DEFAULTS.torso.length / 2;
 
 function fighting(run: Duelist): Duelist {
+  // 싸움 전에 첫 전투 상대의 한 줄이 뜬다(2026-12-15)
+  run.closeIntro();
   run.until(() => run.duel.phase === 'fighting', DEFAULTS.duel.startSeconds + 1);
   expect(run.duel.phase).toBe('fighting');
   return run;

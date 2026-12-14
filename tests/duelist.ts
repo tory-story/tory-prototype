@@ -1,3 +1,4 @@
+import { expect } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT, setParam } from '../src/config/defaults';
 import type { ParamValue } from '../src/config/defaults';
 import type { Scheme } from '../src/config/presets';
@@ -93,6 +94,16 @@ export class Duelist {
   closeLines(): this {
     for (let i = 0; i < 40 && this.sim.dialogue; i += 1) this.nextLine();
     return this;
+  }
+
+  /**
+   * 싸움 전 대사가 있는 결투(#8의 첫 전투 상대, #10의 보스)에서 시작 자리를 넘어 대사가 뜰 때까지 돌리고 닫는다.
+   * 대사를 닫아야 결투가 시작된다. #8의 한 줄은 2026-12-15에 더했다(config/dialogue.ts의 scene-8-opponent-before).
+   */
+  closeIntro(): this {
+    this.until(() => this.sim.dialogue !== null, 1);
+    expect(this.sim.dialogue).not.toBeNull();
+    return this.closeLines();
   }
 
   /** 몸통 중심에서 본 자리에 커서를 둔다 */

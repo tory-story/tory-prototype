@@ -215,7 +215,7 @@ describe('대화하는 인물과 저장 지점(예전 방 3의 땅)', () => {
       // 말을 걸면 문이 열리고 첫 줄이 뜬다. 말을 걸어도 체크포인트는 생기지 않는다.
       run.input.moveX = 0;
       run.pressE();
-      expect(run.sim.dialogue).toEqual({ talker: 'gate-1', speaker: '', text: DIALOGUES['scene-2-boss'][0].text });
+      expect(run.sim.dialogue).toEqual({ talker: 'gate-1', speaker: TALKER_NAMES.boss, text: DIALOGUES['scene-4-boss'][0].text, aside: '' });
       expect(run.sim.talkers[0].doorClosed).toBe(false);
       expect(run.sim.state.talkedTo).toEqual(['gate-1']);
       expect(run.sim.checkpoint.timeline).toMatchObject({ room: 3, checkpoints: [], talkedTo: [] });
@@ -227,7 +227,12 @@ describe('대화하는 인물과 저장 지점(예전 방 3의 땅)', () => {
       run.seconds(1);
       expect(Math.abs(run.x - before)).toBeLessThan(0.1);
       run.nextLine();
-      expect(run.sim.dialogue).toEqual({ talker: 'gate-1', speaker: TALKER_NAMES.boss, text: DIALOGUES['scene-2-boss'][1].text });
+      expect(run.sim.dialogue).toEqual({
+        talker: 'gate-1',
+        speaker: TALKER_NAMES.boss,
+        text: DIALOGUES['scene-4-boss'][1].text,
+        aside: DIALOGUES['scene-4-boss'][1].aside,
+      });
       expect(Math.abs(run.x - before)).toBeLessThan(0.1);
       run.nextLine();
       expect(run.sim.dialogue).toBeNull();

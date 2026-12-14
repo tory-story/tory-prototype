@@ -55,6 +55,8 @@ export class Hud {
   private readonly dialogue = element('div', 'dialogue');
   private readonly speaker = element('p', 'dialogue-speaker');
   private readonly line = element('p', 'dialogue-line');
+  /** 줄 끝에 작게 붙는 속마음(Dialogue.aside) */
+  private readonly aside = element('p', 'dialogue-aside');
   private readonly lineNext = element('span', 'dialogue-next', '▼');
   private readonly board = element('div', 'scoreboard');
   private readonly boardNumbers = [element('p', 'score-number'), element('p', 'score-number')] as const;
@@ -118,7 +120,7 @@ export class Hud {
 
     // 대사를 넘기는 키(Space, Enter)와 닫는 키(Esc)는 도움말에만 적고, 상자에는 넘길 수 있다는 표시만 둔다(PLAN 2.5).
     // 표시는 줄이 뜨고 talk.lineHoldSeconds가 지나 넘길 수 있게 된 뒤에 뜬다
-    this.dialogue.append(this.speaker, this.line, this.lineNext);
+    this.dialogue.append(this.speaker, this.line, this.aside, this.lineNext);
     this.dialogue.setAttribute('aria-live', 'polite');
     this.dialogue.hidden = true;
 
@@ -284,12 +286,22 @@ export class Hud {
   showDialogue(dialogue: Dialogue | null, ready: boolean): void {
     this.lineNext.hidden = !ready;
     if (dialogue === this.shownDialogue) return;
+    const opened = this.shownDialogue === null;
     this.shownDialogue = dialogue;
     this.dialogue.hidden = dialogue === null;
     if (!dialogue) return;
     this.speaker.textContent = dialogue.speaker;
     this.speaker.hidden = dialogue.speaker === '';
     this.line.textContent = dialogue.text;
+    this.aside.textContent = dialogue.aside;
+    this.aside.hidden = dialogue.aside === '';
+    // 오프닝의 대사처럼 줄마다 흐릿하게 떠오르고, 속마음은 조금 늦게 떠오른다(style.css의 dialogue-in).
+    // 상자는 처음 열릴 때만 떠오른다. 클래스를 뗐다 붙여 애니메이션을 처음부터 다시 튼다
+    this.dialogue.classList.remove('line-in');
+    if (opened) this.dialogue.classList.remove('box-in');
+    void this.dialogue.offsetWidth;
+    this.dialogue.classList.add('line-in');
+    if (opened) this.dialogue.classList.add('box-in');
   }
 
   destroy(): void {

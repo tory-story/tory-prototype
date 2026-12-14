@@ -64,6 +64,13 @@ class Walker {
     this.sim.step(this.input);
   }
 
+  /** 싸움 전 대사(#8 첫 전투 상대의 한 줄, 2026-12-15)가 뜰 때까지 서 있다가 닫는다. 대사를 닫아야 싸움이 시작된다 */
+  closeIntro(): void {
+    this.walk(0, 1, () => this.sim.dialogue !== null);
+    expect(this.sim.dialogue).not.toBeNull();
+    for (let i = 0; i < 10 && this.sim.dialogue; i += 1) this.nextLine();
+  }
+
   get center(): Point {
     return this.sim.tori.torso.translation();
   }
@@ -621,6 +628,9 @@ describe('기 구간(방 5)', () => {
     expect(run.sim.dialogue).toMatchObject({ talker: boss.id, speaker: '나루' });
     expect(run.sim.savedScene).toBe(2);
     expect(run.sim.checkpoint.timeline.talkedTo).toEqual([]);
+    // 폐품 더미의 힌트 다음 줄이 작별 인사이고, 끝에 속마음이 작게 붙는다(2026-12-15, config/dialogue.ts)
+    run.nextLine();
+    expect(run.sim.dialogue).toMatchObject({ talker: boss.id, speaker: '나루', aside: '(...미안, 토리)' });
     run.nextLine();
     expect(run.sim.dialogue).toBeNull();
     // 둘째 칸의 오른쪽 끝은 가시덤불이 막아, 왼쪽으로 걸어 바닥에 내려선다. 큰 기계가 있는 복도의 끝까지 걷고, 임시 계단과 긴 발판, 세로 통로를 올라 위층 복도 입구에 선다
@@ -723,8 +733,16 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
     expect(run.center.y).toBeGreaterThan(duel.floorY - 1);
     expect(run.center.x).toBeLessThan(duel.startX);
     expect(fight.phase).toBe('waiting');
-    // 상대 쪽으로 걸어 시작 자리를 지나면 싸움이 시작되고, 리프트가 받침대 높이로 올라가 붙들린다
-    expect(run.walk(1, 5, () => fight.phase !== 'waiting')).toBe(true);
+    // 상대 쪽으로 걸어 시작 자리를 지나면 첫 전투 상대의 한 줄이 뜬다(2026-12-15). 이름 칸은 비어 있다
+    expect(run.walk(1, 5, () => run.sim.dialogue !== null)).toBe(true);
+    expect(run.sim.dialogue).toMatchObject({ talker: 'scene-8-duel', speaker: '', text: '날개는 단 하나뿐이야. 비켜!' });
+    expect(fight.phase).toBe('waiting');
+    // 대사를 닫으면 싸움이 시작되고, 리프트가 받침대 높이로 올라가 붙들린다
+    run.input.moveX = 0;
+    run.nextLine();
+    expect(run.sim.dialogue).toBeNull();
+    run.walk(0, 0.1, () => false);
+    expect(fight.phase).not.toBe('waiting');
     run.walk(0, 4, () => false);
     expect(lift.top).toBeCloseTo(lift.data.high, 6);
     expect(run.sim.drainEvents()).not.toContain('down');
@@ -739,6 +757,7 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
     calm.walk(0, 4, () => false);
     expect(liftIn(calm, data.id).top).toBeCloseTo(data.low, 6);
     const run = new Walker({ ...PATH_ONLY, spawn }, AFTER_CUT);
+    run.closeIntro();
     run.walk(0, DEFAULTS.duel.startSeconds + 0.2, () => false);
     expect(run.sim.duels[0].phase).toBe('fighting');
     const lift = liftIn(run, data.id);
@@ -764,6 +783,7 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
 
   it('이기면 리프트가 바닥으로 내려오고 열쇠가 나온다. 열쇠를 얻고 리프트로 받침대에 올라 위층 복도의 문을 열고 #9의 입구를 지나면 저장된다', () => {
     const run = new Walker({ ...PATH_ONLY, spawn: { x: duel.startX + 0.5, y: duel.floorY - 0.5 } }, { ...AFTER_CUT, checkpoints: [2, 7] });
+    run.closeIntro();
     run.walk(0, DEFAULTS.duel.startSeconds + 0.2, () => false);
     const fight = run.sim.duels[0];
     expect(fight.phase).toBe('fighting');

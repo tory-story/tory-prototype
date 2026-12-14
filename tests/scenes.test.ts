@@ -126,12 +126,13 @@ describe('대사 데이터', () => {
     for (const { text } of all.filter(({ placeholder }) => !placeholder)) expect(text).not.toMatch(/^인물 대사/);
     expect(new Set(placeholders.map(({ text }) => text)).size).toBe(placeholders.length);
     // 2026-12-06의 정리에서 옮긴 인물의 줄은 넷이고, 묶음 하에서 보스전 앞뒤의 보스 대사 둘을, 묶음 더에서 2페이즈로 넘어갈 때의 대사 하나를 더했다.
+    // 2026-12-15에 오프닝에 맞춰 #2의 두 줄을 기획 담당의 새 글 한 줄로 바꾸고, #4의 힌트와 #8 첫 전투 상대의 줄을 더했다(속마음 둘은 줄의 aside다).
     // 정리에 글이 없거나 끊긴 자리는 #1 하나다(#3의 가족 인물은 2026-12-10에 팀이 빼기로 했다). 글이 오면 이 수와 함께 고친다.
-    expect([all.length - placeholders.length, placeholders.length]).toEqual([7, 1]);
+    expect([all.length - placeholders.length, placeholders.length]).toEqual([8, 1]);
   });
 
   it('화면에는 em dash가 든 글을 띄우지 않는다', () => {
-    for (const [, each] of lines) for (const { text } of each) expect(text).not.toContain(String.fromCharCode(0x2014));
+    for (const [, each] of lines) for (const line of each) expect(`${line.text}${'aside' in line ? line.aside : ''}`).not.toContain(String.fromCharCode(0x2014));
   });
 });
 
