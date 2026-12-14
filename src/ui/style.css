@@ -152,43 +152,104 @@ kbd {
   transform: translateX(-50%);
 }
 
-/* 인물의 대사. 화면 아래 가운데에 띄우고, 빌드 버전 줄과 알림보다 위에 둔다. */
+/* 인물의 대사에 쓰는 글꼴. 연출 담당이 오프닝의 대사에 넣은 송명(Song Myung, SIL OFL 1.1)과 같은 파일이다(ui/opening.ts).
+   KS X 1001 한글 2350자와 영문, 문장부호만 들어 있어서, 대사를 더하면 tests/dialogue.test.ts가 글자가 다 들었는지 본다. */
+@font-face {
+  font-family: ToryStory;
+  font-display: swap;
+  src: url('../assets/opening/song-myung.woff2') format('woff2');
+}
+
+/* 인물의 대사. 화면 아래 가운데에 띄우고, 빌드 버전 줄과 알림보다 위에 둔다.
+   오프닝의 대사와 같은 글꼴과 글자색(config/opening.ts의 captions.color)으로 쓰고, 어두운 판은 양 끝을 흐려 화면에 녹인다.
+   위아래의 가는 선은 오프닝의 글자색을 옅게 쓴다(2026-12-15). */
 .dialogue {
+  --dialogue-edge: clamp(20px, 7vw, 72px);
+
   position: fixed;
   bottom: 84px;
   left: 50%;
   box-sizing: border-box;
-  width: min(640px, calc(100vw - 40px));
-  padding: 12px 20px 14px;
-  border: 1px solid #8b97a5;
-  border-radius: 6px;
-  background: rgb(20 24 29 / 92%);
+  width: min(780px, calc(100vw - 40px));
+  padding-top: 18px;
+  padding-bottom: 22px;
+  padding-inline: var(--dialogue-edge);
+  color: #e9e2c8;
+  font-family: ToryStory, serif;
+  text-align: center;
+  background: linear-gradient(to bottom, rgb(5 8 6 / 80%), rgb(5 8 6 / 92%));
   transform: translateX(-50%);
   pointer-events: none;
+  mask-image: linear-gradient(to right, transparent, #000 var(--dialogue-edge), #000 calc(100% - var(--dialogue-edge)), transparent);
+}
+
+.dialogue::before,
+.dialogue::after {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: linear-gradient(to right, transparent 8%, rgb(233 226 200 / 40%) 35%, rgb(233 226 200 / 40%) 65%, transparent 92%);
+  content: '';
+}
+
+.dialogue::before {
+  top: 0;
+}
+
+.dialogue::after {
+  bottom: 0;
 }
 
 .dialogue[hidden] {
   display: none;
 }
 
+/* 이름 칸. 오프닝의 창문 불빛처럼 따뜻한 빛을 옅게 띤다 */
 .dialogue-speaker {
-  margin: 0 0 6px;
-  color: #c9c2f0;
-  font-size: 13px;
-  font-weight: 600;
+  margin: 0 0 8px;
+  color: #cdb784;
+  font-size: 15px;
+  letter-spacing: 0.18em;
 }
 
 .dialogue-line {
   margin: 0;
-  font-size: 18px;
+  /* 폰 폭(390px 아래)에서는 조금 줄여 문장이 두 줄 안에 들게 한다 */
+  font-size: clamp(17px, 5.4vw, 21px);
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+  word-break: keep-all;
+}
+
+/* 문장 한 덩이(ui/sentences.ts). 줄이 넘치면 문장 사이에서 먼저 꺾이고, 한 줄에 들지 않는 문장만 그 안의 띄어쓰기에서 꺾인다 */
+.dialogue-sentence {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.dialogue-phrase {
+  white-space: nowrap;
+}
+
+/* 줄 끝에 작게 붙는 속마음(config/dialogue.ts의 aside). 본문보다 작고 흐리다 */
+.dialogue-aside {
+  margin: 10px 0 0;
+  color: rgb(233 226 200 / 55%);
+  font-size: 16px;
   line-height: 1.5;
   word-break: keep-all;
 }
 
+.dialogue-aside[hidden] {
+  display: none;
+}
+
 .dialogue-next {
   position: absolute;
-  right: 14px;
+  right: var(--dialogue-edge);
   bottom: 8px;
+  color: rgb(233 226 200 / 70%);
   font-size: 11px;
   opacity: 0.7;
   animation: dialogue-next 1s ease-in-out infinite alternate;
@@ -198,6 +259,43 @@ kbd {
   to {
     opacity: 0.2;
   }
+}
+
+/* 상자는 처음 열릴 때 살짝 떠오르고, 줄은 바뀔 때마다 오프닝의 대사처럼 흐릿하게 떠오른다. 속마음은 조금 늦게 떠오른다(ui/hud.ts) */
+@keyframes dialogue-box-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes dialogue-in {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+  }
+
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+.dialogue.box-in {
+  animation: dialogue-box-in 0.35s ease-out both;
+}
+
+.dialogue.line-in .dialogue-line {
+  animation: dialogue-in 0.5s ease-out both;
+}
+
+.dialogue.line-in .dialogue-aside {
+  animation: dialogue-in 0.7s ease-out 0.3s both;
 }
 
 .hud-copy {
@@ -722,6 +820,13 @@ kbd {
   /* 엔딩 글은 같은 차례로 나타나되 움직이지 않는다 */
   .ending-line {
     animation-name: ending-line-still;
+  }
+
+  /* 대사는 떠오르지 않고 바로 뜬다 */
+  .dialogue.box-in,
+  .dialogue.line-in .dialogue-line,
+  .dialogue.line-in .dialogue-aside {
+    animation: none;
   }
 }
 

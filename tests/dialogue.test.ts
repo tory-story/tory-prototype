@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULTS, FIXED_DT } from '../src/config/defaults';
-import { dialogueLines } from '../src/config/dialogue';
+import { DIALOGUES, dialogueLines, TALKER_NAMES } from '../src/config/dialogue';
 import { initPhysics } from '../src/physics/world';
 import { ARRIVED, AT_10, fighting, NO_ROCKS, QUIET, rallied } from './bossRun';
+import { phrasesOf, sentencesOf } from '../src/ui/sentences';
 import { Duelist, duelRoom, TALKER } from './duelist';
 
 beforeAll(() => initPhysics());
@@ -133,5 +134,44 @@ describe('Esc로 대사 닫기(Simulation.closeDialogue)', () => {
     run.sim.closeDialogue();
     run.until(() => run.foe.phase === 'ride', DEFAULTS.boss2.tauntSeconds + 0.2);
     expect(run.foe.phase).toBe('ride');
+  });
+});
+
+/**
+ * 대사는 오프닝과 같은 송명 글꼴로 띄운다(2026-12-15, ui/style.css의 ToryStory). 글꼴 파일에는 KS X 1001 한글 2350자와 영문, 문장부호만 들어 있어서
+ * 그 밖의 글자는 다른 글꼴로 섞여 나온다. 대사를 더하거나 바꾸면 이 테스트가 빠진 글자를 알려 준다.
+ */
+describe('대사 글꼴', () => {
+  it('인물의 이름, 대사, 속마음의 글자가 모두 송명 글꼴에 들어 있다', () => {
+    const decoder = new TextDecoder('euc-kr');
+    const hangul = new Set<string>();
+    for (let lead = 0xb0; lead <= 0xc8; lead += 1) {
+      for (let trail = 0xa1; trail <= 0xfe; trail += 1) hangul.add(decoder.decode(new Uint8Array([lead, trail])));
+    }
+    expect(hangul.size).toBe(2350);
+    const texts = [...Object.values(TALKER_NAMES), ...Object.values(DIALOGUES).flatMap((lines) => lines.flatMap((line) => [line.text, 'aside' in line ? line.aside : '']))];
+    const missing = [...new Set(texts.join(''))].filter((char) => {
+      const code = char.codePointAt(0)!;
+      if (code >= 0xac00 && code <= 0xd7a3) return !hangul.has(char);
+      return code < 0x20 || code > 0x7e;
+    });
+    expect(missing).toEqual([]);
+  });
+});
+
+describe('대사 줄바꿈', () => {
+  it('문장 끝(마침표, 물음표, 느낌표, 말줄임표) 뒤의 띄어쓰기에서 나누고, 빈칸으로 이으면 원문과 같다', () => {
+    expect(sentencesOf('토리는 꼬리가 길어서 잘 뛸 수 있잖아? 저 언덕만 넘으면 드라코 게임 시작이야!')).toEqual([
+      '토리는 꼬리가 길어서 잘 뛸 수 있잖아?',
+      '저 언덕만 넘으면 드라코 게임 시작이야!',
+    ]);
+    for (const lines of Object.values(DIALOGUES)) for (const { text } of lines) expect(sentencesOf(text).join(' ')).toBe(text);
+  });
+
+  it('한 글자 낱말은 뒤 낱말과 묶여 줄 끝에 홀로 남지 않고, 묶음을 빈칸으로 이으면 문장과 같다', () => {
+    expect(phrasesOf('토리는 꼬리가 길어서 잘 뛸 수 있잖아?')).toEqual(['토리는', '꼬리가', '길어서', '잘 뛸 수 있잖아?']);
+    expect(phrasesOf('저 언덕만 넘으면 드라코 게임 시작이야!')).toEqual(['저 언덕만', '넘으면', '드라코', '게임', '시작이야!']);
+    for (const lines of Object.values(DIALOGUES))
+      for (const { text } of lines) for (const sentence of sentencesOf(text)) expect(phrasesOf(sentence).join(' ')).toBe(sentence);
   });
 });

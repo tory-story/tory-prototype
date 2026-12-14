@@ -7,6 +7,7 @@ import type { Dialogue } from '../sim/talker';
 import type { SystemCommands } from '../view/inputReader';
 import { commonKeys, keyList, SCHEME_GUIDES, systemKeys } from './controlsGuide';
 import { button as makeButton, element } from './dom';
+import { phrasesOf, sentencesOf } from './sentences';
 import { TailHud } from './tailHud';
 import type { TailStatus } from './tailHud';
 
@@ -121,6 +122,8 @@ export class Hud {
     // 대사를 넘기는 키(Space, Enter)와 닫는 키(Esc)는 도움말에만 적고, 상자에는 넘길 수 있다는 표시만 둔다(PLAN 2.5).
     // 표시는 줄이 뜨고 talk.lineHoldSeconds가 지나 넘길 수 있게 된 뒤에 뜬다
     this.dialogue.append(this.speaker, this.line, this.aside, this.lineNext);
+    // 대사 글꼴(style.css의 ToryStory)을 미리 받아 둔다. 첫 대사가 다른 글꼴로 떴다가 바뀌지 않게 한다
+    void document.fonts?.load('21px ToryStory').catch(() => undefined);
     this.dialogue.setAttribute('aria-live', 'polite');
     this.dialogue.hidden = true;
 
@@ -292,7 +295,18 @@ export class Hud {
     if (!dialogue) return;
     this.speaker.textContent = dialogue.speaker;
     this.speaker.hidden = dialogue.speaker === '';
-    this.line.textContent = dialogue.text;
+    // 문장마다 한 덩이로 묶어, 줄이 넘치면 문장 사이에서 먼저 꺾이게 한다("저 / 언덕만"처럼 구 중간에서 꺾이지 않게).
+    // 한 줄에 들지 않는 긴 문장은 그 안의 묶음 사이에서만 꺾인다("뛸 / 수"처럼 꺾이지 않게, style.css의 dialogue-phrase)
+    this.line.replaceChildren();
+    sentencesOf(dialogue.text).forEach((sentence, i) => {
+      if (i > 0) this.line.append(' ');
+      const words = element('span', 'dialogue-sentence');
+      phrasesOf(sentence).forEach((phrase, j) => {
+        if (j > 0) words.append(' ');
+        words.append(element('span', 'dialogue-phrase', phrase));
+      });
+      this.line.append(words);
+    });
     this.aside.textContent = dialogue.aside;
     this.aside.hidden = dialogue.aside === '';
     // 오프닝의 대사처럼 줄마다 흐릿하게 떠오르고, 속마음은 조금 늦게 떠오른다(style.css의 dialogue-in).
