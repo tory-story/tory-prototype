@@ -55,7 +55,9 @@ export function drawMashMark(g: Phaser.GameObjects.Graphics, config: GameConfig,
   if (!keys || !fillable) return;
   const labels = mashKeys(config);
   const beat = Math.floor(time * KEY_HZ) % 2;
-  // 키 하나면 눌렸다 떼어지고, 둘이면 번갈아 눌린다
-  const pressed = labels.map((_, i) => (labels.length === 1 ? beat === 0 : beat === i));
+  // 꾹 눌러 자를 때(PLAN 6.4)는 눌린 채인 E 하나를 띄운다. 연타로 채울 때는 키 하나면 눌렸다 떼어지고, 둘이면 번갈아 눌린다
+  const { duel } = config;
+  const hold = duel.struggleOneKey && duel.struggleHoldSeconds > 0 && !duel.struggleMash;
+  const pressed = labels.map((_, i) => (hold ? true : labels.length === 1 ? beat === 0 : beat === i));
   keyRow(g, { x: at.x, y: at.y - GAUGE.keyLift }, labels, pressed);
 }

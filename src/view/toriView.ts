@@ -75,6 +75,8 @@ export class ToriView {
   private readonly lights: TailLightView;
   /** 대시의 모습(0~1). 늘이고 숙이는 정도다. */
   private dashLook = 0;
+  /** 위기 동안 지난 시간(초). 굳은 몸을 조금 떨게 하는 데 쓴다(PLAN 6.4). */
+  private trembling = 0;
 
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig) {
     this.sim = sim;
@@ -171,7 +173,7 @@ export class ToriView {
       const facing = frames.fold ? flip : tori.facing;
       const settle = this.settleOn(dt, canvas, body, facing);
       const index = this.clock.index(this.frames.count);
-      const place = this.dashPlace(placeFrame(frames, canvas, body, tori.standDistance, facing, index, settle), dt);
+      const place = this.tremble(this.dashPlace(placeFrame(frames, canvas, body, tori.standDistance, facing, index, settle), dt), dt);
       // 꼬리를 끊은 뒤에 남길 몸 안의 한 점. 몸통 가운데 줄에서 발 줄보다 0.2m 위다(그림 px)
       const seed = { x: frames.centerX, y: footLine(frames, index) - (0.2 * canvas.width) / frames.width };
       this.frames.draw(index, place, config.look.detail, cutLine(frames, cuts) ?? 0, seed);
@@ -257,6 +259,21 @@ export class ToriView {
     const { controller } = this.sim;
     const playing = controller instanceof AutoTail ? controller.playing : null;
     return playing && playing.name === name ? playing : null;
+  }
+
+  /**
+   * 쓰러졌거나 깔린 위기에는 토리가 그 자세로 굳은 채 조금 떤다(PLAN 6.4). 가로로 1.2cm 안팎을 두 빠르기를 섞어 흔든다.
+   * 세상이 느려져도 떨림은 실제 시간으로 흔든다.
+   */
+  private tremble<T extends { x: number }>(place: T, dt: number): T {
+    if (!this.sim.peril) {
+      this.trembling = 0;
+      return place;
+    }
+    this.trembling += dt;
+    const t = this.trembling;
+    const shake = 0.012 * (0.65 * Math.sin(t * 47) + 0.35 * Math.sin(t * 83 + 1.3)) * Math.min(1, t / 0.2);
+    return { ...place, x: place.x + shake };
   }
 
   /** 재생 중인 꼬리 공격을 1타 그림으로 그린다면 그 동작과 지난 시간, 칠 쪽, 그림을 넘기는 방식(strikeTrack). 아니면 null이다. */
