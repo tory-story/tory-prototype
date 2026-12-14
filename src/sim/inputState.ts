@@ -22,13 +22,16 @@ export interface InputState {
   mouseMotion: { x: number; y: number };
 }
 
-/** pointerGrab은 A 방식, grab과 attack은 B 방식이 쓴다. dash는 두 방식이 같이 쓴다(PLAN 2.7). */
-export type Action = 'jump' | 'interact' | 'cutTail' | 'pointerGrab' | 'grab' | 'attack' | 'dash';
+/**
+ * pointerGrab은 A 방식, grab과 attack은 B 방식이 쓴다. dash는 두 방식이 같이 쓴다(PLAN 2.7).
+ * nextLine은 대사를 다음 줄로 넘기는 키(Space, Enter)다. Space는 jump와 함께 누른다(PLAN 8절, 2026-12-14 팀 회의).
+ */
+export type Action = 'jump' | 'interact' | 'nextLine' | 'cutTail' | 'pointerGrab' | 'grab' | 'attack' | 'dash';
 
-const ACTIONS: readonly Action[] = ['jump', 'interact', 'cutTail', 'pointerGrab', 'grab', 'attack', 'dash'];
+const ACTIONS: readonly Action[] = ['jump', 'interact', 'nextLine', 'cutTail', 'pointerGrab', 'grab', 'attack', 'dash'];
 
 function emptyActions(): Record<Action, boolean> {
-  return { jump: false, interact: false, cutTail: false, pointerGrab: false, grab: false, attack: false, dash: false };
+  return { jump: false, interact: false, nextLine: false, cutTail: false, pointerGrab: false, grab: false, attack: false, dash: false };
 }
 
 export function createInputState(): InputState {

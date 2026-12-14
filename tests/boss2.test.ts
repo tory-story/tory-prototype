@@ -46,7 +46,7 @@ describe('#10의 보스전 2페이즈', () => {
 
   it('대사를 닫으면 보스가 토리에게서 먼 쪽 자리로 올라가 매달리고, 위쪽 발판 둘이 굳는다', () => {
     const run = rallied(fighting(new Duelist('B', AT_10, { ...QUIET, ...NO_ROCKS }, ARRIVED)));
-    run.pressE();
+    run.nextLine();
     run.until(() => run.foe.phase === 'ride', boss2.tauntSeconds + 0.2);
     expect(run.foe.phase).toBe('ride');
     // 토리는 결투장 왼쪽에 있어 보스는 오른쪽 자리로 간다
@@ -345,7 +345,7 @@ describe('#10의 보스전 2페이즈', () => {
       run.seconds(60, (time) => {
         run.input.moveX = 0;
         if (run.sim.dialogue) {
-          if (Math.round(time / FIXED_DT) % 20 === 0) run.input.pressed.interact = true;
+          if (Math.round(time / FIXED_DT) % 20 === 0) run.input.pressed.nextLine = true;
           return;
         }
         if (run.duel.phase !== 'fighting') return;
@@ -418,7 +418,7 @@ describe('#10의 보스전 2페이즈', () => {
     run.until(() => run.sim.dialogue !== null, 2);
     expect(run.sim.dialogue?.text).toContain('친구였잖아');
     expect(run.sim.ending).toBeNull();
-    run.pressE();
+    run.nextLine();
     expect(run.sim.ending).toBe('won');
   });
 

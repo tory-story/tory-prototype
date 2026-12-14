@@ -39,7 +39,7 @@ interface FightOptions {
 /** 인물에게 말을 건 뒤 결투장에 들어가 싸움이 시작될 때까지 */
 function fight(scheme: Scheme, { config = PASSIVE, initial = {}, event = DROP, opponentX }: FightOptions = {}): Duelist {
   const run = new Duelist(scheme, duelRoom({ events: [event], opponentX }), config, initial);
-  run.pressE().pressE();
+  run.pressE().closeLines();
   return walkIn(run);
 }
 
@@ -137,7 +137,7 @@ describe('대본 사건', () => {
     run.until(() => run.sim.state.rewinds === 1 && !run.sim.rewinding && !run.sim.waking, 8);
     expect(run.sim.scripted[0]).toMatchObject({ phase: 'waiting', first: false });
     // 회귀하면 말을 걸기 전의 처음 자리라 문이 다시 닫혀 있다. 다시 말을 걸고 대사를 닫은 뒤 들어간다.
-    walkIn(run.pressE().pressE());
+    walkIn(run.pressE().closeLines());
     const second = watch(run, resolved, 12);
     expect(second.map(({ phase }) => phase)).toEqual(first.map(({ phase }) => phase));
     expect(second[1].fight).toBeCloseTo(first[1].fight, 6);

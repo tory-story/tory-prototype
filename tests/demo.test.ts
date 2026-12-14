@@ -178,9 +178,16 @@ describe('체험판의 흐름', () => {
         run.input.pressed.interact = true;
         run.seconds(FIXED_DT);
       };
+      // 대사는 Space나 Enter로 넘긴다. 줄이 뜨고 talk.lineHoldSeconds가 지나야 넘어간다
+      const nextLine = (): void => {
+        for (let i = 0; i < 120 && run.sim.dialogue && !run.sim.lineReady; i += 1) run.seconds(FIXED_DT);
+        run.input.pressed.nextLine = true;
+        run.seconds(FIXED_DT);
+      };
       const door = () => run.sim.talkers.find(({ id }) => id === host.id)!;
       talk();
-      talk();
+      nextLine();
+      expect(run.sim.dialogue).toBeNull();
       expect(door().doorClosed).toBe(false);
       run.input.moveX = 1;
       run.seconds(3);
@@ -203,7 +210,7 @@ describe('체험판의 흐름', () => {
       expect(door().doorClosed).toBe(true);
       talk();
       expect(run.sim.dialogue?.talker).toBe(host.id);
-      talk();
+      nextLine();
       run.input.moveX = 1;
       run.seconds(3);
       expect(run.sim.duels[0].phase).not.toBe('waiting');

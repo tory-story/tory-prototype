@@ -39,7 +39,7 @@ function fighting(run: Duelist): Duelist {
   run.seconds(FIXED_DT);
   expect(run.sim.dialogue).toMatchObject({ talker: BOSS.id, speaker: '나루' });
   expect(run.duel.phase).toBe('waiting');
-  run.pressE();
+  run.nextLine();
   expect(run.sim.dialogue).toBeNull();
   run.until(() => run.duel.phase === 'fighting', DEFAULTS.duel.startSeconds + 1);
   expect(run.duel.phase).toBe('fighting');

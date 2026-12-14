@@ -145,8 +145,14 @@ export class RoomScene extends Phaser.Scene {
         this.setPaused(false);
         this.clearAddress();
       },
-      // 전체 맵 보기가 열려 있으면 Esc는 맵 보기를 닫는다
       togglePause: () => (this.mapOpen ? this.closeMap() : this.setPaused(!this.paused)),
+      // Esc는 전체 맵 보기를 닫고, 멈춰 있으면 풀고, 대사가 떠 있으면 대사를 닫는다(2026-12-14 팀 회의). 닫을 것이 없으면 멈춘다.
+      // 대사를 닫는 것은 끝까지 넘긴 것과 같다. 엔딩의 선택지는 대사가 아니라서 Esc로 건너뛰지 않는다
+      escape: () => {
+        if (this.mapOpen) this.closeMap();
+        else if (this.paused) this.setPaused(false);
+        else if (!this.sim.closeDialogue()) this.setPaused(true);
+      },
       pause: () => this.setPaused(true),
       goToRoom: (room) => this.goToRoom(room),
       toStart: () => {
@@ -199,7 +205,7 @@ export class RoomScene extends Phaser.Scene {
     if (this.sim.dashUnlocked !== this.shownDash) this.showStatus();
     const { view } = this.session.config;
     if (this.drawnGeneration !== this.sim.generation || this.drawnBackdrop !== view.backdrop) this.rebuildViews();
-    this.hud.showDialogue(this.sim.dialogue);
+    this.hud.showDialogue(this.sim.dialogue, this.sim.lineReady);
     this.showDuel();
     const { tori } = this.sim;
     this.roomView?.update(view.backdropShade, this.paused ? 0 : dt);

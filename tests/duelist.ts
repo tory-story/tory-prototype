@@ -76,9 +76,23 @@ export class Duelist {
     return this;
   }
 
+  /** E를 한 번 누른다. 인물 앞이면 말을 건다. 대사는 넘기지 않는다(nextLine) */
   pressE(): this {
     this.input.pressed.interact = true;
     return this.seconds(FIXED_DT);
+  }
+
+  /** 대사를 넘길 수 있을 때까지(talk.lineHoldSeconds) 기다렸다가 Space나 Enter를 한 번 눌러 다음 줄로 넘긴다. 마지막 줄이면 닫힌다 */
+  nextLine(): this {
+    this.until(() => this.sim.dialogue === null || this.sim.lineReady, 2);
+    this.input.pressed.nextLine = true;
+    return this.seconds(FIXED_DT);
+  }
+
+  /** 대사가 닫힐 때까지 한 줄씩 넘긴다 */
+  closeLines(): this {
+    for (let i = 0; i < 40 && this.sim.dialogue; i += 1) this.nextLine();
+    return this;
   }
 
   /** 몸통 중심에서 본 자리에 커서를 둔다 */

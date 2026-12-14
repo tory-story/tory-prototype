@@ -51,9 +51,16 @@ class Walker {
     this.sim = new Simulation(cloneConfig(DEFAULTS), roomData, 'B', initial);
   }
 
-  /** E를 한 번 누른다. 인물 앞이면 말을 걸고, 대사가 떠 있으면 다음 줄로 넘기거나 닫는다. */
+  /** E를 한 번 누른다. 인물 앞이면 말을 건다. 대사는 넘기지 않는다(nextLine). */
   talk(): void {
     this.input.pressed.interact = true;
+    this.sim.step(this.input);
+  }
+
+  /** 대사를 넘길 수 있을 때까지(talk.lineHoldSeconds) 기다렸다가 Space나 Enter를 한 번 눌러 다음 줄로 넘긴다. 마지막 줄이면 닫힌다. */
+  nextLine(): void {
+    for (let i = 0; i < Math.round(2 / FIXED_DT) && this.sim.dialogue && !this.sim.lineReady; i += 1) this.sim.step(this.input);
+    this.input.pressed.nextLine = true;
     this.sim.step(this.input);
   }
 
@@ -440,7 +447,7 @@ describe('기 구간(방 5)', () => {
     expect(run.sim.dialogue).toMatchObject({ talker: boss.id, speaker: '나루' });
     expect(run.sim.savedScene).toBe(2);
     expect(run.sim.checkpoint.timeline.talkedTo).toEqual([]);
-    run.talk();
+    run.nextLine();
     expect(run.sim.dialogue).toBeNull();
     // 큰 기계가 있는 복도의 끝까지 걷고, 임시 계단과 긴 발판, 세로 통로를 올라 위층 복도 입구에 선다
     expect(run.walk(1, 20, () => run.center.x >= m(4200))).toBe(true);
@@ -451,7 +458,7 @@ describe('기 구간(방 5)', () => {
     expect(run.walk(1, 40, () => run.sim.nearTalker?.id === host.id)).toBe(true);
     expect(run.walk(1, 2, () => run.center.x > host.door!.x)).toBe(false);
     expect(run.center.y).toBeLessThan(m(-1889));
-    // 말을 걸면 문이 열리고 대사가 뜬다. 한 번 더 누르면 대사가 닫힌다.
+    // 말을 걸면 문이 열리고 대사가 뜬다. Space나 Enter를 누르면 대사가 닫힌다.
     run.input.moveX = 0;
     run.talk();
     expect(run.sim.dialogue).toMatchObject({ talker: host.id, speaker: '경기 staff' });
@@ -459,7 +466,7 @@ describe('기 구간(방 5)', () => {
     expect(run.sim.keys.doors[0].closed).toBe(false);
     expect(run.sim.state).toMatchObject({ room: 5, checkpoints: [2, 9], talkedTo: [boss.id, host.id] });
     expect(run.sim.checkpoint.timeline).toMatchObject({ checkpoints: [2, 9], talkedTo: [boss.id] });
-    run.talk();
+    run.nextLine();
     expect(run.sim.dialogue).toBeNull();
     // 윗단에서 결투장 바닥으로 내려서 걸어가면 보스의 대사가 뜬다. 대사를 닫으면 벽이 서고 보스전이 시작된다(묶음 하)
     const fight = run.sim.duels.find(({ data }) => data.id === 'scene-10-boss')!;
@@ -468,7 +475,7 @@ describe('기 구간(방 5)', () => {
     expect(run.center.x).toBeGreaterThan(STEP_EDGE);
     expect(fight.phase).toBe('waiting');
     run.input.moveX = 0;
-    run.talk();
+    run.nextLine();
     expect(run.sim.dialogue).toBeNull();
     run.walk(0, 0.1, () => false);
     expect(fight.phase).toBe('starting');

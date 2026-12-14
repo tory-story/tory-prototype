@@ -85,7 +85,7 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
   /** 인물에게 말을 건 뒤 결투장으로 걸어가 한 번 맞고 쓰러진다(토리 체력 1) */
   function knockedDown(scheme: Scheme, initial: Partial<GameState> = {}, config: Record<string, boolean | number> = {}): Duelist {
     const run = new Duelist(scheme, duelRoom(), { 'duel.toriHealth': 1, ...config }, initial);
-    run.pressE().pressE();
+    run.pressE().closeLines();
     run.input.moveX = 1;
     run.until(() => run.duel.phase !== 'waiting', 6);
     run.input.moveX = 0;

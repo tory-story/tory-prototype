@@ -53,6 +53,7 @@ export class Hud {
   private readonly dialogue = element('div', 'dialogue');
   private readonly speaker = element('p', 'dialogue-speaker');
   private readonly line = element('p', 'dialogue-line');
+  private readonly lineNext = element('span', 'dialogue-next', '▼');
   private readonly board = element('div', 'scoreboard');
   private readonly boardNumbers = [element('p', 'score-number'), element('p', 'score-number')] as const;
   private readonly boardFills = [element('div', 'score-fill'), element('div', 'score-fill')] as const;
@@ -111,8 +112,9 @@ export class Hud {
     );
     this.copyBox.hidden = true;
 
-    // 대사를 넘기는 키(E)는 첫 화면과 도움말에만 적고, 상자에는 넘길 수 있다는 표시만 둔다(PLAN 2.5)
-    this.dialogue.append(this.speaker, this.line, element('span', 'dialogue-next', '▼'));
+    // 대사를 넘기는 키(Space, Enter)와 닫는 키(Esc)는 도움말에만 적고, 상자에는 넘길 수 있다는 표시만 둔다(PLAN 2.5).
+    // 표시는 줄이 뜨고 talk.lineHoldSeconds가 지나 넘길 수 있게 된 뒤에 뜬다
+    this.dialogue.append(this.speaker, this.line, this.lineNext);
     this.dialogue.setAttribute('aria-live', 'polite');
     this.dialogue.hidden = true;
 
@@ -258,8 +260,12 @@ export class Hud {
     this.finale.replaceChildren(...parts);
   }
 
-  /** 인물의 대사 한 줄을 띄우거나 닫는다. 프레임마다 불러도 바뀔 때만 고친다. 이름이 빈 줄은 이름 칸을 숨긴다. */
-  showDialogue(dialogue: Dialogue | null): void {
+  /**
+   * 인물의 대사 한 줄을 띄우거나 닫는다. 프레임마다 불러도 바뀔 때만 고친다. 이름이 빈 줄은 이름 칸을 숨긴다.
+   * ready는 지금 줄을 넘길 수 있는지다(Simulation.lineReady). 넘길 수 있을 때만 넘김 표시(▼)를 띄운다.
+   */
+  showDialogue(dialogue: Dialogue | null, ready: boolean): void {
+    this.lineNext.hidden = !ready;
     if (dialogue === this.shownDialogue) return;
     this.shownDialogue = dialogue;
     this.dialogue.hidden = dialogue === null;

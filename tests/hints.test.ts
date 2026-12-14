@@ -130,10 +130,10 @@ class Run {
     return { shown, halted, bound };
   }
 
-  /** E를 눌러 대화를 끝까지 넘긴다 */
+  /** Space나 Enter를 0.1초마다 눌러 대화를 끝까지 넘긴다. 줄이 뜨고 talk.lineHoldSeconds 안에 누른 것은 넘어가지 않는다 */
   talkThrough(): void {
     for (let i = 0; i < 40; i += 1) {
-      this.input.pressed.interact = true;
+      this.input.pressed.nextLine = true;
       this.step();
       this.wait(0.1);
       if (i > 0 && !this.sim.dialogue) return;

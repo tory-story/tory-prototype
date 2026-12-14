@@ -49,9 +49,16 @@ class Run {
     return this;
   }
 
-  /** E를 한 번 누른다 */
+  /** E를 한 번 누른다. 인물 앞이면 말을 건다. 대사는 넘기지 않는다(nextLine) */
   pressE(): this {
     this.input.pressed.interact = true;
+    return this.seconds(FIXED_DT);
+  }
+
+  /** 대사를 넘길 수 있을 때까지(talk.lineHoldSeconds) 기다렸다가 Space나 Enter를 한 번 눌러 다음 줄로 넘긴다. 마지막 줄이면 닫힌다 */
+  nextLine(): this {
+    this.until(() => this.sim.dialogue === null || this.sim.lineReady, 2);
+    this.input.pressed.nextLine = true;
     return this.seconds(FIXED_DT);
   }
 
@@ -214,7 +221,7 @@ describe('회귀', () => {
   it('처음부터 하면 꼬리와 상태와 체크포인트가 모두 새 판으로 돌아간다', () => {
     const run = new Run('A', TALKER_COURSE).seconds(0.5);
     run.input.moveX = 1;
-    run.seconds(2.5).pressE().pressE().pressE();
+    run.seconds(2.5).pressE().nextLine().nextLine();
     run.seconds(3);
     expect(run.sim.savedScene).toBe(3);
     run.sim.cutTail();
@@ -258,15 +265,15 @@ describe('대화하는 인물과 저장 지점(예전 방 3의 땅)', () => {
       expect(run.sim.checkpoint.timeline).toMatchObject({ room: 3, checkpoints: [], talkedTo: [] });
       expect(run.sim.savedScene).toBeNull();
 
-      // 대화 중에는 움직이지 않는다. E를 누르면 다음 줄로 넘어가고, 마지막 줄에서 누르면 닫힌다.
+      // 대화 중에는 움직이지 않는다. Space나 Enter를 누르면 다음 줄로 넘어가고, 마지막 줄에서 누르면 닫힌다.
       const before = run.x;
       run.input.moveX = 1;
       run.seconds(1);
       expect(Math.abs(run.x - before)).toBeLessThan(0.1);
-      run.pressE();
+      run.nextLine();
       expect(run.sim.dialogue).toEqual({ talker: 'gate-1', speaker: TALKER_NAMES.boss, text: DIALOGUES['scene-2-boss'][1].text });
       expect(Math.abs(run.x - before)).toBeLessThan(0.1);
-      run.pressE();
+      run.nextLine();
       expect(run.sim.dialogue).toBeNull();
 
       // 문을 지나 첫 저장 지점(#2)의 띠에 들어서면 그 순간의 상태가 체크포인트가 된다
@@ -304,7 +311,7 @@ describe('대화하는 인물과 저장 지점(예전 방 3의 땅)', () => {
     run.input.moveX = 1;
     run.seconds(2.5);
     run.input.moveX = 0;
-    run.pressE().pressE().pressE();
+    run.pressE().nextLine().nextLine();
     expect(run.sim.talkers[0].doorClosed).toBe(false);
     run.sim.cutTail();
     run.seconds(REWIND_AND_WAKE + 0.1);

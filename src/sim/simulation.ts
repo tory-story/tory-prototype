@@ -89,8 +89,10 @@ export class Simulation {
   checkpoint: Checkpoint;
   /** 화면에 띄운 인물의 대사 한 줄. 대화 중에는 이동과 꼬리 입력을 막는다. */
   dialogue: Dialogue | null = null;
-  /** 지금 줄 뒤에 남은 대사. E를 누를 때마다 한 줄씩 꺼낸다. */
+  /** 지금 줄 뒤에 남은 대사. Space나 Enter를 누를 때마다 한 줄씩 꺼낸다. */
   private dialogueRest: Dialogue[] = [];
+  /** 지금 대사 줄이 뜬 뒤 흐른 시간(초). talk.lineHoldSeconds가 지나기 전에는 넘기기 키를 받지 않는다(lineReady). */
+  private lineAge = 0;
   /** 떼어 내 꿈틀거리는 꼬리. 방을 다시 만들 때 사라진다. */
   severed: SeveredTail[] = [];
   /**
@@ -602,17 +604,40 @@ export class Simulation {
 
   // ---- 대화하는 인물 ----
 
+  /** 지금 대사 줄을 넘길 수 있는지. 줄이 뜨고 talk.lineHoldSeconds가 지나야 참이다. 대사 상자의 넘김 표시(▼)도 이때 뜬다. */
+  get lineReady(): boolean {
+    return this.dialogue !== null && this.lineAge + 1e-9 >= this.config.talk.lineHoldSeconds;
+  }
+
   /**
-   * E를 누르면 가까운 인물에게 말을 걸고, 대화 중이면 다음 줄로 넘긴다. 마지막 줄에서 누르면 대사를 닫는다.
-   * 묶였거나 깔렸거나 결투에서 쓰러져 있으면 E는 연타(버둥거림)로만 읽는다. 쓰러진 채 연타하다 옆의 무기를 줍지 않게 한다.
+   * 떠 있는 대사를 닫는다(Esc, 2026-12-14 팀 회의). 남은 줄을 끝까지 넘긴 것과 같아서, 닫으면 결투가 시작되거나 상대가 다음 단계로 넘어가고
+   * 이긴 뒤 대사였으면 엔딩으로 간다. 대사가 떠 있지 않았으면 아무 일도 하지 않고 false를 준다.
+   */
+  closeDialogue(): boolean {
+    if (!this.dialogue) return false;
+    this.showLines([]);
+    return true;
+  }
+
+  /**
+   * 대사가 떠 있으면 Space나 Enter(nextLine)로 다음 줄로 넘기고, 마지막 줄에서 누르면 닫는다. E로는 넘기지 않는다(2026-12-14 팀 회의).
+   * 넘기거나 닫는 데 쓴 Space는 같은 스텝에 점프로 새지 않게 지운다. 줄이 막 뜬 순간(talk.lineHoldSeconds 안)에 누른 것은 받지 않는다.
+   * 싸우며 점프하려고 누른 Space로 읽지도 않은 줄을 넘기지 않게 하려는 것이다.
+   * 대사가 없으면 E를 눌러 가까운 인물에게 말을 건다. 묶였거나 깔렸거나 결투에서 쓰러져 있으면 E는 연타(버둥거림)로만 읽는다.
+   * 쓰러진 채 연타하다 옆의 무기를 줍지 않게 한다.
    */
   private handleTalk(input: InputState): void {
-    if (!input.pressed.interact || this.sequence.active || this.waking) return;
-    if (this.room.hazards.bound || this.room.hazards.holdsTori || this.room.duels.some((duel) => duel.bound || duel.holdsTori)) return;
+    if (this.sequence.active || this.waking) return;
     if (this.dialogue) {
+      this.lineAge += FIXED_DT;
+      if (!input.pressed.nextLine || !this.lineReady) return;
+      input.pressed.jump = false;
       this.dialogue = this.dialogueRest.shift() ?? null;
+      this.lineAge = 0;
       return;
     }
+    if (!input.pressed.interact) return;
+    if (this.room.hazards.bound || this.room.hazards.holdsTori || this.room.duels.some((duel) => duel.bound || duel.holdsTori)) return;
     const talker = this.nearTalker;
     if (talker) {
       this.talk(talker, input);
@@ -631,10 +656,15 @@ export class Simulation {
     const { state } = this;
     if (!state.talkedTo.includes(talker.id)) state.talkedTo.push(talker.id);
     talker.openDoor();
-    const [first, ...rest] = talker.dialogue();
+    this.showLines(talker.dialogue());
+    this.keptGrab = { grab: input.held.grab, pointerGrab: input.held.pointerGrab };
+  }
+
+  /** 대사의 첫 줄을 띄우고 나머지는 넘길 때마다 하나씩 띄운다. 빈 목록이면 대사를 닫는다. */
+  private showLines([first, ...rest]: readonly Dialogue[]): void {
     this.dialogue = first ?? null;
     this.dialogueRest = rest;
-    this.keptGrab = { grab: input.held.grab, pointerGrab: input.held.pointerGrab };
+    this.lineAge = 0;
   }
 
   // ---- 저장 지점 ----
@@ -708,9 +738,7 @@ export class Simulation {
 
   /** 결투에 딸린 대사를 띄운다. 이름 칸은 결투에 적힌 역할(DuelData.speaker)의 이름이다. */
   private say(key: NonNullable<Duel['data']['intro']>, duel: Duel, input: InputState | null): void {
-    const [first, ...rest] = spokenLines(key, duel.data.speaker ?? 'boss', duel.data.id);
-    this.dialogue = first ?? null;
-    this.dialogueRest = rest;
+    this.showLines(spokenLines(key, duel.data.speaker ?? 'boss', duel.data.id));
     this.keptGrab = { grab: input?.held.grab ?? false, pointerGrab: input?.held.pointerGrab ?? false };
   }
 

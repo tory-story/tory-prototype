@@ -10,6 +10,8 @@ export interface SystemCommands {
   toggleHelp(): void;
   restartRoom(): void;
   togglePause(): void;
+  /** Esc 키. 전체 맵 보기, 일시정지, 대사의 차례로 닫고, 닫을 것이 없으면 멈춘다(2026-12-14 팀 회의). */
+  escape(): void;
   pause(): void;
   goToRoom(room: number): void;
   toStart(): void;
@@ -29,7 +31,7 @@ const FUNCTION_KEYS: Record<string, SimpleCommand> = {
 const LETTER_COMMANDS: Record<string, SimpleCommand> = {
   KeyR: 'restartRoom',
   KeyM: 'toggleMap',
-  Escape: 'togglePause',
+  Escape: 'escape',
 };
 
 /** 숫자 키로 가는 방. 방 1~3은 2026-12-05에 지웠고(rooms/rooms.ts), 남은 방의 키만 둔다. */
@@ -45,19 +47,26 @@ const UNLOCK_ESCAPE_MS = 300;
  * 키 위치(KeyboardEvent.code) → 동작. 글자로 받으면 한글 입력 상태에서 달라질 수 있다.
  * X, C, Z는 Skul의 기본 배치다(공격, 점프, 대시). 2026-11-30 밤에 사용자가 지금 키와 함께 받기로 했다(PLAN 8절).
  * 대시는 Shift와 Z다(PLAN 10절 묶음 타). 그 전에 K와 Z에 묶여 있던 잡기는 꼬리를 공격에만 쓰기로 해서(PLAN 2.9) 뗐다.
+ * 대사는 Space와 Enter로 넘기고 E로는 말만 건다(2026-12-14 팀 회의). Space는 점프와 대사 넘기기를 함께 누르고,
+ * 대사를 넘기는 데 쓴 Space는 시뮬레이션이 점프로 쓰지 않는다(sim/simulation.ts의 handleTalk).
  */
-const ACTION_KEYS: Record<string, Action> = {
-  Space: 'jump',
-  KeyC: 'jump',
-  KeyE: 'interact',
-  KeyQ: 'cutTail',
-  KeyJ: 'attack',
-  KeyX: 'attack',
-  ShiftLeft: 'dash',
-  ShiftRight: 'dash',
-  KeyZ: 'dash',
-  Mouse0: 'pointerGrab',
+const ACTION_KEYS: Record<string, readonly Action[]> = {
+  Space: ['jump', 'nextLine'],
+  KeyC: ['jump'],
+  KeyE: ['interact'],
+  Enter: ['nextLine'],
+  NumpadEnter: ['nextLine'],
+  KeyQ: ['cutTail'],
+  KeyJ: ['attack'],
+  KeyX: ['attack'],
+  ShiftLeft: ['dash'],
+  ShiftRight: ['dash'],
+  KeyZ: ['dash'],
+  Mouse0: ['pointerGrab'],
 };
+
+/** 단추에 초점이 있으면 브라우저가 이 키로 단추를 누르게 두고 게임 입력으로 받지 않는다(엔딩의 선택지, 일시정지 창의 단추) */
+const BUTTON_KEYS = new Set(['Space', 'Enter', 'NumpadEnter']);
 
 const LEFT_KEYS = ['KeyA', 'ArrowLeft'];
 const RIGHT_KEYS = ['KeyD', 'ArrowRight'];
@@ -151,7 +160,7 @@ export class InputReader {
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest('input, textarea, select')) return;
     if (!this.debugKeys && DEBUG_CODES.has(event.code)) return;
-    if (event.code === 'Space' && target?.closest('button')) return;
+    if (BUTTON_KEYS.has(event.code) && target?.closest('button')) return;
 
     const room = ROOM_KEYS[event.code];
     if (room) {
@@ -200,17 +209,17 @@ export class InputReader {
     // 누르고 있으면 keydown이 반복해서 온다. 눌린 순간은 한 번만 센다.
     if (this.down.has(code)) return;
     this.down.add(code);
-    const action = ACTION_KEYS[code];
-    if (!action) return;
-    this.state.pressed[action] = true;
-    this.state.held[action] = true;
+    for (const action of ACTION_KEYS[code] ?? []) {
+      this.state.pressed[action] = true;
+      this.state.held[action] = true;
+    }
   }
 
   private release(code: string): void {
     if (!this.down.delete(code)) return;
-    const action = ACTION_KEYS[code];
-    if (!action) return;
-    this.state.held[action] = [...this.down].some((other) => ACTION_KEYS[other] === action);
+    for (const action of ACTION_KEYS[code] ?? []) {
+      this.state.held[action] = [...this.down].some((other) => ACTION_KEYS[other]?.includes(action) ?? false);
+    }
   }
 
   private releaseAll(): void {
