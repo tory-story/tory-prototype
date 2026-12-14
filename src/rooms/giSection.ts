@@ -548,14 +548,17 @@ const DUELS: readonly DuelData[] = [
  *   있어 대시 점프로 건너 얻었는데, 길에서 벗어난 자리라 굳이 가지 않을 것 같다고 했다.
  * - 빠른 무기(#7)는 2026-12-08에 기획 담당이 빼기로 해서 방에 놓지 않는다(PLAN 11.7). 세로 통로 왼쪽 위 방의 지붕, 그림의 22%(3700)에
  *   있었다. 무기의 값과 동작(config/weapons.ts, moves.ts)은 남겨 두어, 다시 넣으려면 아래에 { kind: 'quick', ...onGround(3700, -3238) }을 더한다.
- * - 덩굴을 끊는 무기(#9): 위층 복도 둘째 그림의 85%(13900)다.
+ * - 덩굴을 끊는 무기(#9): 위층 복도의 가운데(CUTTER_X)다. 앞쪽 절반의 덩굴과 바위를 지난 뒤 얻고, 뒤쪽 절반의 장치를 멀리서 끊어 보게 한다
+ *   (묶음 레-6, PLAN 2.10). 그 전에는 둘째 그림의 85%(13900)였다.
  */
 
 const SPRAY_STEP = PLATFORM_STEPS[1];
+/** 위층 복도(7716~14407)의 가운데. 자리값이다. */
+const CUTTER_X = 11060;
 const WEAPONS: readonly WeaponData[] = [
   { kind: 'hidden', ...at((FANG_LEDGE[0] + FANG_LEDGE[1]) / 2, FANG_LEDGE[2]) },
   { kind: 'heavy', ...at((SPRAY_STEP[0] + SPRAY_STEP[1]) / 2, SPRAY_STEP[2]) },
-  { kind: 'cutter', ...onGround(13900, UPPER_FLOOR) },
+  { kind: 'cutter', ...onGround(CUTTER_X, UPPER_FLOOR) },
 ];
 
 /**
@@ -712,7 +715,7 @@ const BOULDERS: readonly BoulderData[] = [
   ...(
     [
       ['scene-9-boulder-1', 10350, 9150],
-      ['scene-9-boulder-2', 12000, 10800],
+      ['scene-9-boulder-2', 12800, 11600],
     ] as const
   ).map(
     ([id, x, pastX]): BoulderData => ({
@@ -729,11 +732,16 @@ const BOULDERS: readonly BoulderData[] = [
 ];
 
 /**
+ * 위층 복도 뒤쪽 절반의 덩굴 장치(묶음 레-6, PLAN 2.10). 가운데에서 얻은 표창으로 덩굴을 멀리서 끊으며 간다. 자리값이다.
+ * 둘째 바위(12800)는 표창을 얻고 3.6m 더 간 자리(11600)를 넘으면 굴러와, 얻는 동안에는 오지 않는다.
+ */
+const BACK_LAUNCHERS = [13000, 13700];
+/**
  * #9의 저절로 덩굴을 쏘는 장치 둘(PLAN 2.3, 2.8, 10절 묶음 너). 기획 담당이 짚은 위층 복도 첫 그림의 42%(9060)와 92%(10750)에
  * 서서, 오른쪽으로 오는 토리 쪽(왼쪽)으로 쏜다. 덩굴은 5m를 날아가 사라진다. 첫째의 덩굴은 #9의 저장 띠(8236까지)에 닿지 않고,
  * 둘째의 덩굴은 첫째 바위를 기다리는 토리(10000 왼쪽)에게 오지 않는다. 쏘는 간격과 예고는 config의 launcher에 있다. 자리와 거리는 자리값이다.
  */
-const LAUNCHERS: readonly LauncherData[] = [9060, 10750].map((x, i) => ({
+const LAUNCHERS: readonly LauncherData[] = [9060, 10750, ...BACK_LAUNCHERS].map((x, i) => ({
   id: `scene-9-launcher-${i + 1}`,
   ...onGround(x, UPPER_FLOOR),
   direction: -1,

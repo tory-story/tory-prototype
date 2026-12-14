@@ -308,5 +308,35 @@ describe('#6~#8의 길에 더 놓은 덫과 작은 경비 몬스터(레-5)', () 
   });
 });
 
+describe('#9 위층 복도(레-6): 앞쪽 덩굴과 바위, 가운데 표창, 뒤쪽 덩굴', () => {
+  const cutter = byId(GI_SECTION.weapons?.map((weapon) => ({ ...weapon, id: weapon.kind })), 'cutter');
+  const launchers = GI_SECTION.launchers ?? [];
+  const door = byId(GI_SECTION.keyDoors, 'scene-9-door');
+  const host = byId(GI_SECTION.talkers, 'scene-10-host');
+
+  it('표창은 열쇠 문과 결투장 앞 인물 사이의 가운데쯤에 있고, 앞쪽과 뒤쪽에 덩굴 장치가 둘씩 있다', () => {
+    const middle = (door.x + host.x) / 2;
+    expect(Math.abs(cutter.x - middle)).toBeLessThan(3);
+    expect(launchers.filter(({ x }) => x < cutter.x)).toHaveLength(2);
+    expect(launchers.filter(({ x }) => x > cutter.x)).toHaveLength(2);
+    // 둘째 바위는 표창을 얻은 뒤에 굴러오기 시작한다
+    const second = byId(GI_SECTION.boulders, 'scene-9-boulder-2');
+    expect(second.trigger.pastX!).toBeGreaterThan(cutter.x + 1);
+  });
+
+  it('뒤쪽 장치의 덩굴을 표창으로 꼬리가 닿지 않는 거리에서 끊어 묶이지 않는다', () => {
+    const launcher = launchers.filter(({ x }) => x > cutter.x)[0];
+    const run = Run.on({ x: launcher.x - 3.5, y: launcher.y }, { ...AFTER_CUT, weapon: 'cutter', checkpoints: [2, 9] });
+    run.input.moveX = 0;
+    for (let i = 0; i < Math.round(8 / FIXED_DT); i += 1) {
+      // 덩굴이 날아오는 것을 보면 표창을 던진다(0.17초마다 누른다)
+      run.input.pressed.attack = run.sim.hazards.vines.length > 0 && i % 10 === 0;
+      run.step();
+    }
+    expect(run.count('vine-cut')).toBeGreaterThan(0);
+    expect(run.count('vine-bind')).toBe(0);
+  });
+});
+
 /** 다리의 바닥 높이(피그마 px) */
 const BRIDGE = 669;

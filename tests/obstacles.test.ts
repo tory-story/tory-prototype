@@ -228,8 +228,8 @@ describe('#9의 덩굴을 쏘는 장치', () => {
       expect(shots.length).toBe(expected.length);
       shots.forEach((at, k) => expect(Math.abs(at - expected[k])).toBeLessThan(FIXED_DT * 1.5));
       for (const each of windups) expect(Math.abs(each - windup)).toBeLessThan(FIXED_DT * 1.5);
-      // 쏜 횟수는 두 장치를 합친 알림 수와 같다(둘 다 #9에 있어 같은 때에 쏜다)
-      expect(run.count('launcher-shot')).toBe(expected.length * 2);
+      // 쏜 횟수는 장치를 모두 합친 알림 수와 같다(모두 #9에 있어 같은 때에 쏜다. 묶음 레-6에서 뒤쪽 절반에 둘을 더해 넷이다)
+      expect(run.count('launcher-shot')).toBe(expected.length * (GI_SECTION.launchers ?? []).length);
     }
   });
 
@@ -238,7 +238,7 @@ describe('#9의 덩굴을 쏘는 장치', () => {
     expect(sceneAt(GI_SECTION, run.sim.tori.position)?.number).not.toBe(9);
     run.wait(10);
     expect(run.events).not.toContain('launcher-shot');
-    expect(run.sim.hazards.launchers.map(({ phase }) => phase)).toEqual(['idle', 'idle']);
+    expect(run.sim.hazards.launchers.every(({ phase }) => phase === 'idle')).toBe(true);
   });
 
   it('날아온 덩굴에 맞으면 정한 시간(launcher.bindSeconds) 동안 묶이고, 꼬리 공격을 누를 때마다 빨리 풀리며, 꼬리는 그대로다', () => {
