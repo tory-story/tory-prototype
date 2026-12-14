@@ -566,6 +566,41 @@ kbd {
    선택지와 글은 기획 담당의 긴 문장이라 줄 폭을 36em으로 묶는다. */
 .finale {
   overflow-y: auto;
+  /* 엔딩 글이 한 줄씩 나타나는 간격과 한 줄이 나타나는 데 걸리는 시간(10절 8단계). 자리값이다 */
+  --ending-line-gap: 1.6s;
+  --ending-line-fade: 0.9s;
+}
+
+/* 엔딩 글(제목, 보스의 반응, 연출의 글)과 그 뒤의 단추. --line번째로 나타난다(ui/hud.ts의 showEndingText).
+   나타나기 전에는 보이지 않고 누를 수도 없다 */
+.ending-line {
+  animation: ending-line var(--ending-line-fade) ease-out calc(var(--line) * var(--ending-line-gap)) both;
+}
+
+@keyframes ending-line {
+  from {
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ending-line-still {
+  from {
+    visibility: hidden;
+    opacity: 0;
+  }
+
+  to {
+    visibility: visible;
+    opacity: 1;
+  }
 }
 
 .ending-choices {
@@ -682,6 +717,11 @@ kbd {
 
   .danger[data-stage='2'] {
     animation: none;
+  }
+
+  /* 엔딩 글은 같은 차례로 나타나되 움직이지 않는다 */
+  .ending-line {
+    animation-name: ending-line-still;
   }
 }
 
