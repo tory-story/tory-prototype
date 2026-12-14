@@ -101,8 +101,9 @@ describe('한쪽 발판', () => {
   it('기 구간의 떠 있는 판(임시 발판, 사다리, 긴 발판, 디자인 담당의 통로 발판, 받침대)은 한쪽 발판이고, 바닥과 계단은 아니다', () => {
     const terrain = GI_SECTION.terrain;
     const oneWay = terrain.filter((piece) => piece.oneWay);
-    // 큰 방 10, 임시 계단 2, 사다리 9, 통로 둘레 6, 왼쪽 위 방으로 오르는 3, 위층 왼쪽 끝 방의 5와 받침대 1
-    expect(oneWay.length).toBeGreaterThanOrEqual(30);
+    // 큰 방 13(인물이 선 두 칸, 고리의 승강장과 긴 판, 뚜껑 밑의 겹친 판 7, 독니의 곁 발판, 뚜껑), 임시 계단 2, 긴 발판 1,
+    // 세로 통로의 디자인 담당 발판 3과 임시 판 1, 위층 왼쪽 끝 방의 받침대 1. 리프트는 땅 목록에 들지 않는다(10절 5, 6단계)
+    expect(oneWay.length).toBeGreaterThanOrEqual(21);
     for (const piece of oneWay) {
       const ys = piece.points.map(({ y }) => y);
       // 떠 있는 판이라 두께가 1m를 넘지 않는다

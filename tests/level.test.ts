@@ -189,7 +189,7 @@ describe('#4 큰 방(레-3): 인물, 가시덤불, 고리, 독니의 곁 발판'
     expect(boss.y).toBeCloseTo(m(second[2]), 6);
   });
 
-  it('맨꼬리와 숨은 무기로는 덤불이 열리지 않고, 근접 강타 무기의 불로 치면 타서 고리의 첫 칸으로 건너간다', () => {
+  it('맨꼬리와 숨은 무기로는 덤불이 열리지 않고, 근접 강타 무기의 불로 치면 타서 덤불 너머의 승강장으로 건너간다', () => {
     for (const weapon of [null, 'hidden'] as const) {
       const run = onSecond({ ...AFTER_CUT, talkedTo: [boss.id], weapon });
       strike(run, 4);
@@ -199,7 +199,7 @@ describe('#4 큰 방(레-3): 인물, 가시덤불, 고리, 독니의 곁 발판'
     const run = onSecond({ ...AFTER_CUT, talkedTo: [boss.id], weapon: 'heavy' });
     strike(run, 4);
     expect(run.sim.state.wallsOpened).toEqual([THORN_4]);
-    const [left, , top] = GI_LOOP.rungs[0];
+    const [left, , top] = GI_LOOP.landing;
     run.input.moveX = 1;
     run.until(3, () => run.x >= m(second[1]) - 0.3);
     run.leap(false);
@@ -207,23 +207,34 @@ describe('#4 큰 방(레-3): 인물, 가시덤불, 고리, 독니의 곁 발판'
     expect(run.sim.tori.position.y).toBeLessThan(m(top));
   });
 
-  it('숨은 무기는 고리의 아홉째 칸에서 왼쪽 위로 한 번 뛰어 오르는 곁 발판 위에 있다', () => {
+  it('숨은 무기는 리프트 꼭대기 왼쪽의 곁 발판 위에 있어, 리프트 꼭대기의 왼쪽 끝에서 보통 점프로는 닿지 않고 대시 점프로 닿는다', () => {
     const [ledgeLeft, ledgeRight, ledgeTop] = GI_LOOP.fang;
+    const { lift } = GI_LOOP;
     expect(fang.x).toBeGreaterThan(m(ledgeLeft));
     expect(fang.x).toBeLessThan(m(ledgeRight));
-    const [left, , top] = GI_LOOP.rungs[8];
-    expect(top - ledgeTop).toBeLessThan(DEFAULTS.jump.height * 150 - 20);
-    const run = Run.on({ x: m(left) + 0.6, y: m(top) }, AFTER_CUT);
-    run.input.moveX = -1;
-    run.until(2, () => run.x <= m(left) + 0.2);
-    run.input.pressed.jump = true;
-    run.input.held.jump = true;
-    run.wait(0.35);
-    run.input.held.jump = false;
-    run.until(2, () => run.sim.tori.grounded);
-    run.input.moveX = 0;
-    expect(run.x).toBeLessThan(m(ledgeRight));
-    expect(run.sim.tori.position.y).toBeLessThan(m(ledgeTop));
+    expect(ledgeTop).toBe(lift.high);
+    // 꼭대기에 멈춘 리프트 대신 그 자리에 판을 둔다(올라서면 0.4초 뒤에 내려가 버린다)
+    const top = m(lift.high);
+    const plate: RoomData['terrain'][number] = {
+      points: [{ x: m(lift.left), y: top }, { x: m(lift.right), y: top }, { x: m(lift.right), y: top + 0.2 }, { x: m(lift.left), y: top + 0.2 }],
+      surface: 'normal',
+      oneWay: true,
+    };
+    const room: RoomData = { ...GI_SECTION, lifts: [], terrain: [...GI_SECTION.terrain, plate] };
+    for (const dash of [false, true]) {
+      const run = Run.on({ x: m(lift.left) + 1.2, y: top }, AFTER_CUT, room);
+      run.input.moveX = -1;
+      run.until(2, () => run.x <= m(lift.left) + 0.2);
+      if (dash) run.input.pressed.dash = true;
+      run.input.pressed.jump = true;
+      run.input.held.jump = true;
+      run.wait(0.35);
+      run.input.held.jump = false;
+      run.until(3, () => run.sim.tori.grounded);
+      run.input.moveX = 0;
+      const onLedge = run.x > m(ledgeLeft) && run.x < m(ledgeRight) && Math.abs(run.sim.tori.position.y + 0.5 - m(ledgeTop)) < 0.3;
+      expect({ dash, onLedge }).toEqual({ dash, onLedge: dash });
+    }
   });
 
   it('뚜껑 위는 #7의 저장 띠이고, 덫은 뚜껑 왼쪽의 계단 첫 턱 위에, 경비 몬스터 2는 뚜껑의 오른쪽에 있다', () => {

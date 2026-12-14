@@ -25,7 +25,7 @@ const HEALTH = DEFAULTS.road.health;
 const AFTER_CUT: Partial<GameState> = { rewinds: 1, lights: FULL - 1, checkpoints: [2] };
 /** 덫과 바위를 뺀 방 */
 const NO_HAZARDS: RoomData = { ...GI_SECTION, traps: [], boulders: [] };
-const SMALL = guardData('scene-4-guard-3');
+const SMALL = guardData('scene-4-guard-1');
 const BIG = guardData('scene-7-guard');
 const COUNT_SECONDS = DEFAULTS.duel.countTo * DEFAULTS.duel.countSeconds;
 

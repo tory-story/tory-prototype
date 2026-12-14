@@ -404,59 +404,60 @@ describe('경비 몬스터(묶음 거)', () => {
   });
 });
 
-describe('#4의 작은 경비 몬스터 셋(2026-12-08, 묶음 레-3에서 큰 방의 고리로 옮김)', () => {
-  /** 고리 칸 가운데 작은 경비 몬스터가 서는 칸(왼쪽 끝, 오른쪽 끝, 윗면의 피그마 px) */
-  const RUNGS = GI_LOOP.guardRungs.map((index) => {
-    const [left, right, top] = GI_LOOP.rungs[index];
-    return { rung: index + 1, left, right, top };
-  });
-  const small = RUNGS.map(({ rung }) => guardData(`scene-4-guard-${rung}`));
+describe('#4의 작은 경비 몬스터 셋(2026-12-08, 10절 6단계에서 큰 방 고리의 긴 판으로 옮김)', () => {
+  /** 셋이 서는 긴 판(왼쪽 끝, 오른쪽 끝, 윗면의 피그마 px)과 뚜껑 밑의 겹친 판이 시작하는 x */
+  const [left, right, top] = GI_LOOP.deck;
+  const chuteLeft = GI_LOOP.chute[0][0];
+  const small = GI_LOOP.guardX.map((_, i) => guardData(`scene-4-guard-${i + 1}`));
+  /** 한 몬스터만 보는 테스트는 나머지 둘을 쓰러뜨린 것으로 둔다(셋이 0.9m씩 떨어져 한 줄로 서 있다) */
+  const alone = (guard: GuardData): Partial<GameState> => ({ ...AFTER_CUT, guardsDown: small.filter(({ id }) => id !== guard.id).map(({ id }) => id) });
 
-  it('셋이 고리 칸의 먼 쪽 끝에 서서 올라오는 쪽을 본다. 방어구가 없고 장면 입구로 돌려보내지 않는다', () => {
+  it('셋이 긴 판 위에 한 줄로 서서 리프트에서 건너오는 쪽(왼쪽)을 본다. 방어구가 없고 장면 입구로 돌려보내지 않는다', () => {
     const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', AFTER_CUT);
     hold(sim, 1, () => undefined);
     for (const [i, guard] of small.entries()) {
-      const { left, right, top } = RUNGS[i];
       expect(guard.y).toBeCloseTo(m(top), 6);
       expect(sim.groundBelow(guard.x, guard.y - 0.05, 0.2)).not.toBeNull();
-      // 몸이 칸 안에 들고, 올라서는 쪽에 1.5m 넘게 남는다
+      // 몸이 판 안에 들고, 뚜껑 밑의 겹친 판 밑에는 서지 않는다
       expect(guard.x - guard.width / 2).toBeGreaterThanOrEqual(m(left));
-      expect(guard.x + guard.width / 2).toBeLessThanOrEqual(m(right));
-      const room = guard.facing > 0 ? m(right) - frontOf(guard) : frontOf(guard) - m(left);
-      expect(room).toBeGreaterThan(1.5);
-      // 왼쪽 줄의 칸에는 오른쪽 줄에서 올라오고, 오른쪽 줄의 칸에는 왼쪽 줄에서 올라온다
-      expect(guard.facing).toBe(left === GI_LOOP.rungs[0][0] ? 1 : -1);
+      expect(guard.x + guard.width / 2).toBeLessThan(m(chuteLeft));
+      expect(guard.facing).toBe(-1);
+      // 첫째 앞에는 건너온 토리가 설 자리가 1.5m 넘게 남고, 사이는 0.8m 넘게 뜬다
+      const before = i === 0 ? m(left) : small[i - 1].x + small[i - 1].width / 2;
+      expect(frontOf(guard) - before).toBeGreaterThan(i === 0 ? 1.5 : 0.8);
       expect(guard).toMatchObject({ width: 0.72, height: 1.1, blockHeight: 1.1, health: 1, armor: false });
+      expect(m(right)).toBeGreaterThan(guard.x);
       expect(guard.scene).toBeUndefined();
       expect(guardIn(sim, guard.id).armored(DEFAULTS)).toBe(false);
     }
     expect(guardIn(sim, GUARD_1.id).armored(DEFAULTS)).toBe(true);
-    // 장면 건너뛰기로 #5부터 오면 셋을 쓰러뜨리고 숨은 무기를 얻은 것으로 본다
-    expect(arrivalState(GI_SECTION, 5, FULL)?.guardsDown).toEqual(['scene-1-guard', ...small.map(({ id }) => id)]);
+    // 장면 건너뛰기로 #5부터 오면 #1의 몬스터는 쓰러뜨린 것으로 본다. 고리의 셋은 불을 얻은 뒤에 가는 길이라 #5에 올 때 쓰러뜨리지 않았을 수 있고,
+    // 그림 오른쪽 바깥(검은 자리)에 선 둘은 어느 장면에도 들지 않는다(rooms/scenes.ts의 sceneAt)
+    expect(arrivalState(GI_SECTION, 5, FULL)?.guardsDown).toContain('scene-1-guard');
     expect(arrivalState(GI_SECTION, 4, FULL)?.guardsDown).toEqual(['scene-1-guard']);
   });
 
   for (const guard of small) {
-    it(`${guard.id}: 칸의 바깥쪽 끝에 서 있으면 밀치기가 닿지 않고, 한 걸음 들어가 서 있으면 칸의 끝으로 밀려난다`, () => {
-      const edge = inFront(guard, 1.45, AFTER_CUT, NO_HAZARDS);
+    it(`${guard.id}: 1.45m 앞에 서 있으면 밀치기가 닿지 않고, 한 걸음 들어가 서 있으면 밀려나도 판에서 떨어지지 않는다`, () => {
+      const edge = inFront(guard, 1.45, alone(guard), NO_HAZARDS);
       const calm = { hits: 0, blocks: 0, shoves: 0, backs: 0 };
       hold(edge, Math.round(5 / FIXED_DT), () => count(edge, calm));
       expect(calm).toEqual({ hits: 0, blocks: 0, shoves: 0, backs: 0 });
       expect(edge.tori.position.y).toBeLessThan(guard.y);
-      const near = inFront(guard, 0.9, AFTER_CUT, NO_HAZARDS);
+      const near = inFront(guard, 0.9, alone(guard), NO_HAZARDS);
       const tally = { hits: 0, blocks: 0, shoves: 0, backs: 0 };
       hold(near, Math.round(3 / FIXED_DT), () => count(near, tally));
-      // 0.6m 밀려나 밀치기가 닿지 않는 끝에 선다. 칸에서 떨어지지 않고, 장면 입구로 돌아가지도 않는다(guard.sendBack이 켜져 있어도 장면 번호가 없다)
+      // 0.6m 밀려나 밀치기가 닿지 않는 자리에 선다. 판에서 떨어지지 않고, 장면 입구로 돌아가지도 않는다(guard.sendBack이 켜져 있어도 장면 번호가 없다)
       expect(tally).toEqual({ hits: 0, blocks: 0, shoves: 1, backs: 0 });
       expect(gap(near, guard)).toBeGreaterThan(DEFAULTS.guard.shoveReach + 0.1);
       expect(near.tori.position.y).toBeLessThan(guard.y);
-      expect(near.state.guardsDown).toEqual([]);
+      expect(near.state.guardsDown).not.toContain(guard.id);
     });
 
     it(`${guard.id}: 다가가 맨꼬리로 한 번 치면 밀치기 전에 쓰러진다`, () => {
-      const sim = inFront(guard, 1.45, AFTER_CUT, NO_HAZARDS);
+      const sim = inFront(guard, 1.45, alone(guard), NO_HAZARDS);
       expect(mash(sim, guard, 3)).toEqual({ hits: 1, blocks: 0, shoves: 0, backs: 0 });
-      expect(sim.state.guardsDown).toEqual([guard.id]);
+      expect(sim.state.guardsDown).toContain(guard.id);
       expect(guardIn(sim, guard.id).blocking).toBe(false);
     });
   }

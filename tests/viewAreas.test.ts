@@ -136,8 +136,14 @@ describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다'
   });
 
   it('큰 방의 바닥에서 뛰면 화면이 바로 위에 붙은 윗부분 그림으로 따라 올라가고, 임시 발판에 올라서면 윗부분 그림의 가로 범위와 위 끝 안에서 따라 올라간다', () => {
-    // 인물이 선 두 칸과 그림 안의 고리 12칸(묶음 레-3). 칸의 가운데에 선다
-    const rungs = [...GI_LOOP.talkRungs, ...GI_LOOP.rungs.slice(0, 12)].map(([l, r, y]) => [(l + r) / 2, y] as const);
+    // 인물이 선 두 칸, 덤불 너머의 승강장, 독니의 곁 발판, 리프트가 오르는 길(여섯 도막), 긴 판의 그림 안쪽(새 계획 7.4). 판의 가운데에 선다
+    const { lift, deck } = GI_LOOP;
+    const rungs = [
+      ...[...GI_LOOP.talkRungs, GI_LOOP.landing, GI_LOOP.fang].map(([l, r, y]) => [(l + r) / 2, y] as const),
+      [(deck[0] + 4482) / 2, deck[2]] as const,
+    ];
+    // 리프트 위(땅이 아니라 standing으로 찾지 않는다)
+    const riding = Array.from({ length: 7 }, (_, i) => ({ x: px((lift.left + lift.right) / 2), y: px(lift.low + ((lift.high - lift.low) * i) / 6) - LIFT }));
     for (const facing of [1, -1] as const) {
       // 윗부분 그림(1426~4482, -2058~-268)은 복도 그림(위 끝 -268) 바로 위에 붙어 있다. 바닥에서 뛰면 화면이 복도 그림의 위 끝을 넘어
       // 윗부분의 아래쪽을 비춘다. 발판 밑(2640)과 발판 옆(2400, 3000)에서는 화면의 가로가 윗부분 그림 안이라 그림 없는 자리가 들어오지 않는다
@@ -147,8 +153,8 @@ describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다'
         expect(left(view), `바닥 x ${x}`).toBeGreaterThanOrEqual(px(1426) - 1e-9);
         expect(right(view), `바닥 x ${x}`).toBeLessThanOrEqual(px(4482) + 1e-9);
       }
-      for (const [x, y] of rungs) {
-        const torso = standing(x, y);
+      for (const torso of [...rungs.map(([x, y]) => standing(x, y)), ...riding]) {
+        const y = Math.round((torso.y + LIFT) * 150);
         const view = restView(torso, facing);
         // 화면이 토리를 따라 올라가고, 윗부분의 왼쪽 바깥(1426보다 왼쪽)과 오른쪽 바깥(4482보다 오른쪽)을 비추지 않는다
         // 고리의 위쪽 칸에서는 화면의 위 끝이 윗부분의 위 끝(-2058)에 닿아 더 따라 올라가지 않는다
