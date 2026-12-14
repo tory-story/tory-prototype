@@ -243,6 +243,11 @@ export class Hazards {
   private cutElapsed = 0;
   /** 깔린 뒤 심판이 센 시간(hazard.firstCutCounted를 켰을 때만) */
   private countElapsed = 0;
+  /**
+   * 세상이 흐르는 빠르기(1이면 그대로). 위기에 세상이 느려지면 Simulation이 스텝마다 넣는다(cut.crisisSlow).
+   * 심판 카운트와 연타 게이지는 이것으로 나눠 실제 시간으로 센다.
+   */
+  pace = 1;
   /** 심판이 다 세도록 자르지 않아 탈락했는지 */
   lost = false;
   /** 길의 체력이 다 깎여 쓰러져 있는지(road.health, PLAN 2.3). 심판이 세는 동안 연타하면 게이지가 차서 꼬리를 자른다. */
@@ -602,7 +607,7 @@ export class Hazards {
     if (this.lost) return false;
     const { hazard, duel } = this.config;
     if (this.counted) {
-      this.countElapsed += FIXED_DT;
+      this.countElapsed += FIXED_DT / this.pace;
       const { countSeconds, countTo } = duel;
       if (this.countElapsed + 1e-9 >= countTo * countSeconds) {
         this.lost = true;
@@ -611,7 +616,7 @@ export class Hazards {
     }
     // 첫 절단(묶였을 때와 그 바위에 깔렸을 때)은 바위가 닿기 전에 다 채울 수 있게 한 번에 차는 양이 따로 있다
     const first = this.collapsed ? false : this.pinnedBy ? this.pinnedBy.first : true;
-    const full = this.gauge.step(input, this.config, canCut, first ? hazard.firstCutPerInput : duel.strugglePerInput);
+    const full = this.gauge.step(input, this.config, canCut, first ? hazard.firstCutPerInput : duel.strugglePerInput, FIXED_DT / this.pace);
     if (this.gauge.pulses > 0) {
       tori.struggle(this.gauge.count % 2 === 0 ? 1 : -1);
       this.emit('struggle');

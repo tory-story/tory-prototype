@@ -96,14 +96,18 @@ export class RewindSequence {
 
 // ---- 화면 연출의 시간표 ----
 
-/** 회귀 연출이 화면에 그릴 것. darkness는 화면 전체를 덮는 검은 정도(0~1), eyes는 눈을 뜬 정도(0이면 감았고 1이면 눈꺼풀이 없다). */
+/**
+ * 회귀 연출이 화면에 그릴 것. darkness는 화면 전체를 덮는 검은 정도(0~1), eyes는 눈을 뜬 정도(0이면 감았고 1이면 눈꺼풀이 없다),
+ * iris는 토리를 가운데로 동그랗게 열린 정도(1이면 화면이 다 보이고 0이면 다 닫혀 깜깜하다)다.
+ */
 export interface Blackout {
   darkness: number;
   eyes: number;
+  iris: number;
 }
 
 /** 연출이 없을 때 */
-export const CLEAR: Blackout = { darkness: 0, eyes: 1 };
+export const CLEAR: Blackout = { darkness: 0, eyes: 1, iris: 1 };
 
 /** 연출의 시간 설정(config.cut에서 쓰는 것만) */
 export interface BlackoutTiming {
@@ -124,6 +128,16 @@ export function fadeDarkness(elapsed: number, timing: BlackoutTiming): number {
   const span = timing.rewindSeconds - start;
   if (span <= 1e-9) return 0;
   return smoothstep((elapsed - start) / span);
+}
+
+/**
+ * 자르고 나서 elapsed초 뒤 화면이 토리 쪽으로 열린 정도(10절 3단계). irisSeconds 동안 1에서 0으로 닫히고, 그 뒤로는 깜깜하다(darkness 1).
+ * 처음에는 천천히, 끝에서 빨리 닫힌다(가속). irisSeconds가 0이면 쓰지 않고 fadeDarkness로 어두워진다.
+ */
+export function irisBlackout(elapsed: number, irisSeconds: number): Blackout {
+  const t = Math.min(1, Math.max(0, elapsed / Math.max(irisSeconds, 1e-6)));
+  if (t >= 1) return { darkness: 1, eyes: 1, iris: 0 };
+  return { darkness: 0, eyes: 1, iris: 1 - t * t * (2 - t) };
 }
 
 /** 회귀한 뒤 눈을 다 뜰 때까지(초). 그동안 조작을 막는다. */

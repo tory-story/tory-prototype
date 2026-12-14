@@ -121,13 +121,14 @@ describe('움직임 프레임', () => {
     expect(clock.index(0)).toBe(0);
   });
 
-  it('걷기, 서 있기, 공중은 프레임으로, 공격과 쓰러짐과 깔림은 코드로 그린다. 꼬리를 세 번까지 잘라도 프레임으로 그린다', () => {
+  it('걷기, 서 있기, 공중, 쓰러짐, 깔림은 프레임으로, 공격은 코드로 그린다. 꼬리를 세 번까지 잘라도 프레임으로 그린다', () => {
+    // 쓰러짐과 깔림은 2026-12-14부터 버둥거리는 코드 그림 대신 프레임으로 그린다(10절 3단계)
     const { frames } = DEFAULTS;
     const drawn = MOTIONS.filter((motion) => drawsFrame(frames, motion, FULL_TAIL));
-    expect(drawn).toEqual(['walk', 'idle', 'air']);
+    expect([...drawn].sort()).toEqual(['air', 'downed', 'idle', 'pinned', 'walk']);
     // 자른 뒤에는 프레임에서 그 횟수의 세로선(frames.cutX1~3) 왼쪽 꼬리를 지워 그린다(2026-12-04)
     for (const cuts of [1, 2, 3]) {
-      expect(MOTIONS.filter((motion) => drawsFrame(frames, motion, { manualTail: false, cuts })), String(cuts)).toEqual(['walk', 'idle', 'air']);
+      expect(MOTIONS.filter((motion) => drawsFrame(frames, motion, { manualTail: false, cuts })), String(cuts)).toEqual(drawn);
     }
     // 자르는 자리가 없는 횟수(설정에서 구간을 늘렸을 때)는 코드로 그린다
     expect(MOTIONS.filter((motion) => drawsFrame(frames, motion, { manualTail: false, cuts: 4 }))).toEqual([]);

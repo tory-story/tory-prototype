@@ -414,7 +414,7 @@ describe('회귀 연출: 암전과 눈 뜨기', () => {
     run.seconds(FIXED_DT);
     expect(run.sim.rewinding).toBe(false);
     expect(run.sim.waking).toBe(true);
-    expect(run.sim.blackout).toEqual({ darkness: 0, eyes: 0 });
+    expect(run.sim.blackout).toEqual({ darkness: 0, eyes: 0, iris: 1 });
     expect(run.sim.dialogue).toBeNull();
 
     const x = run.x;

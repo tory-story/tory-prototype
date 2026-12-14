@@ -17,7 +17,7 @@ import { restoreCheckpoint, takeCheckpoint } from '../state/checkpoints';
 import type { Checkpoint } from '../state/checkpoints';
 import { createGameState } from '../state/gameState';
 import type { GameState } from '../state/gameState';
-import { canCut, CLEAR, eyeOpening, fadeDarkness, fillGauge, rewindState, RewindSequence, spendLight, wakeTotal } from '../state/rewind';
+import { canCut, CLEAR, eyeOpening, fadeDarkness, fillGauge, irisBlackout, rewindState, RewindSequence, spendLight, wakeTotal } from '../state/rewind';
 import type { Blackout } from '../state/rewind';
 import { Tori } from '../tori/body';
 import type { TailController } from '../tori/controllers/aim';
@@ -141,6 +141,8 @@ export class Simulation {
   private readonly moveCues = new MoveCues();
   /** 회귀한 뒤 눈을 뜨는 동안 지난 시간(초). 눈을 다 떴으면 null이다. */
   private wakeElapsed: number | null = null;
+  /** 위기에 들어선 정도(0~1). 실제 시간으로 cut.crisisEaseSeconds에 걸쳐 오르내린다. 세상이 느려지는 정도와 비네트가 따른다. */
+  private perilLevel = 0;
   private readonly events: SimEvent[] = [];
   /** 회귀로 돌아갈 수 있게 들어가 본 방을 번호로 기억한다. 테스트용 방은 ROOMS에 없다. */
   private readonly knownRooms = new Map<number, RoomData>();
@@ -313,8 +315,12 @@ export class Simulation {
   /** 회귀 연출이 화면에 그릴 것. 자른 뒤 어두워지고, 회귀한 뒤 깜깜한 채 있다가 눈을 꿈뻑이며 뜬다(PLAN 7.4). */
   get blackout(): Blackout {
     const { cut } = this.config;
-    if (this.sequence.active) return { darkness: fadeDarkness(this.sequence.seconds, cut), eyes: 1 };
-    if (this.wakeElapsed !== null) return { darkness: 0, eyes: eyeOpening(this.wakeElapsed, cut) };
+    if (this.sequence.active) {
+      // 자른 뒤 화면이 토리를 가운데로 동그랗게 모이며 깜깜해진다(10절 3단계). irisSeconds가 0이면 예전처럼 화면 전체가 어두워진다
+      if (cut.irisSeconds > 0) return irisBlackout(this.sequence.seconds, cut.irisSeconds);
+      return { darkness: fadeDarkness(this.sequence.seconds, cut), eyes: 1, iris: 1 };
+    }
+    if (this.wakeElapsed !== null) return { darkness: 0, eyes: eyeOpening(this.wakeElapsed, cut), iris: 1 };
     // 바위에 맞거나 구덩이에 빠져 다시 설 때는 어둡게 하지 않는다. 어두워졌다가 눈을 뜨는 화면은 회귀에만 쓴다(새 계획 6.1).
     return CLEAR;
   }
@@ -395,6 +401,7 @@ export class Simulation {
   /** 처음부터(R). 방을 처음 배치로 다시 만들고 상태와 체크포인트도 새 판으로 돌린다(PLAN 7.10). */
   reset(): void {
     this.sequence.stop();
+    this.perilLevel = 0;
     this.fullSections = this.config.tail.sections;
     this.state = createGameState({ lights: this.fullSections, room: this.roomData.number });
     this.checkpoint = takeCheckpoint(this.state);
@@ -439,9 +446,54 @@ export class Simulation {
     return this.events.splice(0);
   }
 
-  /** 프레임 시간만큼 진행한다 */
+  /**
+   * 프레임 시간만큼 진행한다. 위기에는 세상이 느려져(cut.crisisSlow) 그만큼 적게 진행한다(10절 3단계).
+   * 느려지는 정도는 실제 시간으로 cut.crisisEaseSeconds에 걸쳐 바뀐다.
+   */
   advance(frameSeconds: number, input: InputState): void {
-    this.stepper.advance(frameSeconds, this.config.physics.maxStepsPerFrame, () => this.step(input));
+    const { crisisEaseSeconds } = this.config.cut;
+    const target = this.peril ? 1 : 0;
+    const change = crisisEaseSeconds > 1e-6 ? Math.max(0, frameSeconds) / crisisEaseSeconds : 1;
+    this.perilLevel += Math.max(-change, Math.min(change, target - this.perilLevel));
+    this.stepper.advance(frameSeconds * this.timeScale, this.config.physics.maxStepsPerFrame, () => this.step(input));
+  }
+
+  /**
+   * 위기인지(10절 3단계). 결투에서 쓰러져 있거나, 길에서 쓰러졌거나 바위에 깔렸거나, #2의 첫 절단에 묶여 자를 수 있을 때다.
+   * 자른 뒤에는 위기가 아니다.
+   */
+  get peril(): boolean {
+    if (this.sequence.active || this.waking) return false;
+    return this.room.hazards.mashing || this.room.duels.some((duel) => duel.mashing);
+  }
+
+  /**
+   * 토리의 꼬리 가시에 켜 보일 불빛 수. 불빛은 자르는 순간 꺼지지만(spendLight), 화면이 깜깜해진 뒤 왼쪽 위 꼬리 그림에서 꺼지는 것을
+   * 보여 주므로 회귀하기 전까지는 하나 더 켜 둔다(10절 3단계).
+   */
+  get shownLights(): number {
+    return this.state.lights + (this.sequence.active ? 1 : 0);
+  }
+
+  /** 세상이 흐르는 빠르기(1이면 그대로). 위기에 들어선 정도만큼 cut.crisisSlow에 다가간다. */
+  get timeScale(): number {
+    const slow = Math.min(1, Math.max(0.05, this.config.cut.crisisSlow));
+    return 1 + (slow - 1) * this.perilLevel;
+  }
+
+  /** 화면 가장자리를 덮는 검은 비네트의 짙기(0~1). 위기에 들어선 정도에 cut.vignette를 곱한다. */
+  get vignette(): number {
+    return this.perilLevel * Math.min(1, Math.max(0, this.config.cut.vignette));
+  }
+
+  /**
+   * 자르고 나서 지난 시간(초)과 화면이 다 닫히는 때(cut.irisSeconds). 왼쪽 위 꼬리 그림이 깜깜해진 뒤에 꼬리가 끊기며 불빛 하나가 꺼진다.
+   * 자르고 나서 회귀하기 전이 아니면 null이다.
+   */
+  get tailCut(): { seconds: number; darkAt: number } | null {
+    if (!this.sequence.active) return null;
+    const { irisSeconds, rewindSeconds, fadeSeconds } = this.config.cut;
+    return { seconds: this.sequence.seconds, darkAt: irisSeconds > 0 ? irisSeconds : Math.max(0, rewindSeconds - fadeSeconds) };
   }
 
   /** 고정 스텝 한 번 */
@@ -452,6 +504,10 @@ export class Simulation {
       return;
     }
     this.holdCutKey(input);
+    // 위기에 세상이 느려져도 심판 카운트와 연타 게이지는 실제 시간으로 센다
+    const pace = this.timeScale;
+    this.room.hazards.pace = pace;
+    for (const duel of this.room.duels) duel.pace = pace;
     this.handleTalk(input);
     this.stepDuels(input);
     if (!this.sequence.active && !this.waking) {

@@ -198,6 +198,10 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
   cut: {
     holdSeconds: number;
     rewindSeconds: number;
+    irisSeconds: number;
+    crisisSlow: number;
+    crisisEaseSeconds: number;
+    vignette: number;
     fadeSeconds: number;
     darkSeconds: number;
     wakeSeconds: number;
@@ -227,6 +231,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     struggleKeys: boolean;
     struggleMouse: boolean;
     struggleOneKey: boolean;
+    struggleHoldSeconds: number;
     strugglePerInput: number;
     struggleDecay: number;
     struggleGraceSeconds: number;
@@ -697,6 +702,13 @@ export const DEFAULTS: GameConfig = {
   cut: {
     holdSeconds: 1, // 디버그 키 Q를 이만큼 누르고 있으면 자른다(PLAN 7.10)
     rewindSeconds: 2, // 불빛이 꺼진 뒤 회귀할 때까지(PLAN 6.2, 옛 계획 7.4)
+    // 꼬리 자르기 연출(10절 3단계, 2026-12-14 개발 담당 결정). 쓰러졌거나 깔렸거나 #2의 첫 절단에 묶인 위기에는 세상이 느려지고
+    // 화면 가장자리에 검은 비네트가 걸린다. 자르면 화면이 토리를 가운데로 동그랗게 모이며 깜깜해지고, 깜깜한 동안 왼쪽 위 꼬리 그림의
+    // 꼬리가 끊기며 불빛 하나가 꺼진다. 그 뒤 예전처럼 눈을 뜬다. 값은 모두 자리값이다.
+    irisSeconds: 0.55, // 자른 뒤 화면이 토리 쪽으로 동그랗게 모여 깜깜해질 때까지. 0이면 예전처럼 화면 전체가 어두워진다(fadeSeconds)
+    crisisSlow: 0.45, // 위기 동안 세상이 흐르는 빠르기(1이면 그대로). 심판 카운트와 E 누르기는 느려지지 않는다
+    crisisEaseSeconds: 0.3, // 위기에 들어서거나 벗어날 때 느려지고 돌아오는 데 걸리는 시간
+    vignette: 0.85, // 위기 동안 화면 가장자리를 덮는 검은 정도(0이면 없음)
     // 회귀 연출(2026-12-04 사용자 요청). 불빛이 꺼지고 나서 화면이 어두워지고, 깜깜한 동안 마지막 저장 지점으로 돌아간 뒤
     // 눈을 꿈뻑이며 뜬다. 눈을 다 뜰 때까지 조작을 막는다. 시간과 횟수는 자리값이다.
     fadeSeconds: 0.6, // 회귀하기 이만큼 전부터 어두워진다
@@ -735,6 +747,8 @@ export const DEFAULTS: GameConfig = {
     // E 키 하나를 연타해 버둥거린다. 정리의 #2에 "꼬리 부분에 E 연타 UI"로 적혀 있다(PLAN 2.2). 2026-12-08까지는 꺼 두고 좌우 키를
     // 번갈아 누르게 했는데, 정리와 다르다는 사용자 지적으로 켰다(known-issues 95번). 끄면 좌우 키를 번갈아 누른다.
     struggleOneKey: true,
+    // E를 이만큼 누르고 있으면 게이지가 다 찬다(10절 3단계의 "E를 짧게 꾹 눌러 자르기", 2026-12-14). 연타도 그대로 찬다. 0이면 연타만 받는다. 자리값이다
+    struggleHoldSeconds: 0.7,
     strugglePerInput: 0.08, // 한 번 버둥거릴 때 차는 게이지(가득 차면 1). 13번이면 찬다
     struggleDecay: 0.2, // 가만히 있으면 1초에 주는 게이지
     struggleGraceSeconds: 0.4, // 버둥거린 뒤 게이지가 줄기 시작할 때까지
@@ -1045,8 +1059,10 @@ export const DEFAULTS: GameConfig = {
     idle: true, // 서 있기. 그림이 아직 없어, 마지막에 보인 걷기 프레임에서 멈춘다
     air: true, // 점프와 떨어짐. 그림이 아직 없어, 마지막에 보인 걷기 프레임에서 멈춘다
     attack: false, // 공격처럼 꼬리가 일하는 동안. 1타는 아래 attack1이 정하고, 그림이 없는 2타와 무기의 동작, 자른 꼬리의 1타는 코드로 그린다. 켜면 걷기 프레임에 멈춘 채로 친다
-    downed: false, // 결투에서 쓰러진 모습과 버둥거림. 그림이 없어 코드로 그린다
-    pinned: false, // 구조물에 깔린 모습. 그림이 없어 코드로 그린다
+    // 쓰러진 모습과 깔린 모습. 그림이 아직 없어 마지막에 보인 걷기 프레임에 멈춘다. 코드로 그린 몸이 버둥거리는 모습은 2026-12-14에
+    // 개발 담당이 없앴다(10절 3단계). 위기는 느려지는 세상과 비네트가 알린다. 끄면 예전처럼 코드로 그린다
+    downed: true,
+    pinned: true,
     // 꼬리를 자른 뒤에도 프레임으로 그린다. 그림의 꼬리는 자르지 않은 길이라서, 자른 횟수의 세로선(아래 cutX1~3)에서 꼬리를 끊고
     // 꼬리 끝 쪽을 지운 그림을 쓴다(src/view/frameCut.ts). 가시가 구간과 함께 하나씩 떨어진다. 끄면 예전처럼 자른 뒤에는 코드로 그린다.
     // 2026-12-04에 켰다. 전에는 첫 절단 뒤로 게임이 끝날 때까지 디자인 담당의 그림이 보이지 않았다
@@ -1284,6 +1300,10 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'fang.push': { label: '문 상대 밀어내기 (꼬리 최대의 배)', min: 0, max: 2, step: 0.05 },
   'cut.holdSeconds': { label: 'Q 길게 눌러 자르는 시간 (초)', min: 0.1, max: 3, step: 0.1 },
   'cut.rewindSeconds': { label: '자른 뒤 회귀까지 (초)', min: 0.2, max: 5, step: 0.1 },
+  'cut.irisSeconds': { label: '자른 뒤 동그란 암전 (초)', min: 0, max: 2, step: 0.05 },
+  'cut.crisisSlow': { label: '위기 때 세상이 흐르는 빠르기', min: 0.1, max: 1, step: 0.05 },
+  'cut.crisisEaseSeconds': { label: '위기 때 느려지는 시간 (초)', min: 0, max: 1, step: 0.05 },
+  'cut.vignette': { label: '위기 때 화면 가장자리 어둡기', min: 0, max: 1, step: 0.05 },
   'cut.fadeSeconds': { label: '회귀 전 어두워지는 시간 (초)', min: 0, max: 3, step: 0.05 },
   'cut.darkSeconds': { label: '회귀 뒤 깜깜한 시간 (초)', min: 0, max: 3, step: 0.05 },
   'cut.wakeSeconds': { label: '눈 다 뜰 때까지 (초)', min: 0, max: 5, step: 0.1 },
@@ -1309,6 +1329,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'duel.struggleKeys': { label: '좌우 키 번갈아 버둥거리기' },
   'duel.struggleMouse': { label: '마우스 흔들어 버둥거리기' },
   'duel.struggleOneKey': { label: 'E 연타로 버둥거리기' },
+  'duel.struggleHoldSeconds': { label: 'E 꾹 눌러 자르는 시간 (초)', min: 0, max: 3, step: 0.05 },
   'duel.strugglePerInput': { label: '한 번 누를 때 차는 게이지', min: 0.01, max: 0.5, step: 0.01 },
   'duel.struggleDecay': { label: '가만히 있으면 1초에 주는 게이지', min: 0, max: 2, step: 0.05 },
   'duel.struggleGraceSeconds': { label: '게이지가 줄기 시작할 때까지 (초)', min: 0, max: 2, step: 0.05 },

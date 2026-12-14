@@ -115,6 +115,59 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
     });
   }
 
+  it('E를 짧게 꾹 누르고 있으면(duel.struggleHoldSeconds) 연타하지 않아도 꼬리 불빛 하나를 쓰고 회귀한다(10절 3단계)', () => {
+    const run = knockedDown('B');
+    const hold = DEFAULTS.duel.struggleHoldSeconds;
+    expect(hold).toBeGreaterThan(0);
+    run.input.held.interact = true;
+    run.seconds(hold * 0.8);
+    expect(run.sim.rewinding).toBe(false);
+    run.until(() => run.sim.rewinding, hold * 0.4);
+    expect(run.sim.rewinding).toBe(true);
+    expect(run.sim.state.lights).toBe(DEFAULTS.tail.sections - 1);
+    // 깜깜해질 때까지는 토리의 꼬리 가시에 꺼진 불빛도 켜 보인다
+    expect(run.sim.shownLights).toBe(DEFAULTS.tail.sections);
+  });
+
+  it('쓰러지면 세상이 느려지고 비네트가 걸리지만 심판 카운트는 실제 시간으로 세고, 자르면 화면이 토리 쪽으로 동그랗게 닫힌다(10절 3단계)', () => {
+    const run = knockedDown('B');
+    const { cut, duel } = DEFAULTS;
+    const frame = 1 / 60;
+    const advance = (seconds: number): void => {
+      for (let i = 0; i < Math.round(seconds / frame); i += 1) {
+        run.sim.advance(frame, run.input);
+        run.events.push(...run.sim.drainEvents());
+      }
+    };
+    expect(run.sim.peril).toBe(true);
+    advance(2.5);
+    expect(run.sim.timeScale).toBeCloseTo(cut.crisisSlow, 5);
+    expect(run.sim.vignette).toBeCloseTo(cut.vignette, 5);
+    // 실제 2.5초가 지났으니 심판은 3을 센다
+    expect(run.duel.count).toBe(Math.floor(2.5 / duel.countSeconds) + 1);
+
+    run.input.held.interact = true;
+    for (let i = 0; i < 200 && !run.sim.rewinding; i += 1) advance(frame);
+    run.input.held.interact = false;
+    expect(run.sim.rewinding).toBe(true);
+    expect(run.sim.peril).toBe(false);
+    expect(run.sim.blackout.iris).toBeGreaterThan(0.9);
+    expect(run.sim.tailCut).toMatchObject({ darkAt: cut.irisSeconds });
+    // 닫히는 동안 구멍은 줄기만 하고, cut.irisSeconds가 지나면 깜깜하다
+    let last = run.sim.blackout.iris;
+    while ((run.sim.tailCut?.seconds ?? Infinity) < cut.irisSeconds - 0.02) {
+      run.seconds(FIXED_DT);
+      expect(run.sim.blackout.iris).toBeLessThanOrEqual(last);
+      last = run.sim.blackout.iris;
+    }
+    run.seconds(0.05);
+    expect(run.sim.blackout).toMatchObject({ darkness: 1, iris: 0 });
+    // 위기를 벗어나면 cut.crisisEaseSeconds 안에 세상이 제 빠르기로 돌아오고 비네트가 걷힌다
+    advance(cut.crisisEaseSeconds + 0.05);
+    expect(run.sim.timeScale).toBe(1);
+    expect(run.sim.vignette).toBe(0);
+  });
+
   it('쓰러진 채 E를 연타해도 옆의 인물에게 말을 걸지 않고, 좌우 키로는 게이지가 차지 않는다', () => {
     const run = knockedDown('B');
     run.seconds(1, alternateKeys(run));

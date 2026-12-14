@@ -95,6 +95,8 @@ export class Duel {
   phase: DuelPhase = 'waiting';
   /** 지금 단계에 들어온 뒤 지난 시간 */
   elapsed = 0;
+  /** 세상이 흐르는 빠르기(1이면 그대로). 위기에 세상이 느려지면 Simulation이 스텝마다 넣는다(cut.crisisSlow, sim/hazards.ts의 pace와 같다). */
+  pace = 1;
   readonly toriMaxHealth: number;
   toriHealth: number;
   /** 맞은 토리의 이동과 꼬리 입력이 먹지 않는 남은 시간 */
@@ -297,7 +299,8 @@ export class Duel {
   beforeStep(tori: Tori, input: InputState, canCut: boolean, talking = false): boolean {
     const { duel } = this.config;
     this.canCut = canCut;
-    this.elapsed += FIXED_DT;
+    // 쓰러져 있는 동안의 심판 카운트는 위기에 세상이 느려져도 실제 시간으로 센다(pace)
+    this.elapsed += this.phase === 'downed' ? FIXED_DT / this.pace : FIXED_DT;
     this.stagger = Math.max(0, this.stagger - FIXED_DT);
     this.invulnerable = Math.max(0, this.invulnerable - FIXED_DT);
     let full = false;
@@ -526,7 +529,7 @@ export class Duel {
   /** 쓰러져 있거나 깔려 있을 때. 버둥거리면 게이지가 차고, 심판이 다 세면 탈락이다. 게이지가 다 찬 스텝에 true를 준다. */
   private stepDowned(tori: Tori, input: InputState, canCut: boolean): boolean {
     const { duel, scripted } = this.config;
-    const full = this.gauge.step(input, this.config, canCut && !this.retrying);
+    const full = this.gauge.step(input, this.config, canCut && !this.retrying, duel.strugglePerInput, FIXED_DT / this.pace);
     if (this.gauge.pulses > 0) {
       tori.struggle(this.gauge.count % 2 === 0 ? 1 : -1);
       this.emit('struggle');
