@@ -103,7 +103,7 @@ export class Room {
         return duel ? [duel.addEvent(event)] : [];
       });
     this.keys = new Keys(physics, data.keys ?? [], data.keyDoors ?? [], emit);
-    this.lifts = new Lifts(physics, data.lifts ?? []);
+    this.lifts = new Lifts(physics, data.lifts ?? [], this.duels);
     this.guards = new Guards(physics, data.guards ?? [], state, emit);
     this.hazards = new Hazards(data, config, state.rewinds, emit);
     this.breakables = new Breakables(physics, data, state, emit);

@@ -28,8 +28,8 @@ export interface TerrainData {
    */
   look?: 'picture' | 'temporary' | 'black' | 'grate';
   /**
-   * 이 결투(DuelData.id)가 시작되면 사라졌다가 이기면 다시 생기는 땅. #8의 임시 발판 5개가 이렇다(PLAN 2.1의 첫 전투).
-   * 이긴 결투는 방에 만들지 않으므로 늘 있다.
+   * 이 결투(DuelData.id)가 시작되면 사라졌다가 이기면 다시 생기는 땅. 이긴 결투는 방에 만들지 않으므로 늘 있다.
+   * #8의 임시 발판 5개가 이랬는데, 10절 6단계에서 리프트(LiftData.duel)로 바꿔 지금은 쓰는 방이 없다.
    */
   vanishWith?: string;
   /**
@@ -255,6 +255,11 @@ export interface LiftData {
   ropeTop: number;
   /** 방을 만들 때 판이 있는 쪽 */
   start: 'low' | 'high';
+  /**
+   * 이 결투(DuelData.id)가 시작되면 리프트가 위 끝(high)으로 올라가 싸우는 동안 붙들려 있고, 이기면 아래 끝(low)으로 내려온다(새 계획 7.3과 7.4의 #8).
+   * 올라가는 동안은 토리를 싣지 않고 밑에서 뚫고 올라서지도 못한다. 이긴 결투는 방에 만들지 않으므로 그때는 여느 리프트다.
+   */
+  duel?: string;
 }
 
 /**

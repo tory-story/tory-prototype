@@ -7,6 +7,13 @@ import type { PhysicsWorld } from '../physics/world';
 import type { LiftData } from '../rooms/rooms';
 import type { Tori } from '../tori/body';
 
+/** 리프트를 붙드는 결투(sim/duel.ts의 Duel). 결투 중인지와 이겼는지만 본다. */
+export interface LiftHolder {
+  readonly data: { readonly id: string };
+  readonly active: boolean;
+  readonly phase: string;
+}
+
 /** 발이 판 윗면에서 이만큼(m) 안에 있으면 판 위에 선 것으로 본다. 내려앉는 스텝의 셈 오차를 받는다. */
 const STAND_SLACK = 0.06;
 /** 내려가는 판에서 발이 판 윗면보다 이만큼(m) 아래까지는 판 위에 선 것으로 본다. 판에 실려 내려가는 몸은 윗면에 붙어 있다. */
@@ -21,6 +28,9 @@ const EDGE_SLACK = 0.1;
  * 움직임: 멈춘 끝에서 토리가 새로 올라서면 lift.departSeconds 뒤에 반대쪽 끝으로 간다. 리프트가 없는 쪽 끝의 승강장(판과 같은 높이,
  * 판의 양 끝에서 lift.callReach 안)에 토리가 서면 그쪽으로 온다. 끝에 닿은 채 토리가 위에 남아 있으면 다시 떠나지 않고, 내렸다가 다시 올라서야 떠난다.
  * 부른 리프트가 승강장에 선 토리 밑으로 와서 멈추면 그때 올라선 것으로 쳐서 곧 떠난다. 가는 동안 토리가 뛰어내려도 끝까지 간다.
+ *
+ * 결투에 묶인 리프트(LiftData.duel, #8)는 결투가 시작되면 위 끝으로 올라가 싸우는 동안 그 자리에 붙들린다. 올라가는 동안은 판이 단단하지 않아
+ * 토리가 올라타 싸움을 빠져나가지 못한다. 이기면 아래 끝으로 내려오고, 그 밑에 서 있던 토리는 내렸다가 다시 올라서야 태워 간다.
  */
 export class Lift {
   readonly data: LiftData;
@@ -39,9 +49,16 @@ export class Lift {
   private wasRiding = false;
   /** 토리가 올라선 뒤 떠날 때까지 남은 시간. 기다리는 중이 아니면 null이다. */
   private wait: number | null = null;
+  /** 리프트를 붙드는 결투. 없거나 이미 이겼으면 null이다. */
+  private readonly holder: LiftHolder | null;
+  /** 결투가 리프트를 붙들고 있는지 */
+  private held = false;
+  /** 이겨서 내려가는 중인지. 닿았을 때 밑에 선 토리를 올라선 것으로 치지 않는다. */
+  private released = false;
 
-  constructor(physics: PhysicsWorld, data: LiftData) {
+  constructor(physics: PhysicsWorld, data: LiftData, holders: readonly LiftHolder[] = []) {
     this.data = data;
+    this.holder = (data.duel && holders.find((each) => each.data.id === data.duel)) || null;
     this.world = physics.raw;
     this.at = data.start;
     this.y = data[data.start];
@@ -94,7 +111,11 @@ export class Lift {
     const riding = this.riding(tori);
     const boarded = riding && !this.wasRiding;
     this.wasRiding = riding;
-    if (this.target === null && !still) {
+    const held = this.hold();
+    if (held) {
+      this.wait = null;
+      if (this.target !== null || this.at !== 'high') this.target = 'high';
+    } else if (this.target === null && !still) {
       if (boarded) this.wait = lift.departSeconds;
       if (!riding) this.wait = null;
       const other = this.at === 'low' ? 'high' : 'low';
@@ -127,11 +148,30 @@ export class Lift {
       this.at = this.target;
       this.target = null;
       this.velocity = 0;
+      if (this.released) {
+        this.released = false;
+        this.wasRiding = true;
+      }
     }
     const dy = this.y - before;
     this.body.setTranslation({ x: (this.data.left + this.data.right) / 2, y: this.y + this.data.thickness / 2 }, false);
     markOneWay(this.world, this.collider, this.y);
-    if (riding) tori.carry(dy);
+    // 결투가 붙들어 올리는 동안은 단단하지 않다. 위 끝에 닿으면 다시 단단해진다(바닥에서 닿지 않는 높이다).
+    this.collider.setEnabled(!(held && this.target !== null));
+    if (riding && !held) tori.carry(dy);
+  }
+
+  /** 결투가 리프트를 붙들고 있는지 정한다. 결투가 시작되면 붙들고, 이기면 놓아 아래 끝으로 보낸다. */
+  private hold(): boolean {
+    const fight = this.holder;
+    if (!fight) return false;
+    if (fight.active) this.held = true;
+    else if (this.held && fight.phase === 'won') {
+      this.held = false;
+      this.released = true;
+      this.target = 'low';
+    }
+    return this.held;
   }
 }
 
@@ -144,8 +184,9 @@ function feet(tori: Tori): number {
 export class Lifts {
   readonly items: readonly Lift[];
 
-  constructor(physics: PhysicsWorld, data: readonly LiftData[]) {
-    this.items = data.map((each) => new Lift(physics, each));
+  /** holders는 방의 결투들이다. 결투에 묶인 리프트(LiftData.duel)가 제 결투를 찾는다. */
+  constructor(physics: PhysicsWorld, data: readonly LiftData[], holders: readonly LiftHolder[] = []) {
+    this.items = data.map((each) => new Lift(physics, each, holders));
   }
 
   /** 토리의 스텝 뒤, 물리 스텝 전에 부른다 */
