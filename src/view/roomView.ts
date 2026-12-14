@@ -104,6 +104,7 @@ export class RoomView {
       drawTalkers(scene, sim.talkers.map(({ data }) => data)),
       drawNpcs(scene, sim.npcs),
       drawDecor(scene, roomData.decor, look),
+      drawPits(scene, roomData),
     ];
     this.boxes = sim.objects.map(({ width, height, data }, i) => {
       const color = data.look ? LOOK_COLORS[data.look] : data.grabbable ? GRABBABLE_COLOR : BOX_COLORS[i % BOX_COLORS.length];
@@ -149,6 +150,31 @@ export class RoomView {
     }
     for (const door of this.doors) door?.destroy();
   }
+}
+
+/**
+ * 구덩이(PLAN 2.10)의 임시 그림. 네모를 검게 칠하고 위 끝에 가시를 한 줄 세운다. 그림이 올 때까지 쓰는 자리값이다.
+ * 가시는 밝은 회색이라 검은 자리에서도 보인다(known-issues 53번).
+ */
+const PIT_LOOK = { fill: 0x07080a, spike: 0xa9b2bc, edge: 0x2b3036, width: 0.3, height: 0.45 };
+
+function drawPits(scene: Phaser.Scene, { pits }: RoomData): Phaser.GameObjects.Graphics {
+  const g = scene.add.graphics().setDepth(DEPTH.terrain + 1);
+  for (const { x, y, width, height } of pits ?? []) {
+    g.fillStyle(PIT_LOOK.fill, 1);
+    g.fillRect(toPx(x), toPx(y), toPx(width), toPx(height));
+    const count = Math.max(1, Math.floor(width / PIT_LOOK.width));
+    const w = width / count;
+    for (let i = 0; i < count; i += 1) {
+      const left = x + i * w;
+      const tri = [toPx(left), toPx(y + PIT_LOOK.height), toPx(left + w / 2), toPx(y), toPx(left + w), toPx(y + PIT_LOOK.height)] as const;
+      g.fillStyle(PIT_LOOK.spike, 1);
+      g.fillTriangle(...tri);
+      g.lineStyle(2, PIT_LOOK.edge, 1);
+      g.strokeTriangle(...tri);
+    }
+  }
+  return g;
 }
 
 function drawGrid(scene: Phaser.Scene, { bounds }: RoomData): Phaser.GameObjects.Graphics {

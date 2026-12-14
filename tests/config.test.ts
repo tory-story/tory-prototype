@@ -93,11 +93,11 @@ describe('공유 링크', () => {
     expect(parseShare('?debug=0', true).debug).toBe(false);
   });
 
-  it('디버그 키를 끄면 도움말에 Q, 숫자 키, R, M이 나오지 않는다', () => {
+  it('디버그 키를 끄면 도움말에 Q, 숫자 키, R이 나오지 않고, 지도(M)는 늘 나온다(PLAN 2.10)', () => {
     const keys = (debug: boolean): string[] => systemKeys(debug).map(([key]) => key);
     expect(keys(true)).toEqual(expect.arrayContaining(['Q 1초 누르기', '4, 5', 'R', 'M']));
-    expect(keys(false).filter((key) => /Q|R|^M$|^\d/.test(key))).toEqual([]);
-    expect(keys(false)).toContain('Esc');
+    expect(keys(false).filter((key) => /Q|R|^\d/.test(key))).toEqual([]);
+    expect(keys(false)).toEqual(expect.arrayContaining(['M', 'Esc']));
   });
 
   it('범위를 벗어난 값은 범위 안으로 자른다', () => {

@@ -13,6 +13,13 @@ import { WEAPON_ART } from '../view/weaponArt';
 export interface MapSceneData {
   /** 한 장에 놓을 방. 첫 방이 제자리다(rooms/mapSheet.ts의 layoutSheet). */
   rooms: readonly RoomData[];
+  /**
+   * 플레이어 지도(PLAN 2.10). 있으면 다녀간 맵 그림(pictures)과 본 적 있는 잠긴 문과 가시덤불(marks, id)과 토리만 그리고,
+   * 충돌 선, 이름표, 순간이동은 없다. 없으면(디버그 키가 켜져 있으면) 개발자용 전체 맵 보기다. 상태의 mapSeen에서 온다.
+   */
+  player: { pictures: readonly string[]; marks: readonly string[] } | null;
+  /** 이미 열린 문(말을 건 인물의 id, 연 열쇠 문의 id)과 연 덩굴 벽과 가시덤불의 id. 플레이어 지도는 이것을 그리지 않는다. */
+  opened: readonly string[];
   /** 토리가 지금 있는 방과 몸통 중심 */
   current: { room: number; torso: Point };
   /** 회귀하면 서는 방과 장면(체크포인트). 저장 지점을 지나기 전이면 scene이 null이다. */
@@ -79,13 +86,15 @@ export class MapScene extends Phaser.Scene {
     const { width, height } = this.scale;
     this.unit = height / MAP_VIEW.baseHeight;
     this.layout = layoutSheet(data.rooms, MAP_VIEW.roomGap);
-    this.bounds = sheetBounds(this.layout);
+    this.bounds = data.player ? this.visitedBounds(data.player.pictures) : sheetBounds(this.layout);
 
     this.add.rectangle(0, 0, width, height, C.background).setOrigin(0, 0).setDepth(-100);
     this.still = this.add.graphics().setDepth(0);
     this.moving = this.add.graphics().setDepth(20);
-    this.addLabels();
-    this.addWeapons();
+    if (!data.player) {
+      this.addLabels();
+      this.addWeapons();
+    }
     this.readout = this.text('', MAP_VIEW.readoutSize).setPosition(12 * this.unit, 10 * this.unit).setDepth(30);
     this.addHint();
     this.addLegend();
@@ -97,6 +106,30 @@ export class MapScene extends Phaser.Scene {
     this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => this.onMove(pointer));
     this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => this.onUp(pointer));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanUp());
+  }
+
+  /** 다녀간 그림을 모두 덮는 네모. 다녀간 그림이 없으면 방 전체다. 처음 열 때 이 네모가 화면에 들어오게 한다. */
+  private visitedBounds(pictures: readonly string[]): Rect {
+    const rects = this.layout.flatMap((entry) =>
+      (entry.room.backdrops ?? [])
+        .filter(({ file }) => pictures.includes(file))
+        .map((b) => {
+          const p = toSheet(entry, b);
+          return { left: p.x, top: p.y, right: p.x + b.width, bottom: p.y + b.height };
+        }),
+    );
+    if (rects.length === 0) return sheetBounds(this.layout);
+    return {
+      left: Math.min(...rects.map((r) => r.left)),
+      top: Math.min(...rects.map((r) => r.top)),
+      right: Math.max(...rects.map((r) => r.right)),
+      bottom: Math.max(...rects.map((r) => r.bottom)),
+    };
+  }
+
+  /** 지도에 그릴 그림인지. 플레이어 지도에서는 다녀간 그림만 그린다. */
+  private shows(file: string): boolean {
+    return !this.opened.player || this.opened.player.pictures.includes(file);
   }
 
   // ---- 화면 좌표 ----
@@ -140,7 +173,7 @@ export class MapScene extends Phaser.Scene {
     for (const entry of this.layout) {
       for (const backdrop of entry.room.backdrops ?? []) {
         const key = textureKey(backdrop.file);
-        if (!this.textures.exists(key) || this.images.some(({ image }) => image.texture.key === key)) continue;
+        if (!this.shows(backdrop.file) || !this.textures.exists(key) || this.images.some(({ image }) => image.texture.key === key)) continue;
         const { x, y } = toSheet(entry, backdrop);
         const rect = { left: x, top: y, right: x + backdrop.width, bottom: y + backdrop.height };
         this.images.push({ image: this.add.image(0, 0, key).setOrigin(0, 0).setDepth(-50), entry, rect });
@@ -200,13 +233,22 @@ export class MapScene extends Phaser.Scene {
 
   private addHint(): void {
     const { width, height } = this.scale;
-    const hint = this.text('휠  확대와 축소     끌기  화면 옮기기     땅 클릭  순간이동     #번호 클릭  장면 건너뛰기     M 또는 Esc  닫기', MAP_VIEW.hintSize);
+    const keys = this.opened.player
+      ? '휠  확대와 축소     끌기  화면 옮기기     M 또는 Esc  닫기'
+      : '휠  확대와 축소     끌기  화면 옮기기     땅 클릭  순간이동     #번호 클릭  장면 건너뛰기     M 또는 Esc  닫기';
+    const hint = this.text(keys, MAP_VIEW.hintSize);
     hint.setOrigin(0.5, 1).setPosition(width / 2, height - 10 * this.unit).setDepth(30);
   }
 
   /** 오른쪽 위의 범례. 색 하나에 이름 하나다. */
   private addLegend(): void {
-    const rows: [number, string, 'line' | 'dot'][] = [
+    const rows: [number, string, 'line' | 'dot'][] = this.opened.player
+      ? [
+          [C.tori, '토리', 'dot'],
+          [C.lockedDoor, '닫힌 문', 'line'],
+          [C.thorn, '가시덤불', 'line'],
+        ]
+      : [
       [C.terrain, '충돌 선', 'line'],
       [C.temporary, '임시 땅', 'line'],
       [C.cut, '끊기는 선', 'line'],
@@ -256,9 +298,53 @@ export class MapScene extends Phaser.Scene {
       text.setPosition(p.x, p.y - iconHeight - 8 * this.unit);
     }
     const g = this.still.clear();
+    if (this.opened.player) {
+      this.drawPlayerMap(g);
+      return;
+    }
     for (const entry of this.layout) this.drawRoom(g, entry);
     this.drawMarkers(g);
     this.drawPointer();
+  }
+
+  /**
+   * 플레이어 지도. 다녀간 그림의 테두리, 본 적 있는 문 가운데 아직 닫힌 것과 가시덤불 가운데 아직 타지 않은 것, 토리.
+   * 문과 덤불은 세로 막대로 그린다(폭은 MAP_VIEW.player.markWidth). 열린 문과 탄 덤불은 지운다.
+   */
+  private drawPlayerMap(g: Phaser.GameObjects.Graphics): void {
+    const u = this.unit;
+    const marks: readonly string[] = this.opened.player?.marks ?? [];
+    const { opened } = this.opened;
+    for (const entry of this.layout) {
+      for (const b of entry.room.backdrops ?? []) {
+        if (!this.shows(b.file)) continue;
+        const a = this.toScreen(toSheet(entry, b));
+        g.lineStyle(MAP_VIEW.frameWidth * u, C.frame, 0.8).strokeRect(a.x, a.y, b.width * this.zoom, b.height * this.zoom);
+      }
+      const bar = (at: Point, height: number, color: number): void => {
+        const top = this.toScreen(toSheet(entry, { x: at.x, y: at.y - height }));
+        const w = MAP_VIEW.player.markWidth * u;
+        const h = Math.max(height * this.zoom, w);
+        g.fillStyle(0x000000).fillRect(top.x - w / 2 - u, top.y - u, w + 2 * u, h + 2 * u);
+        g.fillStyle(color).fillRect(top.x - w / 2, top.y, w, h);
+      };
+      for (const { id, door } of entry.room.talkers) {
+        if (door && marks.includes(id) && !opened.includes(id)) bar(door, door.height, C.lockedDoor);
+      }
+      for (const door of entry.room.keyDoors ?? []) {
+        if (marks.includes(door.id) && !opened.includes(door.id)) bar(door, door.height, C.lockedDoor);
+      }
+      for (const wall of entry.room.vineWalls ?? []) {
+        if (wall.burnOnly && marks.includes(wall.id) && !opened.includes(wall.id)) bar(wall, wall.height, C.thorn);
+      }
+    }
+    const here = this.layout.find((e) => e.room.number === this.opened.current.room);
+    if (here) {
+      const p = this.toScreen(toSheet(here, this.opened.current.torso));
+      const r = (MAP_VIEW.toriDot / 2) * u;
+      g.fillStyle(0x000000).fillCircle(p.x, p.y, r + 2 * u);
+      g.fillStyle(C.tori).fillCircle(p.x, p.y, r);
+    }
   }
 
   private drawRoom(g: Phaser.GameObjects.Graphics, entry: SheetRoom): void {
@@ -376,7 +462,7 @@ export class MapScene extends Phaser.Scene {
    */
   private drawPointer(): void {
     const g = this.moving.clear();
-    if (!this.pointer) {
+    if (!this.pointer || this.opened.player) {
       this.readout.setText('');
       return;
     }
@@ -442,7 +528,7 @@ export class MapScene extends Phaser.Scene {
   private onUp(pointer: Phaser.Input.Pointer): void {
     const { press } = this;
     this.press = null;
-    if (!press || press.dragging || pointer.button !== 0) return;
+    if (!press || press.dragging || pointer.button !== 0 || this.opened.player) return;
     const scene = this.sceneLabelAt(pointer);
     if (scene) {
       this.keepRoom = scene.room;

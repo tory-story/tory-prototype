@@ -35,7 +35,22 @@ const WALL = { strands: 5, sway: 0.09, weave: 0.55, shake: 0.06, collapse: 0.6, 
  * 맞은 동안 모든 덤불에 flash(색의 한 채널, 0~255)를 더해 밝힌다. 떨어지는 초록 덤불은 drop초 동안 토리 반대쪽으로
  * drift(m/s)만큼 밀리며 떨어지고 spin(라디안/초)으로 돌며 흐려진다. 열리면 키가 squash만큼 눌리며 주저앉는다.
  */
-const BUSH_LOOK = { backShade: 0xb3b3b3, flash: 0x50, drop: 0.7, gravity: 9.81, drift: 0.8, spin: 2.5, squash: 0.3 };
+/**
+ * thornShade와 thornBackShade는 불로만 태우는 가시덤불(PLAN 2.10)을 덩굴 벽과 가르는 곱하기 색이다. 마른 가시처럼 붉은 갈색으로 눌러,
+ * 꼬리로 여는 초록 덩굴 벽과 다른 것으로 보이게 한다. burnt는 타서 주저앉는 동안 더하는 불빛이다. 그림이 올 때까지의 자리값이다.
+ */
+const BUSH_LOOK = {
+  backShade: 0xb3b3b3,
+  flash: 0x50,
+  drop: 0.7,
+  gravity: 9.81,
+  drift: 0.8,
+  spin: 2.5,
+  squash: 0.3,
+  thornShade: 0xc9785a,
+  thornBackShade: 0x8a4d3c,
+  burnt: 0xb04010,
+};
 
 /** 덤불 그림으로 그리는 덩굴 벽 하나 */
 interface BushWallLook {
@@ -355,7 +370,10 @@ export class BreakableView {
         .setScale(scale, scale * (1 - BUSH_LOOK.squash * fall))
         .setAlpha(alpha)
         .setVisible(true);
-      if (bright > 0) image.setTint(bright).setTintMode(Phaser.TintModes.ADD);
+      const thorn = wall.data.burnOnly === true;
+      if (thorn && fall > 0) image.setTint(BUSH_LOOK.burnt).setTintMode(Phaser.TintModes.ADD);
+      else if (bright > 0) image.setTint(bright).setTintMode(Phaser.TintModes.ADD);
+      else if (thorn) image.setTint(piece.art === 1 ? BUSH_LOOK.thornBackShade : BUSH_LOOK.thornShade).setTintMode(Phaser.TintModes.MULTIPLY);
       else if (piece.art === 1) image.setTint(BUSH_LOOK.backShade).setTintMode(Phaser.TintModes.MULTIPLY);
       else image.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
     }

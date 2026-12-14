@@ -39,6 +39,11 @@ export const MAP_VIEW = {
    * 처음 고른 x에 몸이 들어가지 않으면(벽 옆) 같은 땅 위에서 nudgeStep씩 nudge까지 옆으로 옮겨 본다.
    */
   stand: { headroom: 0.15, slopeTan: 1, nudge: 0.6, nudgeStep: 0.05, sameGround: 0.5 },
+  /**
+   * 플레이어 지도(PLAN 2.10). 토리의 몸통에서 가로 seenX, 세로 seenY(m) 안에 들어온 잠긴 문과 가시덤불을 지도에 적는다.
+   * 게임 화면(19.2m x 10.8m)의 반쯤이다. markWidth는 지도에 그리는 문과 덤불의 폭(px)이다.
+   */
+  player: { seenX: 9.6, seenY: 5.4, markWidth: 8 },
   /** 색. 배경 그림 위에서도 보이게 밝은 색을 쓴다. */
   colors: {
     background: 0x101316,
@@ -55,5 +60,7 @@ export const MAP_VIEW = {
     scene: 0x9fd8ff,
     weapon: 0xb48cff,
     preview: 0xffffff,
+    lockedDoor: 0xf2c14e,
+    thorn: 0xff6a3d,
   },
 } as const;

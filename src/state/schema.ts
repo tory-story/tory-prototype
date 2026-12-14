@@ -70,6 +70,11 @@ export const SCHEMA = {
    * 되돌린 timeline에서 꼬리에 달려 있던 것은 사라진다(weaponSpots의 자리가 방 -1이 된다, state/checkpoints.ts의 restoreCheckpoint).
    */
   weaponsLost: meta<string[]>([]),
+  /**
+   * 플레이어 지도(M, PLAN 2.10)에 그릴 것. pictures는 토리가 들어선 맵 그림의 파일 이름, marks는 화면에 들어온 적 있는 잠긴 문과
+   * 가시덤불의 id다(sim/simulation.ts의 noteMap). 회귀해도 지도는 남는다.
+   */
+  mapSeen: meta<{ pictures: string[]; marks: string[] }>({ pictures: [], marks: [] }),
   /** 회귀를 넘어 기억되는 플래그(토리의 기억) */
   memory: meta<Record<string, boolean>>({}),
 };

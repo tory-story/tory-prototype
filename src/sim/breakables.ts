@@ -14,7 +14,7 @@ import type { Box } from './opponent';
  */
 
 /** 그리기 쪽이 연출을 붙일 일. 상자가 부서졌다, 덩굴 벽이 맞았다, 덩굴 벽이 열렸다. */
-export type BreakableEvent = 'crate-break' | 'wall-hit' | 'wall-open';
+export type BreakableEvent = 'crate-break' | 'wall-hit' | 'wall-open' | 'thorn-blocked';
 
 /**
  * 한 번 휘두를 때 한 번만 맞게 하는 문. 꼬리를 쉬면(칠 수 있는 구간이 끝나면) 다시 열린다. A 방식처럼 칠 수 있는 구간이 길어도
@@ -85,6 +85,13 @@ export class VineWall {
     return true;
   }
 
+  /** 가시덤불을 불이 아닌 것으로 쳤는지. 맞은 것처럼 흔들리기만 하고 체력은 그대로다. */
+  bounce(touching: boolean, swinging: boolean, { duel, breakable }: GameConfig): boolean {
+    if (!this.closed || !this.gate.take(touching, swinging, duel.strikeCooldownSeconds)) return false;
+    this.flash = breakable.flashSeconds;
+    return true;
+  }
+
   private openUp(): void {
     this.health = 0;
     if (!this.collider) return;
@@ -149,6 +156,8 @@ export class Breakables {
   /**
    * 꼬리 타격을 본 뒤(Strikes.after 뒤). touches는 꼬리를 휘둘러 그 네모에 닿았는지를 본다(sim/strike.ts의 Strikes.touches).
    * damage는 한 번에 깎는 체력(무기의 피해 배율 × 능력표의 whipPower)이다. hit은 맞힌 자리를 받는다(타격 자국과 히트스톱).
+   * burns는 근접 강타 무기의 불이 그 네모에 닿았는지를 본다. 불로만 태우는 가시덤불(burnOnly)은 불이 닿아야 깎이고,
+   * 꼬리나 다른 무기로 치면 blocked가 그 자리와 튕겨 나갈 쪽을 받는다(방어구에 튕긴 경비 몬스터와 같은 손맛, PLAN 2.10).
    */
   strike(
     touches: (box: Box) => boolean,
@@ -157,11 +166,23 @@ export class Breakables {
     state: GameState,
     config: GameConfig,
     hit: (at: Point) => void,
+    burns: (box: Box) => boolean = () => false,
+    blocked: (at: Point) => void = () => undefined,
   ): void {
     for (const wall of this.walls) {
       if (!wall.closed) continue;
-      if (!wall.strike(swinging && touches(wall.box), swinging, damage, config)) continue;
-      hit({ x: wall.data.x, y: wall.data.y - Math.min(wall.data.height, 1) / 2 });
+      const at = { x: wall.data.x, y: wall.data.y - Math.min(wall.data.height, 1) / 2 };
+      if (wall.data.burnOnly) {
+        const burning = swinging && burns(wall.box);
+        // 불이 아닌 것으로 쳤다. 한 번 휘두를 때 한 번만 튕긴다(SwingGate)
+        if (!burning && wall.bounce(swinging && touches(wall.box), swinging, config)) {
+          blocked(at);
+          this.emit('thorn-blocked');
+          continue;
+        }
+        if (!wall.strike(burning, swinging, wall.data.health, config)) continue;
+      } else if (!wall.strike(swinging && touches(wall.box), swinging, damage, config)) continue;
+      hit(at);
       this.emit('wall-hit');
       if (wall.closed) continue;
       if (!state.wallsOpened.includes(wall.data.id)) state.wallsOpened.push(wall.data.id);

@@ -11,7 +11,8 @@ import type { Pose } from '../physics/world';
 import { standDistance } from '../rooms/mapSheet';
 import { findRoom, roomByNumber } from '../rooms/rooms';
 import type { ExitData, NpcData, Point, RoomData, SceneData } from '../rooms/rooms';
-import { arrivalState, findScene, inSaveArea, savedArrival } from '../rooms/scenes';
+import { MAP_VIEW } from '../config/mapView';
+import { arrivalState, findScene, inSaveArea, sceneAt, savedArrival } from '../rooms/scenes';
 import { restoreCheckpoint, takeCheckpoint } from '../state/checkpoints';
 import type { Checkpoint } from '../state/checkpoints';
 import { createGameState } from '../state/gameState';
@@ -66,6 +67,7 @@ export type SimEvent =
   | 'rewind'
   | 'no-room'
   | 'back-to-entry'
+  | 'pit-fall'
   | 'weapon-taken'
   | 'heavy-hit'
   | 'road-hurt'
@@ -117,6 +119,13 @@ export class Simulation {
   stepCount = 0;
   /** 히트스톱으로 남은 멈춤 스텝 수. 꼬리가 상대를 맞히면 모두가 한 타의 세기와 단 무기에 따라 멈춘다(hitStop). */
   private frozen = 0;
+  /**
+   * 구덩이에 떨어지면 돌아갈 마지막으로 디딘 자리(몸통 중심과 보던 쪽, PLAN 2.10). 땅에 서 있고 구덩이에서 road.pitSafeMargin보다 떨어져 있을 때마다
+   * 적는다. 방을 다시 만들면 그 자리에서 다시 시작한다.
+   */
+  private footing: { at: Point; facing: 1 | -1 } | null = null;
+  /** 이번 스텝에 구덩이에 빠졌는지. 방은 스텝 맨 끝에서 다시 만든다. */
+  private fellInPit = false;
   /** 마지막으로 들어선 출구가 가리킨, 아직 없는 방의 번호 */
   missingRoom: number | null = null;
   /** 토리가 지금 서 있는 출구. 들어선 순간에 한 번만 옮기거나 알린다. */
@@ -483,7 +492,10 @@ export class Simulation {
     };
     this.room.guards.strike(touches, swinging, power, this.state, config, guardMark, tori.weapon);
     this.room.breakables.tick();
-    this.room.breakables.strike(touches, swinging, power, this.state, config, mark);
+    // 가시덤불은 불이 닿아야 타고, 꼬리나 다른 무기로 치면 튕긴다(PLAN 2.10)
+    const burns = (box: Box): boolean => flame !== null && boxesOverlap(flame, box);
+    const thornBlocked = (at: Point): void => guardMark(at, 'blocked', at.x > tori.position.x ? -1 : 1);
+    this.room.breakables.strike(touches, swinging, power, this.state, config, mark, burns, thornBlocked);
     // 덩굴을 끊는 무기는 휘두르면 표창이 날아간다(PLAN 2.4, 11.10). 꼬리의 타를 본 뒤라, 붙어서 치면 꼬리가 먼저 맞고 표창은 멈추기만 한다
     const side = this.controller instanceof AutoTail ? (this.controller.playing?.side ?? tori.facing) : tori.facing;
     this.shurikens.launch(tori, command, side, config.weaponCutter);
@@ -498,13 +510,16 @@ export class Simulation {
       if (struck !== null) this.hurtOnRoad(config.road.boulderDamage, struck);
     }
     if (!this.sequence.active) this.room.keys.step(tori.position, this.state, config);
+    if (!this.sequence.active && !this.room.hazards.collapsed) this.watchPits();
     this.passSavePoints();
+    this.noteMap();
     this.advanceWake();
     this.advanceBrighten();
     // 방을 다시 만들면 지금 월드를 지우므로 스텝의 맨 끝에서 한다
     if (this.sequence.advance(FIXED_DT, config.cut.rewindSeconds)) this.finishRewind();
     else if (this.room.duels.some((duel) => duel.retryDue)) this.retry();
     else if (this.room.hazards.returnDue) this.backToEntry(this.room.hazards.returnScene);
+    else if (this.fellInPit) this.outOfPit();
     else this.passExit();
     // 한 프레임에 여러 스텝이 돌아도 누른 순간은 한 번만 쓴다. 스텝이 돌지 않은 프레임의 입력은 다음까지 남는다.
     clearMomentary(input);
@@ -699,6 +714,64 @@ export class Simulation {
     if (this.roadHealth <= 0) this.room.hazards.collapse(this.tori, side);
   }
 
+
+  /**
+   * 플레이어 지도(M, PLAN 2.10)에 적는다. 토리의 몸통이 들어선 맵 그림과, 화면쯤의 거리(config/mapView.ts의 player) 안에 들어온
+   * 닫힌 열쇠 문, 말을 걸어야 열리는 문, 가시덤불을 상태의 mapSeen에 더한다.
+   */
+  private noteMap(): void {
+    const { x, y } = this.tori.position;
+    const seen = this.state.mapSeen;
+    for (const { file, x: left, y: top, width, height } of this.roomData.backdrops ?? []) {
+      if (x >= left && x <= left + width && y >= top && y <= top + height && !seen.pictures.includes(file)) seen.pictures.push(file);
+    }
+    const { seenX, seenY } = MAP_VIEW.player;
+    const note = (id: string, at: Point): void => {
+      if (Math.abs(at.x - x) <= seenX && Math.abs(at.y - y) <= seenY && !seen.marks.includes(id)) seen.marks.push(id);
+    };
+    for (const { id, door } of this.roomData.talkers) if (door) note(id, door);
+    for (const door of this.roomData.keyDoors ?? []) note(door.id, door);
+    for (const wall of this.roomData.vineWalls ?? []) if (wall.burnOnly) note(wall.id, wall);
+  }
+
+  /**
+   * 구덩이(PLAN 2.10). 몸통 중심이 구덩이에 들어가면 이번 스텝 끝에 마지막으로 디딘 자리로 돌려보낸다(outOfPit).
+   * 땅에 서 있고 모든 구덩이에서 가로로 road.pitSafeMargin보다 떨어져 있으면 그 자리를 마지막으로 디딘 자리로 적는다.
+   */
+  private watchPits(): void {
+    const pits = this.roomData.pits ?? [];
+    if (pits.length === 0) return;
+    const { x, y } = this.tori.position;
+    if (pits.some((pit) => x >= pit.x && x <= pit.x + pit.width && y >= pit.y && y <= pit.y + pit.height)) {
+      this.fellInPit = true;
+      return;
+    }
+    const margin = this.config.road.pitSafeMargin;
+    const clear = pits.every((pit) => x < pit.x - margin || x > pit.x + pit.width + margin);
+    if (this.tori.grounded && clear && !this.duel) this.footing = { at: { x, y }, facing: this.tori.facing };
+  }
+
+  /**
+   * 구덩이에 빠졌다. 방을 다시 만들어 마지막으로 디딘 자리에 세우고 길의 체력을 깎는다. 경비 몬스터가 입은 피해는 입구로 돌아갈 때처럼 남는다.
+   * 디딘 자리가 없으면(방을 만든 뒤 한 번도 땅을 디디지 않았으면) 그 장면의 입구로 돌아간다.
+   */
+  private outOfPit(): void {
+    this.fellInPit = false;
+    const footing = this.footing;
+    if (!footing) {
+      this.backToEntry(sceneAt(this.roomData, this.tori.position)?.number ?? null);
+      this.hurtOnRoad(this.config.road.pitDamage, 1);
+      return;
+    }
+    const healths = this.config.guard.healOnReturn ? null : this.room.guards.healths();
+    // 스텝 안이므로 stepper는 비우지 않는다(known-issues 17번)
+    this.rebuildWorld(footing.at, footing.facing);
+    if (healths) this.room.guards.restore(healths);
+    this.footing = footing;
+    this.brighten = 0;
+    this.events.push('pit-fall');
+    this.hurtOnRoad(this.config.road.pitDamage, -footing.facing);
+  }
 
   /** 장면의 들어서는 자리(발밑)에 섰을 때의 몸통 중심 */
   private entryOf({ entry }: SceneData): Point {
@@ -941,6 +1014,8 @@ export class Simulation {
     this.keptGrab = { grab: false, pointerGrab: false };
     this.cutHold = 0;
     this.atExit = null;
+    this.footing = null;
+    this.fellInPit = false;
   }
 }
 

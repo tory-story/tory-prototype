@@ -39,6 +39,7 @@ export const SOUND_OF: Record<SimEvent, SoundName | null> = {
   'crate-break': 'crate',
   'wall-hit': 'chop',
   'wall-open': 'rustle',
+  'thorn-blocked': 'chop',
   'weapon-taken': 'equip',
   'key-taken': 'key',
   'key-door-open': 'door',
@@ -70,6 +71,7 @@ export const SOUND_OF: Record<SimEvent, SoundName | null> = {
   // 회귀와 돌아감
   rewind: 'rewind',
   'back-to-entry': 'return',
+  'pit-fall': 'return',
   'no-room': null,
 };
 

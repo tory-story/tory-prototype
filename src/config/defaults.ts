@@ -287,6 +287,8 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     health: number;
     guardDamage: number;
     boulderDamage: number;
+    pitDamage: number;
+    pitSafeMargin: number;
     cutWhenDown: boolean;
   };
   crisis: {
@@ -815,6 +817,10 @@ export const DEFAULTS: GameConfig = {
     // 회귀한 뒤 구르는 바위에 맞으면 깎이는 양. 맞으면 예전처럼 그 장면의 입구로 돌아간다. 기획 담당의 글("회귀 후에도 실패하면
     // 빠른 엔딩")대로 해 보려면 이 값을 health 이상으로 두고 cutWhenDown을 끈다
     boulderDamage: 1,
+    // 구덩이에 떨어지면 깎이는 양(PLAN 2.10). 마지막으로 디딘 자리로 돌아간다(할로우 나이트의 가시와 같은 규칙). 자리값이다
+    pitDamage: 1,
+    // m. 구덩이에서 가로로 이만큼 넘게 떨어진 땅을 디뎌야 마지막으로 디딘 자리로 적는다. 구덩이 끝에 서서 다시 떨어지지 않게 한다
+    pitSafeMargin: 1.2,
     // 다 깎여 쓰러지면 첫 전투에서 쓰러졌을 때처럼 심판이 세는 동안 E 연타로 꼬리를 잘라 회귀한다. 다 세도록 자르지 않으면 빠른 엔딩이다.
     // 끄면 쓰러지자마자 빠른 엔딩으로 간다
     cutWhenDown: true,
@@ -1380,6 +1386,8 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'road.health': { label: '길에서 맞아도 되는 횟수', min: 0, max: 20, step: 1 },
   'road.guardDamage': { label: '밀치기에 깎이는 양', min: 0, max: 20, step: 1 },
   'road.boulderDamage': { label: '바위에 깎이는 양', min: 0, max: 20, step: 1 },
+  'road.pitDamage': { label: '구덩이에 깎이는 양', min: 0, max: 20, step: 1 },
+  'road.pitSafeMargin': { label: '구덩이 끝에서 돌아갈 자리까지 (m)', min: 0.3, max: 4, step: 0.1 },
   'road.cutWhenDown': { label: '쓰러지면 연타로 자르기' },
   'crisis.enabled': { label: '붉은 화면과 상대의 금' },
   'crisis.warnBelow': { label: '화면이 붉어지는 체력 비율', min: 0, max: 1, step: 0.05 },

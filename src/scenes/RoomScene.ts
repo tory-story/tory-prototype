@@ -379,17 +379,21 @@ export class RoomScene extends Phaser.Scene {
     return { x: spot.x, y: spot.y - standDistance(this.session.config.torso) };
   }
 
-  /** 전체 맵 보기를 연다(디버그 키 M). 맵 보기가 열려 있는 동안 이 장면은 멈추고, 그동안 누른 키는 닫을 때 버린다. */
+  /** 지도를 연다(M). 디버그 키가 켜져 있으면 전체 맵 보기다. 맵 보기가 열려 있는 동안 이 장면은 멈추고, 그동안 누른 키는 닫을 때 버린다. */
   private openMap(): void {
     if (this.mapOpen) return;
     this.mapOpen = true;
     this.reader.clear();
     this.hud.setMapOpen(true);
     const start = roomByNumber(DEFAULT_ROOM);
-    const rooms = [start, ...ROOMS.filter((room) => room !== start)];
     const { state } = this.sim;
+    // 디버그 키가 꺼져 있으면 플레이어 지도다. 지금 방 한 장에 다녀간 그림과 본 적 있는 문과 덤불만 그린다(PLAN 2.10)
+    const player = this.session.debug ? null : { pictures: [...state.mapSeen.pictures], marks: [...state.mapSeen.marks] };
+    const rooms = player ? [this.sim.roomData] : [start, ...ROOMS.filter((room) => room !== start)];
     const data: MapSceneData = {
       rooms,
+      player,
+      opened: [...state.talkedTo, ...state.wallsOpened, ...this.sim.keys.doors.filter(({ closed }) => !closed).map(({ data }) => data.id)],
       current: { room: this.sim.roomData.number, torso: { ...this.sim.tori.position } },
       checkpoint: { room: this.sim.checkpoint.timeline.room, scene: this.sim.savedScene },
       weapons: {

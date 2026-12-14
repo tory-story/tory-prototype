@@ -394,6 +394,19 @@ export interface VineWallData {
   height: number;
   /** 체력. 맨꼬리의 한 번이 1이고, 무기를 달면 무기의 피해 배율만큼 깎인다(config/weapons.ts). */
   health: number;
+  /**
+   * 불로만 태우는 가시덤불인지(PLAN 2.10). 켜면 근접 강타 무기의 불이 닿아야 체력이 깎이고, 꼬리와 다른 무기로 치면 튕긴다.
+   * 고리와 곁길에만 두고 필수 길에는 두지 않는다(무기는 하나만 지니므로).
+   */
+  burnOnly?: boolean;
+}
+
+/**
+ * 구덩이(PLAN 2.10). 토리의 몸통 중심이 이 네모에 들어가면 마지막으로 디딘 자리로 돌아가고 길의 체력이 config의 road.pitDamage만큼 깎인다.
+ * 할로우 나이트의 가시와 같은 규칙이다. 네모는 땅의 틈 밑에 둔다. 자리와 크기는 자리값이다.
+ */
+export interface PitData extends AreaData {
+  id: string;
 }
 
 /**
@@ -474,6 +487,8 @@ export interface RoomData {
   vineWalls?: readonly VineWallData[];
   /** 꼬리로 치면 부서지는 나무상자(PLAN 2.8의 #1). 없으면 상자가 없는 방이다. */
   crates?: readonly CrateData[];
+  /** 떨어지면 마지막으로 디딘 자리로 돌아가는 구덩이(PLAN 2.10). 없으면 구덩이가 없는 방이다. */
+  pits?: readonly PitData[];
   /** 조작을 알려 주는 자리(PLAN 2.5). 없으면 인물과 무기 앞의 상호작용 키만 뜬다. */
   lessons?: LessonsData;
   npcs: readonly NpcData[];

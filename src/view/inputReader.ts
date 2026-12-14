@@ -15,7 +15,7 @@ export interface SystemCommands {
   pause(): void;
   goToRoom(room: number): void;
   toStart(): void;
-  /** 개발자용 전체 맵 보기를 열고 닫는다(scenes/MapScene.ts) */
+  /** 지도를 열고 닫는다(scenes/MapScene.ts). 디버그 키가 켜져 있으면 개발자용 전체 맵 보기다(PLAN 2.10) */
   toggleMap(): void;
 }
 
@@ -38,7 +38,7 @@ const LETTER_COMMANDS: Record<string, SimpleCommand> = {
 const ROOM_KEYS: Record<string, number> = { Digit4: 4, Digit5: 5 };
 
 /** 플레이를 망칠 수 있는 디버그 키(PLAN 7.10). 디버그 키를 끄면 아무 일도 하지 않는다. */
-const DEBUG_CODES = new Set(['KeyQ', 'KeyR', 'KeyM', ...Object.keys(ROOM_KEYS)]);
+const DEBUG_CODES = new Set(['KeyQ', 'KeyR', ...Object.keys(ROOM_KEYS)]);
 
 /** 브라우저가 Esc로 포인터 잠금을 풀면서 Esc 키도 보낼 수 있어, 이 시간 안의 Esc는 버린다(ms) */
 const UNLOCK_ESCAPE_MS = 300;
