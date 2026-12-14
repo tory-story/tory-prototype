@@ -116,8 +116,12 @@ export class Duelist {
   }
 }
 
-/** E 키를 0.1초마다 한 번 누른다. 쓰러졌을 때의 연타다(duel.struggleOneKey, 정리의 E 연타). */
+/**
+ * 쓰러졌을 때 E로 자른다. E를 누른 채로 두고(PLAN 6.4의 꾹 누르기, duel.struggleHoldSeconds), 연타로 채우기(duel.struggleMash)를 켠
+ * 테스트를 위해 0.1초마다 한 번씩 누른 순간도 넣는다.
+ */
 export const mashE = (run: Duelist) => (time: number): void => {
+  run.input.held.interact = true;
   if (Math.round(time / FIXED_DT) % 6 === 0) run.input.pressed.interact = true;
 };
 

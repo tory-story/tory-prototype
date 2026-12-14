@@ -198,6 +198,7 @@ describe('체험판의 흐름', () => {
       expect(duel.pinned).toBe(true);
       // 깔린 채 E를 0.1초마다 눌러 연타한다. A 방식에서도 E 연타가 듣는다
       run.seconds(2.5, (time) => {
+        run.input.held.interact = true;
         if (Math.round(time / FIXED_DT) % 6 === 0) run.input.pressed.interact = true;
       });
       run.seconds(DEFAULTS.cut.rewindSeconds + wakeTotal(DEFAULTS.cut) + 0.2);

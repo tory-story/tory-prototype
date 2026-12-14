@@ -69,8 +69,9 @@ function run(sim: Simulation, seconds: number, set: (input: InputState, i: numbe
 
 const tally = (events: readonly SimEvent[], name: SimEvent): number => events.filter((event) => event === name).length;
 
-/** 0.1초마다 E를 누른다 */
+/** E를 누른 채로 두고(PLAN 6.4의 꾹 누르기), 0.1초마다 누른 순간도 넣는다 */
 const mashE = (input: InputState, i: number): void => {
+  input.held.interact = true;
   input.pressed.interact = i % 6 === 0;
 };
 

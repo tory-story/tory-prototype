@@ -9,7 +9,8 @@ import type { InputState } from './inputState';
  * 조작 방식과 상관없이 두 입력을 다 받는다. 하나만 받게 하려면 설정(duel.struggleKeys, duel.struggleMouse)으로 끈다.
  * 대본 사건으로 깔렸을 때와 #2의 첫 절단(덫에 묶였을 때, 바위에 깔렸을 때)도 같은 게이지를 쓴다(sim/hazards.ts).
  * duel.struggleOneKey가 켜져 있으면(기본) 좌우 키 대신 E 키(interact)를 누를 때마다 한 번으로 센다. 정리의 #2가 E 연타다(PLAN 2.2).
- * 그때 E를 누르고 있으면 duel.struggleHoldSeconds 동안 고르게 차서, 짧게 꾹 눌러도 자른다(10절 3단계). 누르고 있는 동안은 줄지 않는다.
+ * 그때 E를 누르고 있으면 duel.struggleHoldSeconds 동안 고르게 차서 자른다(PLAN 6.4). 연타로 채우기(duel.struggleMash)를 끄면(기본)
+ * 누르는 횟수로는 차지 않고, 중간에 떼면 바로 빈다.
  */
 export class StruggleGauge {
   /** 0이면 빈 것, 1이면 가득 찬 것 */
@@ -49,9 +50,11 @@ export class StruggleGauge {
     const holding = duel.struggleOneKey && duel.struggleHoldSeconds > 0 && input.held.interact;
     this.idle = pulses > 0 || holding ? 0 : this.idle + dt;
     const before = this.value;
-    if (filling) this.value += pulses * perInput;
+    const holdOnly = duel.struggleOneKey && duel.struggleHoldSeconds > 0 && !duel.struggleMash;
+    if (filling && !holdOnly) this.value += pulses * perInput;
     if (filling && holding) this.value += dt / duel.struggleHoldSeconds;
-    if (this.idle > duel.struggleGraceSeconds) this.value -= duel.struggleDecay * dt;
+    if (holdOnly && !holding) this.value = 0;
+    else if (this.idle > duel.struggleGraceSeconds) this.value -= duel.struggleDecay * dt;
     this.value = Math.min(1, Math.max(0, this.value));
     return filling && this.value >= 1 && before < 1;
   }

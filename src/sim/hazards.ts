@@ -248,6 +248,8 @@ export class Hazards {
    * 심판 카운트와 연타 게이지는 이것으로 나눠 실제 시간으로 센다.
    */
   pace = 1;
+  /** 처음 쓰러졌는지. 그러면 심판이 다 세어도 탈락하지 않는다(PLAN 6.4, cut.spareFirstDown). Simulation이 스텝마다 넣는다. */
+  spare = false;
   /** 심판이 다 세도록 자르지 않아 탈락했는지 */
   lost = false;
   /** 길의 체력이 다 깎여 쓰러져 있는지(road.health, PLAN 2.3). 심판이 세는 동안 연타하면 게이지가 차서 꼬리를 자른다. */
@@ -609,7 +611,8 @@ export class Hazards {
     if (this.counted) {
       this.countElapsed += FIXED_DT / this.pace;
       const { countSeconds, countTo } = duel;
-      if (this.countElapsed + 1e-9 >= countTo * countSeconds) {
+      // 처음 쓰러졌을 때는 다 세어도 탈락하지 않고 자르기를 기다린다(spare, PLAN 6.4)
+      if (!this.spare && this.countElapsed + 1e-9 >= countTo * countSeconds) {
         this.lost = true;
         return false;
       }

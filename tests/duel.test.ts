@@ -186,8 +186,8 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
     expect(run.events).toContain('cut');
   });
 
-  it('마우스를 흔들어도 게이지가 차서 회귀한다', () => {
-    const run = knockedDown('A');
+  it('연타로 채우기(duel.struggleMash)를 켜면 마우스를 흔들어도 게이지가 차서 회귀한다', () => {
+    const run = knockedDown('A', {}, { 'duel.struggleMash': true });
     run.seconds(4, (time) => {
       const side = Math.floor(time / 0.1) % 2 === 0 ? 1 : -1;
       run.input.mouseMotion = { x: side * 0.05, y: 0 };
@@ -195,8 +195,27 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
     expect(run.sim.state.rewinds).toBe(1);
   });
 
-  it('가만히 있으면 1부터 10까지 센 뒤 탈락하고, 상대는 공격을 멈추고 물러난다', () => {
+  it('처음 쓰러졌을 때(회귀 0번)는 다 세어도 탈락하지 않고, E를 꾹 눌러 자를 때까지 기다린다(PLAN 6.4)', () => {
     const run = knockedDown('B');
+    run.seconds(COUNT_SECONDS + 3);
+    expect(run.duel.phase).toBe('downed');
+    expect(run.duel.count).toBe(DEFAULTS.duel.countTo);
+    expect(run.duel.mashing).toBe(true);
+    expect(run.sim.eliminated).toBe(false);
+    // 중간에 떼면 고리가 빈다
+    run.input.held.interact = true;
+    run.seconds(DEFAULTS.duel.struggleHoldSeconds / 2);
+    expect(run.duel.gauge.value).toBeGreaterThan(0.3);
+    run.input.held.interact = false;
+    run.seconds(FIXED_DT);
+    expect(run.duel.gauge.value).toBe(0);
+    run.input.held.interact = true;
+    run.seconds(DEFAULTS.duel.struggleHoldSeconds + 0.05);
+    expect(run.sim.rewinding).toBe(true);
+  });
+
+  it('회귀한 뒤에 쓰러져 가만히 있으면 1부터 10까지 센 뒤 탈락하고, 상대는 공격을 멈추고 물러난다', () => {
+    const run = knockedDown('B', { rewinds: 1, lights: DEFAULTS.tail.sections - 1 });
     const counts: number[] = [];
     const phases = new Set<FoePhase>();
     // 쓰러뜨린 스텝 바로 뒤부터 센다. 그 스텝에서 상대는 아직 공격 단계다.
@@ -210,7 +229,7 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
     expect(run.duel.phase).toBe('lost');
     expect(run.sim.eliminated).toBe(true);
     expect(run.events).toContain('lost');
-    expect(run.sim.state).toMatchObject({ rewinds: 0, lights: DEFAULTS.tail.sections });
+    expect(run.sim.state).toMatchObject({ rewinds: 1, lights: DEFAULTS.tail.sections - 1 });
     expect([...phases].filter((phase) => phase === 'windup' || phase === 'attack')).toEqual([]);
     expect(run.foe.gapTo(run.center.x, TORSO_HALF)).toBeGreaterThan(2);
   });

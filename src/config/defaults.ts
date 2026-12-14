@@ -202,6 +202,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     crisisSlow: number;
     crisisEaseSeconds: number;
     vignette: number;
+    spareFirstDown: boolean;
     fadeSeconds: number;
     darkSeconds: number;
     wakeSeconds: number;
@@ -232,6 +233,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     struggleMouse: boolean;
     struggleOneKey: boolean;
     struggleHoldSeconds: number;
+    struggleMash: boolean;
     strugglePerInput: number;
     struggleDecay: number;
     struggleGraceSeconds: number;
@@ -495,7 +497,7 @@ export const DEFAULTS: GameConfig = {
   // 땅에서 대시하는 동안이나 끝난 직후에 점프를 누르면 대시 점프다. 대시 점프의 높이와 평지 거리에서 처음 속도와 가로 속도를 계산한다.
   // 본보기: 할로우 나이트와 셀레스트는 공중 대시를 한 번 허용하고 땅에 닿으면 다시 채운다. 셀레스트는 땅에서 대시하다 뛰면 가로 속도를 이어 멀리 뛴다.
   dash: {
-    unlockRewinds: 1, // 회귀를 이만큼 한 뒤부터 대시가 된다. 정리에서 대시는 첫 회귀 뒤에 열린다(PLAN 2.2)
+    unlockRewinds: 0, // 회귀를 이만큼 한 뒤부터 대시가 된다. 정리는 첫 회귀 뒤였지만 2026-12-14에 처음부터 열었다(PLAN 6.2, 8.2)
     distance: 2.4, // m. 대시 한 번에 가는 거리(360px)
     seconds: 0.22, // 대시 한 번의 시간. 계획의 자리값은 0.2초였는데, 돌아서며 대시하면 머리가 한 프레임에 0.123m 꺾여(상한 0.12, tests/motion.test.ts) 늘였다
     riseShare: 0.4, // 대시 시간 가운데 속도가 붙는 몫. 0.2면 머리가 한 프레임에 0.13m 꺾이고, 0이면 한 스텝에 최고 속도가 되어 몸이 튀어 보인다(tests/motion.test.ts)
@@ -706,9 +708,10 @@ export const DEFAULTS: GameConfig = {
     // 화면 가장자리에 검은 비네트가 걸린다. 자르면 화면이 토리를 가운데로 동그랗게 모이며 깜깜해지고, 깜깜한 동안 왼쪽 위 꼬리 그림의
     // 꼬리가 끊기며 불빛 하나가 꺼진다. 그 뒤 예전처럼 눈을 뜬다. 값은 모두 자리값이다.
     irisSeconds: 0.55, // 자른 뒤 화면이 토리 쪽으로 동그랗게 모여 깜깜해질 때까지. 0이면 예전처럼 화면 전체가 어두워진다(fadeSeconds)
-    crisisSlow: 0.45, // 위기 동안 세상이 흐르는 빠르기(1이면 그대로). 심판 카운트와 E 누르기는 느려지지 않는다
+    crisisSlow: 0.3, // 위기 동안 세상이 흐르는 빠르기(1이면 그대로, PLAN 6.4). 심판 카운트와 E 누르기는 느려지지 않는다
     crisisEaseSeconds: 0.3, // 위기에 들어서거나 벗어날 때 느려지고 돌아오는 데 걸리는 시간
     vignette: 0.85, // 위기 동안 화면 가장자리를 덮는 검은 정도(0이면 없음)
+    spareFirstDown: true, // 처음 쓰러졌을 때(회귀 0번)는 심판이 다 세어도 탈락하지 않고 자르기를 기다린다(PLAN 6.4)
     // 회귀 연출(2026-12-04 사용자 요청). 불빛이 꺼지고 나서 화면이 어두워지고, 깜깜한 동안 마지막 저장 지점으로 돌아간 뒤
     // 눈을 꿈뻑이며 뜬다. 눈을 다 뜰 때까지 조작을 막는다. 시간과 횟수는 자리값이다.
     fadeSeconds: 0.6, // 회귀하기 이만큼 전부터 어두워진다
@@ -747,8 +750,10 @@ export const DEFAULTS: GameConfig = {
     // E 키 하나를 연타해 버둥거린다. 정리의 #2에 "꼬리 부분에 E 연타 UI"로 적혀 있다(PLAN 2.2). 2026-12-08까지는 꺼 두고 좌우 키를
     // 번갈아 누르게 했는데, 정리와 다르다는 사용자 지적으로 켰다(known-issues 95번). 끄면 좌우 키를 번갈아 누른다.
     struggleOneKey: true,
-    // E를 이만큼 누르고 있으면 게이지가 다 찬다(10절 3단계의 "E를 짧게 꾹 눌러 자르기", 2026-12-14). 연타도 그대로 찬다. 0이면 연타만 받는다. 자리값이다
-    struggleHoldSeconds: 0.7,
+    // E를 이만큼 누르고 있으면 고리가 다 차서 자른다. 중간에 떼면 고리가 빈다(PLAN 6.4, 2026-12-14 개발 담당 결정). 자리값이다
+    struggleHoldSeconds: 0.8,
+    // 켜면 예전처럼 E 연타로도 고리가 차고, 떼어도 바로 비지 않고 천천히 준다(PLAN 6.4의 "연타로 자르는 것도 설정값으로 남긴다")
+    struggleMash: false,
     strugglePerInput: 0.08, // 한 번 버둥거릴 때 차는 게이지(가득 차면 1). 13번이면 찬다
     struggleDecay: 0.2, // 가만히 있으면 1초에 주는 게이지
     struggleGraceSeconds: 0.4, // 버둥거린 뒤 게이지가 줄기 시작할 때까지
@@ -783,7 +788,9 @@ export const DEFAULTS: GameConfig = {
     trapSeconds: 2.5, // 덩굴 덫에 묶여 움직이지 못하는 시간
     trapAttackCut: 0.4, // 묶인 동안 꼬리 공격을 한 번 누를 때마다 줄어드는 시간
     trapReach: 0.6, // m. 발밑이 덫의 땅에서 위아래로 이 안이어야 걸린다. 덫 위를 뛰어 지나가면 걸리지 않는다
-    firstCutForced: true, // 회귀 0번에는 덫에서 풀리지 않고, 바위에 맞으면 반드시 깔린다(PLAN 2.2의 첫 절단)
+    // 켜면 회귀 0번에는 덫에서 풀리지 않고, 바위에 맞으면 반드시 깔린다(옛 계획 2.2의 첫 절단). 2026-12-14에 개발 담당이 첫 절단을 없애
+    // 꺼 두었다(PLAN 3.5, 8.2). 꺼져 있으면 처음 온 #2도 회귀한 뒤의 #2와 같다(덫은 풀리고, 바위에 맞으면 PLAN 6.1대로 된다)
+    firstCutForced: false,
     // 정리의 #2: 덫에 묶이고 바위가 굴러오는 동안 꼬리에 연타 표시가 뜨고, 그때 꼬리를 자른다. 켜면 묶인 순간부터 연타 게이지가 찬다.
     // 바위가 닿을 때까지 다 채우지 못하면 깔린 채로 이어서 채운다(정리에 없는 자리라 [제안]이다). 끄면 2026-12-08 전처럼 깔린 뒤에만 찬다.
     firstCutWhileBound: true,
@@ -1304,6 +1311,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'cut.crisisSlow': { label: '위기 때 세상이 흐르는 빠르기', min: 0.1, max: 1, step: 0.05 },
   'cut.crisisEaseSeconds': { label: '위기 때 느려지는 시간 (초)', min: 0, max: 1, step: 0.05 },
   'cut.vignette': { label: '위기 때 화면 가장자리 어둡기', min: 0, max: 1, step: 0.05 },
+  'cut.spareFirstDown': { label: '처음 쓰러지면 탈락 없음' },
   'cut.fadeSeconds': { label: '회귀 전 어두워지는 시간 (초)', min: 0, max: 3, step: 0.05 },
   'cut.darkSeconds': { label: '회귀 뒤 깜깜한 시간 (초)', min: 0, max: 3, step: 0.05 },
   'cut.wakeSeconds': { label: '눈 다 뜰 때까지 (초)', min: 0, max: 5, step: 0.1 },
@@ -1330,6 +1338,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'duel.struggleMouse': { label: '마우스 흔들어 버둥거리기' },
   'duel.struggleOneKey': { label: 'E 연타로 버둥거리기' },
   'duel.struggleHoldSeconds': { label: 'E 꾹 눌러 자르는 시간 (초)', min: 0, max: 3, step: 0.05 },
+  'duel.struggleMash': { label: 'E 연타로도 자르기' },
   'duel.strugglePerInput': { label: '한 번 누를 때 차는 게이지', min: 0.01, max: 0.5, step: 0.01 },
   'duel.struggleDecay': { label: '가만히 있으면 1초에 주는 게이지', min: 0, max: 2, step: 0.05 },
   'duel.struggleGraceSeconds': { label: '게이지가 줄기 시작할 때까지 (초)', min: 0, max: 2, step: 0.05 },

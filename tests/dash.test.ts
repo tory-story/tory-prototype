@@ -45,12 +45,15 @@ function run(sim: Simulation, input: InputState, frames: number, script: (frame:
 const footY = (sim: Simulation): number => sim.tori.position.y + sim.tori.standDistance;
 
 describe('대시', () => {
-  it('회귀 0번에서는 대시 입력이 아무 일도 하지 않고, 1번부터 된다', () => {
-    for (const [initial, moves] of [
-      [{}, false],
-      [UNLOCKED, true],
+  it('대시는 처음(회귀 0번)부터 된다(PLAN 8.2). 열리는 회귀 횟수(dash.unlockRewinds)를 1로 두면 회귀 0번에는 아무 일도 하지 않는다', () => {
+    const locked = cloneConfig(DEFAULTS);
+    locked.dash.unlockRewinds = 1;
+    for (const [initial, config, moves] of [
+      [{}, cloneConfig(DEFAULTS), true],
+      [{}, locked, false],
+      [UNLOCKED, locked, true],
     ] as const) {
-      const { sim, input } = setup(FLAT, initial);
+      const { sim, input } = setup(FLAT, initial, config);
       const x0 = sim.tori.position.x;
       run(sim, input, 30, (i) => (input.pressed.dash = i === 0));
       const moved = sim.tori.position.x - x0;

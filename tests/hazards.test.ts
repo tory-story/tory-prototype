@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
+import type { GameConfig } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
 import { surfacesAt } from '../src/rooms/mapSheet';
@@ -87,6 +88,8 @@ class Run {
   /** E를 count번 누른다. 한 번 누르고 every초 뒤에 다시 누른다(기본은 1초에 10번). */
   mash(count: number, every = 0.1): void {
     for (let i = 0; i < count; i += 1) {
+      // E를 누른 채로 두고(PLAN 6.4의 꾹 누르기), 누른 순간도 넣는다
+      this.input.held.interact = true;
       this.input.pressed.interact = true;
       this.step();
       this.wait(every - FIXED_DT);
@@ -182,18 +185,32 @@ class Run {
   }
 }
 
-describe('#2의 첫 절단(회귀 0번)', () => {
+/**
+ * 옛 첫 절단. 2026-12-14에 개발 담당이 없앴고(PLAN 3.5, 8.2) 설정(hazard.firstCutForced)으로만 남는다. 그때의 대시 잠금(회귀 1번),
+ * E 연타(duel.struggleMash), 처음 쓰러져도 탈락하는 규칙(cut.spareFirstDown 끔)을 함께 켜서 잰다.
+ */
+function oldFirstCut(): GameConfig {
+  const config = cloneConfig(DEFAULTS);
+  config.hazard.firstCutForced = true;
+  config.dash.unlockRewinds = 1;
+  config.duel.struggleMash = true;
+  config.duel.struggleHoldSeconds = 0;
+  config.cut.spareFirstDown = false;
+  return config;
+}
+
+describe('#2의 첫 절단을 다시 켰을 때(hazard.firstCutForced, 회귀 0번)', () => {
   it('덫은 폭 0.4m, 키 0.9m의 식물 한 줄기이고, 기획 담당이 짚은 오르막 가운데에 서 있다', () => {
     expect(TRAP).toMatchObject({ width: 0.4, height: 0.9 });
     expect(TRAP.x).toBeCloseTo(m(-3120), 6);
-    const trap = Run.firstVisit().sim.hazards.traps[0];
+    const trap = Run.firstVisit(GI_SECTION, oldFirstCut()).sim.hazards.traps[0];
     expect(trap.standing).toBe(true);
     // 뿌리는 그 자리의 땅 윗면이다
     expect(surfacesAt(GI_SECTION.terrain, TRAP.x).some((top) => Math.abs(top - trap.root.y) < 1e-6)).toBe(true);
   });
 
   it('덫은 처음부터 보이고, 오르막을 걸어 오르면 묶이며, 연타하지 않으면 바위가 굴러와 깔린다', () => {
-    const run = Run.firstVisit();
+    const run = Run.firstVisit(GI_SECTION, oldFirstCut());
     const { hazards } = run.sim;
     expect(hazards.traps[0].revealed).toBe(true);
     expect(hazards.mashing).toBe(false);
@@ -216,7 +233,7 @@ describe('#2의 첫 절단(회귀 0번)', () => {
   it('덫이 보여도 첫 방문에는 대시가 없어, 오르막의 어느 자리에서 점프를 끝까지 눌러 뛰어도 넘지 못하고 묶인다', () => {
     const cleared: number[] = [];
     for (let before = 3; before >= 0.3 - 1e-9; before -= 0.1) {
-      const run = Run.firstVisit();
+      const run = Run.firstVisit(GI_SECTION, oldFirstCut());
       run.input.moveX = 1;
       if (!run.until(15, () => run.x >= TRAP.x - before || run.sim.hazards.bound)) continue;
       run.input.pressed.jump = true;
@@ -228,7 +245,7 @@ describe('#2의 첫 절단(회귀 0번)', () => {
   });
 
   it('묶인 동안 E를 연타해 게이지를 채우면 바위가 닿기 전에 꼬리가 끊기고, #2의 입구로 회귀하며 가시가 둘 남는다', () => {
-    const run = Run.firstVisit();
+    const run = Run.firstVisit(GI_SECTION, oldFirstCut());
     expect(run.walkIntoTrap()).toBe(true);
     run.mash(FIRST_CUT_PRESSES - 1);
     expect(run.events).not.toContain('cut');
@@ -260,7 +277,7 @@ describe('#2의 첫 절단(회귀 0번)', () => {
   });
 
   it('바위가 구르기 시작한 뒤에 다 채우면, 굴러오던 바위는 느려지다 멈추고 토리에 닿지 않는다', () => {
-    const run = Run.firstVisit();
+    const run = Run.firstVisit(GI_SECTION, oldFirstCut());
     expect(run.walkIntoTrap()).toBe(true);
     const boulder = run.sim.hazards.boulders[0];
     expect(run.until(DEFAULTS.hazard.boulderWarnSeconds + 0.1, () => boulder.phase === 'rolling')).toBe(true);
@@ -279,7 +296,7 @@ describe('#2의 첫 절단(회귀 0번)', () => {
 
   it('1초 늦게 알아채고 1초에 4번을 눌러도 바위가 닿기 전에 끊긴다', () => {
     // 테스트가 사람보다 빨리 누르면 사람은 못 하는 것을 통과시킨다(known-issues 50, 75번). 느린 사람의 빠르기로 잰다.
-    const run = Run.firstVisit();
+    const run = Run.firstVisit(GI_SECTION, oldFirstCut());
     expect(run.walkIntoTrap()).toBe(true);
     run.wait(1);
     run.mash(FIRST_CUT_PRESSES, 0.25);
@@ -289,7 +306,7 @@ describe('#2의 첫 절단(회귀 0번)', () => {
 
   it('언제 누르기 시작해도 끊기고 회귀한다. 늦으면 깔린 채로 이어서 채우고, 바위는 한 번도 토리를 지나치지 않는다', () => {
     for (let delay = 0; delay <= 4; delay += 0.2) {
-      const run = Run.firstVisit();
+      const run = Run.firstVisit(GI_SECTION, oldFirstCut());
       expect(run.walkIntoTrap()).toBe(true);
       const boulder = run.sim.hazards.boulders[0];
       run.wait(delay);
@@ -307,7 +324,7 @@ describe('#2의 첫 절단(회귀 0번)', () => {
   });
 
   it('다 채우지 못하고 깔리면 채운 만큼은 남고, 깔린 채 이어서 눌러 끊는다', () => {
-    const run = Run.firstVisit();
+    const run = Run.firstVisit(GI_SECTION, oldFirstCut());
     expect(run.walkIntoTrap()).toBe(true);
     // 바위가 흔들리는 동안 누르고 손을 떼면 깔리기까지 게이지가 다 줄어, 구르기 시작한 뒤에 누른다
     expect(run.until(DEFAULTS.hazard.boulderWarnSeconds + 0.1, () => run.sim.hazards.boulders[0].phase === 'rolling')).toBe(true);
@@ -327,7 +344,7 @@ describe('#2의 첫 절단(회귀 0번)', () => {
   });
 
   it('묶인 채 E를 연타해도 #2 입구의 인물에게 말을 걸지 않고, 좌우 키와 꼬리 공격으로는 게이지가 차지 않는다', () => {
-    const run = Run.firstVisit();
+    const run = Run.firstVisit(GI_SECTION, oldFirstCut());
     expect(run.walkIntoTrap()).toBe(true);
     run.struggle(6);
     run.input.pressed.attack = true;
@@ -339,7 +356,7 @@ describe('#2의 첫 절단(회귀 0번)', () => {
   });
 
   it('묶인 동안 자르기를 끄면(hazard.firstCutWhileBound) 묶인 동안에는 차지 않고, 깔린 뒤에만 찬다', () => {
-    const config = cloneConfig(DEFAULTS);
+    const config = oldFirstCut();
     config.hazard.firstCutWhileBound = false;
     const run = Run.firstVisit(GI_SECTION, config);
     expect(run.walkIntoTrap()).toBe(true);
@@ -353,7 +370,7 @@ describe('#2의 첫 절단(회귀 0번)', () => {
   });
 
   it('E 연타를 끄면(duel.struggleOneKey) 좌우 이동 키를 번갈아 눌러 채운다', () => {
-    const config = cloneConfig(DEFAULTS);
+    const config = oldFirstCut();
     config.duel.struggleOneKey = false;
     const run = Run.firstVisit(GI_SECTION, config);
     expect(run.walkIntoTrap()).toBe(true);
@@ -364,7 +381,7 @@ describe('#2의 첫 절단(회귀 0번)', () => {
   });
 
   it('누르지 않으면 60초 뒤에도 깔린 채이고 탈락하지 않는다', () => {
-    const run = Run.firstVisit();
+    const run = Run.firstVisit(GI_SECTION, oldFirstCut());
     run.input.moveX = 1;
     expect(run.until(15, () => run.sim.hazards.bound)).toBe(true);
     run.input.moveX = 0;
@@ -378,7 +395,7 @@ describe('#2의 첫 절단(회귀 0번)', () => {
   });
 
   it('심판이 세게 바꾸면(hazard.firstCutCounted) 깔린 뒤 다 세도록 자르지 않을 때 탈락한다', () => {
-    const config = cloneConfig(DEFAULTS);
+    const config = oldFirstCut();
     config.hazard.firstCutCounted = true;
     const run = Run.firstVisit(GI_SECTION, config);
     run.input.moveX = 1;
@@ -720,22 +737,16 @@ describe('대시 점프로 넘지 말아야 할 것', () => {
 const PATH_ONLY: RoomData = { ...GI_SECTION, traps: [], boulders: [] };
 
 describe('처음부터 #4까지', () => {
-  it('#2의 입구에서 걸어 첫 절단을 겪고, 회귀한 뒤 대시 점프로 덫과 바위를 넘어 #4의 문 앞에 닿는다', () => {
-    // #1의 턱과 작은 경비 몬스터, #3의 가시 띠(묶음 레-2)는 tests/level.test.ts가 본다. 여기서는 #2의 덫과 바위만 겪는다
+  it('#2의 입구에서 걸어 꼬리를 자르지 않고 처음부터 열린 대시 점프로 덫과 바위를 넘어 #4의 문 앞에 닿는다(PLAN 8.2)', () => {
+    // #1의 턱과 작은 경비 몬스터는 tests/level.test.ts가 본다. 여기서는 #2의 덫과 바위만 겪는다
     const run = new Run({ ...GI_SECTION, pits: [], spawn: { x: SCENE_2.entry.x - 1.5, y: SCENE_2.entry.y - 0.8 } });
-    run.input.moveX = 1;
-    expect(run.until(40, () => run.sim.hazards.bound)).toBe(true);
-    expect(run.sim.state.checkpoints).toEqual([2]);
-    run.input.moveX = 0;
-    // 묶인 채 E를 연타해 바위가 닿기 전에 자른다(정리의 #2)
-    run.mash(FIRST_CUT_PRESSES);
-    expect(run.events).toContain('cut');
-    expect(run.events).not.toContain('pinned');
-    run.wait(REWIND_SECONDS);
-    expect(run.sim.state).toMatchObject({ rewinds: 1, lights: DEFAULTS.tail.sections - 1 });
-    expect(run.near(SCENE_2.entry)).toBe(true);
+    expect(run.sim.dashUnlocked).toBe(true);
     expect(run.dashJump(DASH_AT, JUMP_AT)).toBe(true);
+    expect(run.sim.state.checkpoints).toEqual([2]);
     expect(run.dashJumpOverBoulder()).toBe(true);
+    expect(run.events).not.toContain('cut');
+    expect(run.events).not.toContain('trap-caught');
+    expect(run.sim.state).toMatchObject({ rewinds: 0, lights: DEFAULTS.tail.sections });
     // 다리 끝의 덩굴 벽을 꼬리로 쳐서 연다(묶음 너)
     expect(run.openWall()).toBe(true);
     // #4의 인물은 임시 발판 위에 서 있어(2026-12-08) 복도 바닥을 걸어서는 말을 걸 자리에 들지 않고, 문 앞까지 간다
@@ -750,5 +761,19 @@ describe('처음부터 #4까지', () => {
     ).toBe(true);
     expect(heard).toBe(false);
     expect(run.events).not.toContain('boulder-hit');
+  });
+
+  it('처음 온 #2에서 덫에 걸려도 묶였다 풀리고, 바위에 맞으면 꼬리를 자르지 않고 안전한 자리로 돌아간다(PLAN 6.1, 8.2)', () => {
+    const run = Run.firstVisit();
+    const health = run.sim.roadHealth;
+    run.input.moveX = 1;
+    expect(run.until(15, () => run.sim.hazards.bound)).toBe(true);
+    expect(run.sim.hazards.mashing).toBe(false);
+    expect(run.until(8, () => run.events.includes('boulder-hit'))).toBe(true);
+    expect(run.until(DEFAULTS.hazard.returnSeconds + 0.2, () => run.events.includes('respawn'))).toBe(true);
+    expect(run.sim.roadHealth).toBe(health - DEFAULTS.road.boulderDamage);
+    expect(run.events).not.toContain('pinned');
+    expect(run.events).not.toContain('cut');
+    expect(run.sim.state).toMatchObject({ rewinds: 0, lights: DEFAULTS.tail.sections });
   });
 });

@@ -9,7 +9,7 @@ import type { EventPhase } from '../src/sim/scripted';
 import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
 import { wakeTotal } from '../src/state/rewind';
-import { Duelist, duelRoom, mashE, PASSIVE, shakeMouse, START } from './duelist';
+import { Duelist, duelRoom, mashE, PASSIVE, START } from './duelist';
 import { linkCount } from '../src/tori/sections';
 
 beforeAll(() => initPhysics());
@@ -114,7 +114,8 @@ describe('대본 사건', () => {
       const run = fight(scheme);
       watch(run, resolved, 12);
       expect(run.duel.pinned).toBe(true);
-      run.seconds(2.5, scheme === 'A' ? shakeMouse(run) : mashE(run));
+      // A 방식에서도 E를 꾹 눌러 자른다(PLAN 6.4)
+      run.seconds(2.5, mashE(run));
       expect(run.events).toContain('cut');
       expect(run.sim.state.lights).toBe(DEFAULTS.tail.sections - 1);
       expect(run.sim.tori.tail.links.length).toBe(linkCount(DEFAULTS.tail, DEFAULTS.tail.sections));

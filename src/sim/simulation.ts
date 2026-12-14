@@ -506,8 +506,14 @@ export class Simulation {
     this.holdCutKey(input);
     // 위기에 세상이 느려져도 심판 카운트와 연타 게이지는 실제 시간으로 센다
     const pace = this.timeScale;
+    // 아직 한 번도 회귀하지 않았으면 처음 쓰러진 것이라 탈락하지 않는다(PLAN 6.4)
+    const spare = this.config.cut.spareFirstDown && this.state.rewinds === 0 && canCut(this.state);
     this.room.hazards.pace = pace;
-    for (const duel of this.room.duels) duel.pace = pace;
+    this.room.hazards.spare = spare;
+    for (const duel of this.room.duels) {
+      duel.pace = pace;
+      duel.spare = spare;
+    }
     this.handleTalk(input);
     this.stepDuels(input);
     if (!this.sequence.active && !this.waking) {

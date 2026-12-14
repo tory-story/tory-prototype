@@ -97,6 +97,8 @@ export class Duel {
   elapsed = 0;
   /** 세상이 흐르는 빠르기(1이면 그대로). 위기에 세상이 느려지면 Simulation이 스텝마다 넣는다(cut.crisisSlow, sim/hazards.ts의 pace와 같다). */
   pace = 1;
+  /** 처음 쓰러졌는지. 그러면 심판이 다 세어도 탈락하지 않는다(PLAN 6.4, cut.spareFirstDown). Simulation이 스텝마다 넣는다. */
+  spare = false;
   readonly toriMaxHealth: number;
   toriHealth: number;
   /** 맞은 토리의 이동과 꼬리 입력이 먹지 않는 남은 시간 */
@@ -535,7 +537,8 @@ export class Duel {
       this.emit('struggle');
     }
     if (this.retrying && this.elapsed + 1e-9 >= scripted.retrySeconds) this.retryDue = true;
-    if (!full && this.counting && this.elapsed + 1e-9 >= duel.countTo * duel.countSeconds) {
+    // 처음 쓰러졌을 때는 다 세어도 탈락하지 않고 자르기를 기다린다(spare, PLAN 6.4)
+    if (!full && this.counting && !this.spare && this.elapsed + 1e-9 >= duel.countTo * duel.countSeconds) {
       this.enter('lost');
       this.emit('lost');
     }

@@ -251,8 +251,10 @@ describe('#1의 꼬리 공격 안내', () => {
 });
 
 describe('#2의 대시 점프 안내', () => {
-  it('처음(회귀 0번)에는 대시 키가 뜨지 않고, 묶일 때까지 멈춰 서지 않는다', () => {
-    const run = new Run();
+  it('대시가 잠겨 있으면(dash.unlockRewinds 1, 회귀 0번) 대시 키가 뜨지 않고, 묶일 때까지 멈춰 서지 않는다', () => {
+    const config = cloneConfig(DEFAULTS);
+    config.dash.unlockRewinds = 1;
+    const run = new Run(undefined, {}, config);
     run.sim.skipToScene(2);
     expect(run.walkIntoTrap()).toEqual({ shown: false, halted: false, bound: true });
   });
