@@ -1089,11 +1089,11 @@ export const DEFAULTS: GameConfig = {
     // 기획 담당이 그린 무기 그림(2026-12-12)을 꼬리 끝과 길에 쓴다. 근접 강타 무기는 스프레이 통이고 치는 동안 노즐에서 불이 나오며,
     // 덩굴을 끊는 무기는 표창이다. 끄면 예전처럼 코드로 그린 도형이다(view/weaponArt.ts)
     weaponArt: true,
-    // 보스가 깐 덫을 기획 담당이 그린 덤불 두 장(2026-12-12)으로 그린다. 끄면 예전처럼 바닥을 기는 줄기를 코드로 그린다
+    // 보스가 깐 덫을 기획 담당이 그린 초록 덤불 두 장(2026-12-12)으로 그린다. 갈색 덤불은 가시덤불에만 쓴다(PLAN 5절). 끄면 예전처럼 바닥을 기는 줄기를 코드로 그린다
     bushArt: true,
-    // #3의 덩굴 벽도 같은 덤불 두 장을 겹쳐 쌓아 그린다(2026-12-12 기획 담당의 의견과 사용자 결정, view/bushWall.ts). 끄면 예전처럼 코드로 그린 줄기다
+    // #4의 가시덤불을 갈색 덤불 그림으로 겹쳐 쌓아 그린다(view/bushWall.ts). 2026-12-12에 #3의 덩굴 벽을 그리려고 만들었고, #3은 2026-12-14에 나무상자 더미로 바꿨다(PLAN 8.2). 끄면 예전처럼 코드로 그린 줄기다
     wallBushArt: true,
-    // 길의 덩굴 덫(#2, #7)도 같은 덤불 두 장을 덫의 키만큼 겹쳐 쌓아 그린다(2026-12-14 사용자 지적. 기획 담당이 12-12에 물었던 것, PLAN 11.11).
+    // 길의 덩굴 덫(#2, #7)을 초록 덤불 그림만 덫의 키만큼 겹쳐 쌓아 그린다(2026-12-14 사용자 지적. 기획 담당이 12-12에 물었던 것, PLAN 11.11).
     // 끄면 예전처럼 코드로 그린 식물 한 줄기다
     trapBushArt: true,
     walkSpeed: 0.15, // 땅에서 이 빠르기(m/s)보다 빠르게 움직이면 걷는 것으로 본다. 걸음 박자(src/tori/pose.ts)가 도는 빠르기와 같다
@@ -1507,7 +1507,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'frames.naruCenterX': { label: '나루 몸 가운데 (그림 px)', min: 0, max: 537, step: 1 },
   'frames.weaponArt': { label: '무기 그림 사용' },
   'frames.bushArt': { label: '보스 덫 덤불 그림 사용' },
-  'frames.wallBushArt': { label: '덩굴 벽 덤불 그림 사용' },
+  'frames.wallBushArt': { label: '가시덤불 덤불 그림 사용' },
   'frames.trapBushArt': { label: '길의 덫 덤불 그림 사용' },
   'frames.walkSpeed': { label: '걷기로 보는 빠르기 (m/s)', min: 0, max: 2, step: 0.05 },
   'frames.width': { label: '그림 가로 (m)', min: 0.5, max: 4, step: 0.01 },

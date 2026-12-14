@@ -4,25 +4,26 @@ import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
 import type { Crate, VineWall } from '../sim/breakables';
 import type { Simulation } from '../sim/simulation';
+import { cratePaints, crateStackLayout, stackDamage, type StackedCrate, WOOD } from '../art/crate';
 import { BUSH_WALL, bushWallLayout, type BushWallPiece, droppedCount } from './bushWall';
-import { mix, px, strokeLine, thorns, vine, VINE } from './hazardView';
+import { mix, px, thorns, vine, VINE } from './hazardView';
+import { PropSurface } from './propSurface';
 import { ART_PX_PER_M, artReady, BUSH_ART } from './weaponArt';
 
 /**
- * 꼬리로 쳐서 부수거나 여는 것을 그린다(PLAN 2.7, 10절 묶음 너). #1의 나무상자와 #3의 덩굴 벽이다.
- * 디자인 담당의 그림이 올 때까지 코드로 그린 자리표시이고, 색 띠 대신 겹친 면과 선으로 그늘과 결을 낸다.
- * 부서진 조각과 무너지는 덩굴은 그리는 쪽에서만 움직이는 장식이다. 방을 다시 만들면 새로 만든다.
+ * 꼬리나 불로 부수거나 여는 것을 그린다(PLAN 5절). #1의 나무상자, #3의 나무상자 더미, #4의 갈색 가시덤불이다.
+ * 나무상자는 src/art/crate.ts의 도형 목록으로 그리고(npm run props로 본다), 가시덤불은 기획 담당의 갈색 덤불 그림으로 쌓는다.
+ * 부서진 조각과 무너지는 덤불은 그리는 쪽에서만 움직이는 장식이다. 방을 다시 만들면 새로 만든다.
  */
 
-/** 나무상자는 길을 막지 않아 토리가 그 앞을 지나간다. 덩굴 벽도 토리 뒤에 서고, 부서진 조각만 토리 앞으로 튄다. */
+/** 나무상자는 길을 막지 않아 토리가 그 앞을 지나간다. 상자 더미와 가시덤불도 토리 뒤에 서고, 부서진 조각만 토리 앞으로 튄다. */
 const DEPTH = { crate: 8, wall: 11, chips: 23 };
-/**
- * 나무 색. 빛은 왼쪽 위에서 온다. 배경의 녹슨 면(#8d4931, #9b614c)보다 어둡게 잡아, 검은 앞 실루엣 사이에 놓인 낡은 상자로 보이게 한다.
- * 예전의 밝은 나무색(#8a5a33, #c79260)은 배경과 따로 놀았다(known-issues 91번).
- */
-const WOOD = { dark: 0x160e08, body: 0x39251a, light: 0x6b4d33, edge: 0x060403, nail: 0x0a0806 };
-/** 판자의 굵기(상자 한 변에 대한 비) */
+/** 판자 조각의 굵기(상자 한 변에 대한 비) */
 const FRAME = 0.13;
+/**
+ * 나무상자 더미(#3). 맞으면 shake(m)만큼 흔들리고 금이 간 상자에서 판자 조각 hitChips개가 튄다. 열리면 상자마다 openChips개씩 튀며 무너진다.
+ */
+const STACK = { shake: 0.035, hitChips: 3, openChips: 4 };
 /** 조각이 날아가는 시간(초)과 사라지기 시작하는 때, 땅에 튈 때 남는 빠르기 */
 const CHIP = { seconds: 1.4, fade: 0.9, bounce: 0.35, gravity: 9.81 };
 /**
@@ -31,28 +32,35 @@ const CHIP = { seconds: 1.4, fade: 0.9, bounce: 0.35, gravity: 9.81 };
  */
 const WALL = { strands: 5, sway: 0.09, weave: 0.55, shake: 0.06, collapse: 0.6, scale: 1.7 };
 /**
- * 덤불 그림으로 그린 덩굴 벽(view/bushWall.ts). 뒤의 갈색 덤불은 backShade를 곱해 어둡게 해 앞의 초록 덤불과 겹이 나뉘게 한다.
- * 맞은 동안 모든 덤불에 flash(색의 한 채널, 0~255)를 더해 밝힌다. 떨어지는 초록 덤불은 drop초 동안 토리 반대쪽으로
- * drift(m/s)만큼 밀리며 떨어지고 spin(라디안/초)으로 돌며 흐려진다. 열리면 키가 squash만큼 눌리며 주저앉는다.
- */
-/**
- * thornShade와 thornBackShade는 불로만 태우는 가시덤불(PLAN 2.10)을 덩굴 벽과 가르는 곱하기 색이다. 마른 가시처럼 붉은 갈색으로 눌러,
- * 꼬리로 여는 초록 덩굴 벽과 다른 것으로 보이게 한다. burnt는 타서 주저앉는 동안 더하는 불빛이다. 그림이 올 때까지의 자리값이다.
+ * 덤불 그림으로 그린 가시덤불(view/bushWall.ts). 기획 담당의 갈색 덤불 그림만 쌓는다(PLAN 5절, 초록 덤불은 덩굴 덫에만 쓴다).
+ * 뒷줄 덤불은 backShade를 곱해 어둡게 해 앞줄과 겹이 나뉘게 한다. 맞은 동안 모든 덤불에 flash(색의 한 채널, 0~255)를 더해 밝힌다.
+ * 떨어지는 앞줄 덤불은 drop초 동안 토리 반대쪽으로 drift(m/s)만큼 밀리며 떨어지고 spin(라디안/초)으로 돌며 흐려진다.
+ * 열리면 키가 squash만큼 눌리며 주저앉고, 그동안 burnt(타는 불빛)를 더한다. 그림이 올 때까지의 자리값이다.
  */
 const BUSH_LOOK = {
-  backShade: 0xb3b3b3,
+  backShade: 0x9a8a84,
   flash: 0x50,
   drop: 0.7,
   gravity: 9.81,
   drift: 0.8,
   spin: 2.5,
   squash: 0.3,
-  thornShade: 0xc9785a,
-  thornBackShade: 0x8a4d3c,
   burnt: 0xb04010,
 };
 
-/** 덤불 그림으로 그리는 덩굴 벽 하나 */
+/** 나무상자 더미 하나 */
+interface StackLook {
+  crates: readonly StackedCrate[];
+  surface: PropSurface;
+  /** 캔버스의 가운데(벽의 발밑에서 잰 것)와 한 변(m) */
+  center: Point;
+  /** 지난 프레임의 상자마다의 금. 금이 늘어난 상자에서 조각을 튀긴다 */
+  damage: number[];
+  /** 무너져 조각을 튀겼는지 */
+  scattered: boolean;
+}
+
+/** 덤불 그림으로 그리는 가시덤불 하나 */
 interface BushWallLook {
   pieces: readonly BushWallPiece[];
   /** pieces와 같은 차례의 그림 */
@@ -79,7 +87,10 @@ interface Chip {
 export class BreakableView {
   private readonly sim: Simulation;
   private readonly config: GameConfig;
-  private readonly crate: Phaser.GameObjects.Graphics;
+  /** 나무상자마다의 캔버스. 처음 그릴 때 만든다 */
+  private readonly crateSurfaces = new Map<Crate, PropSurface>();
+  /** 나무상자 더미. 처음 그릴 때 만든다 */
+  private readonly stacks = new Map<VineWall, StackLook>();
   private readonly wall: Phaser.GameObjects.Graphics;
   private readonly chips: Phaser.GameObjects.Graphics;
   private time = 0;
@@ -96,7 +107,6 @@ export class BreakableView {
     this.scene = scene;
     this.sim = sim;
     this.config = config;
-    this.crate = scene.add.graphics().setDepth(DEPTH.crate);
     this.wall = scene.add.graphics().setDepth(DEPTH.wall);
     this.chips = scene.add.graphics().setDepth(DEPTH.chips);
     // 처음부터 부서져 있거나 열려 있는 것은 조각을 튀기지 않는다
@@ -106,107 +116,89 @@ export class BreakableView {
 
   update(dt: number): void {
     this.time += dt;
-    for (const g of [this.crate, this.wall, this.chips]) g.clear();
+    for (const g of [this.wall, this.chips]) g.clear();
     const { crates, walls } = this.sim.breakables;
+    // 방을 다시 만들어 없어진 상자와 벽의 그림은 지운다
+    for (const [crate, surface] of this.crateSurfaces) {
+      if (crates.includes(crate)) continue;
+      surface.destroy();
+      this.crateSurfaces.delete(crate);
+    }
     for (const crate of crates) {
       if (crate.broken && !this.broken.has(crate)) {
         this.broken.add(crate);
-        this.shatter(crate);
+        const { x, y, size } = crate.data;
+        this.shatter(x, y - size / 2, size, y, 7);
       }
-      if (!crate.broken) this.drawCrate(crate);
+      this.drawCrate(crate);
     }
-    // 방을 다시 만들어 없어진 벽의 덤불 그림은 지운다
     for (const [wall, look] of this.bushWalls) {
       if (walls.includes(wall)) continue;
       for (const image of look.images) image.destroy();
       this.bushWalls.delete(wall);
+    }
+    for (const [wall, look] of this.stacks) {
+      if (walls.includes(wall)) continue;
+      look.surface.destroy();
+      this.stacks.delete(wall);
     }
     for (const wall of walls) {
       if (!wall.closed && !this.falling.has(wall)) this.falling.set(wall, 0);
       const fall = this.falling.get(wall);
       if (fall !== undefined) this.falling.set(wall, Math.min(WALL.collapse, fall + dt));
       const shown = fall === undefined ? 0 : Math.min(1, fall / WALL.collapse);
-      if (!this.drawBushWall(wall, shown)) this.drawWall(wall, shown);
+      if (wall.data.look === 'crates') this.drawStack(wall, shown);
+      else if (!this.drawBushWall(wall, shown)) this.drawWall(wall, shown);
     }
     this.drawChips(dt);
   }
 
   destroy(): void {
-    for (const g of [this.crate, this.wall, this.chips]) g.destroy();
+    for (const g of [this.wall, this.chips]) g.destroy();
+    for (const surface of this.crateSurfaces.values()) surface.destroy();
+    this.crateSurfaces.clear();
+    for (const look of this.stacks.values()) look.surface.destroy();
+    this.stacks.clear();
     for (const look of this.bushWalls.values()) for (const image of look.images) image.destroy();
     this.bushWalls.clear();
   }
 
   // ---- 나무상자 ----
 
-  /** 판자를 댄 나무상자. 가장자리 틀과 대각선 버팀대, 모서리의 못을 그린다. 윗면과 왼쪽은 밝고 아래와 오른쪽은 어둡다. */
+  /** 판자를 댄 나무상자(art/crate.ts). 가만히 있으므로 한 번 칠한 뒤 다시 칠하지 않는다. 부서지면 숨긴다. */
   private drawCrate(crate: Crate): void {
-    const g = this.crate;
-    const { x, y, size } = crate.data;
-    const [left, top] = [x - size / 2, y - size];
-    const frame = size * FRAME;
-    g.fillStyle(0x000000, 0.28);
-    g.fillEllipse(toPx(x), toPx(y - 0.01), toPx(size * 1.15), toPx(0.1));
-    g.fillStyle(WOOD.edge, 1);
-    g.fillRect(toPx(left - 0.02), toPx(top - 0.02), toPx(size + 0.04), toPx(size + 0.04));
-    // 안쪽 판자 셋. 위에서 아래로 조금씩 어둡다.
-    const inner = size - frame * 2;
-    for (let i = 0; i < 3; i += 1) {
-      const plankTop = top + frame + (inner * i) / 3;
-      g.fillStyle(mix(WOOD.body, WOOD.dark, 0.15 + 0.15 * i), 1);
-      g.fillRect(toPx(left + frame), toPx(plankTop), toPx(inner), toPx(inner / 3));
-      // 판자 사이의 틈과 위쪽의 밝은 결
-      g.fillStyle(WOOD.edge, 0.8);
-      g.fillRect(toPx(left + frame), toPx(plankTop), toPx(inner), toPx(0.012));
-      g.fillStyle(WOOD.light, 0.35);
-      g.fillRect(toPx(left + frame), toPx(plankTop + 0.014), toPx(inner), toPx(0.012));
+    let surface = this.crateSurfaces.get(crate);
+    if (crate.broken) {
+      surface?.hide();
+      return;
     }
-    // 대각선 버팀대(왼쪽 아래에서 오른쪽 위로)
-    g.lineStyle(toPx(frame * 0.95), WOOD.dark, 1);
-    strokeLine(g, [px({ x: left + frame, y: top + size - frame }), px({ x: left + size - frame, y: top + frame })]);
-    g.lineStyle(toPx(frame * 0.6), WOOD.body, 1);
-    strokeLine(g, [px({ x: left + frame, y: top + size - frame }), px({ x: left + size - frame, y: top + frame })]);
-    // 틀: 위와 왼쪽은 빛을 받고, 아래와 오른쪽은 그늘이다
-    g.fillStyle(WOOD.light, 1);
-    g.fillRect(toPx(left), toPx(top), toPx(size), toPx(frame));
-    g.fillStyle(mix(WOOD.light, WOOD.body, 0.4), 1);
-    g.fillRect(toPx(left), toPx(top), toPx(frame), toPx(size));
-    g.fillStyle(WOOD.dark, 1);
-    g.fillRect(toPx(left), toPx(top + size - frame), toPx(size), toPx(frame));
-    g.fillStyle(mix(WOOD.dark, WOOD.body, 0.35), 1);
-    g.fillRect(toPx(left + size - frame), toPx(top), toPx(frame), toPx(size));
-    // 틀의 바깥 모서리에 얹은 밝은 줄
-    g.fillStyle(0xc2e6b6, 0.3);
-    g.fillRect(toPx(left), toPx(top), toPx(size), toPx(0.015));
-    // 모서리의 못
-    g.fillStyle(WOOD.nail, 1);
-    for (const [fx, fy] of [
-      [0.5, 0.5],
-      [size / frame - 0.5, 0.5],
-      [0.5, size / frame - 0.5],
-      [size / frame - 0.5, size / frame - 0.5],
-    ]) {
-      g.fillCircle(toPx(left + fx * frame), toPx(top + fy * frame), toPx(frame * 0.17));
+    const { x, y, size, id } = crate.data;
+    if (!surface) {
+      surface = new PropSurface(this.scene, size * 1.5, DEPTH.crate);
+      this.crateSurfaces.set(crate, surface);
     }
+    const seed = id.length * 31 + Math.round(x * 10);
+    surface.show({ x, y: y - size / 2 }, () => cratePaints({ x, y: y - size / 2, size, angle: 0, damage: 0, seed, shadow: true }), this.config.look.detail, 1, 'crate');
   }
 
-  /** 상자가 부서지면 판자 조각을 위와 옆으로 튀긴다. 조각은 상자가 놓인 땅에서 튀고 서서히 사라진다. */
-  private shatter(crate: Crate): void {
-    const { x, y, size } = crate.data;
+  /** (x, y)를 가운데로 한 변이 size인 상자에서 판자 조각 count개를 위와 옆으로 튀긴다. 조각은 floor(땅)에서 튀고 서서히 사라진다. */
+  private shatter(x: number, y: number, size: number, floor: number, count: number): void {
     const from = this.sim.tori.position.x < x ? 1 : -1;
-    for (let i = 0; i < 7; i += 1) {
-      const t = i / 6;
+    const base = this.flying.length;
+    for (let i = 0; i < count; i += 1) {
+      const t = count > 1 ? i / (count - 1) : 0.5;
       const spread = t * 2 - 1;
+      const k = base + i;
       this.flying.push({
         x: x + spread * size * 0.35,
-        y: y - size * (0.3 + 0.4 * ((i * 3) % 7) / 6),
-        vx: from * (1.2 + 1.6 * ((i * 5) % 7) / 6) + spread * 0.8,
-        vy: -(2.2 + 1.8 * ((i * 4) % 7) / 6),
+        y: y + size * (0.2 - 0.4 * ((k * 3) % 7) / 6),
+        vx: from * (1.2 + 1.6 * ((k * 5) % 7) / 6) + spread * 0.8,
+        vy: -(2.2 + 1.8 * ((k * 4) % 7) / 6),
         angle: spread,
         spin: (i % 2 === 0 ? 1 : -1) * (6 + 4 * t),
         width: size * (i % 3 === 0 ? 0.62 : 0.38),
         height: size * FRAME * (i % 2 === 0 ? 1 : 0.75),
-        floor: y,
+        floor,
         age: 0,
       });
     }
@@ -251,7 +243,61 @@ export class BreakableView {
     this.flying = this.flying.filter(({ age }) => age < CHIP.seconds);
   }
 
-  // ---- 덩굴 벽 ----
+  // ---- 나무상자 더미 ----
+
+  /**
+   * #3의 나무상자 더미(art/crate.ts, PLAN 8.2). 맞을 때마다 흔들리며 밝아지고, 깎인 체력만큼 꼬리가 닿는 높이의 앞줄 상자부터 금이 가고
+   * 판자가 빠진다. 금이 늘어난 상자에서는 판자 조각이 튄다. 열리면(fall이 0보다 크면) 모든 상자가 조각으로 흩어지고 더미는 사라진다.
+   */
+  private drawStack(wall: VineWall, fall: number): void {
+    let look = this.stacks.get(wall);
+    const { x, y, width, height, health: full } = wall.data;
+    if (!look) {
+      const crates = crateStackLayout(wall.data.id, width, height);
+      const lefts = crates.map((c) => c.x - c.size * 0.75);
+      const rights = crates.map((c) => c.x + c.size * 0.75);
+      const [left, right] = [Math.min(...lefts), Math.max(...rights)];
+      const top = Math.min(...crates.map((c) => c.y - c.size * 0.75));
+      const side = Math.max(right - left, -top + 0.2);
+      look = {
+        crates,
+        surface: new PropSurface(this.scene, side, DEPTH.wall),
+        center: { x: (left + right) / 2, y: top / 2 },
+        damage: crates.map(() => 0),
+        // 처음부터 열려 있던 더미는 조각을 튀기지 않는다
+        scattered: fall >= 1,
+      };
+      this.stacks.set(wall, look);
+    }
+    if (fall > 0) {
+      if (!look.scattered) {
+        look.scattered = true;
+        for (const crate of look.crates) this.shatter(x + crate.x, y + crate.y, crate.size, y, STACK.openChips);
+      }
+      look.surface.hide();
+      return;
+    }
+    const damage = stackDamage(look.crates, wall.health, full);
+    damage.forEach((level, i) => {
+      if (level <= look.damage[i]) return;
+      const crate = look.crates[i];
+      this.shatter(x + crate.x, y + crate.y, crate.size * 0.6, y, STACK.hitChips);
+    });
+    look.damage = damage;
+    const hit = wall.flash > 0 ? wall.flash / Math.max(this.config.breakable.flashSeconds, 1e-3) : 0;
+    const shake = STACK.shake * hit * Math.sin(this.time * 70);
+    const stamp = hit > 0 ? null : `stack-${damage.join('')}`;
+    const crates = look.crates;
+    look.surface.show(
+      { x: x + look.center.x, y: y + look.center.y },
+      () => crates.flatMap((crate, i) => cratePaints({ x: x + crate.x + shake, y: y + crate.y, size: crate.size, angle: crate.angle, damage: damage[i], seed: crate.seed, flash: hit, shadow: i === 0 })),
+      this.config.look.detail,
+      1,
+      stamp,
+    );
+  }
+
+  // ---- 가시덤불(예전의 덩굴 벽) ----
 
   /**
    * 덩굴 벽. 줄기는 땅에서 위 끝까지 물결치며 오르고, 가로 덩굴이 줄기 사이를 엇갈려 묶는다. 깎인 체력만큼 줄기가 끊겨 위에서 늘어지고
@@ -319,8 +365,8 @@ export class BreakableView {
   }
 
   /**
-   * 덩굴 벽을 기획 담당의 덤불 그림으로 그린다(view/bushWall.ts, 2026-12-12). 설정의 frames.wallBushArt를 껐거나 그림을 아직
-   * 불러오지 못했으면 false를 내, 예전처럼 코드로 그리게 한다. 맞은 동안 흔들리며 밝아지고, 깎인 체력만큼 앞의 초록 덤불이 떨어진다.
+   * 가시덤불을 기획 담당의 갈색 덤불 그림으로 그린다(view/bushWall.ts, 2026-12-12). 설정의 frames.wallBushArt를 껐거나 그림을 아직
+   * 불러오지 못했으면 false를 내, 예전처럼 코드로 그리게 한다. 맞은 동안 흔들리며 밝아지고, 깎인 체력만큼 앞줄 덤불이 떨어진다.
    * 열리면(fall 0~1) 위가 먼저 내려오며 주저앉고 흐려진다.
    */
   private drawBushWall(wall: VineWall, fall: number): boolean {
@@ -373,16 +419,15 @@ export class BreakableView {
       const thorn = wall.data.burnOnly === true;
       if (thorn && fall > 0) image.setTint(BUSH_LOOK.burnt).setTintMode(Phaser.TintModes.ADD);
       else if (bright > 0) image.setTint(bright).setTintMode(Phaser.TintModes.ADD);
-      else if (thorn) image.setTint(piece.art === 1 ? BUSH_LOOK.thornBackShade : BUSH_LOOK.thornShade).setTintMode(Phaser.TintModes.MULTIPLY);
-      else if (piece.art === 1) image.setTint(BUSH_LOOK.backShade).setTintMode(Phaser.TintModes.MULTIPLY);
+      else if (piece.back) image.setTint(BUSH_LOOK.backShade).setTintMode(Phaser.TintModes.MULTIPLY);
       else image.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
     }
     return true;
   }
 
-  /** 덤불 벽의 그림을 만든다. 같은 깊이에서는 만든 차례로 그려지므로, 배치의 차례(갈색 덤불 먼저)대로 만들어 초록 덤불이 앞에 온다. */
+  /** 덤불 벽의 그림을 만든다. 같은 깊이에서는 만든 차례로 그려지므로, 배치의 차례(뒷줄 먼저)대로 만들어 앞줄이 앞에 온다. */
   private makeBushWall(wall: VineWall): BushWallLook {
-    const pieces = bushWallLayout(wall.data.id, wall.data.height);
+    const pieces = bushWallLayout(wall.data.id, wall.data.height, wall.data.burnOnly === true ? 1 : 0);
     const images = pieces.map((piece) =>
       this.scene.add.image(0, 0, BUSH_ART[piece.art].key).setDepth(DEPTH.wall).setFlipX(piece.flip).setVisible(false),
     );

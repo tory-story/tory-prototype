@@ -32,7 +32,7 @@ interface Segment {
   y1: number;
   /** 몇 번째 지형인지(GI_SECTION.terrain의 순서) */
   terrain: number;
-  kind: 'picture' | 'temporary' | 'black' | 'edge';
+  kind: 'picture' | 'temporary' | 'black' | 'grate' | 'edge';
 }
 
 /** 지형의 윗변들(피그마 px). 지형은 왼쪽 위, 오른쪽 위, 오른쪽 아래, 왼쪽 아래 순서로 적혀 있어 x가 커지는 변이 윗변이다. */

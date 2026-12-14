@@ -69,8 +69,8 @@ const DROP_BEAM = 0.28;
  */
 const BUSH = { sink: 0.03, from: 0.85, sag: 0.18, fade: 0.55 };
 /**
- * 길의 덫을 덤불 그림으로 그릴 때(frames.trapBushArt, 2026-12-14). #3의 덩굴 벽처럼 덤불 두 장을 층마다 겹쳐 덫의 키만큼 쌓는다.
- * backShade는 뒤의 갈색 덤불을 어둡게 하는 곱이고, lean은 토리를 알아챘을 때 덤불이 토리 쪽으로 기우는 각(라디안),
+ * 길의 덫을 덤불 그림으로 그릴 때(frames.trapBushArt, 2026-12-14). 초록 덤불만 층마다 둘씩 겹쳐 덫의 키만큼 쌓는다(PLAN 5절).
+ * backShade는 뒷줄 덤불을 어둡게 하는 곱이고, lean은 토리를 알아챘을 때 덤불이 토리 쪽으로 기우는 각(라디안),
  * shiver는 묶은 동안 떠는 폭(m), from은 솟기 시작할 때 덤불 한 장의 크기다(다 솟으면 1). 덤불마다 기울어 있어
  * 높이만 줄이면 가는 막대처럼 눌려 보여서, 솟는 동안에는 가로세로를 같은 비율로 키운다.
  */
@@ -104,7 +104,7 @@ interface PlantLook {
   curl: 1 | -1 | 0;
   /** 이번 프레임에 그렸는지. 보스가 깐 덫은 사라지므로, 그리지 않은 것은 치운다. */
   seen: boolean;
-  /** 보스가 깐 덫을 덤불 그림으로 그릴 때의 그림 두 장(BUSH_ART 차례) */
+  /** 보스가 깐 덫을 덤불 그림으로 그릴 때의 초록 덤불 두 장(둘째는 뒤집는다) */
   bushes?: Phaser.GameObjects.Image[];
   /** 길의 덫을 덤불 그림으로 그릴 때의 배치와 그림(frames.trapBushArt) */
   clump?: { pieces: readonly BushWallPiece[]; images: Phaser.GameObjects.Image[] };
@@ -441,8 +441,8 @@ export class HazardView {
   }
 
   /**
-   * 보스가 깐 덫을 기획 담당의 덤불 두 장으로 그린다. 두 장을 나란히 놓아 걸리는 폭을 왼쪽 끝부터 오른쪽 끝까지 채우고,
-   * 덫마다 놓는 차례를 바꾼다(홀수 번째 덫은 초록 덤불이 왼쪽). 드러나면 바닥에서 솟고, 풀린 뒤에는 낮아지며 흐려진다.
+   * 보스가 깐 덫을 기획 담당의 초록 덤불 두 장으로 그린다(PLAN 5절과 8.2의 #10, 갈색 덤불은 가시덤불에만 쓴다). 두 장을 나란히 놓아
+   * 걸리는 폭을 왼쪽 끝부터 오른쪽 끝까지 채우고, 한 장은 뒤집어 같은 그림이 되풀이되어 보이지 않게 한다. 덫마다 뒤집는 쪽을 바꾼다. 드러나면 바닥에서 솟고, 풀린 뒤에는 낮아지며 흐려진다.
    * 설정의 frames.bushArt를 껐거나 그림을 아직 불러오지 못했으면 그리지 않고 false를 내, 예전처럼 바닥을 기는 줄기로 그리게 한다.
    */
   private drawBushes(look: PlantLook, trap: Trap): boolean {
@@ -450,19 +450,18 @@ export class HazardView {
       for (const image of look.bushes ?? []) image.setVisible(false);
       return false;
     }
-    const images = (look.bushes ??= BUSH_ART.map(({ key }) => this.scene.add.image(0, 0, key).setDepth(DEPTH.plant)));
+    const piece = BUSH_ART[0];
     const { data } = trap;
-    const natural = BUSH_ART.reduce((sum, { width }) => sum + width, 0) / ART_PX_PER_M;
+    const number = Number(/(\d+)$/.exec(data.id)?.[1] ?? 1);
+    const images = (look.bushes ??= [0, 1].map((i) => this.scene.add.image(0, 0, piece.key).setDepth(DEPTH.plant).setFlipX(i === number % 2)));
+    const natural = (piece.width * images.length) / ART_PX_PER_M;
     const fit = data.width / natural;
     const scale = (toPx(1) / ART_PX_PER_M) * fit;
     const rise = 1 - (1 - clamp01(look.grown)) ** 3;
-    const number = Number(/(\d+)$/.exec(data.id)?.[1] ?? 1);
-    const order = number % 2 === 1 ? [0, 1] : [1, 0];
     let left = data.x - data.width / 2;
-    for (const index of order) {
-      const piece = BUSH_ART[index];
+    for (const image of images) {
       const width = (piece.width / ART_PX_PER_M) * fit;
-      images[index]
+      image
         .setOrigin(piece.hold.x / piece.width, piece.hold.y / piece.height)
         .setPosition(toPx(left + width * (piece.hold.x / piece.width)), toPx(data.y + BUSH.sink))
         .setScale(scale * (BUSH.from + (1 - BUSH.from) * rise), scale * rise * (1 - BUSH.sag * look.droop))
@@ -506,12 +505,12 @@ export class HazardView {
     return true;
   }
 
-  /** 길의 덫 덤불의 그림을 만든다. 같은 깊이에서는 만든 차례로 그려지므로 배치의 차례(갈색 덤불 먼저)대로 만들어 초록 덤불이 앞에 온다. */
+  /** 길의 덫 덤불의 그림을 만든다. 같은 깊이에서는 만든 차례로 그려지므로 배치의 차례(뒷줄 먼저)대로 만들어 앞줄이 앞에 온다. */
   private makeClump(id: string, height: number): NonNullable<PlantLook['clump']> {
-    const pieces = bushWallLayout(id, height);
+    const pieces = bushWallLayout(id, height, 0);
     const images = pieces.map((piece) => {
       const image = this.scene.add.image(0, 0, BUSH_ART[piece.art].key).setDepth(DEPTH.plant).setFlipX(piece.flip).setVisible(false);
-      if (piece.art === 1) image.setTint(ROAD_BUSH.backShade).setTintMode(Phaser.TintModes.MULTIPLY);
+      if (piece.back) image.setTint(ROAD_BUSH.backShade).setTintMode(Phaser.TintModes.MULTIPLY);
       return image;
     });
     return { pieces, images };

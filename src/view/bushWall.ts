@@ -2,9 +2,10 @@ import { seededRandom } from '../sim/random';
 import { ART_PX_PER_M, BUSH_ART } from './weaponArt';
 
 /**
- * #3의 덩굴 벽을 기획 담당의 덤불 그림 두 장(BUSH_ART)으로 쌓는 배치(2026-12-12 기획 담당의 의견과 사용자 결정, PLAN 2.7).
- * 같은 그림을 줄지어 쌓으면 장식 기둥처럼 보여서, 층마다 갈색 덤불(뒤)과 초록 덤불(앞)을 하나씩 기울이고 뒤집어 40%쯤 겹친다.
- * 맞으면 깎인 체력만큼 앞의 초록 덤불이 꼬리가 닿는 높이 둘레부터 떨어지고, 뒤의 갈색 덤불은 열릴 때까지 남아 길을 막는 것이 보인다.
+ * 기획 담당의 덤불 그림(BUSH_ART)을 층층이 쌓는 배치. 2026-12-12에 #3의 덩굴 벽을 그리려고 만들었고, 지금은 #4의 갈색 가시덤불과
+ * 길의 덩굴 덫이 쓴다. 같은 그림을 줄지어 쌓으면 장식 기둥처럼 보여서, 층마다 뒤와 앞에 하나씩 기울이고 뒤집어 40%쯤 겹친다.
+ * 한 무더기에는 한 색의 덤불만 쓴다(PLAN 5절, 2026-12-14 결정). 초록 덤불은 덩굴 덫에만, 갈색 덤불은 가시덤불에만 쓴다(known-issues 120번).
+ * 맞으면 깎인 체력만큼 앞줄 덤불이 꼬리가 닿는 높이 둘레부터 떨어지고, 뒷줄 덤불은 열릴 때까지 남아 길을 막는 것이 보인다.
  * 배치는 벽의 이름에서 정한 씨앗으로 늘 같다. Phaser를 쓰지 않아 테스트에서 부를 수 있다.
  */
 export const BUSH_WALL = {
@@ -29,51 +30,53 @@ export const BUSH_WALL = {
 
 /** 덩굴 벽을 이루는 덤불 한 장 */
 export interface BushWallPiece {
-  /** BUSH_ART의 몇 번째 그림인지. 0은 초록 덤불(앞), 1은 갈색 덤불(뒤)이다 */
+  /** BUSH_ART의 몇 번째 그림인지. 0은 초록 덤불, 1은 갈색 덤불이다 */
   art: 0 | 1;
+  /** 뒷줄 덤불인지. 뒷줄은 어둡게 칠해 앞줄과 겹이 나뉜다 */
+  back: boolean;
   /** 그림 가운데의 자리(m). 벽 가운데의 발밑에서 잰 것이고, y는 위쪽이 음수다 */
   x: number;
   y: number;
   /** 돌린 각(라디안, 시계 방향)과 좌우 뒤집기 */
   angle: number;
   flip: boolean;
-  /** 맞아서 떨어지는 차례(0부터). 갈색 덤불은 열릴 때까지 떨어지지 않아 -1이다 */
+  /** 맞아서 떨어지는 차례(0부터). 뒷줄 덤불은 열릴 때까지 떨어지지 않아 -1이다 */
   drop: number;
 }
 
 /**
- * 키가 height(m)인 덩굴 벽의 덤불 배치. 그리는 차례대로(갈색 덤불 모두, 그다음 초록 덤불 모두) 준다.
- * 맨 위층 덤불의 윗변이 벽의 키 가까이에 오도록 층 수를 정한다.
+ * 키가 height(m)인 덤불 무더기의 배치. art는 쓸 그림(0은 초록 덤불, 1은 갈색 덤불)이다. 그리는 차례대로(뒷줄 모두, 그다음 앞줄 모두) 준다.
+ * 맨 위층 덤불의 윗변이 키 가까이에 오도록 층 수를 정한다.
  */
-export function bushWallLayout(id: string, height: number): BushWallPiece[] {
+export function bushWallLayout(id: string, height: number, art: 0 | 1): BushWallPiece[] {
   const random = seededRandom(nameSeed(id));
   const between = (from: number, to: number): number => from + (to - from) * random();
-  const half = (BUSH_ART[0].height / ART_PX_PER_M) * BUSH_WALL.scale * 0.5;
+  const half = (BUSH_ART[art].height / ART_PX_PER_M) * BUSH_WALL.scale * 0.5;
   const rows = Math.max(1, Math.round((height - 2 * half) / BUSH_WALL.row) + 1);
-  const back: BushWallPiece[] = [];
+  const behind: BushWallPiece[] = [];
   const front: BushWallPiece[] = [];
   for (let row = 0; row < rows; row += 1) {
     const y = -(half - BUSH_WALL.sink + row * BUSH_WALL.row);
-    for (const art of [1, 0] as const) {
+    for (const back of [true, false]) {
       const bottom = row === 0;
       const tilt = bottom ? BUSH_WALL.bottomTilt : BUSH_WALL.tilt;
       const upright = !bottom && random() < BUSH_WALL.upright;
       const angle = ((between(-tilt, tilt) + (upright ? 90 : 0)) * Math.PI) / 180;
-      const piece: BushWallPiece = { art, x: between(-BUSH_WALL.spread, BUSH_WALL.spread), y, angle, flip: random() < 0.5, drop: -1 };
-      (art === 0 ? front : back).push(piece);
+      const piece: BushWallPiece = { art, back, x: between(-BUSH_WALL.spread, BUSH_WALL.spread), y, angle, flip: random() < 0.5, drop: -1 };
+      (back ? behind : front).push(piece);
     }
   }
-  // 꼬리가 닿는 높이에 가까운 초록 덤불부터 떨어진다. 차례를 조금 섞어 한 줄로 비지 않게 한다
+  // 꼬리가 닿는 높이에 가까운 앞줄 덤불부터 떨어진다. 차례를 조금 섞어 한 줄로 비지 않게 한다
   const order = front
     .map((piece) => ({ piece, score: Math.abs(-piece.y - BUSH_WALL.reach) + random() * BUSH_WALL.shuffle }))
     .sort((a, b) => a.score - b.score);
   order.forEach(({ piece }, index) => {
     piece.drop = index;
   });
-  return [...back, ...front];
+  return [...behind, ...front];
 }
 
-/** 체력이 full에서 health로 깎였을 때 떨어져 있어야 할 초록 덤불의 수. 열리기 전에는 dropShare만큼까지만 떨어진다. */
+/** 체력이 full에서 health로 깎였을 때 떨어져 있어야 할 앞줄 덤불의 수. 열리기 전에는 dropShare만큼까지만 떨어진다. */
 export function droppedCount(pieces: readonly BushWallPiece[], health: number, full: number, dropShare = 0.9): number {
   const fronts = pieces.filter(({ drop }) => drop >= 0).length;
   const lost = 1 - Math.max(0, Math.min(1, health / Math.max(full, 1e-6)));

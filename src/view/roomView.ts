@@ -4,7 +4,9 @@ import { toPx } from '../physics/world';
 import { SPIKE_SINK } from '../rooms/pits';
 import type { BoxData, DecorData, DoorData, KeyData, LiftData, NpcData, Point, RoomData, Surface, TalkerData, TerrainData } from '../rooms/rooms';
 import type { Simulation } from '../sim/simulation';
+import { grateLidPaints } from '../art/grate';
 import { drawBackdrops, hasBackdrops, shadeColor, SILHOUETTE } from './backdrops';
+import { PropSurface } from './propSurface';
 
 /** 도형 색(자리값) */
 const SURFACE_COLORS: Record<Surface, number> = { normal: 0x3b4652, slippery: 0x6f9fb8 };
@@ -88,7 +90,7 @@ const GRID_COLOR = 0x8b97a5;
 const GRID_ALPHA = { minor: 0.08, major: 0.2 };
 const GRID_MAJOR_EVERY = 5;
 
-const DEPTH = { grid: -20, decor: -15, terrain: -10, lift: -9, talker: -8, door: -6, branch: -5, box: 5, bubble: 45 };
+const DEPTH = { grid: -20, decor: -15, terrain: -10, grate: -8.5, lift: -9, talker: -8, door: -6, branch: -5, box: 5, bubble: 45 };
 
 /** 지형, 물건, 대화하는 인물과 문을 그린다. 방을 다시 만들면 새로 만든다. */
 export class RoomView {
@@ -108,15 +110,19 @@ export class RoomView {
   private readonly liftPlates: Phaser.GameObjects.Graphics[];
   private readonly liftRopes: Phaser.GameObjects.Graphics;
   private liftDrawnAt: number[] = [];
+  /** 격자 뚜껑(TerrainData.look 'grate')마다의 캔버스와 그 네모. 가만히 있으므로 한 번 칠한 뒤 다시 칠하지 않는다 */
+  private readonly grates: { surface: PropSurface; left: number; top: number; width: number; thick: number }[];
+  private readonly detail: number;
   private time = 0;
   private readonly backdrops: Phaser.GameObjects.Image[];
   private shade = -1;
   /** 배경 그림을 깔아 땅과 벽을 실루엣 색으로 그렸는지. 결투장 벽과 대본 사건의 발판도 이것을 따른다. */
   readonly silhouette: boolean;
 
-  /** backdrop이 거짓이면(튜닝 패널에서 끄면) 배경 그림 없이 도형만 그린다 */
-  constructor(scene: Phaser.Scene, sim: Simulation, backdrop: boolean) {
+  /** backdrop이 거짓이면(튜닝 패널에서 끄면) 배경 그림 없이 도형만 그린다. detail은 코드로 그린 그림의 해상도(설정의 look.detail)다 */
+  constructor(scene: Phaser.Scene, sim: Simulation, backdrop: boolean, detail = 2) {
     this.sim = sim;
+    this.detail = detail;
     const { roomData } = sim;
     this.backdrops = backdrop ? drawBackdrops(scene, roomData) : [];
     // 그림을 방에 들어갈 때 불러오므로, 불러오는 동안에도 그림이 있는 방의 모습(검은 배경과 실루엣)으로 그린다
@@ -148,6 +154,15 @@ export class RoomView {
     this.keyItems = scene.add.graphics().setDepth(DEPTH.box);
     this.liftRopes = scene.add.graphics().setDepth(DEPTH.lift);
     this.liftPlates = sim.lifts.items.map(({ data }) => drawLiftPlate(scene, data));
+    this.grates = roomData.terrain
+      .filter(({ look }) => look === 'grate')
+      .map(({ points }) => {
+        const xs = points.map(({ x }) => x);
+        const ys = points.map(({ y }) => y);
+        const [left, top] = [Math.min(...xs), Math.min(...ys)];
+        const [width, thick] = [Math.max(...xs) - left, Math.max(...ys) - top];
+        return { surface: new PropSurface(scene, width + 0.2, DEPTH.grate), left, top, width, thick };
+      });
   }
 
   /** shade는 배경 그림의 밝기(설정의 view.backdropShade)다 */
@@ -167,6 +182,9 @@ export class RoomView {
     this.keyItems.clear();
     for (const item of this.sim.keys.shown(this.sim.state)) drawKey(this.keyItems, item, this.time);
     this.updateLifts();
+    for (const { surface, left, top, width, thick } of this.grates) {
+      surface.show({ x: left + width / 2, y: top + thick / 2 }, () => grateLidPaints({ left, top, width, thick }), this.detail, 1, 'grate');
+    }
     // 말을 걸 수 있으면 인물의 머리 위에 빈 말풍선을 띄운다. 글은 쓰지 않는다(PLAN 2.5).
     this.bubble.clear();
     const near = this.sim.nearTalker;
@@ -188,6 +206,7 @@ export class RoomView {
       object.destroy();
     }
     for (const door of this.doors) door?.destroy();
+    for (const { surface } of this.grates) surface.destroy();
   }
 }
 
@@ -299,7 +318,8 @@ function drawTerrain(
 ): Phaser.GameObjects.Graphics {
   const g = scene.add.graphics().setDepth(DEPTH.terrain);
   for (const { points, surface, look } of terrain) {
-    if (pictureDrawn && look === 'picture') continue;
+    // 격자 뚜껑은 RoomView가 캔버스로 따로 그린다(art/grate.ts)
+    if ((pictureDrawn && look === 'picture') || look === 'grate') continue;
     if (look === 'temporary') {
       drawTemporary(g, points);
       continue;

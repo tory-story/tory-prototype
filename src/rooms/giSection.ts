@@ -93,8 +93,9 @@ const BACKDROPS: readonly BackdropData[] = [
  * 임시 무늬로 칠해 검은 자리에서도 보이고 임시라는 것이 드러나게 한다(2026-12-03 사용자 지시, known-issues 53번).
  * 그림 바깥(검은 자리)에 세운 방의 테두리('edge')만 배경에 맞춘 어두운 색으로 칠한다.
  * 그림에는 길이 끊겨 있지만 팀이 이어 달라고 한 자리('black')는 그림의 땅과 같은 검정으로 칠한다(2026-12-12, #5 바닥의 구멍).
+ * #7 바닥의 뚜껑('grate')은 쇠 격자로 그린다(새 계획 5절과 8.2의 #7).
  */
-type Drawn = 'picture' | 'added' | 'edge' | 'black';
+type Drawn = 'picture' | 'added' | 'edge' | 'black' | 'grate';
 
 /** 꺾은선 바닥. 이웃한 두 점마다 아래로 bottom까지 채운 볼록 사각형 하나를 만든다. */
 function floor(points: readonly (readonly [number, number])[], bottom: number, drawn: Drawn): TerrainData[] {
@@ -109,7 +110,13 @@ function block(left: number, right: number, top: number, bottom: number, drawn: 
   return { points: [at(left, top), at(right, top), at(right, bottom), at(left, bottom)], surface: 'normal', ...look(drawn) };
 }
 
-const LOOKS: Record<Drawn, Pick<TerrainData, 'look'>> = { picture: { look: 'picture' }, added: { look: 'temporary' }, edge: {}, black: { look: 'black' } };
+const LOOKS: Record<Drawn, Pick<TerrainData, 'look'>> = {
+  picture: { look: 'picture' },
+  added: { look: 'temporary' },
+  edge: {},
+  black: { look: 'black' },
+  grate: { look: 'grate' },
+};
 const look = (drawn: Drawn): Pick<TerrainData, 'look'> => LOOKS[drawn];
 
 /**
@@ -170,7 +177,7 @@ const CHUTE_RIGHT = 5080;
 const BRIDGE_COLUMN: Column = { left: 4520, right: CHUTE_RIGHT };
 const CHUTE: Column = { left: 4910, right: CHUTE_RIGHT };
 /**
- * 위층 왼쪽 방 바닥의 뚜껑(2.10의 고리). 아래에서는 뚫고 오르고 위에서는 디디는 한쪽 발판이고, 그림이 올 때까지 임시 무늬로 칠한다.
+ * 위층 왼쪽 방 바닥의 뚜껑(2.10의 고리). 아래에서는 뚫고 오르고 위에서는 디디는 한쪽 발판이고, 쇠 격자 뚜껑으로 그린다(새 계획 5절, art/grate.ts).
  * 뚜껑 밑의 그림 속 땅(-2590~-2372)은 비워 검게 칠한다(HOLES). 계단 건물의 오른쪽 끝(4835)에서 덫 앞까지다.
  */
 const LID = { left: 4835, right: 5100 };
@@ -333,7 +340,7 @@ const TERRAIN: readonly TerrainData[] = [
   ...slabs(TALK_RUNGS, RUNG, 'added'),
   ...slabs(LOOP_RUNGS, RUNG, 'added'),
   ...slabs([FANG_LEDGE], RUNG, 'added'),
-  platform(block(LID.left, LID.right, WEST_FLOOR, WEST_FLOOR + RUNG, 'added')),
+  platform(block(LID.left, LID.right, WEST_FLOOR, WEST_FLOOR + RUNG, 'grate')),
   // 큰 기계가 있는 복도와 등이 달린 방 사이는 그림이 없어 검다
   ...floor([[4138, 719], [5076, 738]], 1000, 'added'),
   // 등이 달린 방. 그림에는 오른쪽 바닥에 아래로 내려가는 구멍(7226~7956)이 있지만, 2026-12-12에 기획 담당이 아래쪽을 없애기로 했다며
@@ -733,15 +740,15 @@ const LAUNCHERS: readonly LauncherData[] = [9060, 10750].map((x, i) => ({
 }));
 
 /**
- * #3의 덩굴 벽(PLAN 2.7, 2.8, 10절 묶음 너). 정리는 다리 오른쪽 끝, 장면 전환 선 앞(93%, 1040)이다. 그 자리는 토리 앞에 그리는
+ * #3 끝의 나무상자 더미(새 계획 8.2, 2026-12-14 결정). 정리는 꼬리로 쳐서 여는 덩굴 벽이었는데, 초록 덩굴은 묶는 덫의 모습이라
+ * 나무상자 더미로 바꿨다(새 계획 5절, known-issues 120번). 정리의 자리는 다리 오른쪽 끝, 장면 전환 선 앞(93%, 1040)이다. 그 자리는 토리 앞에 그리는
  * 검은 둔덕(766부터 오른쪽으로 솟는다)에 1.4m쯤 가려서, 둔덕이 막 솟기 시작하는 850으로 당겼다. 높이는 문과 같은 4.2m라 대시 점프로
  * 넘지 못하고, 맨꼬리로 네 번 치면 열린다(체력 4, 자리값). 연 것은 상태의 wallsOpened에 적고, 저장한 뒤에 열었으면 회귀하면 다시 닫힌다.
- * 폭 0.6m는 덤불 그림으로 쌓은 벽(view/bushWall.ts)에서 덤불이 빽빽한 가운데 폭(0.58m)이다. 가장자리의 가시 끝은 양쪽으로 0.15m쯤 더 나와
- * 토리가 가시에 닿은 채 멈춘다(2026-12-12에 코드로 그린 줄기의 0.5m에서 넓혔다).
+ * 판정의 폭은 0.6m이고, 상자 더미는 왼쪽 면을 판정의 왼쪽 끝에 맞춰 오른쪽(열기 전에는 가지 못하는 쪽)으로 넓게 쌓는다(art/crate.ts).
  */
 const VINE_WALLS: readonly VineWallData[] = [
-  { id: 'scene-3-wall', ...onGround(850, 669), width: 0.6, height: DOOR.height, health: 4 },
-  // 큰 방의 고리 입구(묶음 레-3). 둘째 칸의 오른쪽 끝에 서서 칸과 고리 첫 칸 사이를 막는다. 불 무기의 불길이 닿아야만 탄다(PLAN 2.10)
+  { id: 'scene-3-wall', ...onGround(850, 669), width: 0.6, height: DOOR.height, health: 4, look: 'crates' },
+  // 큰 방의 고리 입구의 갈색 가시덤불(묶음 레-3). 둘째 칸의 오른쪽 끝에 서서 칸과 고리 첫 칸 사이를 막는다. 불 무기의 불길이 닿아야만 탄다(PLAN 2.10)
   { id: THORN_4, ...onGround(TALK_RUNGS[1][1] - 45, TALK_RUNGS[1][2]), width: 0.6, height: DOOR.height, health: 1, burnOnly: true },
 ];
 

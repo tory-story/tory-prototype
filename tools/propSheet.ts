@@ -1,6 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { boulderPaints, dustPaints } from '../src/art/boulder';
+import { cratePaints, crateStackLayout, stackDamage } from '../src/art/crate';
+import { grateLidPaints } from '../src/art/grate';
 import { guardPaints } from '../src/art/guard';
 import type { GuardPose } from '../src/art/guard';
 import { creeperPaints, dartPaints, plantPaints, podPaints, wrapPaints } from '../src/art/plant';
@@ -355,7 +357,72 @@ function guardMotionSheet(): Sheet {
   return { name: 'guard-motion', cells, columns: 6 };
 }
 
-export const SHEETS: Record<string, () => Sheet> = { plant: plantSheet, rock: rockSheet, guard: guardSheet, 'guard-motion': guardMotionSheet };
+/** 나무상자(#1), 나무상자 더미(#3), 격자 뚜껑(#7). 상자 더미는 맞은 만큼 금이 간 모습을 차례로 늘어놓는다. */
+function woodSheet(): Sheet {
+  const cells: Cell[] = [];
+  const wall = (GI_SECTION.vineWalls ?? []).find(({ look }) => look === 'crates');
+  if (wall) {
+    const crates = crateStackLayout(wall.id, wall.width, wall.height);
+    const stack = (health: number): Paint[] => {
+      const damage = stackDamage(crates, health, wall.health);
+      return crates.flatMap((crate, i) =>
+        cratePaints({ x: wall.x + crate.x, y: wall.y + crate.y, size: crate.size, angle: crate.angle, damage: damage[i], seed: crate.seed, shadow: i === 0 }),
+      );
+    };
+    const tori: Cell['frame'] = { foot: { x: wall.x - wall.width / 2 - 0.85, y: wall.y }, facing: 1 };
+    // 판정의 벽(흰 선)과 그림이 맞는지
+    const box: Paint = {
+      kind: 'line',
+      points: [
+        { x: wall.x - wall.width / 2, y: wall.y },
+        { x: wall.x - wall.width / 2, y: wall.y - wall.height },
+        { x: wall.x + wall.width / 2, y: wall.y - wall.height },
+        { x: wall.x + wall.width / 2, y: wall.y },
+      ],
+      width: 0.012,
+      color: 0xffffff,
+      alpha: 0.7,
+    };
+    const view = { center: { x: wall.x + 0.3, y: wall.y - wall.height / 2 - 0.1 }, size: [4.4, 4.8] as const, zoom: 1.2 };
+    cells.push({ title: '#3 상자 더미 게임 화면 크기', center: { x: wall.x - 2.5, y: wall.y - 2.6 }, size: [12.8, 7.2], zoom: 1, frame: tori, back: stack(wall.health) });
+    for (const health of [wall.health, wall.health * 0.75, wall.health * 0.5, wall.health * 0.25]) {
+      cells.push({ title: `#3 상자 더미, 체력 ${health}/${wall.health} (1.2배)`, ...view, frame: tori, back: stack(health) });
+    }
+    cells.push({ title: '#3 상자 더미와 판정 (1.2배)', ...view, frame: tori, back: stack(wall.health), front: [box] });
+  }
+  const crate = GI_SECTION.crates?.[0];
+  if (crate) {
+    const at = { x: crate.x, y: crate.y - crate.size / 2 };
+    cells.push({
+      title: '#1 나무상자 (2배)',
+      center: { x: crate.x - 0.5, y: crate.y - 0.6 },
+      size: [3.2, 2],
+      zoom: 2,
+      frame: { foot: { x: crate.x - 1.2, y: crate.y }, facing: 1 },
+      back: cratePaints({ ...at, size: crate.size, angle: 0, damage: 0, seed: 3, shadow: true }),
+    });
+  }
+  const grate = GI_SECTION.terrain.find(({ look }) => look === 'grate');
+  if (grate) {
+    const xs = grate.points.map(({ x }) => x);
+    const ys = grate.points.map(({ y }) => y);
+    const [left, top] = [Math.min(...xs), Math.min(...ys)];
+    const lid = { left, top, width: Math.max(...xs) - left, thick: Math.max(...ys) - top };
+    const hole = (GI_SECTION.holes ?? []).map((h): Paint => ({ kind: 'poly', points: [{ x: h.x, y: h.y }, { x: h.x + h.width, y: h.y }, { x: h.x + h.width, y: h.y + h.height }, { x: h.x, y: h.y + h.height }], fill: 0x07080a }));
+    cells.push({ title: '#7 격자 뚜껑 (2배)', center: { x: left + lid.width / 2, y: top + 0.2 }, size: [3.2, 1.6], zoom: 2, back: [...hole, ...grateLidPaints(lid)] });
+    cells.push({
+      title: '#7 격자 뚜껑 게임 화면 크기',
+      center: { x: left + lid.width / 2 + 1, y: top - 1.5 },
+      size: [12.8, 7.2],
+      zoom: 1,
+      frame: { foot: { x: left + lid.width + 1.2, y: top }, facing: -1 },
+      back: [...hole, ...grateLidPaints(lid)],
+    });
+  }
+  return { name: 'wood', cells, columns: 3 };
+}
+
+export const SHEETS: Record<string, () => Sheet> = { plant: plantSheet, rock: rockSheet, guard: guardSheet, 'guard-motion': guardMotionSheet, wood: woodSheet };
 
 export async function makeSheets(outDir: string, only: readonly string[]): Promise<{ name: string; file: string; width: number; height: number }[]> {
   mkdirSync(outDir, { recursive: true });

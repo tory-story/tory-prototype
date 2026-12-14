@@ -23,9 +23,10 @@ export interface TerrainData {
   /**
    * 'picture'면 배경 그림에 그려진 땅이라 그림을 깔 때 따로 칠하지 않는다. 'temporary'면 그림에 길이 없어 개발 쪽이 임시로 놓은 땅이라
    * 그림을 깔든 말든 임시 무늬로 칠한다(roomView의 TEMPORARY). 'black'이면 그림에는 길이 끊겨 있지만 팀이 이어 달라고 한 땅이라
-   * 그림을 깔 때 그림의 땅과 같은 검정으로 칠한다(2026-12-12, #5 바닥의 구멍). 없으면 늘 칠한다.
+   * 그림을 깔 때 그림의 땅과 같은 검정으로 칠한다(2026-12-12, #5 바닥의 구멍). 'grate'면 아래에서 밀고 올라오는 격자 뚜껑이라
+   * 쇠 격자로 그린다(PLAN 5절, art/grate.ts). 없으면 늘 칠한다.
    */
-  look?: 'picture' | 'temporary' | 'black';
+  look?: 'picture' | 'temporary' | 'black' | 'grate';
   /**
    * 이 결투(DuelData.id)가 시작되면 사라졌다가 이기면 다시 생기는 땅. #8의 임시 발판 5개가 이렇다(PLAN 2.1의 첫 전투).
    * 이긴 결투는 방에 만들지 않으므로 늘 있다.
@@ -431,6 +432,11 @@ export interface VineWallData {
    * 고리와 곁길에만 두고 필수 길에는 두지 않는다(무기는 하나만 지니므로).
    */
   burnOnly?: boolean;
+  /**
+   * 모습. 'crates'면 나무상자 더미로 그린다(PLAN 5절과 8.2의 #3, 2026-12-14 결정). 없으면 burnOnly에 따라 갈색 가시덤불로 그린다.
+   * 하는 일(체력만큼 치면 열린다)은 모습과 상관없이 같다.
+   */
+  look?: 'crates';
 }
 
 /**
