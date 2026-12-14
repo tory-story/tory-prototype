@@ -576,8 +576,8 @@ describe('숨은 무기의 독니 공격 프레임', () => {
 
   it('몸을 세워 입을 벌리고 8번 장에서 다문 뒤 2번 장을 거쳐 돌아오는 차례로 넘기고, 차례의 길이가 동작의 길이와 같다', () => {
     const fps = DEFAULTS.frames.fangFps;
-    expect([0, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65].map((t) => fangIndex(t, fps, 8))).toEqual([0, 1, 2, 3, 4, 7, 1]);
-    expect(fangIndex(0.75, fps, 8)).toBeNull();
+    expect([0, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85].map((t) => fangIndex(t, fps, 8))).toEqual([0, 1, 2, 3, 4, 7, 7, 7, 1]);
+    expect(fangIndex(0.95, fps, 8)).toBeNull();
     expect(fangIndex(-0.1, fps, 8)).toBe(0);
     // 장이 모자라면 자르는 선과 장이 어긋나므로 그리지 않는다
     expect(fangIndex(0.3, fps, 7)).toBeNull();
