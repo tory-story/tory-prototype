@@ -74,7 +74,7 @@ describe('독니 공격', () => {
     expect(ahead.hits).toHaveLength(2);
   });
 
-  it('독니 공격 동작은 입으로 무는 동작이고, 입을 다 벌린 0.4~0.7초에만 물 수 있다', () => {
+  it('독니 공격 동작은 입으로 무는 동작이고, 입을 다무는 0.5~0.6초에만 물 수 있다', () => {
     const player = new MovePlayer('fang', 1, 1);
     const striking: number[] = [];
     for (let t = 0; t < 1.2; t += FIXED_DT) {
@@ -86,6 +86,6 @@ describe('독니 공격', () => {
     const [from, to] = MOVES.fang.strike;
     expect(Math.min(...striking)).toBeGreaterThanOrEqual(from - 1e-9);
     expect(Math.max(...striking)).toBeLessThanOrEqual(to + 1e-9);
-    expect(Math.max(...striking) - Math.min(...striking)).toBeGreaterThan(0.25);
+    expect(Math.max(...striking) - Math.min(...striking)).toBeGreaterThan(0.05);
   });
 });
