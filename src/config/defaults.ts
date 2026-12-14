@@ -276,6 +276,11 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     returnFadeSeconds: number;
     pinLift: number;
     pinAhead: number;
+    trapStirAhead: number;
+    trapStirShake: number;
+    boulderWarnSeconds: number;
+    boulderWarnShake: number;
+    boulderRollShake: number;
   };
   road: {
     health: number;
@@ -428,6 +433,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     weaponArt: boolean;
     bushArt: boolean;
     wallBushArt: boolean;
+    trapBushArt: boolean;
     walkSpeed: number;
     width: number;
     centerX: number;
@@ -785,6 +791,15 @@ export const DEFAULTS: GameConfig = {
     returnFadeSeconds: 0.35, // 입구로 돌아간 뒤 화면이 밝아지는 시간
     pinLift: 0.15, // m. 토리를 깐 바위의 아랫면이 땅에서 뜬 높이. 납작해진 토리 위에 얹힌다
     pinAhead: 0.3, // m. 토리를 깐 바위의 가운데가 토리보다 앞(보는 쪽)에 있는 거리. 꼬리가 바위 뒤로 나온다
+    // 조짐(2026-12-14 팀 회의 "덩굴이 너무 갑자기 나온다, 화면이 흔들린다거나 해서 조짐이 보이게"). 모두 자리값이다.
+    // 숨은 덫(#2의 첫 방문)에 이만큼(m) 다가오면 묶기 전에 땅이 들썩이며 덤불 끝이 떨고 흙이 튄다. 걷는 빠르기(4m/s)로 0.6초 앞이다. 0이면 끈다
+    trapStirAhead: 2.5,
+    trapStirShake: 0.002, // 덫이 들썩이는 동안 화면이 흔들리는 폭(화면 크기에 대한 비율). 맞았을 때(0.006)의 3분의 1이다
+    // 바위가 계기를 받고 구르기 전에 제자리에서 흔들리는 시간(초). 그동안 땅이 울리고 화면이 점점 세게 흔들린다. Spelunky의 우상 바위,
+    // 슈퍼 마리오의 도넛 블록처럼 무너지기 전에 떨어 알린다. 0이면 예전처럼 바로 구른다
+    boulderWarnSeconds: 0.8,
+    boulderWarnShake: 0.006, // 바위가 구르기 직전에 화면이 흔들리는 폭(화면 크기에 대한 비율). 흔들리기 시작할 때는 이것의 40%다
+    boulderRollShake: 0.002, // 바위가 구르는 동안 화면이 흔들리는 폭. 0이면 구르는 동안에는 흔들지 않는다
   },
   // 길의 체력(PLAN 2.3, 2026-12-08). 디자인 담당이 길에도 체력을 두어 더 자주 쓰러지게 하자고 했고, 기획 담당이 "경비 몬스터한테는 한 8번
   // 맞으면" 쓰러지게 하자며 값은 디자인 담당과 개발 담당에게 맡겼다(PLAN 11.7). 체력은 화면에 띄우지 않고 붉은 화면(crisis)으로만 알린다.
@@ -1033,6 +1048,9 @@ export const DEFAULTS: GameConfig = {
     bushArt: true,
     // #3의 덩굴 벽도 같은 덤불 두 장을 겹쳐 쌓아 그린다(2026-12-12 기획 담당의 의견과 사용자 결정, view/bushWall.ts). 끄면 예전처럼 코드로 그린 줄기다
     wallBushArt: true,
+    // 길의 덩굴 덫(#2, #7)도 같은 덤불 두 장을 덫의 키만큼 겹쳐 쌓아 그린다(2026-12-14 사용자 지적. 기획 담당이 12-12에 물었던 것, PLAN 11.11).
+    // 끄면 예전처럼 코드로 그린 식물 한 줄기다
+    trapBushArt: true,
     walkSpeed: 0.15, // 땅에서 이 빠르기(m/s)보다 빠르게 움직이면 걷는 것으로 본다. 걸음 박자(src/tori/pose.ts)가 도는 빠르기와 같다
     width: 1.57, // 프레임 캔버스의 가로(868px)를 이만큼(m)으로 놓는다. 그림 속 토리(가로 약 810px)가 디자인 담당이 지정한 220px(150px이 1m)이 되는 값이다
     centerX: 434, // 캔버스에서 몸통 가운데로 삼는 x(그림 px). 캔버스 가로의 가운데다. 이 줄을 축으로 좌우를 뒤집는다
@@ -1348,6 +1366,11 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'hazard.returnFadeSeconds': { label: '입구에서 밝아지는 시간 (초)', min: 0, max: 2, step: 0.05 },
   'hazard.pinLift': { label: '깐 바위가 뜬 높이 (m)', min: 0, max: 0.6, step: 0.01 },
   'hazard.pinAhead': { label: '깐 바위 앞으로 (m)', min: -1, max: 1, step: 0.05 },
+  'hazard.trapStirAhead': { label: '숨은 덫이 들썩이는 거리 (m)', min: 0, max: 6, step: 0.1 },
+  'hazard.trapStirShake': { label: '덫이 들썩일 때 화면 흔들림', min: 0, max: 0.02, step: 0.0005 },
+  'hazard.boulderWarnSeconds': { label: '바위가 구르기 전 흔들림 (초)', min: 0, max: 3, step: 0.05 },
+  'hazard.boulderWarnShake': { label: '바위 구르기 직전 화면 흔들림', min: 0, max: 0.03, step: 0.0005 },
+  'hazard.boulderRollShake': { label: '바위 구르는 동안 화면 흔들림', min: 0, max: 0.02, step: 0.0005 },
   'road.health': { label: '길에서 맞아도 되는 횟수', min: 0, max: 20, step: 1 },
   'road.guardDamage': { label: '밀치기에 깎이는 양', min: 0, max: 20, step: 1 },
   'road.boulderDamage': { label: '바위에 깎이는 양', min: 0, max: 20, step: 1 },
@@ -1433,6 +1456,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'frames.weaponArt': { label: '무기 그림 사용' },
   'frames.bushArt': { label: '보스 덫 덤불 그림 사용' },
   'frames.wallBushArt': { label: '덩굴 벽 덤불 그림 사용' },
+  'frames.trapBushArt': { label: '길의 덫 덤불 그림 사용' },
   'frames.walkSpeed': { label: '걷기로 보는 빠르기 (m/s)', min: 0, max: 2, step: 0.05 },
   'frames.width': { label: '그림 가로 (m)', min: 0.5, max: 4, step: 0.01 },
   'frames.centerX': { label: '몸통 가운데 (그림 px)', min: 0, max: 868, step: 1 },

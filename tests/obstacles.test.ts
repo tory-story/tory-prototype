@@ -337,12 +337,13 @@ describe('#9의 구르는 바위', () => {
   it('보통 점프로는 넘지 못하고, 대시 점프(대시 먼저)로는 오른쪽을 누른 채 0.5초, 멈춰 서서 0.9초 넘게 넘을 수 있다', () => {
     for (const boulder of boulders) {
       const room = alone(boulder);
-      // 계기 선을 넘어 바위가 구르기 시작한 뒤 wait초에 누른다. 사람의 두 키 사이는 대시 먼저 50ms, 점프 먼저 100ms로 잡는다(known-issues 75번).
+      // 계기 선을 넘어 바위가 흔들리기 시작한 뒤 wait초에 누른다. 사람의 두 키 사이는 대시 먼저 50ms, 점프 먼저 100ms로 잡는다(known-issues 75번).
+      // 2026-12-14부터 바위는 구르기 전에 흔들리며 화면이 떨린다(hazard.boulderWarnSeconds). 사람은 그때부터 알아채므로 그때부터 잰다
       const over = (hold: boolean, wait: number, keys: 'jump' | ['dash' | 'jump', number]): boolean => {
         const run = Run.on(room, { x: boulder.trigger.pastX! - 1, y: floor });
         const rock = run.sim.hazards.boulders[0];
         run.input.moveX = 1;
-        if (!run.until(5, () => rock.phase === 'rolling')) return false;
+        if (!run.until(5, () => rock.phase !== 'waiting')) return false;
         run.input.moveX = hold ? 1 : 0;
         run.wait(wait);
         if (keys === 'jump') {
@@ -409,7 +410,8 @@ describe('#9의 구르는 바위', () => {
     };
     expect(sceneAt(room, { x: pastX, y: below - 0.5 })?.number).not.toBe(9);
     expect(walkPast(below)).toBe('waiting');
-    expect(walkPast(floor)).toBe('rolling');
+    // 선을 넘으면 흔들리기 시작해 hazard.boulderWarnSeconds 뒤에 구른다
+    expect(['warning', 'rolling']).toContain(walkPast(floor));
   });
 });
 

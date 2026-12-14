@@ -26,6 +26,8 @@ import { Vine } from './vines';
 export type HazardEvent =
   | 'trap-caught'
   | 'trap-free'
+  | 'trap-stir'
+  | 'boulder-warn'
   | 'boulder-roll'
   | 'boulder-hit'
   | 'pinned'
@@ -38,8 +40,14 @@ export type HazardEvent =
 /** 덫의 단계. 걸리기를 기다림(armed) → 묶음(holding) → 풀림(spent). 풀린 덫은 토리가 덫 밖으로 나가면 다시 걸리기를 기다린다. */
 export type TrapPhase = 'armed' | 'holding' | 'spent';
 
-/** 바위의 단계. 멈춰 있음(waiting) → 굴러감(rolling) → 토리를 깔고 멈춤(resting) 또는 사라짐(gone) */
-export type BoulderPhase = 'waiting' | 'rolling' | 'resting' | 'gone';
+/**
+ * 바위의 단계. 멈춰 있음(waiting) → 구르기 전에 제자리에서 흔들림(warning) → 굴러감(rolling) → 토리를 깔고 멈춤(resting) 또는 사라짐(gone).
+ * 흔들리는 동안(hazard.boulderWarnSeconds) 땅이 울리고 화면이 흔들린다(2026-12-14 팀 회의, 조짐).
+ */
+export type BoulderPhase = 'waiting' | 'warning' | 'rolling' | 'resting' | 'gone';
+
+/** 숨은 덫이 들썩이는 것을 보는 높이(m). 토리의 발이 뿌리의 땅에서 위아래로 이 안이어야 한다. 다른 층을 지날 때는 들썩이지 않는다. */
+const STIR_HEIGHT = 1.5;
 
 /** 덫이 덮은 땅을 재는 점의 수 */
 const TRAP_SAMPLES = 9;
@@ -55,6 +63,12 @@ export class Trap {
   revealed: boolean;
   /** 첫 절단의 덫인지. 꼬리를 자르거나 바위가 깔 때까지 풀리지 않고, 묶인 동안 연타 게이지가 찬다. */
   readonly first: boolean;
+  /**
+   * 숨은 덫에 토리가 다가와 땅이 들썩이는 중인지와 들썩인 시간(초). 토리가 hazard.trapStirAhead 안에 오면 묶기 전에 들썩여,
+   * 덫이 갑자기 솟지 않게 한다(2026-12-14 팀 회의). 그리는 쪽은 덤불 끝을 내밀어 떨고 흙을 튀기며, 화면이 조금 흔들린다.
+   */
+  stirring = false;
+  stirTime = 0;
 
   /** 덫이 덮은 땅의 윗면. 왼쪽 끝부터 오른쪽 끝까지 고르게 잰 점이고, 그리는 쪽이 덩굴을 이 선을 따라 깐다. */
   readonly ground: readonly Point[];
@@ -111,6 +125,8 @@ export class Boulder {
   readonly first: boolean;
   /** 토리가 계기 선(trigger.pastX)의 왼쪽에 있은 적이 있는지 */
   seenLeft = false;
+  /** 구르기 전에 제자리에서 흔들린 시간(초). 흔들리는 동안(warning)에만 는다. */
+  warned = 0;
 
   private readonly terrain: readonly TerrainData[];
   /** 지금 굴러가는 땅 윗면의 y */
@@ -343,9 +359,19 @@ export class Hazards {
     this.stepTraps(tori, input);
     this.stepLaunchers(tori, input);
     for (const boulder of this.boulders) {
-      if (boulder.phase === 'waiting' && this.triggered(boulder, tori)) {
-        boulder.phase = 'rolling';
-        this.emit('boulder-roll');
+      // 꼬리를 자른 뒤에는 새로 굴러오지 않는다. 흔들리던 바위는 제자리에 선다
+      if (this.cut && boulder.phase === 'warning') boulder.phase = 'waiting';
+      if (!this.cut && boulder.phase === 'waiting' && this.triggered(boulder, tori)) {
+        boulder.phase = 'warning';
+        boulder.warned = 0;
+        this.emit('boulder-warn');
+      }
+      if (boulder.phase === 'warning') {
+        boulder.warned += FIXED_DT;
+        if (boulder.warned + 1e-9 >= this.config.hazard.boulderWarnSeconds) {
+          boulder.phase = 'rolling';
+          this.emit('boulder-roll');
+        }
       }
       if (boulder.phase === 'rolling') this.roll(boulder, tori);
     }
@@ -435,12 +461,14 @@ export class Hazards {
     for (const trap of this.traps) {
       switch (trap.phase) {
         case 'armed':
+          if (!trap.revealed) this.stir(trap, x, foot);
           // 서 있는 식물은 몸이 닿으면, 깔린 띠는 땅에 디딘 채 그 위에 오면 걸린다. 깔려 있거나 쓰러져 있으면 걸리지 않는다.
           if (tori.downed) break;
           if (trap.standing ? !trap.reaches(from, x, foot, hazard.trapReach) : !tori.grounded || !trap.covers(x) || Math.abs(foot - trap.data.y) > hazard.trapReach) break;
           trap.phase = 'holding';
           trap.remaining = hazard.trapSeconds;
           trap.revealed = true;
+          trap.stirring = false;
           tori.motion.stopDash();
           // 첫 절단의 덫은 묶인 순간부터 연타 게이지가 찬다. 빈 게이지에서 시작한다
           if (trap.first) this.gauge.reset();
@@ -459,6 +487,18 @@ export class Hazards {
           break;
       }
     }
+  }
+
+  /**
+   * 숨은 덫 둘레의 땅이 들썩인다(hazard.trapStirAhead). 토리의 몸통 가운데가 줄기에서 그 거리 안이고 같은 층에 있으면 들썩이고,
+   * 멀어지면 가라앉는다. 처음 들썩일 때 한 번 알린다(덤불이 바스락거리는 소리).
+   */
+  private stir(trap: Trap, x: number, foot: number): void {
+    const ahead = this.config.hazard.trapStirAhead;
+    const near = ahead > 0 && Math.abs(x - trap.data.x) <= ahead && Math.abs(foot - trap.root.y) <= STIR_HEIGHT;
+    if (near && !trap.stirring) this.emit('trap-stir');
+    trap.stirring = near;
+    trap.stirTime = near ? trap.stirTime + FIXED_DT : 0;
   }
 
   private release(trap: Trap): void {

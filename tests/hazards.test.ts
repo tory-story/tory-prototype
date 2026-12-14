@@ -54,8 +54,8 @@ class Run {
   }
 
   /** 첫 회귀를 마치고 #2의 입구에 선다 */
-  static afterCut(roomData: RoomData = GI_SECTION): Run {
-    return new Run({ ...roomData, spawn: { x: SCENE_2.entry.x, y: SCENE_2.entry.y - 0.5 } }, AFTER_FIRST_CUT);
+  static afterCut(roomData: RoomData = GI_SECTION, config = cloneConfig(DEFAULTS)): Run {
+    return new Run({ ...roomData, spawn: { x: SCENE_2.entry.x, y: SCENE_2.entry.y - 0.5 } }, AFTER_FIRST_CUT, config);
   }
 
   get x(): number {
@@ -222,18 +222,17 @@ describe('#2의 첫 절단(회귀 0번)', () => {
     expect(run.sim.hazards.gauge.value).toBeGreaterThan(0.8);
     run.mash(1);
     expect(run.events).toContain('cut');
-    // 깔리기 전에 잘랐다. 굴러오던 바위는 느려지다 멈추고 토리에 닿지 않는다
+    // 깔리기 전에 잘랐다. 1초에 10번 누르면 바위가 구르기 전에 흔들리는 동안(hazard.boulderWarnSeconds) 잘려서,
+    // 바위는 구르지 않고 처음 자리에서 기다린다. 땅 울림도 그친다
     const boulder = run.sim.hazards.boulders[0];
     expect(run.sim.hazards.pinnedBy).toBeNull();
     expect(run.sim.hazards.cut).toBe(true);
-    const atCut = boulder.x;
-    run.wait(DEFAULTS.hazard.cutStopSeconds + 0.1);
-    const stopped = boulder.x;
-    expect(atCut - stopped).toBeGreaterThan(0);
-    expect(atCut - stopped).toBeLessThan(boulder.data.speed * DEFAULTS.hazard.cutStopSeconds);
-    run.wait(0.5);
-    expect(boulder.x).toBe(stopped);
-    expect(boulder.x - boulder.radius).toBeGreaterThan(run.x);
+    expect(run.events).toContain('boulder-warn');
+    expect(run.events).not.toContain('boulder-roll');
+    const start = boulder.x;
+    run.wait(1);
+    expect(boulder.phase).toBe('waiting');
+    expect(boulder.x).toBe(start);
     run.wait(REWIND_SECONDS);
     expect(run.events).toContain('rewind');
     expect(run.events).not.toContain('pinned');
@@ -245,6 +244,24 @@ describe('#2의 첫 절단(회귀 0번)', () => {
     expect(run.sim.hazards.boulders[0].phase).toBe('waiting');
     expect(run.sim.hazards.mashing).toBe(false);
     expect(run.sim.dashUnlocked).toBe(true);
+  });
+
+  it('바위가 구르기 시작한 뒤에 다 채우면, 굴러오던 바위는 느려지다 멈추고 토리에 닿지 않는다', () => {
+    const run = Run.firstVisit();
+    expect(run.walkIntoTrap()).toBe(true);
+    const boulder = run.sim.hazards.boulders[0];
+    expect(run.until(DEFAULTS.hazard.boulderWarnSeconds + 0.1, () => boulder.phase === 'rolling')).toBe(true);
+    run.mash(FIRST_CUT_PRESSES);
+    expect(run.events).toContain('cut');
+    expect(run.sim.hazards.pinnedBy).toBeNull();
+    const atCut = boulder.x;
+    run.wait(DEFAULTS.hazard.cutStopSeconds + 0.1);
+    const stopped = boulder.x;
+    expect(atCut - stopped).toBeGreaterThan(0);
+    expect(atCut - stopped).toBeLessThan(boulder.data.speed * DEFAULTS.hazard.cutStopSeconds);
+    run.wait(0.5);
+    expect(boulder.x).toBe(stopped);
+    expect(boulder.x - boulder.radius).toBeGreaterThan(run.x);
   });
 
   it('1초 늦게 알아채고 1초에 4번을 눌러도 바위가 닿기 전에 끊긴다', () => {
@@ -279,6 +296,8 @@ describe('#2의 첫 절단(회귀 0번)', () => {
   it('다 채우지 못하고 깔리면 채운 만큼은 남고, 깔린 채 이어서 눌러 끊는다', () => {
     const run = Run.firstVisit();
     expect(run.walkIntoTrap()).toBe(true);
+    // 바위가 흔들리는 동안 누르고 손을 떼면 깔리기까지 게이지가 다 줄어, 구르기 시작한 뒤에 누른다
+    expect(run.until(DEFAULTS.hazard.boulderWarnSeconds + 0.1, () => run.sim.hazards.boulders[0].phase === 'rolling')).toBe(true);
     run.mash(FIRST_CUT_PRESSES - 3);
     const filled = run.sim.hazards.gauge.value;
     expect(filled).toBeGreaterThan(0);
@@ -364,13 +383,73 @@ describe('#2의 첫 절단(회귀 0번)', () => {
   });
 });
 
+describe('덫과 바위의 조짐(2026-12-14 팀 회의)', () => {
+  it('숨은 덫은 묶기 전에 걸어서 0.5초 넘게 들썩이고, 들썩이기 시작할 때 한 번 소리를 낸다', () => {
+    const run = Run.firstVisit();
+    const trap = run.sim.hazards.traps[0];
+    run.input.moveX = 1;
+    let stirred = 0;
+    const bound = run.until(15, () => {
+      if (trap.stirring) stirred += FIXED_DT;
+      return run.sim.hazards.bound;
+    });
+    expect(bound).toBe(true);
+    expect(stirred).toBeGreaterThanOrEqual(0.5);
+    expect(trap.stirring).toBe(false);
+    expect(run.events.filter((event) => event === 'trap-stir')).toHaveLength(1);
+    expect(run.events.indexOf('trap-stir')).toBeLessThan(run.events.indexOf('trap-caught'));
+  });
+
+  it('들썩이는 거리를 0으로 하면(hazard.trapStirAhead) 들썩이지 않고 묶는다', () => {
+    const config = cloneConfig(DEFAULTS);
+    config.hazard.trapStirAhead = 0;
+    const run = Run.firstVisit(GI_SECTION, config);
+    run.input.moveX = 1;
+    expect(run.until(15, () => run.sim.hazards.traps[0].stirring || run.sim.hazards.bound)).toBe(true);
+    expect(run.sim.hazards.bound).toBe(true);
+    expect(run.events).not.toContain('trap-stir');
+  });
+
+  it('회귀한 뒤의 #2에서 바위는 덫 너머에 내려서면 제자리에서 hazard.boulderWarnSeconds 동안 흔들린 뒤 구른다', () => {
+    const run = Run.afterCut();
+    expect(run.dashJump(DASH_AT, JUMP_AT)).toBe(true);
+    const boulder = run.sim.hazards.boulders[0];
+    expect(run.until(0.1, () => boulder.phase === 'warning')).toBe(true);
+    const start = boulder.x;
+    run.input.moveX = 0;
+    let steps = 1;
+    let moved = 0;
+    const rolled = run.until(2, () => {
+      if (boulder.phase === 'warning') {
+        steps += 1;
+        moved = Math.max(moved, Math.abs(boulder.x - start));
+      }
+      return boulder.phase === 'rolling';
+    });
+    expect(rolled).toBe(true);
+    expect(steps * FIXED_DT).toBeCloseTo(DEFAULTS.hazard.boulderWarnSeconds, 1);
+    expect(moved).toBe(0);
+    expect(run.events.indexOf('boulder-warn')).toBeGreaterThanOrEqual(0);
+    expect(run.events.indexOf('boulder-warn')).toBeLessThan(run.events.indexOf('boulder-roll'));
+  });
+
+  it('흔들리는 시간을 0으로 하면 예전처럼 내려서자마자 구른다', () => {
+    const config = cloneConfig(DEFAULTS);
+    config.hazard.boulderWarnSeconds = 0;
+    const run = Run.afterCut(GI_SECTION, config);
+    expect(run.dashJump(DASH_AT, JUMP_AT)).toBe(true);
+    expect(run.until(0.1, () => run.sim.hazards.boulders[0].phase === 'rolling')).toBe(true);
+  });
+});
+
 describe('회귀한 뒤의 #2(회귀 1번)', () => {
   it('대시 점프 두 번으로 덫과 바위를 넘어 #2의 끝에 닿는다', () => {
     const run = Run.afterCut();
     expect(run.dashJump(DASH_AT, JUMP_AT)).toBe(true);
     // 덫을 넘어 내려서면 바위가 굴러온다. 가까워지면 대시 점프로 넘는다.
     expect(run.x).toBeGreaterThan(TRAP_RIGHT);
-    expect(run.until(0.1, () => run.sim.hazards.boulders[0].phase === 'rolling')).toBe(true);
+    expect(run.until(0.1, () => run.sim.hazards.boulders[0].phase === 'warning')).toBe(true);
+    expect(run.until(DEFAULTS.hazard.boulderWarnSeconds + 0.1, () => run.sim.hazards.boulders[0].phase === 'rolling')).toBe(true);
     expect(run.dashJumpOverBoulder()).toBe(true);
     expect(run.until(10, () => run.x >= SCENE_2_END)).toBe(true);
     expect(run.events).toContain('boulder-roll');
@@ -387,7 +466,9 @@ describe('회귀한 뒤의 #2(회귀 1번)', () => {
     expect(run.until(2, () => run.x > TRAP_RIGHT && !run.sim.tori.grounded)).toBe(true);
     expect(run.sim.hazards.boulders[0].phase).toBe('waiting');
     expect(run.until(2, () => run.sim.tori.grounded)).toBe(true);
-    expect(run.until(0.1, () => run.sim.hazards.boulders[0].phase === 'rolling')).toBe(true);
+    // 내려서면 곧바로 흔들리기 시작하고, hazard.boulderWarnSeconds 뒤에 구른다
+    expect(run.until(0.1, () => run.sim.hazards.boulders[0].phase === 'warning')).toBe(true);
+    expect(run.until(DEFAULTS.hazard.boulderWarnSeconds + 0.1, () => run.sim.hazards.boulders[0].phase === 'rolling')).toBe(true);
   });
 
   it('덫 너머에 내려선 뒤 바위를 넘을 여유가 넉넉하다(대시 먼저, 오른쪽을 누른 채 0.5초, 멈춰 서서 0.9초 넘게)', () => {

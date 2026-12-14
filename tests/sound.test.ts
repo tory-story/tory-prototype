@@ -54,6 +54,16 @@ describe('사건과 소리의 표', () => {
   });
 });
 
+describe('땅 울림', () => {
+  it('참이면 1, 수를 주면 0과 1 사이로 자른 그 크기로 되풀이한다(바위가 구르기 전과 덫이 들썩일 때)', () => {
+    expect(heldLevels(true, 0).rumble).toBe(1);
+    expect(heldLevels(false, 0).rumble).toBe(0);
+    expect(heldLevels(0.35, 0).rumble).toBeCloseTo(0.35, 9);
+    expect(heldLevels(1.7, 0).rumble).toBe(1);
+    expect(heldLevels(-0.2, 0).rumble).toBe(0);
+  });
+});
+
 describe('합성한 소리', () => {
   it.each(SOUND_NAMES)('%s: 길이가 있고, 값이 깨지지 않고, 크기가 넘치지 않는다', (name) => {
     const { synth } = SOUNDS[name];

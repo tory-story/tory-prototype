@@ -31,6 +31,8 @@ export const SOUND_OF: Record<SimEvent, SoundName | null> = {
   'trap-caught': 'bind',
   'vine-bind': 'bind',
   'trap-free': 'free',
+  'trap-stir': 'rustle',
+  'boulder-warn': null,
   'boulder-roll': null,
   'launcher-shot': 'shot',
   'vine-cut': 'slice',
@@ -75,6 +77,7 @@ export const SOUND_OF: Record<SimEvent, SoundName | null> = {
 export const SILENT: Partial<Record<SimEvent, string>> = {
   'no-room': '디버그 키로 아직 없는 방의 출구에 들어선 알림이라 소리를 붙이지 않는다',
   'boulder-roll': '바위가 구르기 시작한 순간이 아니라 구르는 동안 rumble을 이어서 낸다(heldLevels)',
+  'boulder-warn': '바위가 구르기 전에 흔들리는 동안 rumble을 점점 크게 이어서 낸다(heldLevels)',
 };
 
 /** 한 프레임에 쌓인 사건에서 낼 소리. 같은 소리는 한 번만, 처음 나온 차례대로 준다. */
@@ -105,7 +108,10 @@ export function sirenLevel(seconds: number | null, at: number, length: number): 
   return Math.min(1, t / rise, (length - t) / fall);
 }
 
-/** 되풀이하는 소리의 지금 크기(0~1). 바위가 하나라도 구르는 동안 rumble, 탈락 화면에서 사이렌이다. */
-export function heldLevels(rolling: boolean, siren: number): Partial<Record<SoundName, number>> {
-  return { rumble: rolling ? 1 : 0, siren };
+/**
+ * 되풀이하는 소리의 지금 크기(0~1). rumble은 땅이 울리는 크기이고(바위가 구르는 동안 1, 구르기 전에 흔들리는 동안 0.4에서 1로,
+ * 숨은 덫이 들썩이는 동안 0.35, RoomScene.playHeld), 사이렌은 탈락 화면에서다. 예전처럼 참과 거짓을 주면 구르는 동안 1이다.
+ */
+export function heldLevels(rumble: boolean | number, siren: number): Partial<Record<SoundName, number>> {
+  return { rumble: typeof rumble === 'number' ? Math.min(1, Math.max(0, rumble)) : rumble ? 1 : 0, siren };
 }

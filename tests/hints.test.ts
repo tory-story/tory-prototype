@@ -345,7 +345,8 @@ describe('#2의 대시 점프 안내', () => {
     run.press('dash', 'jump', 3);
     expect(run.x).toBeGreaterThan(TRAP_RIGHT);
     const boulder = run.sim.hazards.boulders.find(({ data }) => data.id === 'scene-2-boulder')!;
-    expect(run.until(0.2, () => boulder.phase === 'rolling')).toBe(true);
+    // 내려서면 바위가 hazard.boulderWarnSeconds 동안 흔들린 뒤 구른다
+    expect(run.until(0.2 + DEFAULTS.hazard.boulderWarnSeconds, () => boulder.phase === 'rolling')).toBe(true);
     expect(run.showsDash).toBe(true);
     expect(run.sim.state.memory[LEARNED.dashJump]).toBeUndefined();
     // 바위가 4m 안에 오면 대시 점프한다
