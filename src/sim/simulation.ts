@@ -273,12 +273,20 @@ export class Simulation {
    * 체력을, 길에서는 길의 체력을 본다. 그리기 쪽이 화면 가장자리를 붉게 칠한다. 설정(crisis.enabled)을 끄면 늘 0이다.
    */
   get danger(): CrisisStage {
-    const { crisis, road } = this.config;
+    const { crisis } = this.config;
     if (!crisis.enabled) return 0;
+    return crisisStage(this.healthRatio ?? 1, crisis.warnBelow, crisis.dangerBelow);
+  }
+
+  /**
+   * 토리의 남은 체력 비율(0~1). 싸우는 동안에는 싸움의 체력을, 길에서는 길의 체력을 본다. 왼쪽 위의 체력 칸(PLAN 6.3)과 위기 단계가 쓴다.
+   * 길에 체력이 없고(road.health 0) 싸우는 중도 아니면 null이다.
+   */
+  get healthRatio(): number | null {
+    const { road } = this.config;
     const duel = this.room.duels.find((each) => each.active);
-    const onRoad = road.health > 0 ? Math.min(1, this.roadHealth / road.health) : 1;
-    const ratio = duel ? duel.toriHealth / duel.toriMaxHealth : onRoad;
-    return crisisStage(ratio, crisis.warnBelow, crisis.dangerBelow);
+    if (duel) return Math.max(0, Math.min(1, duel.toriHealth / duel.toriMaxHealth));
+    return road.health > 0 ? Math.max(0, Math.min(1, this.roadHealth / road.health)) : null;
   }
 
   /** 디버그 그리기용 Rapier 월드 */

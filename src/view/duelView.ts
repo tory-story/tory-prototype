@@ -8,6 +8,7 @@ import type { Duel } from '../sim/duel';
 import type { Box, Opponent } from '../sim/opponent';
 import type { Simulation } from '../sim/simulation';
 import { SILHOUETTE } from './backdrops';
+import { HealthBars } from './healthBar';
 import { px, strokeLine, VINE, vine } from './hazardView';
 import { drawMashMark, PULSE_SECONDS } from './mashMark';
 import { NARU_IDLE_KEY, NARU_IDLE_SIZE, STANDING } from './naruArt';
@@ -105,6 +106,8 @@ export class DuelView {
   private readonly walls: Phaser.GameObjects.Graphics;
   private readonly foes: Phaser.GameObjects.Graphics;
   private readonly gauge: Phaser.GameObjects.Graphics;
+  /** 첫 전투 상대와 보스의 머리 위 체력바(PLAN 6.3) */
+  private readonly bars: HealthBars;
   private time = 0;
   private readonly flash = new Map<Duel, { struck: number; left: number }>();
   /** 2페이즈의 발판이 내려오기 시작한 뒤 지난 시간(초) */
@@ -130,6 +133,7 @@ export class DuelView {
     this.walls = scene.add.graphics().setDepth(DEPTH.wall);
     this.foes = scene.add.graphics().setDepth(DEPTH.foe);
     this.gauge = scene.add.graphics().setDepth(DEPTH.gauge);
+    this.bars = new HealthBars(scene);
   }
 
   update(dt: number): void {
@@ -137,17 +141,26 @@ export class DuelView {
     this.walls.clear();
     this.foes.clear();
     this.gauge.clear();
+    this.bars.begin();
     for (const duel of this.sim.duels) {
       for (const box of duel.wallBoxes) drawWall(this.walls, box, this.wallColors);
       this.drawPerches(duel, dt);
       this.drawRope(duel, dt);
       this.drawFoe(duel, dt);
       this.drawGauge(duel, dt);
+      // 첫 전투 상대와 보스는 처음 맞은 뒤부터 머리 위에 체력바가 뜬다(PLAN 6.3). 쓰러지면 사라진다
+      const foe = duel.opponent;
+      if (!foe.defeated) {
+        const at = this.sim.poseOf(foe.body);
+        this.bars.draw(duel.data.id, at.x, at.y - foe.height / 2, foe.health / foe.maxHealth, dt);
+      }
     }
+    this.bars.end();
   }
 
   destroy(): void {
     for (const object of [this.walls, this.foes, this.gauge, ...this.naru.values()]) object.destroy();
+    this.bars.destroy();
   }
 
   // ---- 2페이즈의 위쪽 발판과 줄 ----

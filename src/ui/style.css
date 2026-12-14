@@ -20,9 +20,10 @@ kbd {
   opacity: 0.7;
 }
 
+/* 디버그, 패널, 도움말 단추는 왼쪽 위의 꼬리 그림과 체력 칸(PLAN 6.2, 6.3) 아래에 둔다. 오른쪽 위는 튜닝 패널(F2)이 열리는 자리다 */
 .hud-bar {
   position: fixed;
-  top: 12px;
+  top: 84px;
   left: 12px;
   display: flex;
   gap: 6px;
@@ -53,7 +54,7 @@ kbd {
 
 .hud-help {
   position: fixed;
-  top: 52px;
+  top: 124px;
   left: 12px;
   min-width: 180px;
   padding: 12px 16px;
@@ -345,8 +346,54 @@ kbd {
   }
 }
 
-/* 토리의 위기 표현(PLAN 2.3). 체력바 대신 화면 가장자리가 붉어진다. 1단계(체력 절반 아래)는 모서리의 불투명도가 약 0.35,
-   2단계(4분의 1 아래)는 0.56~0.7 사이를 1.1초마다 한 번 뛴다. 가운데 45%는 늘 비워 둬서 싸움을 가리지 않는다. */
+/* 왼쪽 위의 꼬리 그림(128×64px)과 체력 칸(칸마다 12×18px, 4px 간격). 꼬리 그림의 불빛이 남은 회귀 수이고, 다음 불빛이 아래부터
+   차오르는 것이 꼬리 게이지다(PLAN 6.2). 체력 칸은 길에서는 한 칸이 한 번 맞는 양이다(PLAN 6.3). 숫자는 띄우지 않는다. */
+.tail-hud {
+  position: fixed;
+  top: 10px;
+  left: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 60%));
+}
+
+.tail-picture {
+  display: block;
+}
+
+.health-cells {
+  display: flex;
+  gap: 4px;
+  margin-top: 14px;
+}
+
+.health-cells[hidden] {
+  display: none;
+}
+
+.health-cell {
+  position: relative;
+  width: 12px;
+  height: 18px;
+  overflow: hidden;
+  border: 2px solid #1d1b16;
+  border-radius: 3px;
+  background: rgb(20 24 29 / 55%);
+}
+
+.health-cell-fill {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: #f1e9d2;
+  transition: height 0.15s ease-out;
+}
+
+/* 토리의 위기 표현(PLAN 2.3, 6.3). 체력이 거의 다 깎이면 화면 가장자리가 붉어진다. 1단계(crisis.warnBelow 아래)는 모서리의 불투명도가 약 0.35,
+   2단계(crisis.dangerBelow 아래)는 0.56~0.7 사이를 1.1초마다 한 번 뛴다. 가운데 45%는 늘 비워 둬서 싸움을 가리지 않는다. */
 .danger {
   position: fixed;
   inset: 0;

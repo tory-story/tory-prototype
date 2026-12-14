@@ -11,6 +11,7 @@ import type { Box } from '../sim/opponent';
 import type { Simulation } from '../sim/simulation';
 import { groundWeapons } from '../sim/weapons';
 import { AutoTail } from '../tori/controllers/autoTail';
+import { HealthBars } from './healthBar';
 import { PropSurface } from './propSurface';
 import { ShurikenView } from './shurikenView';
 import { ART_PX_PER_M, type ArtPiece, FLAME_ART, FLAME_STEP_SECONDS, NOZZLE, WEAPON_ART } from './weaponArt';
@@ -75,6 +76,8 @@ export class GuardView {
   private readonly frameTip: () => { tip: Point; back: Point } | null;
   /** 날아가는 표창(덩굴을 끊는 무기, view/shurikenView.ts) */
   private readonly shots: ShurikenView;
+  /** 큰 경비 몬스터의 머리 위 체력바(PLAN 6.3) */
+  private readonly bars: HealthBars;
 
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig, frameTip: () => { tip: Point; back: Point } | null = () => null) {
     this.sim = sim;
@@ -84,6 +87,7 @@ export class GuardView {
     this.ground = scene.add.graphics().setDepth(DEPTH.ground);
     this.tip = scene.add.graphics().setDepth(DEPTH.tip);
     this.shots = new ShurikenView(scene, sim, config);
+    this.bars = new HealthBars(scene);
   }
 
   update(dt: number): void {
@@ -91,6 +95,14 @@ export class GuardView {
     for (const g of [this.ground, this.tip]) g.clear();
     for (const image of [...this.groundArt.values(), this.tipArt, this.flameArt]) image?.setVisible(false);
     this.sim.guards.list.forEach((guard, index) => this.drawGuard(guard, index));
+    // 큰 경비 몬스터는 처음 맞은 뒤부터 머리 위에 체력바가 뜬다. 한 번에 쓰러지는 작은 경비 몬스터(방어구 없음)에는 띄우지 않는다(PLAN 6.3)
+    this.bars.begin();
+    for (const guard of this.sim.guards.list) {
+      if (guard.data.armor === false || guard.phase === 'down') continue;
+      const { left, right, top } = guard.box;
+      this.bars.draw(guard.data.id, (left + right) / 2, top, guard.health / guard.data.health, dt);
+    }
+    this.bars.end();
     this.drawGroundWeapons();
     this.drawTipWeapon();
     this.shots.update();
@@ -99,6 +111,7 @@ export class GuardView {
   destroy(): void {
     for (const g of [this.ground, this.tip]) g.destroy();
     this.shots.destroy();
+    this.bars.destroy();
     for (const image of [...this.groundArt.values(), this.tipArt, this.flameArt]) image?.destroy();
     this.groundArt.clear();
     for (const surface of this.bodies.values()) surface.destroy();

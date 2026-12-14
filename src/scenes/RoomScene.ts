@@ -287,6 +287,14 @@ export class RoomScene extends Phaser.Scene {
     this.hud.showCount(count);
     this.hud.showEnding(this.sim.eliminatedOn);
     this.hud.showDanger(this.sim.danger);
+    const { state } = this.sim;
+    this.hud.showTail({
+      lights: state.lights,
+      maxLights: config.tail.sections,
+      gauge: state.gauge,
+      health: this.sim.healthRatio,
+      cells: config.road.health,
+    });
   }
 
   /** 엔딩이 정해지고 잠깐 뒤에 엔딩의 선택지를 띄운다(PLAN 10절 묶음 하). 화면이 떠 있으면 true를 준다. */

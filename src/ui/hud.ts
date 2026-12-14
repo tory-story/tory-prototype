@@ -7,6 +7,8 @@ import type { Dialogue } from '../sim/talker';
 import type { SystemCommands } from '../view/inputReader';
 import { commonKeys, keyList, SCHEME_GUIDES, systemKeys } from './controlsGuide';
 import { button as makeButton, element } from './dom';
+import { TailHud } from './tailHud';
+import type { TailStatus } from './tailHud';
 
 const TOAST_MS = 2500;
 
@@ -18,8 +20,8 @@ export interface Scoreboard {
 
 /**
  * 싸우는 동안 띄울 전광판. 디버그 모드(주소의 ?debug=1)에서는 두 참가자의 번호와 체력바를 띄운다. 디버그 모드가 아니면 띄우지 않고,
- * 튜닝 값 duel.scoreboard를 켰을 때만 번호를 띄운다. 체력은 화면에 띄우지 않고(PLAN 2.3) 번호는 자리표시라, 체력바 없는 전광판은
- * 내용 없는 띠로만 보였다(2026-12-09 사용자 결정).
+ * 튜닝 값 duel.scoreboard를 켰을 때만 번호를 띄운다. 번호는 자리표시라, 체력바 없는 전광판은 내용 없는 띠로만 보였다(2026-12-09 사용자 결정).
+ * 2026-12-14부터 체력은 왼쪽 위의 체력 칸과 상대의 머리 위 체력바로 늘 보인다(PLAN 6.3).
  */
 export function scoreboardFor(
   numbers: readonly [string, string],
@@ -60,6 +62,8 @@ export class Hud {
   private readonly boardBars = [element('div', 'score-bar'), element('div', 'score-bar')] as const;
   private readonly count = element('div', 'referee-count');
   private readonly danger = element('div', 'danger');
+  /** 왼쪽 위의 꼬리 그림(불빛과 게이지)과 체력 칸(PLAN 6.2, 6.3) */
+  private readonly tail = new TailHud();
   private readonly ending = element('div', 'bad-ending early');
   private readonly finale = element('div', 'bad-ending finale');
   private readonly commands: SystemCommands;
@@ -139,6 +143,7 @@ export class Hud {
 
     root.replaceChildren(
       this.danger,
+      this.tail.root,
       bar,
       this.board,
       this.count,
@@ -166,6 +171,11 @@ export class Hud {
       this.boardBars[i].hidden = health === null;
       if (health) this.boardFills[i].style.width = `${Math.round(Math.min(1, Math.max(0, health[i])) * 1000) / 10}%`;
     });
+  }
+
+  /** 왼쪽 위의 꼬리 불빛, 꼬리 게이지, 체력 칸. 프레임마다 불러도 바뀔 때만 고친다. */
+  showTail(status: TailStatus): void {
+    this.tail.show(status);
   }
 
   /** 쓰러져 있는 동안 심판이 세는 숫자. 숫자가 바뀔 때마다 다시 튀어나온다. */
