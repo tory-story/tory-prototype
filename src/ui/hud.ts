@@ -1,12 +1,14 @@
 import { EARLY_ENDINGS, endingsFor, TALKER_NAMES } from '../config/dialogue';
 import type { EarlyEndingKind, EndingData, EndingSide } from '../config/dialogue';
 import type { Scheme } from '../config/presets';
+import type { VolumeName } from '../config/userSettings';
 import type { CrisisStage } from '../sim/crisis';
 import type { Dialogue } from '../sim/talker';
 import type { SystemCommands } from '../view/inputReader';
 import { commonKeys, keyList, SCHEME_GUIDES, systemKeys } from './controlsGuide';
 import { button as makeButton, element } from './dom';
 import { phrasesOf, sentencesOf } from './sentences';
+import { SettingsPanel } from './settingsPanel';
 import { TailHud } from './tailHud';
 import type { TailStatus } from './tailHud';
 
@@ -45,6 +47,10 @@ const BUTTONS: { name: ToggleName; command: 'toggleDebug' | 'togglePanel' | 'tog
 export class Hud {
   /** 엔딩의 선택지를 골랐을 때 부른다(플레이테스트 기록, src/records/) */
   onEndingChosen?: (id: EndingData['id']) => void;
+  /** 설정 화면을 열고 닫을 때(참이면 열림), 설정 화면에서 소리 크기를 바꿀 때 부른다 */
+  onSettings?: (open: boolean) => void;
+  onVolume?: (name: VolumeName) => void;
+  private settings: SettingsPanel | null = null;
   private readonly root: HTMLElement;
   private readonly debug: boolean;
   private readonly pausePanel = element('div', 'hud-pause');
@@ -98,6 +104,7 @@ export class Hud {
     }
 
     this.pausePanel.append(element('h2', '', '일시정지'), makeButton('계속하기', 'hud-button', () => commands.togglePause()));
+    this.pausePanel.append(makeButton('설정', 'hud-button', () => this.openSettings()));
     if (debug) this.pausePanel.append(makeButton('처음부터', 'hud-button', () => commands.restartRoom()));
     this.pausePanel.append(makeButton('첫 화면으로', 'hud-button', () => commands.toStart()));
     this.pausePanel.hidden = true;
@@ -311,7 +318,24 @@ export class Hud {
     if (opened) this.dialogue.classList.add('box-in');
   }
 
+  /** 일시정지 창에서 설정 화면을 연다. 닫으면 일시정지 창으로 돌아온다. */
+  private openSettings(): void {
+    if (this.settings) return;
+    this.settings = new SettingsPanel(
+      () => {
+        this.settings = null;
+        this.onSettings?.(false);
+      },
+      (name) => this.onVolume?.(name),
+    );
+    this.root.append(this.settings.root);
+    this.settings.focus();
+    this.onSettings?.(true);
+  }
+
   destroy(): void {
+    this.settings?.destroy();
+    this.settings = null;
     window.clearTimeout(this.toastTimer);
     this.root.classList.remove('map-open');
     this.root.replaceChildren();
@@ -334,7 +358,7 @@ export class Hud {
       keyList(commonKeys(dash)),
       element('h3', '', `꼬리 ${scheme}. ${title}`),
       element('p', '', summary),
-      keyList(keys),
+      keyList(keys()),
       element('h3', '', '화면'),
       keyList(systemKeys(this.debug)),
     );

@@ -1,4 +1,7 @@
+import { keyName, keyNames } from '../config/keys';
+import type { GameAction } from '../config/keys';
 import type { Scheme } from '../config/presets';
+import { userSettings } from '../config/userSettings';
 import { element } from './dom';
 
 /** 키와 동작 한 줄 */
@@ -7,14 +10,18 @@ type KeyRow = readonly [key: string, label: string];
 export interface SchemeGuide {
   title: string;
   summary: string;
-  keys: readonly KeyRow[];
+  /** 설정 화면에서 바꾼 키를 따르도록 부를 때마다 만든다 */
+  keys: () => readonly KeyRow[];
 }
+
+/** 그 동작의 키를 "J 또는 X"처럼 적는다 */
+const either = (action: GameAction): string => keyNames(userSettings().keys, action).join(' 또는 ');
 
 export const SCHEME_GUIDES: Record<Scheme, SchemeGuide> = {
   A: {
     title: '마우스로 움직이기',
     summary: '꼬리 끝이 마우스 커서를 따라옵니다.',
-    keys: [
+    keys: () => [
       ['마우스', '꼬리 움직이기'],
       ['왼쪽 클릭 누르기', '잡기, 가지에 걸기'],
       ['빠르게 휘두르기', '물건 치기'],
@@ -25,39 +32,45 @@ export const SCHEME_GUIDES: Record<Scheme, SchemeGuide> = {
     summary: '꼬리가 저절로 움직입니다.',
     // K와 Z(꼬리로 걸어당기기)는 아직 동작이 없어서 안내에서 뺐다. 움직임 3단계에서 만들면 다시 넣는다(PLAN 8절, 10절).
     // 예전 안내의 "가지에 걸기"는 기획서에 없는 동작이라 다시 넣지 않는다(PLAN 3.2).
-    keys: [
+    keys: () => [
       // 두 번 눌러 이어서 내려찍던 2타는 2026-12-15에 개발 담당이 없앴다
-      ['J 또는 X', '꼬리로 치기'],
+      [either('attack'), '꼬리로 치기'],
     ],
   },
 };
 
-/** 두 방식에 같은 키. 도움말(F3)의 맨 위에 나온다. */
-export const COMMON_KEYS: readonly KeyRow[] = [
-  ['A / D 또는 ← / →', '이동'],
-  ['Space 또는 C', '점프'],
-  // 대사는 Space와 Enter로 넘기고 Esc로 건너뛴다. E로는 말만 건다(2026-12-14 팀 회의, PLAN 8절)
-  ['E', '말 걸기'],
-  ['Space 또는 Enter', '대사 넘기기'],
-  ['대화 중 Esc', '대사 건너뛰기'],
-  // 길에서 집은 무기는 모두 지니고, K나 V로 다음 무기를 든다(2026-12-15 팀 회의). 보스전에서는 고른 둘 사이에서 바꾼다
-  ['무기 앞에서 E', '무기 달기'],
-  ['K 또는 V', '무기 바꾸기'],
-];
+/** 움직이는 키. 왼쪽과 오른쪽을 짝지어 "A / D 또는 ← / →"처럼 적는다. */
+function moveNames(): string {
+  const { left, right } = userSettings().keys;
+  if (left.length !== right.length) return `${either('left')} / ${either('right')}`;
+  return left.map((code, i) => `${keyName(code)} / ${keyName(right[i])}`).join(' 또는 ');
+}
 
 /**
- * 대시가 열린 뒤에만 도움말에 나오는 키(PLAN 2.5, 10절 묶음 타). Shift를 다섯 번 연달아 누르면 윈도우의 고정 키 창이 뜰 수 있어
- * Z를 먼저 적는다(PLAN 12절). 점프에 대시를 붙이는 것은 순서를 가리지 않지만, 뜬 동안 아무 때나 눌러도 되는 점프 먼저를 적는다
+ * 두 방식에 같은 키. 도움말(F3)의 맨 위에 나온다. 설정 화면에서 바꾼 키를 따른다.
+ * dash가 꺼져 있으면(첫 회귀 전) 대시 키는 넣지 않는다(PLAN 2.5, 10절 묶음 타). Shift를 다섯 번 연달아 누르면 윈도우의 고정 키 창이
+ * 뜰 수 있다(PLAN 12절). 점프에 대시를 붙이는 것은 순서를 가리지 않지만, 뜬 동안 아무 때나 눌러도 되는 점프 먼저를 적는다
  * (tori/motion.ts, known-issues 155번).
  */
-const DASH_KEYS: readonly KeyRow[] = [
-  ['Z 또는 Shift', '대시'],
-  ['점프하며 Shift', '대시 점프'],
-];
-
-/** 도움말의 첫 칸. dash가 꺼져 있으면(첫 회귀 전) 대시 키는 넣지 않는다. */
 export function commonKeys(dash: boolean): readonly KeyRow[] {
-  return dash ? [...COMMON_KEYS.slice(0, 2), ...DASH_KEYS, ...COMMON_KEYS.slice(2)] : COMMON_KEYS;
+  const { keys } = userSettings();
+  const dashKeys: readonly KeyRow[] = [
+    [either('dash'), '대시'],
+    [`점프하며 ${keyName(keys.dash[0])}`, '대시 점프'],
+  ];
+  const spaceTalks = !Object.entries(keys).some(([action, codes]) => action !== 'jump' && codes.includes('Space'));
+  return [
+    [moveNames(), '이동'],
+    [either('jump'), '점프'],
+    ...(dash ? dashKeys : []),
+    // 대사는 Space와 Enter로 넘기고 Esc로 건너뛴다. E로는 말만 건다(2026-12-14 팀 회의, PLAN 8절)
+    [either('interact'), '말 걸기'],
+    [spaceTalks ? 'Space 또는 Enter' : 'Enter', '대사 넘기기'],
+    ['대화 중 Esc', '대사 건너뛰기'],
+    // 길에서 집은 무기는 모두 지니고, K나 V로 다음 무기를 든다(2026-12-15 팀 회의). 보스전에서는 고른 둘 사이에서 바꾼다
+    [`무기 앞에서 ${either('interact')}`, '무기 달기'],
+    [either('swap'), '무기 바꾸기'],
+  ];
 }
 
 /** 플레이를 망칠 수 있는 디버그 키(PLAN 7.10). 디버그 키를 끄면 도움말에서도 뺀다. */

@@ -3,6 +3,8 @@ import type { TitleRect } from '../config/title';
 import { commonKeys, keyList, SCHEME_GUIDES, systemKeys } from './controlsGuide';
 import { element } from './dom';
 import './startScreen.css';
+import type { VolumeName } from '../config/userSettings';
+import { SettingsPanel } from './settingsPanel';
 import { layoutTitle } from './titleLayout';
 import { TitleLeaves } from './titleLeaves';
 
@@ -53,7 +55,7 @@ const HINTS = {
 /** 전체 화면으로 바꾸지 못했을 때 안내 줄에 잠깐 띄우는 글 */
 const FULLSCREEN_FAILED = '전체 화면으로 바꾸지 못했습니다. F11 키를 눌러 주세요.';
 
-type Stage = 'press' | 'menu' | 'controls';
+type Stage = 'press' | 'menu' | 'controls' | 'settings';
 
 interface MenuItem {
   button: HTMLButtonElement;
@@ -61,11 +63,17 @@ interface MenuItem {
   run: () => void;
 }
 
+/** 설정 화면에서 바꾼 소리 크기를 들려주는 일. StartScene이 맡는다. */
+export interface TitleSound {
+  settingsOpen(open: boolean): void;
+  volumeChanged(name: VolumeName): void;
+}
+
 const isFullscreen = (): boolean => document.fullscreenElement !== null;
 
 /**
  * 첫 화면. 디자인 담당의 타이틀 그림을 띄우고, 아무 키나 눌렀다 떼거나 클릭하면 메뉴가 뜬다(2026-12-15).
- * 메뉴는 게임 시작, 조작법, 전체 화면 셋이다. 사용자가 예전에 만든 Eyes on You의 시작 화면(로고 아래의 세로 메뉴, 구석의 키 안내)과
+ * 메뉴는 게임 시작, 설정(2026-12-16), 조작법, 전체 화면 넷이다. 사용자가 예전에 만든 Eyes on You의 시작 화면(로고 아래의 세로 메뉴, 구석의 키 안내)과
  * 팀의 본보기 게임인 할로우 나이트의 메인 메뉴(고른 항목만 밝고 양옆에 장식)를 본떴다. 고른 항목 양옆의 "-"는 "press to start" 그림의 것을 따랐다.
  * 예전에는 그 뒤에 꼬리 조작 방식을 고르는 화면이 있었는데, 2026-12-05에 사용자가 지우기로 해 게임이 바로 B 방식으로 시작한다.
  * 타이틀 그림이 없으면 이 화면을 만들지 않는다(hasTitle).
@@ -73,12 +81,15 @@ const isFullscreen = (): boolean => document.fullscreenElement !== null;
 export class StartScreen {
   private readonly root: HTMLElement;
   private readonly onStart: () => void;
+  private readonly sound: TitleSound;
+  private settings: SettingsPanel | null = null;
   private detach: (() => void) | null = null;
   private leaves: TitleLeaves | null = null;
   private leaveTimer = 0;
 
-  constructor(root: HTMLElement, onStart: () => void) {
+  constructor(root: HTMLElement, onStart: () => void, sound: TitleSound) {
     this.root = root;
+    this.sound = sound;
     this.onStart = onStart;
     if (TITLE_LAYERS) this.showTitle(TITLE_LAYERS);
   }
@@ -115,11 +126,12 @@ export class StartScreen {
     controls.setAttribute('role', 'dialog');
     controls.setAttribute('aria-label', '조작법');
     // 대시는 첫 회귀 뒤에 열리므로 넣지 않는다. 화면 키 가운데 물리 디버그(F1)와 튜닝 패널(F2)은 만드는 사람의 것이라 뺀다
-    controls.append(
-      element('h2', '', '조작법'),
-      keyList([...commonKeys(false), ...SCHEME_GUIDES.B.keys]),
-      keyList(systemKeys(false).filter(([key]) => key !== 'F1' && key !== 'F2')),
-    );
+    const renderControls = (): void =>
+      controls.replaceChildren(
+        element('h2', '', '조작법'),
+        keyList([...commonKeys(false), ...SCHEME_GUIDES.B.keys()]),
+        keyList(systemKeys(false).filter(([key]) => key !== 'F1' && key !== 'F2')),
+      );
 
     // 세 겹과 메뉴는 게임 화면과 같은 상자 안에만 그린다. 보통은 창 전체다(ui/viewFit.ts)
     // 오프닝의 나뭇잎을 날리는 캔버스와 가장자리를 어둡게 하는 막은 배경 그림과 로고 사이에 놓는다(2026-12-15).
@@ -182,10 +194,29 @@ export class StartScreen {
       stage = next;
       title.dataset.stage = next;
       if (next === 'menu') setHint(HINTS.menu);
-      if (next === 'controls') setHint(HINTS.controls);
+      if (next === 'controls') {
+        // 설정 화면에서 키를 바꿨을 수 있어 열 때마다 다시 만든다
+        renderControls();
+        setHint(HINTS.controls);
+      }
+    };
+    const openSettings = (): void => {
+      setStage('settings');
+      this.settings = new SettingsPanel(
+        () => {
+          this.settings = null;
+          this.sound.settingsOpen(false);
+          setStage('menu');
+        },
+        (name) => this.sound.volumeChanged(name),
+      );
+      title.append(this.settings.root);
+      this.settings.focus();
+      this.sound.settingsOpen(true);
     };
 
     addItem(() => '게임 시작', () => this.next());
+    addItem(() => '설정', openSettings);
     addItem(() => '조작법', () => setStage('controls'));
     addItem(() => (isFullscreen() ? '창 모드' : '전체 화면'), toggleFullscreen);
     renderItems();
@@ -267,6 +298,11 @@ export class StartScreen {
     };
   }
 
+  /** 아직 아무것도 누르지 않은 처음 모습인지 */
+  get fresh(): boolean {
+    return this.root.querySelector<HTMLElement>('.title-screen')?.dataset.stage === 'press';
+  }
+
   private next(): void {
     this.detach?.();
     this.detach = null;
@@ -282,6 +318,8 @@ export class StartScreen {
   }
 
   destroy(): void {
+    this.settings?.destroy();
+    this.settings = null;
     this.detach?.();
     this.detach = null;
     window.clearTimeout(this.leaveTimer);

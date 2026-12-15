@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
 import { mute } from './audio/mute';
 import { parseShare } from './config/share';
+import { resetSettings } from './config/userSettings';
 import { initPhysics } from './physics/world';
 import { BootScene } from './scenes/BootScene';
 import { MapScene } from './scenes/MapScene';
 import { RoomScene } from './scenes/RoomScene';
 import { StartScene } from './scenes/StartScene';
+import { IDLE_EVENT, idleSeconds, watchIdle } from './ui/idleReset';
 import { fitView } from './ui/viewFit';
 
 /** 게임 화면의 상자(#game)를 창에 맞춰 놓고, 게임이 그릴 화면 크기를 준다. 왼쪽 위에 붙는 DOM은 --game-left와 --game-top으로 이 상자를 따라간다(style.css). */
@@ -22,7 +24,16 @@ async function start(): Promise<void> {
   await initPhysics();
   // 팀용 주소(main)의 빌드는 디버그 키를 끈 채로 연다. 주소에 ?debug=1을 붙이면 켜진다(PLAN 7.10).
   const session = parseShare(location.search, !__BUILD_VERSION__.startsWith('main'));
-  const game = new Phaser.Game({
+  // 전시용 주소(?expo=2)에서는 입력이 2분 없으면 첫 화면으로 돌아가고 설정도 처음 값으로 돌린다
+  const idle = idleSeconds(location.search);
+  const inRoom = (): boolean => game.scene.isActive('Room') || game.scene.isPaused('Room');
+  if (idle !== null) {
+    watchIdle(idle, inRoom, () => {
+      resetSettings();
+      game.events.emit(IDLE_EVENT);
+    });
+  }
+  const game: Phaser.Game = new Phaser.Game({
     type: Phaser.WEBGL,
     backgroundColor: '#20262d',
     scale: {
@@ -38,7 +49,7 @@ async function start(): Promise<void> {
     input: { keyboard: false },
     // 효과음은 view/soundPlayer.ts가 낸다(PLAN 3.1). 브라우저는 첫 키나 클릭 전에는 소리를 막아, 타이틀 화면에서 시작하는 입력에 풀린다
     banner: false,
-    scene: [new BootScene(session), new StartScene(), new RoomScene(session), new MapScene()],
+    scene: [new BootScene(session), new StartScene(session), new RoomScene(session), new MapScene()],
   });
   // Claude는 브라우저에서 스크립트로 키를 보내 확인한다. 그때는 소리를 내지 않는다(audio/mute.ts)
   if (session.debug) window.addEventListener('keydown', ({ isTrusted }) => { if (!isTrusted) mute(); }, true);

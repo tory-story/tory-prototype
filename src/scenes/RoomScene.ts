@@ -41,7 +41,9 @@ import { InputReader } from '../view/inputReader';
 import { PixelFilter } from '../view/pixelFilter';
 import type { SystemCommands } from '../view/inputReader';
 import { RoomView } from '../view/roomView';
+import { IDLE_EVENT } from '../ui/idleReset';
 import { MusicPlayer } from '../view/musicPlayer';
+import { onSettingsChange, withUserVolume } from '../config/userSettings';
 import { SoundPlayer } from '../view/soundPlayer';
 import { TailOverlay } from '../view/tailOverlay';
 import { ToriView } from '../view/toriView';
@@ -158,7 +160,7 @@ export class RoomScene extends Phaser.Scene {
     this.sim = new Simulation(session.config, roomByNumber(session.room), session.scheme);
     // 오프닝의 되감기 뒤에는 회귀한 뒤처럼 깜깜한 데서 눈을 뜨며 첫 장면이 열린다(config cut.wakeAfterOpening)
     if (data?.fromOpening && session.config.cut.wakeAfterOpening) this.sim.wakeUp();
-    this.soundPlayer = new SoundPlayer(this, () => session.config.sound);
+    this.soundPlayer = new SoundPlayer(this, () => withUserVolume(session.config.sound));
     this.musicPlayer = new MusicPlayer(this);
     this.silenced = false;
     if (isMuted()) this.silence();
@@ -212,6 +214,13 @@ export class RoomScene extends Phaser.Scene {
     };
     this.hud = new Hud(document.getElementById('hud') as HTMLElement, commands, session.debug);
     this.hud.onEndingChosen = (id) => this.log.chooseEnding(id);
+    // 설정 화면이 열려 있는 동안에는 키를 설정 화면이 받고, 바꾼 크기를 들을 수 있게 음악만 다시 튼다
+    this.hud.onSettings = (open) => {
+      this.reader.suspended = open;
+      this.reader.clear();
+      this.musicPlayer.pause(!open && (this.paused || this.mapOpen));
+    };
+    this.hud.onVolume = (name) => name !== 'music' && this.soundPlayer.play('swing', true);
     this.panel = new TuningPanel(session, {
       // 몸의 치수를 바꿔도 자른 꼬리와 회귀 횟수는 그대로 둔다
       onParamChange: (meta) => (meta.rebuild ? this.sim.rebuild() : this.sim.applyConfig()),
@@ -229,7 +238,15 @@ export class RoomScene extends Phaser.Scene {
     if (missing !== null) this.notifyMissing(missing);
     this.startAtAddress();
 
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanUp());
+    // 키를 바꾸면 도움말의 키도 바뀐다
+    const offSettings = onSettingsChange(() => this.showStatus());
+    // 전시용 주소에서 오래 입력이 없으면 첫 화면으로 돌아간다(ui/idleReset.ts)
+    this.game.events.on(IDLE_EVENT, commands.toStart);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      offSettings();
+      this.game.events.off(IDLE_EVENT, commands.toStart);
+      this.cleanUp();
+    });
     // 브라우저 콘솔에서 상태를 들여다보는 용도. 팀용 주소의 빌드에는 디버그 키를 켤 때(주소 끝의 ?debug=1)만 넣는다.
     // 브랜치가 main 하나가 된 뒤로 배포된 주소에서 확인하려면 이것이 있어야 한다(known-issues 7번).
     if (!__BUILD_VERSION__.startsWith('main') || session.debug) {
@@ -453,7 +470,7 @@ export class RoomScene extends Phaser.Scene {
   /** 길과 싸움의 배경음악을 바꾼다. 어느 때 어느 곡인지는 audio/music.ts가 정한다. */
   private playMusic(seconds: number, ended: boolean): void {
     const { sim } = this;
-    const { sound } = this.session.config;
+    const sound = withUserVolume(this.session.config.sound);
     const levels = musicLevels(
       {
         // 꼬리를 자르는 동안(cut)에도 길의 곡으로 넘어가지 않고 전투 곡을 줄인 채 둔다

@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import { FRONT_SIZE, paintBeyond, paintCone, paintFar, paintFront, paintGlow, paintRim, paintShafts, paintVignette, paintWall, seeded, WALL_SPAN } from '../art/passage';
 import { isMuted } from '../audio/mute';
 import { PASSAGE, WHITE_OUT } from '../config/entranceLook';
+import { gainOf, userSettings } from '../config/userSettings';
 import { textureKey } from './backdrops';
 import { frameKeys } from './toriFrames';
 
@@ -352,6 +353,7 @@ export class EntranceView {
       const video = document.createElement('video');
       video.src = VIDEO;
       video.muted = isMuted();
+      video.volume = gainOf(userSettings().master);
       video.playsInline = true;
       Object.assign(video.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', objectFit: 'cover', background: '#000', zIndex: '50', pointerEvents: 'none' });
       document.body.appendChild(video);
