@@ -1,4 +1,3 @@
-import { DEMO, surveyLink } from '../config/demo';
 import { EARLY_ENDINGS, endingsFor, TALKER_NAMES } from '../config/dialogue';
 import type { EarlyEndingKind, EndingData, EndingSide } from '../config/dialogue';
 import type { Scheme } from '../config/presets';
@@ -254,33 +253,19 @@ export class Hud {
   }
 
   /**
-   * 고른 엔딩의 글. 제목, 보스의 반응, 정리에 적힌 연출의 글 순서다. 그 뒤에 설문 단추와 "첫 화면으로"를 둔다.
-   * 글은 이 순서로 한 줄씩 나타나고, 단추는 마지막 줄 뒤에 함께 뜬다(10절 8단계, style.css의 .ending-line).
-   * 설문은 새 탭에서 열리므로 단추에 바깥 화살표를 달고, 누르기 전에 열릴 주소를 단추 밑에 보여 준다(PLAN 7.9).
-   * 설문 주소(config/demo.ts)가 없거나 http, https가 아니면 설문 단추를 숨긴다.
+   * 고른 엔딩의 글. 제목, 보스의 반응, 정리에 적힌 연출의 글 순서다. 그 뒤에 "첫 화면으로" 단추를 둔다.
+   * 글은 이 순서로 한 줄씩 나타나고, 단추는 마지막 줄 뒤에 뜬다(10절 8단계, style.css의 .ending-line).
    */
   private showEndingText(ending: EndingData): void {
     this.onEndingChosen?.(ending.id);
     const reply = element('div', 'ending-reply');
     reply.append(element('p', 'ending-speaker', TALKER_NAMES.boss), element('p', '', ending.reply));
-    const lines: HTMLElement[] = [element('h2', 'ending-title', ending.title), reply, element('p', 'ending-scene', ending.scene)];
-    const parts: HTMLElement[] = [...lines];
-    const survey = surveyLink(DEMO.surveyUrl);
-    if (survey) {
-      const link = element('a', 'hud-button survey-link');
-      link.href = survey.href;
-      link.target = '_blank';
-      link.rel = 'noopener';
-      link.title = survey.href;
-      link.setAttribute('aria-label', '설문 열기, 새 탭');
-      link.append('설문 열기', element('span', 'external', '↗'));
-      parts.push(link, element('p', 'survey-url', survey.shown));
-    }
-    parts.push(makeButton('첫 화면으로', 'hud-button', () => this.commands.toStart()));
-    // 몇째로 나타나는지. 설문 단추, 그 주소, "첫 화면으로"는 글 다음에 함께 뜬다
+    const toStart = makeButton('첫 화면으로', 'hud-button', () => this.commands.toStart());
+    const parts: HTMLElement[] = [element('h2', 'ending-title', ending.title), reply, element('p', 'ending-scene', ending.scene), toStart];
+    // 몇째로 나타나는지
     parts.forEach((part, i) => {
       part.classList.add('ending-line');
-      part.style.setProperty('--line', String(Math.min(i, lines.length)));
+      part.style.setProperty('--line', String(i));
     });
     this.finale.replaceChildren(...parts);
   }

@@ -1,5 +1,4 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { surveyLink } from '../src/config/demo';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import type { Scheme } from '../src/config/presets';
 import { DEFAULT_ROOM, parseShare } from '../src/config/share';
@@ -258,21 +257,5 @@ describe('기 구간(방 5)의 엔딩', () => {
     run.seconds(2);
     expect(run.sim.ending).toBeNull();
     expect(run.sim.eliminated).toBe(false);
-  });
-});
-
-describe('엔딩 화면의 설문 링크', () => {
-  it('주소가 비었거나 http, https가 아니면 단추를 숨긴다', () => {
-    expect(surveyLink('')).toBeNull();
-    expect(surveyLink('   ')).toBeNull();
-    expect(surveyLink('javascript:alert(1)')).toBeNull();
-    expect(surveyLink('설문')).toBeNull();
-  });
-
-  it('누르기 전에 보여 줄 짧은 주소는 호스트와 경로다', () => {
-    expect(surveyLink('https://forms.example.test/survey/1?from=demo')).toEqual({
-      href: 'https://forms.example.test/survey/1?from=demo',
-      shown: 'forms.example.test/survey/1',
-    });
   });
 });

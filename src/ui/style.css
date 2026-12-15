@@ -688,7 +688,7 @@ kbd {
   animation: early-in 0.8s ease-out var(--early-last-at) both;
 }
 
-/* 엔딩 화면(묶음 하). 배드엔딩 화면과 같은 틀에 선택지 단추 둘, 고른 엔딩의 글, 설문 단추와 열릴 주소를 둔다.
+/* 엔딩 화면(묶음 하). 배드엔딩 화면과 같은 틀에 선택지 단추 둘, 고른 엔딩의 글과 "첫 화면으로" 단추를 둔다.
    선택지와 글은 기획 담당의 긴 문장이라 줄 폭을 36em으로 묶는다. */
 .finale {
   overflow-y: auto;
@@ -769,21 +769,6 @@ kbd {
   color: #c9d1d9;
   font-size: 16px;
   line-height: 1.7;
-}
-
-.finale .survey-link {
-  text-decoration: none;
-}
-
-.finale .external {
-  margin-left: 2px;
-}
-
-.finale .survey-url {
-  margin-top: -10px;
-  color: #a3adb8;
-  font-size: 13px;
-  overflow-wrap: anywhere;
 }
 
 /* 디자인 담당의 타이틀 화면. 배경, 로고, "press to start" 글자를 따로 겹친다.
