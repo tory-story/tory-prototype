@@ -198,7 +198,8 @@ export class RoomView {
       const { x, y, angle } = this.sim.poseOf(body);
       this.boxes[i].setPosition(toPx(x), toPx(y)).setRotation(angle);
     });
-    this.sim.talkers.forEach(({ doorClosed }, i) => this.doors[i]?.setVisible(doorClosed));
+    // 진행자의 문은 view/receptionView.ts가 들어 올리며 그린다
+    this.sim.talkers.forEach(({ data, doorClosed }, i) => this.doors[i]?.setVisible(doorClosed && data.role !== 'host'));
     // 진행자는 문이 열리면 HOST_ASIDE.seconds 동안 뒤로 물러서듯 조금 올라가며 어두워진다(2026-12-15, 그림이 오면 바꾼다)
     if (this.host && this.hostFigure) {
       const goal = this.host.doorClosed ? 0 : 1;

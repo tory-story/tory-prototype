@@ -11,7 +11,7 @@ import type { GuardData, Point } from '../rooms/rooms';
 import type { Guard } from '../sim/guards';
 import type { Box } from '../sim/opponent';
 import type { Simulation } from '../sim/simulation';
-import { groundWeapons, hostOf, rackSlots, STORE, storeSlots } from '../sim/weapons';
+import { groundWeapons } from '../sim/weapons';
 import { AutoTail } from '../tori/controllers/autoTail';
 import { HealthBars } from './healthBar';
 import { PropSurface } from './propSurface';
@@ -61,11 +61,7 @@ const IDLE_HZ = 20;
  * 무기 도형. 길이는 꼬리 끝에서 앞으로 나간 거리(무기의 reach, 최소 min)이고 width는 가장 넓은 곳의 폭이다(m).
  * 땅에 놓이면 lift만큼 떠서 bob만큼 hz로 오르내리고, 주울 수 있으면 둘레에 고리를 띄운다.
  */
-/** 경기 진행자 옆 거치대의 모습(m와 색). 높이는 토리 키(0.55m)의 두 배쯤이다. 자리값이다 */
-const RACK_LOOK = { height: 1.05, post: 0.07, margin: 0.22, wood: 0x4a3423, light: 0x7a5636, dark: 0x22170f, iron: 0x8a8a8a, glow: 0xfff1c4 };
-/** 보관 걸이의 판 두께(m)와 고리 바깥 여유(m) */
-const STORE_LOOK = { board: 0.12, margin: 0.18 };
-const WEAPON_LOOK = { min: 0.14, width: 0.12, edge: 0x14110f, edgeWidth: 0.025, lift: 0.22, bob: 0.04, hz: 0.8, ring: 0.3, groundLength: 0.4 };
+export const WEAPON_LOOK = { min: 0.14, width: 0.12, edge: 0x14110f, edgeWidth: 0.025, lift: 0.22, bob: 0.04, hz: 0.8, ring: 0.3, groundLength: 0.4 };
 const DEPTH = { guard: 15, ground: 16, tip: 21 };
 /**
  * 보스전에서 토리가 든 무기의 색을 알리는 빛. 무기의 자리(꼬리 끝, 독니는 입) 뒤에 둘레로 갈수록 옅어지는 빛을 둔다. radius는 빛의 반지름(m),
@@ -248,15 +244,13 @@ export class GuardView {
   /**
    * 땅에 놓인 무기. 꼬리 끝에 달 때와 같은 도형을 눕혀 띄우고, 주울 수 있으면 고리를 둘러 E를 누르면 된다는 것을 글 없이 알린다.
    * 회귀해서 잃은 무기(PLAN 11.10)는 흐리게(LOST_ALPHA) 그리고 떠오르내리지 않는다. 집을 수 없어 고리도 두르지 않는다.
-   * 경기 진행자 옆의 거치대와 거기 맡긴 무기, 보스전이 시작되며 위에서 떨어져 바닥에 놓이는 무기도 여기서 그린다(2026-12-15).
+   * 보스전이 시작되며 위에서 떨어져 바닥에 놓이는 무기도 여기서 그린다(2026-12-15). 진행자에게 맡긴 무기는 view/receptionView.ts가 그린다.
    */
   private drawGroundWeapons(): void {
     const { sim, config } = this;
     const near = sim.nearWeapon;
     const g = this.ground;
     const shown = new Set<WeaponId>();
-    this.drawRack(shown);
-    this.drawStore(shown);
     for (const drop of sim.droppingWeapons) {
       if (!isWeaponId(drop.kind)) continue;
       const { color } = config[weaponGroup(drop.kind)];
@@ -306,93 +300,6 @@ export class GuardView {
     placeArt(image, art, { x: toPx(x), y: toPx(y) }, 0, 1, { x: art.width / 2, y: art.height / 2 });
     image.setAlpha(alpha).setVisible(true);
     shown.add(kind);
-  }
-
-  /**
-   * 경기 진행자 옆의 무기 거치대(2026-12-15). 나무 받침에 칸마다 고리가 달려 있고, 맡긴 무기는 고리에 세워 걸린다. 빈칸 수가
-   * 맡길 수 있는 수(둘까지)를 글 없이 알린다. 진행자에게 말을 건 뒤 아직 맡기는 중이면 빈칸의 고리가 깜빡인다. 연출 담당의 그림이 오면 바꾼다.
-   */
-  private drawRack(shown: Set<WeaponId>): void {
-    const { sim, config } = this;
-    const host = hostOf(sim.roomData);
-    const slots = rackSlots(sim.roomData, sim.state, config);
-    if (!host || slots.length === 0 || sim.bossDuel === null) return;
-    const g = this.ground;
-    const left = slots[0].x - RACK_LOOK.margin;
-    const right = slots[slots.length - 1].x + RACK_LOOK.margin;
-    const top = host.y - RACK_LOOK.height;
-    const waiting = sim.state.talkedTo.includes(host.id) && slots.some(({ kind }) => kind === null) && sim.state.weapon !== null;
-    const pulse = 0.5 + 0.5 * Math.sin(this.time * 4 * Math.PI);
-    // 기둥 둘과 가로대, 다리. 어두운 나무에 위쪽만 밝게 칠해 둥근 나무로 읽히게 한다
-    const post = (x: number): void => {
-      g.fillStyle(RACK_LOOK.wood, 1);
-      g.fillRect(toPx(x - RACK_LOOK.post / 2), toPx(top), toPx(RACK_LOOK.post), toPx(RACK_LOOK.height));
-      g.fillStyle(RACK_LOOK.light, 1);
-      g.fillRect(toPx(x - RACK_LOOK.post / 2), toPx(top), toPx(RACK_LOOK.post * 0.35), toPx(RACK_LOOK.height));
-      g.fillStyle(RACK_LOOK.dark, 1);
-      g.fillRect(toPx(x - RACK_LOOK.post / 2 - 0.05), toPx(host.y - 0.05), toPx(RACK_LOOK.post + 0.1), toPx(0.05));
-    };
-    post(left);
-    post(right);
-    const bar = (y: number, thick: number): void => {
-      g.fillStyle(RACK_LOOK.wood, 1);
-      g.fillRect(toPx(left - 0.04), toPx(y), toPx(right - left + 0.08), toPx(thick));
-      g.fillStyle(RACK_LOOK.light, 1);
-      g.fillRect(toPx(left - 0.04), toPx(y), toPx(right - left + 0.08), toPx(thick * 0.35));
-    };
-    bar(top, 0.07);
-    bar(host.y - 0.32, 0.05);
-    const thrown = sim.bossDuel !== null && sim.bossDuel.phase !== 'waiting';
-    for (const slot of slots) {
-      // 고리: 가로대에서 내려온 쇠고리
-      const hookY = top + 0.07;
-      const glow = slot.kind === null && waiting ? 0.45 + 0.5 * pulse : 0;
-      g.lineStyle(toPx(0.025), RACK_LOOK.iron, 1);
-      g.strokeCircle(toPx(slot.x), toPx(hookY + 0.07), toPx(0.06));
-      if (glow > 0) {
-        g.lineStyle(toPx(0.03), RACK_LOOK.glow, glow);
-        g.strokeCircle(toPx(slot.x), toPx(hookY + 0.07), toPx(0.1));
-      }
-      // 싸움이 시작되면 결투장으로 던져 거치대가 빈다. 그대로 걸어 두면 떨어진 무기가 그림 대신 옛 도형으로 그려졌다(종류마다 그림이 하나다)
-      if (slot.kind === null || !isWeaponId(slot.kind) || thrown) continue;
-      this.placeWeapon(slot.kind, slot.x, hookY + 0.32, { x: 0, y: 1 }, 1, shown);
-    }
-  }
-
-  /**
-   * 보관 걸이(2026-12-15). 거치대보다 왼쪽 벽 높이에 박은 어두운 나무 판에 쇠고리가 달려 있다. 결투장 칸이 다 차면 진행자가 토리에게 남은 무기를 받아
-   * 여기 건다(sim/simulation.ts의 stowingWeapons). 결투장으로 가는 거치대와 달리 빛나지 않고 높이 걸려, 싸움에 가져가지 않는 것으로 읽힌다.
-   * 연출 담당의 그림이 오면 바꾼다.
-   */
-  private drawStore(shown: Set<WeaponId>): void {
-    const { sim, config } = this;
-    const host = hostOf(sim.roomData);
-    if (!host || sim.bossDuel === null) return;
-    const moving = sim.stowingWeapons;
-    const slots = storeSlots(sim.roomData, sim.state, config, moving.map(({ kind }) => kind));
-    if (slots.length === 0) return;
-    const g = this.ground;
-    const xs = slots.map(({ x }) => x);
-    const left = Math.min(...xs) - STORE_LOOK.margin;
-    const right = Math.max(...xs) + STORE_LOOK.margin;
-    const top = host.y - STORE.height - STORE_LOOK.board;
-    // 벽에 박은 판: 어두운 테두리, 판, 위쪽의 밝은 결, 양 끝의 못
-    g.fillStyle(RACK_LOOK.dark, 1).fillRect(toPx(left - 0.03), toPx(top - 0.03), toPx(right - left + 0.06), toPx(STORE_LOOK.board + 0.06));
-    g.fillStyle(RACK_LOOK.wood, 1).fillRect(toPx(left), toPx(top), toPx(right - left), toPx(STORE_LOOK.board));
-    g.fillStyle(RACK_LOOK.light, 1).fillRect(toPx(left), toPx(top), toPx(right - left), toPx(STORE_LOOK.board * 0.3));
-    g.fillStyle(RACK_LOOK.iron, 1);
-    for (const x of [left + 0.06, right - 0.06]) g.fillCircle(toPx(x), toPx(top + STORE_LOOK.board / 2), toPx(0.02));
-    for (const slot of slots) {
-      // 판 아래로 굽은 쇠고리
-      const hookY = top + STORE_LOOK.board;
-      g.lineStyle(toPx(0.025), RACK_LOOK.iron, 1);
-      g.beginPath();
-      g.arc(toPx(slot.x), toPx(hookY + 0.05), toPx(0.05), 0, Math.PI, false);
-      g.strokePath();
-      if (slot.kind === null || !isWeaponId(slot.kind)) continue;
-      this.placeWeapon(slot.kind, slot.x, hookY + 0.32, { x: 0, y: 1 }, 1, shown);
-    }
-    for (const item of moving) if (isWeaponId(item.kind)) this.placeWeapon(item.kind, item.x, item.y, { x: 0, y: 1 }, 1, shown);
   }
 
   /** 무기의 그림. 그림이 없는 무기이거나, 설정에서 껐거나, 아직 불러오지 못했으면 null이다. */
@@ -529,7 +436,7 @@ function placeArt(image: Phaser.GameObjects.Image, art: ArtPiece, at: { x: numbe
     .setVisible(true);
 }
 
-function weaponGroup(kind: WeaponId): 'weaponHidden' | 'weaponHeavy' | 'weaponQuick' | 'weaponCutter' {
+export function weaponGroup(kind: WeaponId): 'weaponHidden' | 'weaponHeavy' | 'weaponQuick' | 'weaponCutter' {
   return ({ hidden: 'weaponHidden', heavy: 'weaponHeavy', quick: 'weaponQuick', cutter: 'weaponCutter' } as const)[kind];
 }
 
@@ -537,7 +444,7 @@ function weaponGroup(kind: WeaponId): 'weaponHidden' | 'weaponHeavy' | 'weaponQu
  * 무기 도형 하나. from에서 direction 쪽으로 length만큼 뻗는다. 숨은 무기는 마름모 날, 근접 강타 무기는 넓은 도끼날,
  * 빠른 무기는 가는 침, 덩굴을 끊는 무기는 벌어진 가위 날 둘이다.
  */
-function drawWeapon(g: Phaser.GameObjects.Graphics, kind: WeaponId, from: Point, direction: Point, length: number, color: number, alpha = 1): void {
+export function drawWeapon(g: Phaser.GameObjects.Graphics, kind: WeaponId, from: Point, direction: Point, length: number, color: number, alpha = 1): void {
   const size = Math.hypot(direction.x, direction.y) || 1;
   const [ux, uy] = [direction.x / size, direction.y / size];
   const at = (along: number, side: number): Point => ({ x: toPx(from.x + ux * along - uy * side), y: toPx(from.y + uy * along + ux * side) });

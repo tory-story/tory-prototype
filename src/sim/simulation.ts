@@ -64,6 +64,8 @@ import type { StarHits } from './shuriken';
 
 /** 엔딩이 갈리는 결투를 이긴 뒤 이긴 뒤 대사를 띄울 때까지(초). 상대가 쓰러지는 것을 보여 준다. 자리값이다. */
 const OUTRO_DELAY_SECONDS = 1;
+/** 결투장 문이 열린 뒤 관중 소리가 새어 나와 다 커지기까지(초) */
+const GATE_SOUND_SECONDS = 1.8;
 
 /**
  * 그리기 쪽이 연출과 소리를 붙일 일. 체크포인트가 생긴 것은 화면에 알리지 않으므로 없다(PLAN 7.8).
@@ -144,6 +146,8 @@ export class Simulation {
    * elapsed는 지난 시간이다. 다 걸면 문이 열리고 null이 된다.
    */
   private stow: { kinds: string[]; from: Point; elapsed: number } | null = null;
+  /** 진행자의 문이 열린 정도(0~1). 문 너머의 관중 소리가 이만큼 새어 나온다. 모습은 view/receptionView.ts가 따로 그린다 */
+  private gateOpen = 0;
   /** 결투장에 들어서는 연출(sim/arenaEntrance.ts). 토리를 옆문으로 옮기며 방을 다시 만들 때는 그치지 않는다(arriving). */
   private readonly entrance = new ArenaEntrance();
   private arriving = false;
@@ -931,6 +935,8 @@ export class Simulation {
   }
 
   private stepStow(): void {
+    const open = this.room.talkers.some(({ data, doorClosed }) => data.role === 'host' && !doorClosed);
+    this.gateOpen = open ? Math.min(1, this.gateOpen + FIXED_DT / GATE_SOUND_SECONDS) : 0;
     const stow = this.stow;
     if (!stow) return;
     stow.elapsed += FIXED_DT;
@@ -1101,9 +1107,11 @@ export class Simulation {
 
   /** 관중 소리의 크기(0~1). 결투장에 들어서는 동안 커지고, 보스전 동안 이어지며, 끝나면 그친다. */
   get crowdLevel(): number {
-    if (this.entrance.active) return this.entrance.crowd(this.config);
+    const { crowdGate, crowdFight } = this.config.entrance;
+    if (this.entrance.active) return Math.max(this.entrance.phase === 'out' ? crowdGate * this.gateOpen : 0, this.entrance.crowd(this.config));
     const boss = this.bossDuel;
-    return boss && boss.active && boss.data.entrance ? this.config.entrance.crowdFight : 0;
+    if (boss?.phase === 'waiting') return crowdGate * this.gateOpen;
+    return boss && boss.active && boss.data.entrance ? crowdFight : 0;
   }
 
   /** 말을 건다. 문이 있으면 열고 첫 줄을 띄운다. 저장하지 않는다(저장은 passSavePoints가 맡는다). */

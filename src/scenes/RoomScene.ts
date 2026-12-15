@@ -3,7 +3,9 @@ import { countTicked, heldLevels, sirenLevel, soundsFor } from '../audio/cues';
 import { musicLevels } from '../audio/music';
 import { isMuted } from '../audio/mute';
 import type { SoundName } from '../audio/sounds';
+import { PPM } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
+import { bitesWith } from '../config/moves';
 import { MAP_VIEW } from '../config/mapView';
 import { DEFAULT_ROOM, withAt, withoutAt, withScene } from '../config/share';
 import type { Session } from '../config/share';
@@ -51,6 +53,8 @@ import { ToriView } from '../view/toriView';
 import { WakeView } from '../view/wakeView';
 import { ArenaRevealView } from '../view/arenaRevealView';
 import { EntranceView } from '../view/entranceView';
+import { ReceptionView } from '../view/receptionView';
+import { RECEPTION } from '../config/receptionLook';
 import { cutLine } from '../view/toriFrames';
 import type { MapSceneData } from './MapScene';
 
@@ -109,6 +113,8 @@ export class RoomScene extends Phaser.Scene {
   private eventView?: EventView;
   private hazardView?: HazardView;
   private guardView?: GuardView;
+  /** 보스전 접수의 거치대와 결투장 문(view/receptionView.ts) */
+  private receptionView?: ReceptionView;
   private scarecrowView?: ScarecrowView;
   private breakableView?: BreakableView;
   private hintView?: HintView;
@@ -323,19 +329,49 @@ export class RoomScene extends Phaser.Scene {
     const camera = this.cameras.main;
     const center = { x: toPx(torso.x) - camera.scrollX, y: toPx(torso.y) - camera.scrollY };
     this.wake.update(this.sim.blackout, toPx(head.y) - camera.scrollY, center, this.sim.vignette);
+    this.showReception(this.paused ? 0 : dt);
     this.showEntrance(this.paused ? 0 : dt);
     this.pixels.update(view.pixelSize);
     this.debugDraw.draw(this.sim);
     this.panel.setFps(this.game.loop.actualFps);
   }
 
+  /** 보스전 접수. 맡긴 무기가 걸리는 소리와 문이 들리는 소리도 여기서 낸다. 접수에 있는 동안 통로의 그림을 한 장씩 미리 칠한다 */
+  private showReception(dt: number): void {
+    const { receptionView: view, sim } = this;
+    if (!view) return;
+    const camera = this.cameras.main;
+    const { head, tail, torso } = sim.toriLook();
+    const { ownMoves } = this.session.config.weapon;
+    view.update(
+      {
+        from: (kind) => (bitesWith(kind, ownMoves) ? head : (this.toriView?.frameTailTip()?.tip ?? tail[tail.length - 1] ?? torso)),
+        viewX: (camera.scrollX + camera.width / 2) / PPM,
+      },
+      dt,
+    );
+    for (let i = 0; i < view.hangs; i += 1) this.soundPlayer.play('rack-hang');
+    if (view.hangs > 0) camera.shake(RECEPTION.shake.ms, RECEPTION.shake.intensity);
+    if (view.jolts > 0) {
+      this.soundPlayer.play('gate-lift');
+      camera.shake(RECEPTION.gate.shake.ms, RECEPTION.gate.shake.intensity);
+    }
+    if (view.active && !this.entranceView.warm(this.tailCut())) this.revealView.warm();
+  }
+
+  /** 꼬리를 자른 자리(걷기 그림 px). 자르지 않았으면 0이다 */
+  private tailCut(): number {
+    const { config } = this.session;
+    const { links } = this.sim.tori.tail;
+    const cuts = links.length > 0 ? Math.max(0, config.tail.sections - links[links.length - 1].section) : 0;
+    return cutLine(config.frames, cuts) ?? 0;
+  }
+
   /** 결투장에 들어서는 통로와, 빛이 걷히며 드러나는 결투장. 통로를 걷는 발소리도 여기서 낸다(view/entranceView.ts) */
   private showEntrance(dt: number): void {
     const { reveal, walked, seconds, quick } = this.sim.entranceReveal;
     const { config } = this.session;
-    const { links } = this.sim.tori.tail;
-    const cuts = links.length > 0 ? Math.max(0, config.tail.sections - links[links.length - 1].section) : 0;
-    this.entranceView.update({ passage: this.sim.entrancePassage, clearing: reveal, quick, seconds, cut: cutLine(config.frames, cuts) ?? 0 }, dt);
+    this.entranceView.update({ passage: this.sim.entrancePassage, clearing: reveal, quick, seconds, cut: this.tailCut() }, dt);
     if (this.entranceView.footfalls > 0) this.soundPlayer.play('step-echo');
     this.hud.setCinema(this.sim.entering);
     const boss = this.sim.bossDuel;
@@ -642,6 +678,7 @@ export class RoomScene extends Phaser.Scene {
     this.eventView?.destroy();
     this.hazardView?.destroy();
     this.guardView?.destroy();
+    this.receptionView?.destroy();
     this.scarecrowView?.destroy();
     this.breakableView?.destroy();
     this.hintView?.destroy();
@@ -659,6 +696,7 @@ export class RoomScene extends Phaser.Scene {
     this.hazardView = new HazardView(this, this.sim, this.session.config);
     this.breakableView = new BreakableView(this, this.sim, this.session.config);
     this.scarecrowView = new ScarecrowView(this, this.sim, this.session.config);
+    this.receptionView = new ReceptionView(this, this.sim, this.session.config);
     this.guardView = new GuardView(this, this.sim, this.session.config, () => this.toriView?.frameTailTip() ?? null);
     // 배경 그림이 없는 자리는 검게 둔다(PLAN 9.1). 그림이 없는 방은 게임의 기본 배경색 그대로다.
     this.cameras.main.setBackgroundColor(this.roomView.silhouette ? '#000000' : 'rgba(0,0,0,0)');
@@ -718,6 +756,7 @@ export class RoomScene extends Phaser.Scene {
     this.eventView = undefined;
     this.hazardView = undefined;
     this.guardView = undefined;
+    this.receptionView = undefined;
     this.breakableView = undefined;
     this.toriView = undefined;
     this.overlay = undefined;

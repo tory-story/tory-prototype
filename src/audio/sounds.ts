@@ -688,6 +688,35 @@ const SOUND_DEFS = {
       ],
     },
   },
+  /** 맡긴 무기가 거치대의 고리에 걸리는 "철컥"(view/receptionView.ts). 나무에 둔하게 부딪히고 고리가 한 번 더 눌린다. 높은 쇳소리는 넣지 않는다 */
+  'rack-hang': {
+    group: 'world',
+    volume: 0.6,
+    jitter: true,
+    synth: {
+      layers: [
+        { wave: 'sine', freq: 190, to: 92, attack: 0.002, decay: 0.12, gain: 0.9 },
+        { wave: 'noise', attack: 0.002, decay: 0.04, gain: 0.8, filter: { type: 'low', freq: 1300 } },
+        { wave: 'noise', attack: 0.002, decay: 0.05, gain: 0.5, delay: 0.075, filter: { type: 'low', freq: 900 } },
+        { wave: 'sine', freq: 130, to: 80, attack: 0.002, decay: 0.16, gain: 0.5, delay: 0.075 },
+      ],
+    },
+  },
+  /** 결투장 문이 덜컥 걸렸다가 사슬에 끌려 올라가는 소리(view/receptionView.ts). 낮은 울림이 2초쯤 이어지고 끝에서 무겁게 멈춘다 */
+  'gate-lift': {
+    group: 'world',
+    volume: 0.75,
+    jitter: false,
+    synth: {
+      layers: [
+        { wave: 'sine', freq: 88, to: 40, attack: 0.002, decay: 0.4, gain: 1 },
+        { wave: 'noise', attack: 0.002, decay: 0.12, gain: 0.8, filter: { type: 'low', freq: 800 } },
+        { wave: 'noise', attack: 0.25, hold: 1.1, decay: 0.5, gain: 0.5, delay: 0.3, filter: { type: 'low', freq: 420 }, tremolo: { rate: 11, depth: 0.55 } },
+        { wave: 'triangle', freq: 46, to: 62, attack: 0.3, hold: 1, decay: 0.5, gain: 0.35, delay: 0.3, tremolo: { rate: 11, depth: 0.35 } },
+        { wave: 'sine', freq: 96, to: 44, attack: 0.002, decay: 0.45, gain: 0.8, delay: 2 },
+      ],
+    },
+  },
   /** 결투장의 큰 등이 켜지는 "텅". 무거운 스위치가 걸리는 낮은 울림에 전기가 웅 하고 도는 소리가 이어진다(view/arenaRevealView.ts) */
   'lamp-on': {
     group: 'world',

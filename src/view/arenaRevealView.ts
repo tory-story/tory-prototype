@@ -242,6 +242,15 @@ export class ArenaRevealView {
     });
   }
 
+  /** 드러나는 장면의 그림 가운데 아직 없는 것을 하나만 칠한다(EntranceView.warm 다음에 부른다) */
+  warm(): void {
+    if (!this.darkness) this.darkTexture();
+    else if (!this.scene.textures.exists(`${KEY}glow`)) this.glow();
+    else if (!this.scene.textures.exists(`${KEY}cone`)) this.cone();
+    else if (!this.scene.textures.exists(`${KEY}scrap`)) this.scrap(false);
+    else if (!this.scene.textures.exists(`${KEY}scrap-near`)) this.scrap(true);
+  }
+
   // ---- 그림 놓기 ----
 
   /** 방의 자리와 크기(m)로 놓는다 */
