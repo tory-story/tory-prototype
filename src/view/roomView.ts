@@ -17,6 +17,7 @@ import { PropSurface } from './propSurface';
 import { PLATFORM_PICTURE } from '../art/propPictures';
 import { placePlatform, platformArtReady, topEdgeOf } from './platformArt';
 import { drawEdgeProps } from './edgePropsView';
+import { LiftArt, liftArtReady } from './liftArt';
 import { ART_PX_PER_M, ROCK_ART, ROCK_FRONT_ART, ROCK_FRONT_AT, ROCK_SINK, ROCK_TINT } from './weaponArt';
 
 /** 도형 색(자리값) */
@@ -131,6 +132,7 @@ export class RoomView {
   /** 리프트마다의 판 그림(자리만 옮긴다)과, 판이 움직이면 다시 긋는 줄 */
   private readonly liftPlates: Phaser.GameObjects.Graphics[];
   private readonly liftRopes: Phaser.GameObjects.Graphics;
+  private readonly liftArts: LiftArt[];
   private liftDrawnAt: number[] = [];
   /** 코드로 그리는 땅(격자 뚜껑 'grate', 돌담 'stonewall')마다의 캔버스와 그림. 가만히 있으므로 한 번 칠한 뒤 다시 칠하지 않는다 */
   private readonly grates: { surface: PropSurface; center: Point; paints: () => Paint[]; stamp: string }[];
@@ -210,6 +212,12 @@ export class RoomView {
     this.keyItems = scene.add.graphics().setDepth(DEPTH.box);
     this.liftRopes = scene.add.graphics().setDepth(DEPTH.lift);
     this.liftPlates = sim.lifts.items.map(({ data }) => drawLiftPlate(scene, data));
+    // 엘리베이터 그림(2026-12-16 연출 담당, view/liftArt.ts). 그림이 있으면 코드로 그린 판과 줄 대신 쓴다
+    this.liftArts = liftArtReady(scene) ? sim.lifts.items.map(({ data }) => new LiftArt(scene, data)) : [];
+    if (this.liftArts.length > 0) {
+      for (const plate of this.liftPlates) plate.setVisible(false);
+      this.liftRopes.setVisible(false);
+    }
     this.grates = roomData.terrain.flatMap(({ points, look }) => {
       if (look !== 'grate' && look !== 'stonewall') return [];
       const xs = points.map(({ x }) => x);
@@ -293,6 +301,7 @@ export class RoomView {
   private updateLifts(): void {
     const tops = this.sim.lifts.items.map(({ body, data }) => this.sim.poseOf(body).y - data.thickness / 2);
     tops.forEach((top, i) => this.liftPlates[i].setPosition(toPx(this.sim.lifts.items[i].data.left), toPx(top)));
+    tops.forEach((top, i) => this.liftArts[i]?.update(top));
     if (tops.length === this.liftDrawnAt.length && tops.every((top, i) => Math.abs(top - this.liftDrawnAt[i]) < 1e-4)) return;
     this.liftDrawnAt = tops;
     this.liftRopes.clear();
@@ -310,6 +319,7 @@ export class RoomView {
     for (const { surface } of this.grates) surface.destroy();
     for (const image of this.rocks) image.destroy();
     for (const image of this.edgeProps) image.destroy();
+    for (const art of this.liftArts) art.destroy();
     for (const { image } of this.platforms) image.destroy();
   }
 }
