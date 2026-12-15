@@ -1,5 +1,6 @@
 import { DEFAULTS } from '../src/config/defaults';
 import type { GameConfig } from '../src/config/defaults';
+import type { Beam } from '../src/sim/arenaDevices';
 import type { Vine } from '../src/sim/vines';
 import { pilot } from './bossRun';
 import type { Duelist } from './duelist';
@@ -280,13 +281,127 @@ interface Shot extends Notice {
 /** 덩굴이 닿기까지 이만큼(초) 남았을 때 누른다. 0.17~0.47초에 뛰면 넘고, 0.1~0.6초에 대시하면 지나간다(2026-12-15에 거리마다 잼) */
 const DODGE_LEAD = { jump: 0.32, dash: 0.3 } as const;
 
+/** 꼬리 휩쓸기가 나오기 이만큼(초) 전에 뛴다. 뛰어올라 0.1초부터 0.75초까지 발이 쓸리는 높이(0.5m) 위에 있다 */
+const SPIN_LEAD = 0.24;
+/** 바닥을 쓰는 빛이 닿기 이만큼(초) 전에 뛴다 */
+const BEAM_LEAD = 0.28;
+/** 보스의 몸으로 치는 공격. 알아본 뒤 저마다 다르게 피한다 */
+const BLOWS = new Set(['bossClaw', 'bossSpin', 'bossPounce']);
+/** 몸 가운데에서 맞는 판정의 앞 끝(머리)과 뒤 끝까지(m) */
+const FRONT = 0.7;
+const BACK = 0.3;
+/** 몸을 사리는 동안 보스와 벌리는 거리(m) */
+const WATCH = { near: 1.9, far: 2.7 } as const;
+
+/**
+ * 결투장의 장치(sim/arenaDevices.ts)를 피하는 사람(2026-12-16). 빛은 때를 맞춰 뛰어넘고, 들썩이는 바닥에서는 가까운 끝으로 나간다.
+ * 피하느라 다른 입력을 덮었으면 true를 준다. 처음 보는 사람은 무엇을 해야 하는지 모르고, 볼 때마다 배운다.
+ */
+function humanDevices(run: Duelist, human: Human): (time: number) => boolean {
+  const { duel, input } = run;
+  const notices = new Notices(human);
+  const { devices } = duel;
+  const { bossBeam, bossBed } = (run.sim as unknown as { config: GameConfig }).config;
+  let over: { beam: Beam; left: boolean } | null = null;
+  return (time) => {
+    if (!devices || duel.bound) return false;
+    const { x, y } = run.center;
+    const { grounded } = run.sim.tori;
+    // 뛰어넘는 동안에는 빛이 오는 쪽으로 간다. 빛과 같은 쪽으로 가면 오래 겹쳐 있어 넘지 못한다
+    if (over) {
+      if (!grounded) over.left = true;
+      if (over.beam.gone || (grounded && over.left) || (x - over.beam.x) * over.beam.direction < -bossBeam.width - BACK) over = null;
+      else {
+        input.moveX = -over.beam.direction;
+        input.pressed.attack = false;
+        if (!over.left) input.pressed.jump = true;
+        return true;
+      }
+    }
+    // 발판 위에는 빛도 가시도 닿지 않는다
+    if (y < duel.data.floorY - 0.9 && grounded) return false;
+    for (const beam of devices.beams) {
+      const notice = notices.of(beam, 'beam', time);
+      const ahead = (x - beam.x) * beam.direction;
+      if (time < notice.at || !notice.right || ahead < 0) continue;
+      // 마주 걸어가면 그만큼 일찍 닿고, 머리가 빛 쪽을 보고 있으면 머리부터 닿는다
+      const meeting = input.moveX * beam.direction < 0;
+      const speed = bossBeam.speed + (meeting ? DEFAULTS.move.maxSpeed : 0);
+      const reach = bossBeam.width / 2 + (meeting || Math.sign(duel.opponent.x - x) === -beam.direction ? FRONT : BACK);
+      const arrives = (beam.sweeping ? 0 : bossBeam.chargeSeconds - beam.elapsed) + Math.max(0, ahead - reach) / speed;
+      // 휘두르는 동안에는 뛰지 못하므로 다가오면 치지 않고 기다린다
+      if (arrives < 0.75) input.pressed.attack = false;
+      if (arrives > BEAM_LEAD + notice.slip || !grounded) continue;
+      input.pressed.attack = false;
+      input.pressed.dash = false;
+      input.pressed.jump = true;
+      over = { beam, left: false };
+      return true;
+    }
+    for (const bed of devices.beds) {
+      const notice = notices.of(bed, 'bed', time);
+      if (time < notice.at || !notice.right) continue;
+      const margin = FRONT + 0.12;
+      const inside = x > bed.left - margin && x < bed.right + margin;
+      if (!inside) {
+        // 솟을 자리로 되돌아가지 않는다
+        if (input.moveX !== 0 && Math.sign((bed.left + bed.right) / 2 - x) === Math.sign(input.moveX) && Math.min(Math.abs(x - bed.left), Math.abs(x - bed.right)) < margin + 0.4) input.moveX = 0;
+        continue;
+      }
+      const toLeft = bed.left <= duel.data.left + 0.5 ? Infinity : x - bed.left + margin;
+      const toRight = bed.right >= duel.data.right - 0.5 ? Infinity : bed.right - x + margin;
+      input.moveX = toLeft < toRight ? -1 : 1;
+      input.pressed.attack = false;
+      if (Math.min(toLeft, toRight) / DEFAULTS.move.maxSpeed > bossBed.warnSeconds - bed.elapsed) input.pressed.dash = true;
+      return true;
+    }
+    return false;
+  };
+}
+
 /**
  * 보스전 1페이즈를 치르는 사람. 덩굴은 예고를 보고 때를 맞춰 뛰어넘거나 대시로 지나가고, 연사의 높은 덩굴은 뛰지 않고 넘긴다. 덫 예고는 벗어나고,
  * 깔린 덫은 뛰어넘고, 알아본 패턴은 맞는 무기로 무너뜨린다. 나머지 때에는 쫓아가 친다.
  */
-function humanPhaseOne(run: Duelist, human: Human, weakness: () => string | null, snareSeen: () => boolean): (time: number) => void {
+function humanPhaseOne(run: Duelist, human: Human, weakness: () => string | null, snareSeen: () => boolean, opened: () => boolean): (time: number) => void {
   const { duel, input } = run;
   const foe = duel.opponent;
+  const { bossWave } = (run.sim as unknown as { config: GameConfig }).config;
+  /** 깔린 덫이 가려는 쪽 바로 앞에 있으면 뛰어넘는다. 휘두르는 동안에는 뛰지 못하므로 덫을 넘을 때는 치지 않는다 */
+  let hop: { x: number; dir: number; width: number } | null = null;
+  const hopSnare = (x: number): void => {
+    const { grounded } = run.sim.tori;
+    // 덫 위로 뛴 동안에는 다 넘을 때까지 그쪽으로 간다
+    if (hop && !grounded) {
+      if ((x - hop.x) * hop.dir < hop.width / 2 + 0.3) input.moveX = hop.dir;
+      return;
+    }
+    hop = null;
+    const dir = Math.sign(input.moveX);
+    if (dir === 0 || !grounded) return;
+    const ahead = duel.snares.find(({ trap }) => trap.phase === 'armed' && (trap.data.x - x) * dir > 0 && (trap.data.x - x) * dir < trap.data.width / 2 + 0.6);
+    if (!ahead) return;
+    if (!jumps.has(ahead)) jumps.set(ahead, human.answers('snare-jump'));
+    if (!jumps.get(ahead)) return;
+    const edge = (ahead.trap.data.x - x) * dir - ahead.trap.data.width / 2;
+    // 보스가 가시덤불 갑옷을 두르고 있거나 덫 바로 뒤에 서 있어 내려설 자리가 없으면 넘어가지 않고 덫 앞에 선다
+    const beyond = ahead.trap.data.x + (dir * ahead.trap.data.width) / 2;
+    const blocked = (foe.x - beyond) * dir < 2.4;
+    if ((foe.thorny || blocked) && dir === Math.sign(foe.x - x)) {
+      if (edge < 0.4) input.moveX = 0;
+      return;
+    }
+    input.pressed.attack = false;
+    input.pressed.dash = false;
+    input.pressed.jump = true;
+    hop = { x: ahead.trap.data.x, dir, width: ahead.trap.data.width };
+    // 휘두르던 중이라 뛰지 못했으면 덫 앞에서 멈춘다
+    if (edge < 0.25) input.moveX = 0;
+  };
+  let blow: (Notice & { group: string; tried: boolean; done: boolean; way: number }) | null = null;
+  let wave: { right: boolean; slip: number; jumped: boolean } | null = null;
+  let mood = true;
+  let moodUntil = 0;
   // 날아오는 빠르기는 눈에 보이는 것이라 설정에서 읽는다
   const { speed } = (run.sim as unknown as { config: GameConfig }).config.bossVine;
   const way = human.vineWay();
@@ -298,7 +413,7 @@ function humanPhaseOne(run: Duelist, human: Human, weakness: () => string | null
   let strike = -1;
   let pressAt = 0;
   let health = duel.toriHealth;
-  return (time) => {
+  const decide = (time: number): void => {
     const { x } = run.center;
     const toward = Math.sign(foe.x - x) || 1;
     const gap = foe.gapTo(x, TORSO_HALF);
@@ -311,6 +426,16 @@ function humanPhaseOne(run: Duelist, human: Human, weakness: () => string | null
       const high = group === 'bossVolley' && foe.strike % 2 === 1;
       shots.push({ at: time + human.react(foe.strike > 0), right: human.answers(high ? 'vine-high' : 'vine-low'), slip: human.slip(), strike: foe.strike, high, way, vine: null, done: false });
     }
+    // 몸으로 치는 공격. 할퀴기의 둘째와 셋째는 첫째를 알아본 사람에게는 이미 아는 것이다
+    const fresh = foe.phase === 'windup' && BLOWS.has(group) && (was !== 'windup' || foe.strike !== strike);
+    if (fresh && (foe.strike === 0 || group !== 'bossClaw' || (blow && !blow.right))) {
+      const room = (side: number): number => (side > 0 ? duel.data.right - x : x - duel.data.left);
+      // 대담하거나 등 뒤가 벽이면 보스를 지나 등 뒤로 간다
+      const through = human.roll() < human.bold * 0.8 || room(-toward) < 2.6;
+      blow = { at: time + human.react(foe.strike > 0), right: human.answers(group), slip: human.slip(), group, tried: false, done: false, way: through ? toward : -toward };
+    }
+    if (group === 'bossPounce' && foe.phase === 'attack' && was === 'windup') wave = { right: human.answers('thorn-wave'), slip: human.slip(), jumped: false };
+    if (!BLOWS.has(group)) blow = null;
     was = foe.phase;
     strike = foe.strike;
     for (const vine of duel.vines) {
@@ -335,27 +460,68 @@ function humanPhaseOne(run: Duelist, human: Human, weakness: () => string | null
     const warning = duel.snareWarning;
     if (warning && snareSeen() && Math.abs(warning.x - x) < warning.width / 2 + 0.3) {
       const out = Math.abs(warning.x - x) < 0.3 ? -toward : Math.sign(x - warning.x);
-      input.moveX = out;
+      // 벽에 막혀 벗어날 수 없으면 반대쪽으로 나간다
+      const room = out > 0 ? duel.data.right - warning.x : warning.x - duel.data.left;
+      input.moveX = room < warning.width / 2 + 0.6 ? -out : out;
       if (warning.progress > 0.55) input.pressed.dash = true;
       return;
     }
     const weak = weakness();
     const held = run.sim.state.weapon ?? '';
     const reach = reachOf(run);
+    // 덮친 자리에서 번지는 가시는 첫 전투의 충격파처럼 내려설 때를 가늠해 뛴다
+    if (wave) {
+      const span = (at: number): number => Math.abs(x - at);
+      const reachIn = (at: number): number => Math.max(0, span(at) - bossWave.width / 2 - TORSO_HALF) / bossWave.speed;
+      const coming = duel.waves.filter((each) => Math.sign(x - each.x) === each.direction).map((each) => reachIn(each.x));
+      const flying = foe.phase === 'attack' && foe.attack?.kind === 'slam';
+      if (flying && span(foe.aimX) < bossWave.range + TORSO_HALF) coming.push((foe.attack?.leapSeconds ?? 0) / (foe.rage?.speedScale ?? 1) - foe.elapsed + reachIn(foe.aimX));
+      const left = Math.min(Infinity, ...coming);
+      if (wave.right && !wave.jumped && grounded && left <= WAVE_LEAD + wave.slip) {
+        input.pressed.jump = true;
+        wave.jumped = true;
+        return;
+      }
+      if (!flying && coming.length === 0) wave = null;
+    }
+    const swinging = foe.phase === 'windup' || foe.phase === 'attack';
+    if (blow && swinging && blow.right && time >= blow.at) {
+      if (blow.group === 'bossPounce') {
+        // 보스가 내려설 자리를 비킨다
+        const off = x - foe.aimX;
+        const side = Math.sign(off) || toward;
+        const blocked = side > 0 ? duel.data.right - foe.aimX < 1.6 : foe.aimX - duel.data.left < 1.6;
+        input.moveX = Math.abs(off) < 1.25 || blocked ? (blocked ? -side : side) : 0;
+        return;
+      }
+      if (blow.group === 'bossSpin') {
+        input.moveX = -toward;
+        const before = foe.phase === 'windup' ? foe.windupSeconds - foe.elapsed : 0;
+        if (!blow.done && before <= SPIN_LEAD + blow.slip) {
+          if (grounded) input.pressed.jump = blow.tried = true;
+          else if (blow.tried) blow.done = true;
+        }
+        return;
+      }
+      if (!blow.done) {
+        input.moveX = blow.way;
+        input.pressed.dash = true;
+        if (run.sim.tori.dashing) blow.done = true;
+        return;
+      }
+      // 등 뒤로 지나갔으면 남은 할퀴기 동안 등을 친다. 앞이면 계속 물러난다
+      if (Math.sign(x - foe.x) === foe.facing) {
+        input.moveX = -toward;
+        return;
+      }
+      input.moveX = gap > reach.stand ? toward : 0;
+      if (gap < reach.strike) swing();
+      return;
+    }
     // 가시덤불 갑옷을 두르는 것을 알아봤는데 불이 없으면, 갑옷이 풀릴 때까지 떨어져서 기다린다
     if (weak === 'fire' && held !== 'heavy' && shots.length === 0) {
       input.moveX = gap < 1.5 ? -toward : gap > 2.2 ? toward : 0;
       return;
-    }
-    // 깔린 덫이 앞에 있으면 앞에서 뛰어넘는다
-    const ahead = duel.snares.find(({ trap }) => trap.phase === 'armed' && (trap.data.x - x) * toward > -trap.data.width / 2 && (trap.data.x - x) * toward < trap.data.width / 2 + 0.35);
-    if (ahead && grounded) {
-      if (!jumps.has(ahead)) jumps.set(ahead, human.answers('snare-jump'));
-      // 휘두르는 동안에는 뛰지 못하므로 덫을 넘을 때는 치지 않는다
-      if (jumps.get(ahead)) {
-        input.pressed.jump = true;
-        return;
-      }
     }
     const due = shots.find((shot) => !shot.done && time >= shot.at && shot.right !== shot.high && arrival(shot) <= DODGE_LEAD[shot.way] + shot.slip);
     if (due && time >= pressAt) {
@@ -373,8 +539,22 @@ function humanPhaseOne(run: Duelist, human: Human, weakness: () => string | null
       if (gap < reach.strike && !holding) swing();
       return;
     }
+    // 몸을 사리는 동안에는 떨어져서 빈틈을 기다린다. 얼마나 자주 사리는지는 사람마다 다르다(bold)
+    if (time > moodUntil) {
+      mood = human.roll() < human.bold;
+      moodUntil = time + 1.5 + 2 * human.roll();
+    }
+    if (!mood && !opened()) {
+      input.moveX = gap < WATCH.near ? -toward : gap > WATCH.far ? toward : 0;
+      if (gap < reach.strike && !holding) swing();
+      return;
+    }
     if (gap < 0.15) input.moveX = 0;
     if (gap < reach.strike && !holding) swing();
+  };
+  return (time) => {
+    decide(time);
+    if (!duel.bound) hopSnare(run.center.x);
   };
 }
 
@@ -409,8 +589,9 @@ export function humanBoss(run: Duelist, human: Human): { fly: (time: number) => 
         rocks: () => duel.rocks.filter((each) => notices.of(each, 'rock', now, true).right),
       }),
   });
-  const first = humanPhaseOne(run, human, weakness, () => snare !== null && now >= snare.at && snare.right);
+  const first = humanPhaseOne(run, human, weakness, () => snare !== null && now >= snare.at && snare.right, () => OPEN.has(foe.phase) && now >= openAt);
   const second = pilot(shown);
+  const avoid = humanDevices(run, human);
   return {
     weakness,
     fly: (time) => {
@@ -433,6 +614,7 @@ export function humanBoss(run: Duelist, human: Human): { fly: (time: number) => 
         run.input.moveX = 0;
         first(time);
       }
+      if (!run.sim.dialogue && duel.phase === 'fighting') avoid(time);
       if (!duel.bound) press(time);
       else if (Math.round(time * 60) % 11 !== 0) run.input.pressed.attack = false;
     },

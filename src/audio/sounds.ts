@@ -610,10 +610,10 @@ const SOUND_DEFS = {
       ],
     },
   },
-  /** 결투장의 기계가 깨어나 큰 등이 차오름. 낮은 웅웅거림이 높아진다(2026-12-16) */
+  /** 결투장 기계의 큰 등이 바닥을 비추기 시작함. 낮은 웅웅거림이 높아진다(2026-12-16) */
   'lamp-charge': {
     group: 'world',
-    volume: 0.55,
+    volume: 0.4,
     jitter: false,
     synth: {
       layers: [
@@ -623,15 +623,16 @@ const SOUND_DEFS = {
       ],
     },
   },
-  /** 빛이 바닥을 쓸고 감. 지지는 소리가 길게 이어진다 */
-  beam: {
+  /** 빛이 지나간 길을 따라 가시가 줄지어 솟음. 땅이 우두두 갈라지는 낮은 소리가 이어진다 */
+  'thorn-run': {
     group: 'world',
     volume: 0.5,
     jitter: false,
     synth: {
       layers: [
-        { wave: 'noise', attack: 0.04, hold: 1.5, decay: 0.7, gain: 0.8, filter: { type: 'band', freq: 1700, to: 900, q: 1.1 } },
-        { wave: 'triangle', freq: 112, to: 96, attack: 0.03, hold: 1.5, decay: 0.7, gain: 0.6, filter: { type: 'low', freq: 700 } },
+        { wave: 'noise', attack: 0.04, hold: 1.7, decay: 0.7, gain: 1, filter: { type: 'low', freq: 620 }, tremolo: { rate: 13, depth: 0.9 } },
+        { wave: 'noise', attack: 0.04, hold: 1.7, decay: 0.6, gain: 0.35, filter: { type: 'band', freq: 1500, q: 1.2 }, tremolo: { rate: 13, depth: 0.95 } },
+        { wave: 'sine', freq: 62, attack: 0.06, hold: 1.6, decay: 0.7, gain: 0.5, tremolo: { rate: 13, depth: 0.6 } },
       ],
     },
   },

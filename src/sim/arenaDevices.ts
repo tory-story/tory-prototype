@@ -3,12 +3,19 @@ import type { GameConfig } from '../config/defaults';
 import type { Box } from './opponent';
 
 /**
- * 보스전 결투장의 장치(2026-12-16 개발 담당의 "배경 기믹도 좀 넣고"). 결투장 뒤의 거대한 기계가 싸움에 끼어든다.
- * - 빛(Beam): 기계의 큰 등이 켜지고(예고), 바닥 한쪽 끝에 빛이 떨어진 뒤 반대쪽 끝까지 바닥을 쓸고 간다. 뛰어넘거나 대시로 지나간다.
- * - 가시 바닥(ThornBed): 바닥을 셋으로 나눈 구역 가운데 토리가 선 곳이 들썩이고(예고), 가시가 솟았다 들어간다. 그 구역에서 나간다.
- * 한 번에 하나씩, 보스의 공격과 따로 움직인다. 보스가 굳어 있거나 포효하는 동안, 토리가 묶인 동안에는 새로 시작하지 않는다. 빈틈은 피해서 얻은
- * 것이라 장치가 빼앗지 않는다. 값은 config/opponents.ts의 bossStage, bossBeam, bossBed다.
+ * 보스전 결투장의 장치(2026-12-16 개발 담당의 "배경 기믹도 좀 넣고"). 결투장 뒤의 거대한 기계에 달린 큰 등이 바닥을 비추고, 비춘 자리에서 가시가 솟는다.
+ * 규칙은 이것 하나다. 빛은 다치지 않는 예고이고, 다치는 것은 가시다.
+ * - 훑는 빛(Beam): 빛이 바닥 한쪽 끝에서 반대쪽 끝까지 훑고, leadSeconds 뒤에 가시가 같은 길을 따라 차례로 솟는다. 뛰어넘거나 대시로 지나간다.
+ * - 멈춘 빛(ThornBed): 바닥을 셋으로 나눈 구역 가운데 토리가 선 곳을 비추고, 그 구역 전체에서 가시가 솟았다 들어간다. 그 구역에서 나간다.
+ * 처음에는 빛 자체가 바닥을 태우는 강한 빛줄기였다. 개발 담당이 "저 강렬한 레이저는 갑자기 어디서 튀어나온 거야, 너무 갑작스러워서 당황스럽네" 하고
+ * 짚어, 빛은 예고로만 쓰고 싸움에서 처음 나오기 전에 기계가 깨어나는 모습(waking)을 보여 준다.
+ * 한 번에 하나씩, 보스와 차례를 나눠 움직인다. 보스가 공격하는 동안에는 시작하지 않고, 장치가 토리를 지나갈 때까지 보스가 새 공격을 시작하지
+ * 않는다(busy). 겹치게 두었을 때는 실수하지 않는 봇도 빛과 번지는 가시를 함께 뛰어넘지 못해 자꾸 맞았다(2026-12-16에 잼).
+ * 값은 config/opponents.ts의 bossStage, bossBeam, bossBed다.
  */
+
+/** 빛이 토리를 이만큼(m) 지나가면 보스가 다시 공격한다 */
+const PASSED = 1;
 
 /** 싸움의 어디인지. 1은 바닥에서 싸우는 앞부분, 2는 덩굴에 매달린 동안, 3은 다시 내려와 싸우는 끝이다 */
 export type BossPart = 1 | 2 | 3;
@@ -23,8 +30,11 @@ export class Beam {
     readonly from: number,
     readonly to: number,
     private readonly config: GameConfig,
+    /** 이만큼(초) 뒤에 차오르기 시작한다. 잇따라 오는 둘째 빛이다 */
+    delay = 0,
   ) {
     this.x = from;
+    this.elapsed = -delay;
   }
 
   get direction(): 1 | -1 {
@@ -33,11 +43,18 @@ export class Beam {
 
   /** 예고가 지난 몫(0~1). 1이면 바닥을 쓸고 있다 */
   get charge(): number {
-    return Math.min(1, this.elapsed / Math.max(this.config.bossBeam.chargeSeconds, FIXED_DT));
+    return Math.min(1, Math.max(0, this.elapsed / Math.max(this.config.bossBeam.chargeSeconds, FIXED_DT)));
   }
 
   get sweeping(): boolean {
     return this.charge >= 1 && !this.gone;
+  }
+
+  /** 빛이 비추는 자리. 솟는 가시(x)보다 leadSeconds만큼 앞서 같은 길을 훑고, 끝에 닿으면 거기서 기다린다 */
+  get light(): number {
+    const { chargeSeconds, leadSeconds, speed } = this.config.bossBeam;
+    const run = Math.max(0, this.elapsed - chargeSeconds + leadSeconds) * speed;
+    return this.direction > 0 ? Math.min(this.to, this.from + run) : Math.max(this.to, this.from - run);
   }
 
   step(): void {
@@ -99,7 +116,10 @@ export class ThornBed {
   }
 }
 
-export type DeviceSignal = 'beam-charge' | 'beam-sweep' | 'bed-warn' | 'bed-rise';
+export type DeviceSignal = 'machine-wake' | 'machine-lamp' | 'beam-charge' | 'beam-sweep' | 'bed-warn' | 'bed-rise';
+
+/** 기계가 깨어나는 동안 등이 켜지는 때(지난 몫). 가운데, 왼쪽, 오른쪽 차례다(view/arenaView.ts) */
+export const WAKE_LAMPS = [0.26, 0.42, 0.56] as const;
 
 /** 이번 스텝의 싸움의 모습 */
 export interface StageView {
@@ -107,13 +127,18 @@ export interface StageView {
   /** 남은 체력의 비율 */
   health: number;
   toriX: number;
-  /** 새 장치를 시작하지 않고 기다릴 때(보스가 굳거나 포효하는 동안, 토리가 묶인 동안) */
+  /** 새 장치를 시작하지 않고 기다릴 때(보스가 공격하거나 굳은 동안, 토리가 묶인 동안) */
   calm: boolean;
 }
 
 export class ArenaDevices {
   beams: Beam[] = [];
   beds: ThornBed[] = [];
+  /** 기계가 깨어나는 동안 지난 몫(0~1). 깨어나는 때가 아니면 null이다. 이 동안 보스는 공격하지 않고 다치는 것도 없다 */
+  waking: number | null = null;
+  private woke = false;
+  private seen = false;
+  private wakeTime = 0;
   private rest: number;
   private count = 0;
   private part: BossPart = 1;
@@ -125,6 +150,34 @@ export class ArenaDevices {
     private readonly right: number,
   ) {
     this.rest = config.bossStage.firstSeconds;
+  }
+
+  /** 기계가 깨어나는 모습을 이미 본 사람에게는 다시 보여 주지 않는다(회귀해서 다시 싸울 때, state/memory.ts) */
+  recall(seen: boolean): void {
+    this.seen = seen;
+  }
+
+  /** 기계가 깨어나 등이 켜져 있는지 */
+  get awake(): boolean {
+    return this.woke;
+  }
+
+  /** 장치가 예고하는 동안. 보스가 고개를 들고 기계를 부른다(sim/opponent.ts의 calling) */
+  get calling(): boolean {
+    return this.beams.some(({ charge, elapsed }) => elapsed >= 0 && charge < 1) || this.beds.some(({ grown, warning }) => grown === 0 && warning < 1);
+  }
+
+  /** 깨어나는 동안이면 한 스텝 나아가고 true를 준다 */
+  private wake(): boolean {
+    if (this.waking === null) return false;
+    const was = this.waking;
+    this.wakeTime += FIXED_DT;
+    this.waking = Math.min(1, this.wakeTime / Math.max(this.config.bossStage.wakeSeconds, FIXED_DT));
+    for (const at of WAKE_LAMPS) if (was < at && this.waking >= at) this.signals.push('machine-lamp');
+    if (this.waking < 1) return true;
+    this.waking = null;
+    this.rest = 0;
+    return false;
   }
 
   step({ part, health, toriX, calm }: StageView): void {
@@ -147,7 +200,18 @@ export class ArenaDevices {
     }
     this.beams = this.beams.filter(({ gone }) => !gone);
     this.beds = this.beds.filter(({ gone }) => !gone);
+    if (this.wake()) return;
     if (!bossStage.enabled || health > bossStage.fromHealth || this.beams.length + this.beds.length > 0) return;
+    if (!this.woke) {
+      if (calm) return;
+      this.woke = true;
+      if (bossStage.wakeSeconds > 0 && !this.seen) {
+        this.waking = 0;
+        this.wakeTime = 0;
+        this.signals.push('machine-wake');
+        return;
+      }
+    }
     this.rest -= FIXED_DT;
     if (this.rest > 0 || calm) return;
     this.rest = bossStage.restSeconds * (part === 3 ? bossStage.lastRestScale : 1);
@@ -158,13 +222,22 @@ export class ArenaDevices {
     else this.lightUp(toriX, part === 3);
   }
 
-  /** 토리에게서 먼 쪽 끝에서 빛이 시작한다. both면 양쪽 끝에서 함께 시작해 엇갈려 지나간다 */
+  /** 장치가 아직 토리를 지나가지 않았는지. 이 동안 보스는 새 공격을 시작하지 않는다 */
+  busy(toriX: number): boolean {
+    return this.waking !== null || this.beams.some(({ x, direction }) => (x - toriX) * direction < PASSED) || this.beds.some(({ grown, sharp }) => grown === 0 || sharp);
+  }
+
+  /**
+   * 토리에게서 먼 쪽 끝에서 빛이 시작한다. both면 다른 등이 같은 쪽에서 pairSeconds 뒤에 한 번 더 쓴다. 어디에 서 있어도 두 빛의 사이가 같아
+   * 뛰고 내려서서 다시 뛰는 박자가 된다. 양쪽 끝에서 함께 시작하게 했을 때는 서 있는 자리에 따라 한 번 뛰어서도, 두 번 뛰어서도 넘지 못했다.
+   */
   private lightUp(toriX: number, both: boolean): void {
     const inset = this.config.bossBeam.width / 2;
     const [a, b] = [this.left + inset, this.right - inset];
     const far = toriX - a > b - toriX;
     this.beams.push(far ? new Beam(0, a, b, this.config) : new Beam(1, b, a, this.config));
-    if (both) this.beams.push(far ? new Beam(1, b, a, this.config) : new Beam(0, a, b, this.config));
+    const { pairSeconds } = this.config.bossBeam;
+    if (both) this.beams.push(far ? new Beam(1, a, b, this.config, pairSeconds) : new Beam(0, b, a, this.config, pairSeconds));
     this.signals.push('beam-charge');
   }
 
@@ -183,5 +256,6 @@ export class ArenaDevices {
   clear(): void {
     this.beams = [];
     this.beds = [];
+    this.waking = null;
   }
 }

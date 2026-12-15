@@ -3,6 +3,7 @@ import { drawThorn, THORN } from '../art/thorn';
 import type { GameConfig } from '../config/defaults';
 import { toPx } from '../physics/world';
 import type { BackdropData, Point } from '../rooms/rooms';
+import { WAKE_LAMPS } from '../sim/arenaDevices';
 import type { Beam, BossPart, ThornBed } from '../sim/arenaDevices';
 import type { Duel } from '../sim/duel';
 import type { Box } from '../sim/opponent';
@@ -12,8 +13,11 @@ import { drawTemporary } from './roomView';
 
 /**
  * 보스전 결투장의 장치(sim/arenaDevices.ts)와 분위기를 그린다(2026-12-16).
- * 뒤의 거대한 기계에 달린 큰 등 둘이 켜져 바닥을 빛으로 쓸고, 바닥에서 가시가 솟는다. 싸움의 부분이 넘어갈수록 배경이 어두워지고 등이 밝아진다.
+ * 뒤의 거대한 기계에 달린 큰 등이 바닥을 은은하게 비추고, 비춘 자리에서 가시가 솟는다. 싸움의 부분이 넘어갈수록 배경이 어두워지고 등이 밝아진다.
  * 빛은 기계의 등과 같은 연둣빛 하양이다. 무기 상성의 색(빨강, 분홍, 하늘색)과 보스의 예고(노랑)와 겹치지 않는다.
+ *
+ * 빛은 다치지 않는 예고라서 무대 조명처럼 옅게 그린다. 처음에는 바닥을 태우는 굵은 빛줄기로 그렸는데, 개발 담당이 "강렬한 레이저가 갑자기
+ * 튀어나왔다"고 짚었다. 다치는 것은 가시뿐이고, 솟기 전에 솟을 자리와 키가 빛 속에 비친다.
  */
 const LIGHT = { core: 0xf6ffe0, body: 0xc9ff8f, deep: 0x7fe06a };
 /** 배경 그림(gi-arena)에서 등의 자리와 크기(그림 폭과 높이에 대한 비율). 앞의 둘이 바닥을 쓰는 큰 등이고 나머지는 함께 밝아진다 */
@@ -24,15 +28,23 @@ const LAMPS: readonly { x: number; y: number; size: number }[] = [
   { x: 0.618, y: 0.275, size: 0.62 },
 ];
 const DEPTH = { shade: BACKDROP_DEPTH + 0.3, lamp: BACKDROP_DEPTH + 0.4, beam: -7, floor: 9, thorn: 12, spark: 22, mote: 23 };
-/** 부분마다 배경을 어둡게 덮는 정도와 등이 켜진 정도 */
-const MOOD = { shade: [0, 0.22, 0.46], lamp: [0.12, 0.3, 0.55], ease: 1.6, color: 0x04110f };
+/** 부분마다 배경을 어둡게 덮는 정도와, 기계가 깨어난 뒤 등이 켜져 있는 정도 */
+const MOOD = { shade: [0, 0.22, 0.46], lamp: [0.26, 0.38, 0.55], asleep: 0.03, ease: 1.6, color: 0x04110f };
 const KEYS = { glow: 'arena-glow', thorn: 'arena-thorn' };
-/** 빛기둥을 가로로 나눠 그리는 조각 수. 가운데가 밝고 가장자리로 갈수록 번지게 한다 */
-const RAY_SLICES = 26;
-/** 바닥에 닿은 빛의 자리 */
-const SPOT = { shards: 6, scorch: 1.1 };
+/**
+ * 등에서 바닥으로 내리는 조명. 사다리꼴을 layers겹 겹쳐 가운데가 조금 밝고 가장자리가 번지며, 등 가까이가 조금 더 밝다.
+ * half는 훑는 빛이 바닥에 닿는 자리의 반너비(m), alpha는 가운데의 밝기, fadeIn은 켜지는 시간(초)이다
+ */
+const SHAFT = { layers: 18, half: 0.95, alpha: 0.2, near: 0.13, pool: 0.42, fadeIn: 0.45 };
 /** 번지는 가시가 솟고 들어가는 시간(초)과 사이의 거리(m) */
 const SPROUT = { rise: 0.07, stay: 0.12, sink: 0.26, every: 0.27 };
+/** 빛이 지나간 길을 따라 솟는 가시. early는 닿으면 다치는 자리보다 먼저 솟기 시작하는 시간(초)이다 */
+const RUN = { every: 0.25, early: 0.07, sink: 0.24, wide: 0.5 };
+/**
+ * 기계가 깨어나는 장면의 카메라와 부스러기. x와 y는 배경 그림에서 기계의 가운데(비율), zoom은 배율이다.
+ * 장면이 지난 몫으로 rise까지 올라가고 fall부터 토리에게 돌아온다.
+ */
+const WAKE = { x: 0.618, y: 0.27, zoom: 1.3, rise: 0.2, fall: 0.72, shade: 0.66, dust: 46 };
 const FALL = { seconds: 1.1, gravity: 16 };
 /** Phaser.TintModes의 MULTIPLY와 FILL. 테스트가 이 파일을 불러도 Phaser를 실행하지 않게 값으로 적는다 */
 const TINT_MULTIPLY = 0;
@@ -53,8 +65,15 @@ interface Sprout {
   x: number;
   born: number;
   variant: number;
-  size: number;
+  /** 그린 높이와 폭(m), 다 솟아 있는 시간과 들어가는 시간(초) */
+  tall: number;
+  wide: number;
+  stay: number;
+  sink: number;
 }
+
+/** 등이 켜지는 밝기. 번쩍 켜졌다가 한 번 꺼질 듯 흔들린 뒤 자리 잡는다(view/arenaRevealView.ts와 같은 모양). since는 켜진 뒤 지난 시간(초) */
+const strike = (since: number): number => (since <= 0 ? 0 : since < 0.05 ? 1 : since < 0.11 ? 0.25 : Math.min(0.85, 0.6 + (since - 0.11) * 1.2));
 
 /** 쓰고 되돌려 놓는 그림들. 프레임마다 begin으로 처음부터 다시 쓴다 */
 class Pool {
@@ -131,8 +150,6 @@ export class ArenaView {
   /** 배경이 어두운 정도와 등이 켜진 정도 */
   private dark = 0;
   private readonly lit = [0, 0, 0, 0];
-  /** 빛이 지나간 자국. x와 지난 시간(초) */
-  private scorch: { x: number; age: number }[] = [];
   private sprouts: Sprout[] = [];
   private sprouted = new WeakMap<object, number>();
   private falling: { box: Box; spin: number }[] = [];
@@ -176,12 +193,11 @@ export class ArenaView {
     this.time += dt;
     for (const pool of [this.lamps, this.thorns, this.glows]) pool.begin();
     for (const g of [this.beams, this.floor, this.sparks, this.perches]) g.clear();
-    const { beams, beds } = duel.devices;
+    const { beams, beds, waking } = duel.devices;
     const part = duel.phase === 'won' ? 1 : duel.opponent.part;
     this.drawMood(part, beams, dt);
-    this.scorch = this.scorch.map(({ x, age }) => ({ x, age: age + dt })).filter(({ age }) => age < SPOT.scorch);
+    if (waking !== null) this.drawDust(waking);
     for (const beam of beams) this.drawBeam(beam, duel.data.floorY);
-    this.drawScorch(duel.data.floorY);
     for (const bed of beds) this.drawBed(bed, duel.data.floorY);
     this.drawSprouts(duel);
     this.drawFalling(duel, dt);
@@ -195,107 +211,143 @@ export class ArenaView {
     return picture ? { x: picture.x + LAMPS[i].x * picture.width, y: picture.y + LAMPS[i].y * picture.height } : null;
   }
 
+  /**
+   * 기계가 깨어나는 동안 카메라를 기계 쪽으로 올렸다가 토리에게 돌려놓는다. RoomScene이 FollowCamera 다음에 부른다.
+   * 배율은 RoomScene이 프레임마다 FollowCamera 앞에서 1로 돌려 둔다.
+   */
+  moveCamera(camera: Phaser.Cameras.Scene2D.Camera): void {
+    const { picture } = this;
+    const waking = this.duel?.waking ?? null;
+    if (!picture || waking === null) return;
+    const pull = smooth(waking / WAKE.rise) * (1 - smooth((waking - WAKE.fall) / (1 - WAKE.fall)));
+    if (pull <= 0) return;
+    const now = 1 + (WAKE.zoom - 1) * pull;
+    const [halfX, halfY] = [camera.width / 2, camera.height / 2];
+    const from = { x: camera.scrollX + halfX, y: camera.scrollY + halfY };
+    const to = { x: toPx(picture.x + WAKE.x * picture.width), y: toPx(picture.y + WAKE.y * picture.height) };
+    // 그림 위쪽의 빈 곳이 보이지 않게 한다
+    const top = toPx(picture.y) + halfY / now;
+    camera.setZoom(now);
+    camera.setScroll(from.x + (to.x - from.x) * pull - halfX, Math.max(top, from.y + (to.y - from.y) * pull) - halfY);
+  }
+
   private drawMood(part: BossPart, beams: readonly Beam[], dt: number): void {
+    const { duel } = this;
     const ease = 1 - Math.exp(-dt * MOOD.ease);
-    const fighting = this.duel?.phase === 'fighting' || this.duel?.phase === 'downed';
-    const charging = beams.length > 0 ? Math.max(...beams.map(({ charge }) => charge)) : 0;
-    // 등이 차오르는 동안 둘레가 어두워져 빛이 어디서 오는지 눈에 띈다
-    this.dark += ((fighting ? MOOD.shade[part - 1] : 0) + 0.2 * charging - this.dark) * Math.max(ease, beams.length > 0 ? 1 - Math.exp(-dt * 4) : 0);
+    const fighting = duel?.phase === 'fighting' || duel?.phase === 'downed';
+    const waking = duel?.waking ?? null;
+    const awake = duel?.devices?.awake ?? false;
+    const beds = duel?.devices?.beds ?? [];
+    const calling = beams.length > 0 || beds.some(({ grown }) => grown === 0);
+    // 등이 비추는 동안 둘레가 조금 어두워져 빛이 어디서 오는지 눈에 띈다
+    const goal = waking !== null ? WAKE.shade : (fighting ? MOOD.shade[part - 1] : 0) + (calling ? 0.14 : 0);
+    this.dark += (goal - this.dark) * (waking !== null ? 1 - Math.exp(-dt * 6) : calling ? 1 - Math.exp(-dt * 3) : ease);
     this.shade?.setAlpha(Math.min(0.7, this.dark));
     LAMPS.forEach(({ size }, i) => {
       const at = this.lampAt(i);
       if (!at) return;
-      const beam = beams.find(({ lamp }) => lamp === i);
-      const idle = fighting ? MOOD.lamp[part - 1] : 0;
-      const target = beam ? 0.35 + 0.65 * beam.charge : idle;
-      this.lit[i] += (target - this.lit[i]) * (1 - Math.exp(-dt * (beam ? 9 : 3)));
-      const on = this.lit[i];
+      const on = this.light(i, { waking, idle: fighting ? (awake ? MOOD.lamp[part - 1] : MOOD.asleep) : 0, beams, bed: calling && beds.length > 0 }, dt);
       if (on < 0.02) return;
-      const flicker = beam && beam.charge < 1 ? 0.82 + 0.18 * Math.sin(this.time * (14 + 30 * beam.charge)) : 0.95 + 0.05 * Math.sin(this.time * 2.3 + i);
-      const halo = toPx((1.5 + 2.2 * on) * size);
-      this.lamps.next(KEYS.glow).setPosition(toPx(at.x), toPx(at.y)).setDisplaySize(halo, halo).setTint(LIGHT.body).setAlpha(0.75 * on * flicker);
-      const core = toPx((0.7 + 0.5 * on) * size);
-      this.lamps.next(KEYS.glow).setPosition(toPx(at.x), toPx(at.y)).setDisplaySize(core, core).setTint(LIGHT.core).setAlpha(on * flicker);
-      // 차오르는 동안 등으로 모여드는 고리
-      if (beam && beam.charge < 1) {
-        const ring = (beam.charge * 3) % 1;
-        const r = toPx((1.5 - 1.15 * ring) * size);
-        this.sparks.lineStyle(toPx(0.05), LIGHT.body, 0.5 * ring * beam.charge).strokeCircle(toPx(at.x), toPx(at.y), r);
-      }
+      const flicker = 0.95 + 0.05 * Math.sin(this.time * 2.3 + i);
+      const halo = toPx((1.5 + 1.7 * on) * size);
+      this.lamps.next(KEYS.glow).setPosition(toPx(at.x), toPx(at.y)).setDisplaySize(halo, halo).setTint(LIGHT.body).setAlpha(0.5 * on * flicker);
+      const core = toPx((0.6 + 0.35 * on) * size);
+      this.lamps.next(KEYS.glow).setPosition(toPx(at.x), toPx(at.y)).setDisplaySize(core, core).setTint(LIGHT.core).setAlpha(0.85 * on * flicker);
     });
   }
 
-  /** 등에서 바닥으로 내리꽂는 빛. 차오르는 동안은 가늘게 떨며 시작할 자리를 짚고, 쓸 때 굵어진다 */
-  private drawBeam(beam: Beam, floorY: number): void {
-    const { width, height } = this.config.bossBeam;
-    const lamp = this.lampAt(beam.lamp) ?? { x: beam.x, y: floorY - 6 };
-    const on = beam.sweeping;
-    const charge = smooth(beam.charge);
-    const power = on ? 1 : 0.16 + 0.34 * charge * (0.6 + 0.4 * Math.sin(this.time * 34));
-    const foot = { x: beam.x, y: floorY + 0.04 };
-    // 아래 끝이 바닥 선에 딱 맞게 조각마다 등에서 바닥까지 세모로 긋는다
-    const ray = (wide: number, tint: number, alpha: number, sharp: number): void => {
-      for (let i = 0; i < RAY_SLICES; i += 1) {
-        const [a, b] = [(i / RAY_SLICES) * 2 - 1, ((i + 1) / RAY_SLICES) * 2 - 1];
-        const soft = Math.max(0, 1 - Math.abs((a + b) / 2)) ** sharp;
-        const streak = 0.85 + 0.15 * Math.sin(i * 2.7 + this.time * 9);
-        this.beams.fillStyle(tint, Math.min(1, alpha * soft * streak));
-        this.beams.beginPath();
-        this.beams.moveTo(toPx(lamp.x + a * wide * 0.2), toPx(lamp.y));
-        this.beams.lineTo(toPx(lamp.x + b * wide * 0.2), toPx(lamp.y));
-        this.beams.lineTo(toPx(foot.x + b * wide), toPx(foot.y));
-        this.beams.lineTo(toPx(foot.x + a * wide), toPx(foot.y));
-        this.beams.closePath().fillPath();
-      }
-    };
-    const half = on ? width * 0.95 : width * (0.2 + 0.35 * charge);
-    ray(half * 1.5, LIGHT.deep, 0.34 * power, 1.3);
-    ray(half, LIGHT.body, 0.62 * power, 1.6);
-    if (on) ray(half * 0.42, LIGHT.core, 0.95, 0.7);
+  /** 등 하나가 켜진 정도를 맞춘다. 깨어나는 장면에서는 가운데, 왼쪽, 오른쪽 차례로 번쩍 켜지고, 바닥을 비추는 등은 조금 더 밝다 */
+  private light(i: number, { waking, idle, beams, bed }: { waking: number | null; idle: number; beams: readonly Beam[]; bed: boolean }, dt: number): number {
+    if (waking !== null) {
+      const at = WAKE_LAMPS[i > 1 ? 0 : i + 1];
+      this.lit[i] = Math.max(MOOD.asleep, strike((waking - at) * this.config.bossStage.wakeSeconds));
+      return this.lit[i];
+    }
+    const shining = bed ? i < 2 : beams.some(({ lamp, elapsed }) => lamp === i && elapsed >= 0);
+    const target = shining ? 0.8 : idle;
+    this.lit[i] += (target - this.lit[i]) * (1 - Math.exp(-dt * (shining ? 7 : 3)));
+    return this.lit[i];
+  }
 
-    // 바닥에 닿은 자리. 쓰는 동안에는 닿으면 다치는 폭과 높이만큼 빛이 타오른다
-    const glow = toPx(on ? width * 2.6 : width * (0.8 + charge));
-    this.glows.next(KEYS.glow).setPosition(toPx(foot.x), toPx(floorY - 0.06)).setDisplaySize(glow, glow * 0.42).setTint(LIGHT.body).setAlpha(0.85 * power);
-    if (!on) {
-      // 쓸고 갈 쪽을 가리키는 화살 셋이 바닥을 흐른다
-      for (let i = 0; i < 3; i += 1) {
-        const t = (this.time * 1.4 + i / 3) % 1;
-        const x = foot.x + beam.direction * (0.5 + t * 1.5);
-        const alpha = charge * Math.sin(Math.PI * t) * 0.9;
-        this.sparks.lineStyle(toPx(0.055), LIGHT.body, alpha);
-        this.sparks.beginPath();
-        this.sparks.moveTo(toPx(x - beam.direction * 0.12), toPx(floorY - 0.26));
-        this.sparks.lineTo(toPx(x), toPx(floorY - 0.14));
-        this.sparks.lineTo(toPx(x - beam.direction * 0.12), toPx(floorY - 0.02));
-        this.sparks.strokePath();
-      }
-      return;
-    }
-    this.scorch.push({ x: beam.x, age: 0 });
-    for (let i = 0; i < SPOT.shards; i += 1) {
-      const share = (i + 0.5) / SPOT.shards;
-      const x = foot.x + (share - 0.5) * width;
-      const lick = 0.62 + 0.38 * Math.sin(this.time * 31 + i * 2.4);
-      const top = floorY - height * (1 - Math.abs(share - 0.5) * 0.9) * lick;
-      const lean = -beam.direction * 0.14 * lick;
-      const half = (width / SPOT.shards) * 0.9;
-      this.sparks.fillStyle(LIGHT.deep, 0.5).fillTriangle(toPx(x - half), toPx(floorY), toPx(x + half), toPx(floorY), toPx(x + lean), toPx(top - 0.05));
-      this.sparks.fillStyle(LIGHT.core, 0.9).fillTriangle(toPx(x - half * 0.5), toPx(floorY), toPx(x + half * 0.5), toPx(floorY), toPx(x + lean), toPx(top + 0.1));
-    }
-    for (let i = 0; i < 7; i += 1) {
-      const t = (this.time * (2.2 + hash(i)) + hash(i + 9)) % 1;
-      const x = foot.x - beam.direction * (0.2 + t * (0.6 + hash(i + 3) * 0.7));
-      const y = floorY - 0.1 - Math.sin(Math.PI * t) * (0.4 + 0.6 * hash(i + 5));
-      this.sparks.fillStyle(LIGHT.core, 1 - t).fillCircle(toPx(x), toPx(y), toPx(0.035 * (1 - t) + 0.01));
+  /** 기계가 깨어나며 떨어지는 부스러기 */
+  private drawDust(waking: number): void {
+    const { picture } = this;
+    if (!picture) return;
+    const seconds = waking * this.config.bossStage.wakeSeconds;
+    for (let i = 0; i < WAKE.dust; i += 1) {
+      const age = seconds - hash(i + 400) * 1.5 - 0.1;
+      if (age <= 0) continue;
+      const x = picture.x + picture.width * (0.4 + 0.44 * hash(i + 410)) + 0.08 * Math.sin(age * 5 + i);
+      const y = picture.y + picture.height * 0.3 * hash(i + 420) + 0.5 * age + 2.6 * age * age;
+      const alpha = 0.5 * Math.min(1, age / 0.15) * Math.max(0, 1 - age / 1.5);
+      if (alpha <= 0) continue;
+      const size = 0.015 + 0.035 * hash(i + 430);
+      this.sparks.fillStyle(0xb9d3b4, alpha).fillCircle(toPx(x), toPx(y), toPx(size));
     }
   }
 
-  /** 빛이 지나간 바닥에 남아 식어 가는 자국 */
-  private drawScorch(floorY: number): void {
-    for (const { x, age } of this.scorch) {
-      const left = 1 - age / SPOT.scorch;
-      this.sparks.fillStyle(LIGHT.deep, 0.3 * left * left).fillRect(toPx(x - 0.06), toPx(floorY - 0.05), toPx(0.12), toPx(0.06));
+  /** 등에서 바닥으로 내리는 은은한 조명. half는 바닥에 닿는 자리의 반너비(m)다 */
+  private drawShaft(lamp: Point, x: number, half: number, strength: number, floorY: number): void {
+    if (strength <= 0.01) return;
+    const foot = floorY + 0.04;
+    const ray = (wide: number, reach: number, tint: number, alpha: number): void => {
+      const end = { x: lamp.x + (x - lamp.x) * reach, y: lamp.y + (foot - lamp.y) * reach };
+      const throat = Math.min(0.3, half * 0.3);
+      const [near, far] = [throat * wide, (throat + (half - throat) * reach) * wide];
+      this.beams.fillStyle(tint, alpha);
+      this.beams.beginPath();
+      this.beams.moveTo(toPx(lamp.x - near), toPx(lamp.y));
+      this.beams.lineTo(toPx(lamp.x + near), toPx(lamp.y));
+      this.beams.lineTo(toPx(end.x + far), toPx(end.y));
+      this.beams.lineTo(toPx(end.x - far), toPx(end.y));
+      this.beams.closePath().fillPath();
+    };
+    for (let i = 0; i < SHAFT.layers; i += 1) {
+      const t = i / SHAFT.layers;
+      ray(1 - 0.85 * t, 1, t < 0.5 ? LIGHT.deep : LIGHT.body, (SHAFT.alpha * strength) / SHAFT.layers);
+      ray(0.75 - 0.5 * t, 0.12 + 0.75 * (1 - t), LIGHT.body, (SHAFT.near * strength) / SHAFT.layers);
     }
+    const pool = toPx(half * 2.6);
+    this.glows.next(KEYS.glow).setPosition(toPx(x), toPx(floorY - 0.02)).setDisplaySize(pool, Math.min(pool * 0.34, toPx(0.9))).setTint(LIGHT.body).setAlpha(SHAFT.pool * strength);
+  }
+
+  /** 훑는 빛과 그 뒤를 따라 솟는 가시. 빛이 지나간 자리에 솟을 가시의 모습이 비치고, 곧 그 자리에서 가시가 솟는다 */
+  private drawBeam(beam: Beam, floorY: number): void {
+    if (beam.elapsed < 0) return;
+    const { width, height, speed, leadSeconds, chargeSeconds } = this.config.bossBeam;
+    const lamp = this.lampAt(beam.lamp) ?? { x: beam.x, y: floorY - 6 };
+    const { direction, light } = beam;
+    // 끝까지 훑은 빛은 가시가 따라오는 동안 옅어진다
+    const since = Math.max(0, beam.elapsed - chargeSeconds + leadSeconds - Math.abs(beam.to - beam.from) / speed);
+    this.drawShaft(lamp, light, SHAFT.half, smooth(beam.elapsed / SHAFT.fadeIn) * (1 - smooth(since / leadSeconds)), floorY);
+
+    const start = beam.from - (direction * width) / 2;
+    const count = Math.floor((Math.abs(beam.to - beam.from) + width) / RUN.every);
+    // 닿으면 다치는 자리의 앞 끝이 start에서 나아간 거리. 예고하는 동안에는 시작할 자리로 다가오는 중이다
+    const front = width + (beam.elapsed - chargeSeconds + RUN.early) * speed;
+    const lit = (light - start) * direction + SHAFT.half * 0.4;
+    const lead = leadSeconds * speed;
+    let next = this.sprouted.get(beam) ?? 0;
+    for (; next < count && (next + 0.5) * RUN.every <= front; next += 1) {
+      const x = start + direction * (next + 0.5) * RUN.every;
+      const seed = Math.round(x * 100);
+      this.sprouts.push({ x, born: this.time, variant: seed, tall: height * (1.1 + 0.4 * hash(seed)), wide: RUN.wide, stay: RUN.early + width / speed, sink: RUN.sink });
+    }
+    this.sprouted.set(beam, next);
+    for (let i = next; i < count; i += 1) {
+      const at = (i + 0.5) * RUN.every;
+      if (at > lit) break;
+      const x = start + direction * at;
+      const seed = Math.round(x * 100);
+      const near = smooth(1 - (at - front) / lead);
+      const tall = height * (1.1 + 0.4 * hash(seed));
+      const [lean, flip] = [(hash(seed) - 0.5) * 0.3, seed % 2 === 0];
+      this.thorn(x, floorY, tall, RUN.wide, seed, lean, flip, 0.08 + 0.26 * near);
+      this.thorn(x + Math.sin(this.time * 40 + i * 2.9) * 0.012, floorY, 0.2 * near, RUN.wide, seed, lean, flip);
+    }
+    // 빛이 지나간 바닥에 남는 옅은 빛. 가시가 올 길이다
+    const [a, b] = [start + direction * Math.max(0, front), start + direction * Math.min(lit, count * RUN.every)];
+    if ((b - a) * direction > 0) this.floor.fillStyle(LIGHT.body, 0.3).fillRect(toPx(Math.min(a, b)), toPx(floorY - 0.05), toPx(Math.abs(b - a)), toPx(0.07));
   }
 
   private thorn(x: number, floorY: number, height: number, wide: number, variant: number, lean: number, flip: boolean, ghost = 0): void {
@@ -312,7 +364,7 @@ export class ArenaView {
       .setFlipX(flip);
   }
 
-  /** 가시 바닥. 예고 동안 구역의 바닥이 들썩이고 가시 끝이 비어져 나와 떨다가, 한꺼번에 솟는다 */
+  /** 가시 바닥. 두 등이 구역을 비추는 동안 바닥이 들썩이고 솟을 가시의 모습이 비치다가, 한꺼번에 솟는다 */
   private drawBed(bed: ThornBed, floorY: number): void {
     const { height } = this.config.bossBed;
     const g = this.floor;
@@ -321,6 +373,8 @@ export class ArenaView {
     const waiting = bed.grown === 0 && bed.warning < 1;
     const blink = 0.6 + 0.4 * Math.sin(this.time * (10 + 22 * warn));
     const alpha = waiting ? (0.35 + 0.6 * warn) * blink : 0.75 * bed.grown;
+    const shine = waiting ? smooth(bed.elapsed / SHAFT.fadeIn) : bed.grown;
+    for (const lamp of [this.lampAt(0), this.lampAt(1)]) if (lamp) this.drawShaft(lamp, (bed.left + bed.right) / 2, width / 2, 0.6 * shine, floorY);
     // 구역의 폭을 바닥에서 위로 번지며 옅어지는 빛과 바닥의 띠로 보인다
     for (let i = 0; i < 8; i += 1) {
       g.fillStyle(LIGHT.deep, 0.26 * alpha * (1 - i / 8) ** 1.6).fillRect(toPx(bed.left), toPx(floorY - (height * (i + 1)) / 8), toPx(width), toPx(height / 8));
@@ -345,7 +399,7 @@ export class ArenaView {
     }
   }
 
-  /** 보스가 덮친 자리에서 번지는 가시. 맞는 자리가 지나가는 곳마다 가시가 솟았다 바로 들어간다 */
+  /** 솟았다 들어가는 가시. 보스가 덮친 자리에서 번지는 것은 여기서 심고, 빛을 따라 솟는 것은 drawBeam이 심는다 */
   private drawSprouts(duel: Duel): void {
     const { width, height } = duel.opponent.data.wave;
     for (const wave of duel.waves) {
@@ -353,14 +407,16 @@ export class ArenaView {
       const last = this.sprouted.get(wave) ?? wave.x - wave.direction * SPROUT.every * 2;
       if (Math.abs(front - last) < SPROUT.every) continue;
       this.sprouted.set(wave, front);
-      this.sprouts.push({ x: front - wave.direction * 0.1, born: this.time, variant: Math.round(hash(front) * 99), size: 0.85 + 0.35 * hash(front + 1) });
+      const tall = height * 1.25 * (0.85 + 0.35 * hash(front + 1));
+      this.sprouts.push({ x: front - wave.direction * 0.1, born: this.time, variant: Math.round(hash(front) * 99), tall, wide: 0.5, stay: SPROUT.stay, sink: SPROUT.sink });
     }
-    this.sprouts = this.sprouts.filter(({ born }) => this.time - born < SPROUT.rise + SPROUT.stay + SPROUT.sink);
-    for (const { x, born, variant, size } of this.sprouts) {
+    this.sprouts = this.sprouts.filter(({ born, stay, sink }) => this.time - born < SPROUT.rise + stay + sink);
+    for (const { x, born, variant, tall, wide, stay, sink } of this.sprouts) {
       const t = this.time - born;
-      const grown = t < SPROUT.rise ? pop(t / SPROUT.rise) : 1 - smooth((t - SPROUT.rise - SPROUT.stay) / SPROUT.sink);
-      this.thorn(x, duel.data.floorY, height * 1.25 * size * grown, 0.5, variant, (hash(variant) - 0.5) * 0.3, variant % 2 === 0);
-      this.floor.fillStyle(0xb7c9bd, 0.28 * (1 - t / 0.45)).fillCircle(toPx(x), toPx(duel.data.floorY - 0.07), toPx(0.12 + 0.3 * t));
+      const grown = t < SPROUT.rise ? pop(t / SPROUT.rise) : 1 - smooth((t - SPROUT.rise - stay) / sink);
+      this.thorn(x, duel.data.floorY, tall * grown, wide, variant, (hash(variant) - 0.5) * 0.3, variant % 2 === 0);
+      const puff = 0.2 * (1 - t / 0.4);
+      if (puff > 0) this.floor.fillStyle(0xb7c9bd, puff).fillCircle(toPx(x), toPx(duel.data.floorY - 0.07), toPx(0.1 + 0.28 * t));
     }
   }
 

@@ -206,6 +206,8 @@ export interface StageConfig {
   enabled: boolean;
   /** 보스의 체력이 이 비율 밑으로 내려가면 기계가 깨어난다. 첫 공격 몇 번은 장치 없이 익히게 한다 */
   fromHealth: number;
+  /** 기계가 처음 깨어나는 모습을 보여 주는 시간(초). 카메라가 기계를 비추고 등이 하나씩 켜진다. 0이면 보여 주지 않는다 */
+  wakeSeconds: number;
   /** 싸움의 부분(바닥, 매달림, 끝)이 넘어간 뒤 첫 장치까지의 시간과, 장치가 끝난 뒤 다음 장치까지의 시간(초) */
   firstSeconds: number;
   restSeconds: number;
@@ -213,10 +215,15 @@ export interface StageConfig {
   lastRestScale: number;
 }
 
-/** 기계의 등이 바닥을 쓸고 가는 빛. 뛰어넘거나 대시로 지나간다 */
+/** 기계의 등이 바닥을 훑고, 빛이 지나간 길을 따라 가시가 차례로 솟는다. 뛰어넘거나 대시로 지나간다 */
 export interface BeamConfig {
+  /** 등이 켜지고 가시가 솟기 시작할 때까지의 시간(초) */
   chargeSeconds: number;
-  /** 바닥을 쓸고 가는 빠르기(m/s)와 닿으면 다치는 자리의 폭과 높이(m) */
+  /** 빛이 가시보다 앞서가는 시간(초). 빛이 지나가고 이만큼 뒤에 그 자리에서 가시가 솟는다 */
+  leadSeconds: number;
+  /** 싸움의 끝 부분에서 둘째 가시 줄이 첫째를 뒤따르는 시간(초). 점프 한 번(0.85초)보다 길어야 두 번 뛰어 넘는다 */
+  pairSeconds: number;
+  /** 빛과 가시가 나아가는 빠르기(m/s)와 닿으면 다치는 자리의 폭과 높이(m) */
   speed: number;
   width: number;
   height: number;
@@ -635,8 +642,10 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     // 체력, 공격 사이의 쉬는 시간, 덩굴과 덫과 가시와 바위 조각의 피해도 한 판의 회귀 횟수로 맞춘 자리값이다(2026-12-15 저녁, 새 계획 6.5).
     // 체력 100에 피해가 8~12이던 때는 사람처럼 늦고 틀리는 플레이어가 게임을 거의 하지 않는 사람까지 모두 첫 판에 이겼다. 1페이즈가 9~18초에 끝나
     // 세 패턴을 한 번씩밖에 보지 못했다. 실수하지 않는 플레이어는 어느 무기 하나만 남아도 맞지 않고 이긴다
-    // 2026-12-16에 260에서 올렸다. 가까이에서 쓰는 공격과 뛰어 덮치기를 더해 공격이 일곱이 되었는데, 260으로는 절반도 보기 전에 끝난다
-    maxHealth: 520,
+    // 2026-12-16에 공격을 일곱으로 늘리고 결투장의 장치와 끝 부분을 더한 뒤 다시 맞췄다. 공격 하나의 피해를 줄이는 대신 자주 맞을 일을 만들고,
+    // 공격 뒤의 빈틈(recoverSeconds)을 늘려 피한 사람이 되갚을 틈을 준다. 처음 올린 값(체력 520, 피해 22~44)으로는 실수하지 않는 플레이어도
+    // 2분을 넘겼고 보통 사람은 한 판도 이기지 못했다. 이 값으로는 맞기만 하며 휘두르는 사람은 이기지 못하고, 이긴 판이 90초 안팎이다
+    maxHealth: 340,
     width: 0.8,
     height: 1.7,
     mass: 10,
@@ -683,10 +692,10 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     reach: 0.8,
     hitBottom: 0,
     hitTop: 1.35,
-    damage: 22,
+    damage: 10,
     knockback: 4,
     lift: 1.5,
-    recoverSeconds: 0.8,
+    recoverSeconds: 1.2,
     stopOnHit: false,
     strikes: 3,
     strikeWindupSeconds: 0.36,
@@ -703,10 +712,10 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     reach: 1.5,
     hitBottom: 0,
     hitTop: 0.5,
-    damage: 28,
+    damage: 12,
     knockback: 6,
     lift: 2.5,
-    recoverSeconds: 0.8,
+    recoverSeconds: 1.2,
     stopOnHit: false,
     strikes: 1,
     strikeWindupSeconds: 0.55,
@@ -723,10 +732,10 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     reach: 0.1,
     hitBottom: 0,
     hitTop: 1.6,
-    damage: 34,
+    damage: 16,
     knockback: 5,
     lift: 3,
-    recoverSeconds: 1.1,
+    recoverSeconds: 1.5,
     stopOnHit: false,
     strikes: 1,
     strikeWindupSeconds: 0.45,
@@ -778,16 +787,19 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
   bossStage: {
     enabled: true,
     fromHealth: 0.9,
+    wakeSeconds: 2.6,
     firstSeconds: 2.5,
     restSeconds: 7,
     lastRestScale: 0.65,
   },
   bossBeam: {
-    chargeSeconds: 1.2,
+    chargeSeconds: 1.5,
+    leadSeconds: 0.75,
+    pairSeconds: 1.05,
     speed: 5.5,
     width: 0.8,
     height: 0.6,
-    damage: 26,
+    damage: 12,
     knockback: 3,
     lift: 3.5,
   },
@@ -798,7 +810,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     upSeconds: 0.75,
     sinkSeconds: 0.3,
     height: 0.95,
-    damage: 26,
+    damage: 12,
     lift: 5,
   },
   // 덮친 자리에서 땅을 타고 번지는 가시. 첫 전투 상대의 충격파보다 느리고 짧게 간다
@@ -807,7 +819,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     height: 0.55,
     width: 0.6,
     range: 4.5,
-    damage: 24,
+    damage: 10,
     knockback: 4,
     lift: 4,
   },
@@ -824,7 +836,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     damage: 0,
     knockback: 0,
     lift: 0,
-    recoverSeconds: 0.7,
+    recoverSeconds: 1.1,
     stopOnHit: false,
     strikes: 1,
     strikeWindupSeconds: 0.75,
@@ -848,7 +860,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     damage: 0,
     knockback: 0,
     lift: 0,
-    recoverSeconds: 1,
+    recoverSeconds: 1.4,
     stopOnHit: false,
     strikes: 3,
     // 뛰고, 서 있고, 다시 뛰는 박자가 손에 잡히게 0.6초로 벌렸다(2026-12-15). 0.45초에서는 첫 발을 늦게 뛰어넘으면 내려서기 전에 높은 둘째 발이 왔다.
@@ -872,7 +884,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     damage: 0,
     knockback: 0,
     lift: 0,
-    recoverSeconds: 0.9,
+    recoverSeconds: 1.3,
     stopOnHit: false,
     strikes: 1,
     strikeWindupSeconds: 1,
@@ -887,13 +899,13 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     // 연사(bossVolley)의 둘째 발. 서 있는 토리의 머리 위(0.55m)를 지나고, 뛰면 맞는다
     highHeight: 1,
     range: 16,
-    damage: 34, // 2026-12-16에 44에서 내렸다. 공격이 셋에서 일곱으로 늘고 싸움이 길어져, 한 번에 덜 아픈 대신 맞을 일이 많아졌다
+    damage: 14, // 공격이 셋에서 일곱으로 늘고 싸움이 길어져, 한 번에 덜 아픈 대신 맞을 일이 많아졌다(2026-12-16)
     bindSeconds: 0.6,
   },
   bossSnare: {
     width: 1.8,
     lifeSeconds: 4,
-    damage: 28,
+    damage: 12,
     bindSeconds: 1.5,
   },
   // 2페이즈. 값은 모두 자리값이다. 결투장(폭 14m)의 양쪽에 발판이 하나씩 서고, 가운데 4.2m는 비어 있다.
@@ -928,13 +940,13 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
   bossMatch: {
     enabled: true,
     guard: 0.1,
-    breakHits: 3,
+    breakHits: 2,
     breakHitsGrow: 1,
-    breakHitsMax: 5,
+    breakHitsMax: 4,
     breakSeconds: 2.2,
     breakDamage: 0.04,
     breakCap: 0.14,
-    thornDamage: 26,
+    thornDamage: 12,
     thornReach: 0.35,
     starFallDamage: 0.3, // 매달린 부분(70~40%)을 한 번에 끝낼 수 있는 양이다. 다른 무기는 두 번 떨어뜨려야 한다
     starStunSeconds: 3.5,
@@ -944,7 +956,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     dropHeight: 6.4,
     gravity: 25, // 바닥까지 0.72초, 발판까지 0.59초
     size: 0.6,
-    damage: 44,
+    damage: 18,
     knockback: 3,
     lift: 1.5,
   },
@@ -1054,14 +1066,17 @@ const RAGE_META: Record<keyof RageConfig, ParamMeta> = {
 const STAGE_META: Record<keyof StageConfig, ParamMeta> = {
   enabled: { label: '결투장 장치 켜기' },
   fromHealth: { label: '장치가 깨어나는 보스 체력 비율', min: 0, max: 1, step: 0.05 },
+  wakeSeconds: { label: '기계가 깨어나는 장면 (초)', min: 0, max: 8, step: 0.1 },
   firstSeconds: { label: '부분이 넘어간 뒤 첫 장치까지 (초)', min: 0, max: 15, step: 0.1 },
   restSeconds: { label: '다음 장치까지 쉬는 시간 (초)', min: 0, max: 30, step: 0.1 },
   lastRestScale: { label: '끝 부분의 쉬는 시간 배율', min: 0.1, max: 2, step: 0.05 },
 };
 
 const BEAM_META: Record<keyof BeamConfig, ParamMeta> = {
-  chargeSeconds: { label: '등이 켜지고 쓸기까지 (초)', min: 0.2, max: 4, step: 0.05 },
-  speed: { label: '바닥을 쓰는 속도 (m/s)', min: 1, max: 15, step: 0.1 },
+  chargeSeconds: { label: '등이 켜지고 솟기까지 (초)', min: 0.2, max: 4, step: 0.05 },
+  leadSeconds: { label: '빛이 앞서가는 시간 (초)', min: 0, max: 3, step: 0.05 },
+  pairSeconds: { label: '끝 부분에서 둘째 줄까지 (초)', min: 0, max: 4, step: 0.05 },
+  speed: { label: '빛과 가시가 가는 속도 (m/s)', min: 1, max: 15, step: 0.1 },
   width: { label: '닿는 자리의 폭 (m)', min: 0.2, max: 3, step: 0.05 },
   height: { label: '닿는 자리의 높이 (m)', min: 0.1, max: 3, step: 0.05 },
   damage: { label: '피해', min: 0, max: 100, step: 1 },
@@ -1232,7 +1247,7 @@ export const OPPONENT_LABELS: Record<keyof OpponentGroups, string> = {
   bossWave: '보스: 번지는 가시',
   bossRage: '보스: 싸움의 끝 부분',
   bossStage: '결투장 장치: 움직이는 때',
-  bossBeam: '결투장 장치: 바닥을 쓰는 빛',
+  bossBeam: '결투장 장치: 빛을 따라 솟는 가시',
   bossBed: '결투장 장치: 솟는 가시 바닥',
   bossShot: '보스: 덩굴 쏘기',
   bossTrap: '보스: 덫 깔기',

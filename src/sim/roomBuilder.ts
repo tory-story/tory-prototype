@@ -9,6 +9,7 @@ import type { Grabbable } from '../tori/grab';
 import { appears } from '../rooms/rooms';
 import type { BoxData, BranchData, NpcData, RoomData, Surface, TerrainData } from '../rooms/rooms';
 import type { GameState } from '../state/gameState';
+import { SEEN_MACHINE } from '../state/memory';
 import { Duel } from './duel';
 import type { DuelEvent } from './duel';
 import { Talker } from './talker';
@@ -98,6 +99,7 @@ export class Room {
       .map((duel) => new Duel(physics, duel, config, abilities, emit, state.rewinds));
     // 싸우는 동안 사라지는 땅을 그 결투에 넘긴다. 이긴 결투의 땅은 늘 있다.
     for (const duel of this.duels) {
+      duel.devices?.recall(state.memory[SEEN_MACHINE] === true);
       duel.attachVanishing(data.terrain.flatMap((piece, i) => (piece.vanishWith === duel.data.id ? [this.terrain[i]] : [])));
     }
     this.events = data.events

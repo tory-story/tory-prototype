@@ -7,3 +7,5 @@ export const LEARNED = { attack: 'learned-attack', dashJump: 'learned-dash-jump'
 export const SEEN_ENTRANCE = 'seen-arena-entrance';
 /** 들은 대화의 이름 앞에 붙인다(config/dialogue.ts의 DialogueKey). 한 번 들은 대화는 회귀해도 처음부터 다시 띄우지 않는다(sim/simulation.ts의 fresh) */
 export const HEARD = 'heard-';
+/** 보스전에서 결투장의 기계가 깨어나는 모습을 봤다(sim/arenaDevices.ts) */
+export const SEEN_MACHINE = 'seen-arena-machine';

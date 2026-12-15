@@ -45,7 +45,7 @@ import { MoveCues } from './moveCues';
 import type { MoveEvent } from './moveCues';
 import { cycleWeapon, handOver, hostOf, picksDone, reachableWeapon, received, STORE, storedWeapons, storeSlots, swappable, takeWeapon } from './weapons';
 import { ArenaEntrance } from './arenaEntrance';
-import { HEARD, LEARNED, SEEN_ENTRANCE } from '../state/memory';
+import { HEARD, LEARNED, SEEN_ENTRANCE, SEEN_MACHINE } from '../state/memory';
 import type { GroundWeapon } from './weapons';
 import { weaponStats } from '../config/weapons';
 import type { WeaponStats } from '../config/weapons';
@@ -1330,6 +1330,8 @@ export class Simulation {
         if (this.fresh(rally)) this.say(rally, duel, input);
       }
       if (duel.beforeStep(this.tori, input, canCut(this.state), this.dialogue !== null)) this.cutTail();
+      // 기계가 깨어나는 장면은 한 번만 보여 준다. 회귀해서 다시 싸울 때는 건너뛴다
+      if (duel.waking !== null) this.state.memory[SEEN_MACHINE] = true;
     }
   }
 

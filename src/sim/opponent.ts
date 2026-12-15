@@ -223,6 +223,12 @@ export class Opponent {
   private readonly broken: Record<Weakness, number> = { fire: 0, fang: 0, star: 0 };
   /** 매달리는 부분이 끝나 바닥에서 끝까지 싸우는 중인지(boss2.returnHealth). 이때 second는 다시 false다 */
   finale = false;
+  /** 결투장의 장치가 움직이는 동안 새 공격을 시작하지 않고 기다린다(sim/duel.ts의 stepDevices) */
+  waits = false;
+  /** 결투장의 기계를 부르는 중인지. 장치가 예고하는 동안 제자리에 서서 고개를 든다(view/naruView.ts) */
+  calling = false;
+  /** 기계가 깨어나는 동안 포효하는 시간(초). 2페이즈로 넘어갈 때의 포효(rage.roarSeconds)와 따로다 */
+  private howlFor: number | null = null;
   /** 맞는 무기로 쳐 칸이 찬 횟수와, 토리가 맞아 칸이 빈 횟수. 결투와 그리기 쪽이 바뀐 것을 본다 */
   cracked = 0;
   mended = 0;
@@ -595,9 +601,9 @@ export class Opponent {
         const tooNear = attacks.every(({ minRange, weight }) => weight <= 0 || minRange > gap) && !this.wallAt(away, CORNER_PROBE);
         const shift = choices.length > 0 ? this.shiftFor(choices, gap, away, walk) : tooNear ? away * walk : toward * walk;
         // 때를 재는 동안에도 서 있지 않고 다가온다(보스). 공격은 다가오는 중에도 시작한다
-        const prowl = shift === 0 && body.prowlSpeed > 0 && gap > body.prowlGap ? toward * body.prowlSpeed : shift;
+        const prowl = this.calling ? 0 : shift === 0 && body.prowlSpeed > 0 && gap > body.prowlGap ? toward * body.prowlSpeed : shift;
         this.drive(prowl, body.accel);
-        if (choices.length > 0 && shift === 0 && this.elapsed >= this.measureFor) {
+        if (choices.length > 0 && shift === 0 && this.elapsed >= this.measureFor && !this.waits) {
           this.attack = this.choose(choices);
           this.strike = 0;
           this.landedAny = false;
@@ -610,7 +616,10 @@ export class Opponent {
       case 'roar':
         this.face(toward);
         this.drive(0, body.slideDecel);
-        if (this.elapsed + 1e-9 >= (this.data.rage?.roarSeconds ?? 0)) this.enterMeasure(body.measureMinSeconds * (this.rage?.measureScale ?? 1));
+        if (this.elapsed + 1e-9 >= (this.howlFor ?? this.data.rage?.roarSeconds ?? 0)) {
+          this.howlFor = null;
+          this.enterMeasure(body.measureMinSeconds * (this.rage?.measureScale ?? 1));
+        }
         break;
       case 'windup':
         this.drive(0, body.accel);
@@ -1184,6 +1193,14 @@ export class Opponent {
     this.cornerTime = 0;
     this.fired = null;
     this.enter('taunt');
+  }
+
+  /** 제자리에 서서 seconds만큼 포효한다. 결투장의 기계가 깨어나는 장면이다(sim/duel.ts의 stepDevices) */
+  howl(seconds: number): void {
+    if (this.phase !== 'measure') return;
+    this.shove = null;
+    this.howlFor = seconds;
+    this.enter('roar');
   }
 
   /** 대사가 끝났다. 토리에게서 먼 쪽 자리로 천장 덩굴을 타고 올라간다. 결투(sim/duel.ts)가 부른다. */

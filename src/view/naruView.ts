@@ -138,7 +138,8 @@ export class NaruPuppet {
     }
     this.flip = this.flip === null ? foe.facing : this.flip + (foe.facing - this.flip) * (1 - Math.exp(-dt * FLIP_RATE));
     const target = poseTarget({
-      phase: foe.phase,
+      // 결투장의 기계를 부르는 동안에는 서서 고개를 들고 운다(sim/arenaDevices.ts)
+      phase: foe.calling && foe.phase === 'measure' ? 'roar' : foe.phase,
       elapsed: foe.defeated ? this.phaseSeconds : foe.elapsed,
       attack: foe.attack?.group ?? null,
       windupSeconds: foe.windupSeconds,

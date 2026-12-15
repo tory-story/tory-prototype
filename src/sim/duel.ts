@@ -274,9 +274,9 @@ export class Duel {
     return this.vanishing.length > 0 && !this.vanishing[0].isEnabled();
   }
 
-  /** 맞은 뒤 경직 중이거나 쓰러져 있어서 토리의 이동과 꼬리 입력을 막아야 하는지 */
+  /** 맞은 뒤 경직 중이거나 쓰러져 있거나 기계가 깨어나는 장면이어서 토리의 이동과 꼬리 입력을 막아야 하는지 */
   get holdsTori(): boolean {
-    return this.stagger > 0 || this.phase === 'downed' || this.phase === 'lost';
+    return this.stagger > 0 || this.phase === 'downed' || this.phase === 'lost' || this.waking !== null;
   }
 
   /** 쓰러져서 연타로 게이지를 채우는 중인지. 그리는 쪽이 누를 키의 그림을 띄운다. 다시 깔려 자르지 않기로 한 때는 아니다. */
@@ -526,17 +526,33 @@ export class Duel {
     }
   }
 
-  /** 결투장의 장치를 진행한다. 보스가 굳거나 포효하거나 대사를 하는 동안과 토리가 묶인 동안에는 새로 움직이지 않는다 */
+  /** 결투장의 장치를 진행한다. 보스가 거리를 재거나 매달려 있을 때만 새로 움직이고, 장치가 토리를 지나갈 때까지 보스가 기다린다 */
   private stepDevices(tori: Tori, talking: boolean): void {
     const { devices, opponent } = this;
     if (!devices) return;
     const { phase } = opponent;
-    const calm = talking || this.holding || this.bound || phase === 'stunned' || phase === 'grounded' || phase === 'taunt' || phase === 'roar' || phase === 'plunge';
-    devices.step({ part: opponent.part, health: opponent.health / opponent.maxHealth, toriX: tori.torso.translation().x, calm });
-    for (const signal of devices.takeSignals()) this.emit(signal);
+    const { x: toriX } = tori.torso.translation();
+    const calm = talking || this.holding || this.bound || (phase !== 'measure' && phase !== 'hang');
+    devices.step({ part: opponent.part, health: opponent.health / opponent.maxHealth, toriX, calm });
+    opponent.waits = devices.busy(toriX);
+    opponent.calling = devices.calling;
+    for (const signal of devices.takeSignals()) {
+      this.emit(signal);
+      if (signal !== 'machine-wake') continue;
+      // 기계가 깨어나는 장면 동안 토리가 못 움직이므로 날아가던 것과 깔린 것을 치우고, 보스는 서서 포효한다
+      this.vines = [];
+      this.snares = [];
+      this.waves = [];
+      opponent.howl(this.config.bossStage.wakeSeconds);
+    }
   }
 
-  /** 바닥을 쓸고 가는 빛에 닿거나 솟은 가시를 밟으면 다친다. 뛰어넘거나 대시로 지나간다 */
+  /** 결투장의 기계가 깨어나는 장면이 지난 몫(0~1). 그 장면이 아니면 null이다. 이 동안 토리를 움직일 수 없고 다치는 것도 없다 */
+  get waking(): number | null {
+    return this.devices?.waking ?? null;
+  }
+
+  /** 빛을 따라 솟는 가시나 바닥 한 구역에서 솟은 가시에 닿으면 다친다. 뛰어넘거나 대시로 지나간다 */
   private hitDevices(tori: Tori): void {
     const { devices } = this;
     if (!devices || tori.dashing) return;
@@ -636,6 +652,7 @@ export class Duel {
     this.waves = [];
     this.vineBind = 0;
     this.devices?.clear();
+    this.opponent.waits = this.opponent.calling = false;
   }
 
   /**

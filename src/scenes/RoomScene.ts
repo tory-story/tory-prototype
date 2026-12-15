@@ -80,6 +80,8 @@ const DROP_SHAKE = { ms: 250, intensity: 0.012 };
 const RUMBLE_SHAKE_MS = 120;
 /** 결투장의 등이 하나씩 켜질 때(view/arenaRevealView.ts) */
 const LAMP_SHAKE = { ms: 110, intensity: 0.0025 };
+/** 보스전에서 결투장의 기계가 깨어나기 시작할 때 */
+const WAKE_SHAKE = { ms: 520, intensity: 0.0035 };
 /** 장면 전환에서 화면을 덮는 검은 판. 디버그 그림(1000)보다도 앞이다. */
 const DARKNESS_DEPTH = 2000;
 
@@ -344,6 +346,7 @@ export class RoomScene extends Phaser.Scene {
     this.wake.update(this.sim.blackout, screenY(head.y), center, this.sim.sight, this.session.config.cut);
     this.showReception(this.paused ? 0 : dt);
     this.showEntrance(this.paused ? 0 : dt);
+    this.arenaView?.moveCamera(camera);
     this.pixels.update(view.pixelSize);
     this.debugDraw.draw(this.sim);
     this.panel.setFps(this.game.loop.actualFps);
@@ -386,7 +389,7 @@ export class RoomScene extends Phaser.Scene {
     const { config } = this.session;
     this.entranceView.update({ passage: this.sim.entrancePassage, clearing: reveal, quick, seconds, cut: this.tailCut() }, dt);
     if (this.entranceView.footfalls > 0) this.soundPlayer.play('step-echo');
-    this.hud.setCinema(this.sim.entering);
+    this.hud.setCinema(this.sim.entering || (this.sim.bossDuel?.waking ?? null) !== null);
     const boss = this.sim.bossDuel;
     const picture = config.view.backdrop ? (this.sim.roomData.backdrops?.find(({ file }) => file === 'gi-arena') ?? null) : null;
     this.revealView.update(
@@ -439,6 +442,8 @@ export class RoomScene extends Phaser.Scene {
       else if (event === 'pinned' || event === 'event-land' || event === 'guard-down' || event === 'wall-open' || event === 'boss-crash')
         camera.shake(DROP_SHAKE.ms, DROP_SHAKE.intensity);
       else if (event === 'rope-cut') camera.shake(HEAVY_HIT_SHAKE.ms, HEAVY_HIT_SHAKE.intensity);
+      else if (event === 'machine-wake') camera.shake(WAKE_SHAKE.ms, WAKE_SHAKE.intensity);
+      else if (event === 'machine-lamp') camera.shake(LAMP_SHAKE.ms, LAMP_SHAKE.intensity);
       else if (event === 'boulder-roll') this.startShake(this.session.config.hazard.boulderStartShake);
       else if (event === 'rock-fall') this.startShake(this.session.config.hazard.rockStartShake);
       else if (event === 'no-room' && this.sim.missingRoom !== null) this.notifyMissing(this.sim.missingRoom);
