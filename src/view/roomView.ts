@@ -9,6 +9,7 @@ import { grateLidPaints } from '../art/grate';
 import { stoneWallPaints } from '../art/stoneWall';
 import type { Paint } from '../tori/paint';
 import { drawBackdrops, hasBackdrops, shadeColor, SILHOUETTE } from './backdrops';
+import { NaruTalkView, drawsNaruTalk } from './naruTalk';
 import { ParallaxView } from './parallax';
 import { PropSurface } from './propSurface';
 
@@ -126,6 +127,9 @@ export class RoomView {
   private readonly backdrops: Phaser.GameObjects.Image[];
   /** 패럴랙스 배경의 먼 층. 배경 그림을 끄면 없다. */
   private readonly parallax: ParallaxView | null;
+  /** 말을 거는 나루의 그림(view/naruTalk.ts)과, 그림을 끌 때 대신 보이는 자리표시 */
+  private readonly naruTalk: NaruTalkView;
+  private readonly naruStandIn: Phaser.GameObjects.Graphics;
   private shade = -1;
   /** 배경 그림을 깔아 땅과 벽을 실루엣 색으로 그렸는지. 결투장 벽과 대본 사건의 발판도 이것을 따른다. */
   readonly silhouette: boolean;
@@ -145,8 +149,8 @@ export class RoomView {
       ...(look ? [] : [drawGrid(scene, roomData)]),
       drawTerrain(scene, roomData.terrain.filter(({ vanishWith }) => !vanishWith), look ? SILHOUETTE_SURFACE : SURFACE_COLORS, look),
       drawBranches(scene, roomData),
-      // 경기 진행자는 비켜서므로 아래에서 따로 그린다
-      drawTalkers(scene, sim.talkers.filter(({ data }) => data.role !== 'host').map(({ data }) => data)),
+      // 경기 진행자는 비켜서므로, 그림이 있는 나루는 그림으로 바꿔 그리므로 아래에서 따로 그린다
+      drawTalkers(scene, sim.talkers.filter(({ data }) => data.role !== 'host' && !drawsNaruTalk(scene, data)).map(({ data }) => data)),
       drawNpcs(scene, sim.npcs),
       drawDecor(scene, roomData.decor, look),
       drawPits(scene, roomData),
@@ -166,6 +170,9 @@ export class RoomView {
     this.hostFigure = this.host ? drawTalkers(scene, [this.host.data]) : null;
     this.hostAside = this.host && !this.host.doorClosed ? 1 : 0;
     this.doors = sim.talkers.map(({ data }) => (data.door ? drawDoor(scene, data.door, look ? SILHOUETTE_DOOR : DOOR_COLORS) : null));
+    const naru = sim.talkers.filter(({ data }) => drawsNaruTalk(scene, data)).map(({ data }) => data);
+    this.naruTalk = new NaruTalkView(scene, naru, DEPTH.talker);
+    this.naruStandIn = drawTalkers(scene, naru).setVisible(false);
     this.bubble = scene.add.graphics().setDepth(DEPTH.bubble);
     this.vanishing = drawTerrain(scene, roomData.terrain.filter(({ vanishWith }) => vanishWith), look ? SILHOUETTE_SURFACE : SURFACE_COLORS, look);
     this.keyDoors = sim.keys.doors.map(({ data }) => drawKeyDoor(scene, data));
@@ -189,7 +196,10 @@ export class RoomView {
   /** shade는 배경 그림의 밝기(설정의 view.backdropShade)다. config가 있으면 패럴랙스 배경의 먼 층을 그 설정에 맞춘다 */
   update(shade: number, dt = 0, config?: GameConfig): void {
     this.time += dt;
-    if (config) this.parallax?.update(config);
+    if (config) {
+      this.parallax?.update(config);
+      this.naruStandIn.setVisible(!this.naruTalk.update(dt, config));
+    }
     if (shade !== this.shade) {
       this.shade = shade;
       for (const image of this.backdrops) image.setTint(shadeColor(shade));
@@ -234,6 +244,8 @@ export class RoomView {
     }
     for (const door of this.doors) door?.destroy();
     this.hostFigure?.destroy();
+    this.naruTalk.destroy();
+    this.naruStandIn.destroy();
     for (const { surface } of this.grates) surface.destroy();
   }
 }
