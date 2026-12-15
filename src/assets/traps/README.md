@@ -16,4 +16,4 @@
 바닥을 기는 덫(#2, 보스의 덫)은 덩굴 한 덩이를 덫의 폭에 맞춰 놓음. #2 덫의 폭은 1.5m로 줄였음. 한 자리에 선 덫(#7, #9)은 덩굴의 키가 덫의 키보다 0.1m 높게 한 장으로 그림.
 
 - `ledge-rock.png`: #1의 뛰어넘는 턱에 쓰는 이끼 낀 바위(2026-12-16 연출 담당). 바위의 키가 0.8m(160px)가 되게 줄였음. 충돌 선은 바위 윗변을 따름(rooms/giSection.ts의 VILLAGE_ROCK_TOP)
-- `ledge-rock-side.png`: 바위 바로 왼쪽에 겹쳐 놓는 낮은 바위 무더기와 풀(2026-12-16 연출 담당). 키 0.6m(120px)이고 밟을 수 없음. 두 바위 모두 배경에 섞이게 어둡게 누름(view/weaponArt.ts의 ROCK_TINT)
+- `ledge-rock-front.png`: 마을 그림(gi-village-1)의 바위 뒤 큰 바위를 오려 낸 조각(2026-12-16 연출 담당). 그림의 제자리에 바위보다 앞에 얹음(view/weaponArt.ts의 ROCK_FRONT_AT)
