@@ -56,7 +56,7 @@ import { IntroWake, IntroZoom, introBounds } from '../view/introView';
 import { resetNaruActs } from '../view/naruTalk';
 import { IntroCaption, LineCaption } from '../ui/introCaption';
 import { sceneAt } from '../rooms/scenes';
-import { BRIDGE_MONOLOGUE, REWIND_LINES } from '../config/dialogue';
+import { BRIDGE_MONOLOGUE, FACTORY_MONOLOGUE, FACTORY_TITLE, REWIND_LINES } from '../config/dialogue';
 import { RewindCaption } from '../ui/rewindCaption';
 import { RewindScene } from '../ui/rewindScene';
 import { TAIL_TIP_KEY, TAIL_TIP_WIDTH } from '../view/tailTip';
@@ -73,6 +73,8 @@ const MAX_VIEW_SECONDS = 0.1;
 const CUT_SHAKE = { ms: 150, intensity: 0.004 };
 /** #3의 부서진 다리를 이번 판에 비췄는지. 오프닝에서 새로 시작하면 지운다 */
 let bridgeLooked = false;
+/** 폐품공장 입구의 이름을 이번 판에 띄웠는지 */
+let factoryShown = false;
 /** 잘린 꼬리 끝 그림의 깊이. 상자와 토리보다 앞에 그려 가려지지 않게 한다 */
 const TAIL_TIP_DEPTH = 40;
 /** 결투 연출의 자리표시: 토리가 맞으면 짧게, 쓰러지면 길게 흔들린다(ms, 세기) */
@@ -114,6 +116,11 @@ export class RoomScene extends Phaser.Scene {
   private rewindCaption: RewindCaption | null = null;
   /** #3에 처음 들어설 때 부서진 다리를 비추는 카메라(지난 시간, 초)와 그동안의 속말. 끝나면 null이다 */
   private bridgeLook: { time: number; caption: LineCaption } | null = null;
+  /** 폐품공장 입구를 지날 때의 검은 화면과 이름, 그 뒤의 속말 */
+  private factoryTitle: RewindCaption | null = null;
+  private factoryLine: LineCaption | null = null;
+  /** 폐품공장 철문이 닫혀 있었는지. 열리는 순간 철컥 소리를 낸다 */
+  private gateWasClosed: boolean | null = null;
   private wasRewinding = false;
   private tailTip: Phaser.GameObjects.Image | null = null;
   /** 잘린 꼬리 끝이 토리의 꼬리 끝(from, px)에서 떨어져 바닥(to, px)에 눕는 길. spin은 떨어지며 도는 각(라디안)이다 */
@@ -203,6 +210,7 @@ export class RoomScene extends Phaser.Scene {
     if (data?.fromOpening) {
       resetNaruActs();
       bridgeLooked = false;
+      factoryShown = false;
     }
     this.introZoom = data?.fromOpening ? new IntroZoom(this.cameras.main, introBounds(this.sim.roomData, this.sim.tori.position)) : null;
     this.introCaption = data?.fromOpening ? new IntroCaption(document.body) : null;
@@ -322,6 +330,18 @@ export class RoomScene extends Phaser.Scene {
       if (this.rewindCaption.finished) this.rewindCaption = null;
     }
     this.startBridgeLook();
+    this.watchFactoryGate();
+    if (this.factoryTitle) {
+      this.factoryTitle.update(deltaMs / 1000);
+      if (this.factoryTitle.finished) {
+        this.factoryTitle = null;
+        this.factoryLine = new LineCaption(document.body, FACTORY_MONOLOGUE);
+      }
+    }
+    if (this.factoryLine) {
+      this.factoryLine.update(this.paused ? 0 : deltaMs / 1000, this.session.config);
+      if (this.factoryLine.finished) this.factoryLine = null;
+    }
     if (this.bridgeLook) {
       this.bridgeLook.time += deltaMs / 1000;
       this.bridgeLook.caption.update(deltaMs / 1000, this.session.config);
@@ -331,7 +351,7 @@ export class RoomScene extends Phaser.Scene {
         this.bridgeLook = null;
       }
     }
-    if (!this.paused && !ended && !this.rewindScene && !this.rewindCaption && !this.bridgeLook) this.sim.advance(deltaMs / 1000, this.reader.state);
+    if (!this.paused && !ended && !this.rewindScene && !this.rewindCaption && !this.bridgeLook && !this.factoryTitle) this.sim.advance(deltaMs / 1000, this.reader.state);
     // 회귀하면 바닥에 남은 꼬리 끝을 치운다
     if (this.tailTip && !this.rewindScene && !this.sim.rewinding) {
       this.tailTip.destroy();
@@ -557,6 +577,21 @@ export class RoomScene extends Phaser.Scene {
       else if (event === 'no-room' && this.sim.missingRoom !== null) this.notifyMissing(this.sim.missingRoom);
     }
     return events;
+  }
+
+  /**
+   * 폐품공장 입구 철문(look 'gate')을 본다(2026-12-16 연출 담당). 열리는 순간 철컥 소리를 내고, 열린 문을 지나 1m 들어서면 판마다 한 번
+   * 검은 화면 가운데에 이름(FACTORY_TITLE)을 띄웠다가 걷히고, 대사창에 토리의 속말(FACTORY_MONOLOGUE)을 띄운다. 검은 동안 게임은 멈춘다
+   */
+  private watchFactoryGate(): void {
+    const gate = this.sim.breakables.walls.find(({ data }) => data.look === 'gate');
+    if (!gate) return;
+    if (this.gateWasClosed === true && !gate.closed) this.soundPlayer.play('unlock');
+    this.gateWasClosed = gate.closed;
+    if (factoryShown || gate.closed || this.factoryTitle || this.rewindScene || this.rewindCaption || this.sim.rewinding || this.sim.waking) return;
+    if (this.sim.tori.position.x < gate.data.x + 1) return;
+    factoryShown = true;
+    this.factoryTitle = new RewindCaption([FACTORY_TITLE], { in: 0.6, out: 0.9 });
   }
 
   /** 토리가 #3(다리)에 처음 땅을 딛고 들어서면 속말을 띄우고 부서진 다리를 비춘다(2026-12-16 연출 담당). 판마다 한 번이다 */
@@ -904,6 +939,10 @@ export class RoomScene extends Phaser.Scene {
     this.rewindCaption = null;
     this.bridgeLook?.caption.destroy();
     this.bridgeLook = null;
+    this.factoryTitle?.finish();
+    this.factoryTitle = null;
+    this.factoryLine?.destroy();
+    this.factoryLine = null;
     this.tailTip?.destroy();
     this.tailTip = null;
     this.tailTipFall = null;

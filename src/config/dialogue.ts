@@ -63,6 +63,12 @@ export const REWIND_LINES = ['대가를 치뤘어. 대신 너에게 시간을 �
 /** #3(다리)에 처음 들어설 때 뜨는 토리의 속말(2026-12-16 연출 담당이 준 글 그대로). 카메라가 부서진 다리를 비췄다가 토리로 돌아온다 */
 export const BRIDGE_MONOLOGUE = '좀 전의 지진으로 다리가 부서진 모양이야.';
 
+/**
+ * 폐품공장 입구(#3의 철문)를 지나면 검은 화면 가운데에 뜨는 이름과, 화면이 걷힌 뒤 대사창에 뜨는 토리의 속말(2026-12-16 연출 담당이 준 글 그대로)
+ */
+export const FACTORY_TITLE = '-폐품공장-';
+export const FACTORY_MONOLOGUE = '엘리베이터 구조물을 활용하고, 아이템을 찾아보자.';
+
 export const INTRO_FOLLOW_LINES = ['꼬리가 뻐근하네.. 오늘따라 기분도 이상해', '나루다!', '나루와 여길 함께 왔었지.'] as const;
 
 /**

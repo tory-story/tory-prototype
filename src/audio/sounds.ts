@@ -554,6 +554,19 @@ const SOUND_DEFS = {
       ],
     },
   },
+  /** 폐품공장 입구 철문(#3)의 자물쇠가 풀리는 철컥(2026-12-16 연출 담당). 녹음 파일 unlock-1.ogg도 합성해 만든 소리다 */
+  unlock: {
+    group: 'world',
+    volume: 0.7,
+    jitter: false,
+    synth: {
+      layers: [
+        { wave: 'noise', attack: 0.001, decay: 0.015, gain: 0.5, filter: { type: 'band', freq: 4000, q: 2 } },
+        { wave: 'sine', freq: 210, attack: 0.002, decay: 0.25, gain: 0.8, delay: 0.085 },
+        { wave: 'noise', attack: 0.001, decay: 0.05, gain: 0.6, filter: { type: 'band', freq: 1200, q: 1.5 }, delay: 0.085 },
+      ],
+    },
+  },
   /** 열쇠로 #9 입구의 문이 열림 */
   door: {
     group: 'world',

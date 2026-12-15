@@ -9,13 +9,19 @@ import type { LiftData } from '../rooms/rooms';
  * 아래 숫자는 그림에서 잰 자리값이다(그림 px).
  */
 const FILES = import.meta.glob<string>('../assets/lift/*.png', { eager: true, query: '?url&no-inline', import: 'default' });
-const KEYS = { base: 'lift-base', cab: 'lift-cab', rail: 'lift-rail' } as const;
+const KEYS = { base: 'lift-base', cab: 'lift-cab', rail: 'lift-rail', top: 'lift-top' } as const;
 /** 칸 그림: 폭과 바닥 윗면의 y */
 const CAB = { width: 327, deck: 193 };
 /** 기초 구조물: 폭, 판이 맨 아래에 섰을 때 칸 바닥 윗면의 y, 칸 가운데의 x */
 const BASE = { width: 599, deck: 492.5, centerX: 301 };
 /** 철골 지지대: 높이와, 기초 구조물의 왼쪽 끝에서 잰 지지대 그림의 왼쪽 끝(기둥 자리를 맞춘다) */
 const RAIL = { height: 766, offsetX: 16.6 };
+/** 지지대 맨 위에 얹는 윗단(그림 px). 기둥 자리가 기초 구조물과 같다(왼쪽 끝이 기초 구조물의 왼쪽 끝에서 TOP.offsetX) */
+const TOP = { offsetX: 0.2 };
+/**
+ * 엘리베이터 그림 전체에 곱하는 색. 배경의 어두운 초록에 섞이게 톤을 누른다(2026-12-16 연출 담당 "더 톤 다운"). 자리값이다
+ */
+const LIFT_TINT = 0x858f82;
 /** 칸의 지붕 위 끝이 바닥 윗면에서 위로 떨어진 거리(그림 px). 지지대를 이 위까지 쌓는다 */
 const CAB_ROOF = 193;
 /** 그리는 깊이. 구조물은 칸 뒤, 칸은 판 자리(roomView의 DEPTH.lift)다 */
@@ -30,7 +36,7 @@ export function queueLiftArt(scene: Phaser.Scene): void {
 }
 
 export function liftArtReady(scene: Phaser.Scene): boolean {
-  return Object.values(KEYS).every((key) => scene.textures.exists(key));
+  return [KEYS.base, KEYS.cab, KEYS.rail].every((key) => scene.textures.exists(key));
 }
 
 /** 리프트 하나의 그림. 구조물은 한 번 놓고, 칸은 판을 따라 옮긴다 */
@@ -48,19 +54,27 @@ export class LiftArt {
     const scale = toPx(k);
     const baseLeft = this.centerX - BASE.centerX * k;
     const baseTop = data.low - BASE.deck * k;
-    this.frame.push(scene.add.image(toPx(baseLeft), toPx(baseTop), KEYS.base).setOrigin(0, 0).setScale(scale).setDepth(DEPTH.frame));
+    this.frame.push(scene.add.image(toPx(baseLeft), toPx(baseTop), KEYS.base).setOrigin(0, 0).setScale(scale).setDepth(DEPTH.frame).setTint(LIFT_TINT));
     // 기초 구조물 위로, 판이 위 끝에 섰을 때 칸의 지붕과 줄을 매단 높이를 넘을 때까지 지지대를 쌓는다
     const top = Math.min(data.ropeTop, data.high - CAB_ROOF * k);
-    for (let bottom = baseTop; bottom > top; bottom -= RAIL.height * k) {
+    let bottom = baseTop;
+    for (; bottom > top; bottom -= RAIL.height * k) {
       this.frame.push(
         scene.add
           .image(toPx(baseLeft + RAIL.offsetX * k), toPx(bottom), KEYS.rail)
           .setOrigin(0, 1)
           .setScale(scale)
-          .setDepth(DEPTH.frame - 0.01),
+          .setDepth(DEPTH.frame - 0.01)
+          .setTint(LIFT_TINT),
       );
     }
-    this.cab = scene.add.image(0, 0, KEYS.cab).setOrigin(0.5, CAB.deck / 244).setScale(scale).setDepth(DEPTH.cab);
+    // 맨 위 지지대 위에 윗단을 얹는다(2026-12-16 연출 담당)
+    if (scene.textures.exists(KEYS.top)) {
+      this.frame.push(
+        scene.add.image(toPx(baseLeft + TOP.offsetX * k), toPx(bottom), KEYS.top).setOrigin(0, 1).setScale(scale).setDepth(DEPTH.frame).setTint(LIFT_TINT),
+      );
+    }
+    this.cab = scene.add.image(0, 0, KEYS.cab).setOrigin(0.5, CAB.deck / 244).setScale(scale).setDepth(DEPTH.cab).setTint(LIFT_TINT);
   }
 
   /** top은 지금 판 윗면의 y(m)다 */
