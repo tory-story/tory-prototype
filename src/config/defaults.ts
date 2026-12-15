@@ -283,6 +283,14 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     pitSafeMargin: number;
     cutWhenDown: boolean;
   };
+  bridge: {
+    rewindOnFall: boolean;
+    sceneSeconds: number;
+    darkSeconds: number;
+    crumbleDelaySeconds: number;
+    pieceGravity: number;
+    shake: number;
+  };
   crisis: {
     enabled: boolean;
     warnBelow: number;
@@ -933,6 +941,18 @@ export const DEFAULTS: GameConfig = {
     // 다 깎여 쓰러지면 첫 전투에서 쓰러졌을 때처럼 심판이 세는 동안 E 연타로 꼬리를 잘라 회귀한다. 다 세도록 자르지 않으면 빠른 엔딩이다.
     // 끄면 쓰러지자마자 빠른 엔딩으로 간다
     cutWhenDown: true,
+  },
+  // #3의 끊긴 다리(2026-12-15 개발 담당, 새 계획 6.1과 8.2의 #3). 끊긴 자리에 빠지면 남은 다리가 무너지는 장면을 틀고, 꼬리 게이지가
+  // 차 있으면 불빛 하나를 써서 다리 앞에 다시 서고, 덜 찼으면 탈락한다(sim/bridgeFall.ts). 장면은 연출 담당이 만들어 오기 전까지 코드로 그린 자리표시다
+  bridge: {
+    // 끄면 끊긴 자리도 보통 구덩이처럼 마지막으로 디딘 자리로 돌아가고 길의 체력이 깎인다(road.pitDamage)
+    rewindOnFall: true,
+    // 빠진 뒤 무너지는 장면의 길이(초). 연출 담당의 영상이 오면 영상이 끝날 때까지 기다리므로(ui/cutscene.ts) 이 값은 자리표시의 길이다
+    sceneSeconds: 2.8,
+    darkSeconds: 0.9, // 장면 끝에서 화면이 검게 닫히는 시간
+    crumbleDelaySeconds: 0.3, // 빠지고 나서 남은 다리 조각이 떨어지기 시작할 때까지
+    pieceGravity: 14, // m/s². 떨어지는 다리 조각의 무게. 자리값이다
+    shake: 0.006, // 다리가 무너질 때 화면이 흔들리는 폭(화면 크기에 대한 비율). 바위에 맞았을 때와 같다
   },
   // 위기 표현(옛 계획 2.3의 [결정]). 토리의 체력 비율이 warnBelow 아래면 화면 가장자리가 붉어지고 dangerBelow 아래면 짙어지며 천천히 뛴다.
   // 길에서는 길의 체력을, 싸움에서는 싸움의 체력을 본다. 2026-12-14부터 체력은 왼쪽 위에 칸으로 보이므로(PLAN 6.3), 붉은 가장자리는
@@ -1702,6 +1722,12 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'road.pitDamage': { label: '구덩이에 깎이는 양', min: 0, max: 20, step: 1 },
   'road.pitSafeMargin': { label: '구덩이 끝에서 돌아갈 자리까지 (m)', min: 0.3, max: 4, step: 0.1 },
   'road.cutWhenDown': { label: '쓰러지면 연타로 자르기' },
+  'bridge.rewindOnFall': { label: '빠지면 무너지고 회귀' },
+  'bridge.sceneSeconds': { label: '무너지는 장면 길이 (초)', min: 0.5, max: 10, step: 0.1 },
+  'bridge.darkSeconds': { label: '장면 끝 어두워지기 (초)', min: 0, max: 3, step: 0.05 },
+  'bridge.crumbleDelaySeconds': { label: '조각이 떨어지기까지 (초)', min: 0, max: 2, step: 0.05 },
+  'bridge.pieceGravity': { label: '다리 조각 무게 (m/s²)', min: 1, max: 40, step: 0.5 },
+  'bridge.shake': { label: '무너질 때 흔들림', min: 0, max: 0.03, step: 0.001 },
   'crisis.enabled': { label: '붉은 화면과 상대의 금' },
   'crisis.warnBelow': { label: '화면이 붉어지는 체력 비율', min: 0, max: 1, step: 0.05 },
   'crisis.dangerBelow': { label: '붉음이 짙어지는 체력 비율', min: 0, max: 1, step: 0.05 },
@@ -1871,6 +1897,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   scripted: '대본 사건',
   hazard: '덫과 바위',
   road: '길의 체력',
+  bridge: '끊긴 다리',
   crisis: '위기 표현 (붉은 화면)',
   tailGauge: '꼬리 게이지',
   friendPlay: '첫 맵 친구와 놀기',

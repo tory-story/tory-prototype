@@ -485,6 +485,27 @@ export interface PitData extends AreaData {
    * 땅 윗면 조금 밑에 두고 위 끝을 걷는 몸통보다 높게 잡아, 뛰어 넘지 않고 걸어 들어가면 빠진 것과 같다. 그림은 검게 칠하지 않고 가시만 세운다.
    */
   spikes?: boolean;
+  /**
+   * 무너지는 다리의 끊긴 자리인지(2026-12-15 개발 담당, 새 계획 6.1과 8.2의 #3). 있으면 빠져도 디딘 자리로 돌아가지 않고, 남은 다리가
+   * 무너지는 장면(sim/bridgeFall.ts) 뒤에 꼬리 게이지가 차 있으면 불빛 하나를 써서 back에 다시 서고, 덜 찼으면 탈락한다.
+   * back은 다시 설 자리의 발밑(땅 윗면)이다. 그림은 검게 칠하지 않는다(그림 속 다리를 지우는 것은 RoomData.brokenSpans).
+   */
+  collapse?: { back: Point; facing: 1 | -1 };
+}
+
+/**
+ * 배경 그림 속 다리를 지운 자리(2026-12-15, 새 계획 8.2의 #3). 디자인 담당의 끊긴 다리 그림이 오기 전까지, 그림의 검은 다리 부재를
+ * 위아래 배경색으로 메워 지우고 끊긴 끝을 들쭉날쭉하게 남긴다(src/art/bridgeGap.ts). 끊긴 다리를 그린 그림이 오면 이 항목을 지운다.
+ * left, right는 끊긴 자리의 양 끝, top, bottom은 지울 띠(상판 윗면 위에서 아치 밑까지)이고 모두 방 좌표의 미터다.
+ */
+export interface BrokenSpanData {
+  file: string;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  /** 상판 윗면의 높이. 상판은 아치보다 길게 삐져나오게 부러뜨린다 */
+  deck: number;
 }
 
 /**
@@ -618,6 +639,8 @@ export interface RoomData {
   sceneCuts?: readonly SceneCutData[];
   /** 배경 그림 가운데 토리 앞에 한 번 더 그리는 부분(맵 끝의 검은 구조물) */
   foregrounds?: readonly ForegroundData[];
+  /** 배경 그림 속 다리를 지운 자리(끊긴 다리). 없으면 그림을 그대로 깐다. */
+  brokenSpans?: readonly BrokenSpanData[];
   /**
    * 그림은 없지만 토리가 지나가서 카메라가 보여 줄 수 있는 곳(rooms/viewAreas.ts). 카메라는 맵 그림과 이 네모 밖을 따라가지 않는다.
    * 그림 사이의 빈자리에 임시 땅을 놓은 곳에 적는다. 디자인 담당이 그 자리를 그려 주면 지운다.

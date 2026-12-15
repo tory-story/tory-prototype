@@ -17,12 +17,14 @@ import type {
   BoulderData,
   WeaponData,
   AreaData,
+  BrokenSpanData,
   LauncherData,
   VineWallData,
   CrateData,
   LessonsData,
   LiftData,
   ScarecrowData,
+  PitData,
 } from './rooms';
 import { surfacesAt } from './mapSheet';
 import type { PacePoint } from './pace';
@@ -318,6 +320,13 @@ const DUEL_8 = 'scene-8-duel';
 const VILLAGE_LEDGE = { left: -7380, right: -7200, height: 120 };
 /** 마을 첫째 장의 바닥 선 */
 const VILLAGE_FLOOR = 1813;
+/**
+ * #3 다리의 끊긴 자리(2026-12-15 개발 담당 결정, 새 계획 8.2의 #3). 다리 그림(gi-hall-1, 왼쪽 끝 -1654)의 왼쪽 끝에서 1025px~1775px,
+ * 폭 750px(5m)이고 가운데가 아치의 꼭대기(1400px)다. 이 자리는 기획 담당에게 끊긴 다리 그림을 그려 달라고 전한 숫자다.
+ * 보통 점프는 다리 끝에서 늦게 뛰어도 약 4.2m까지만 넘고, 점프한 뒤 공중 대시는 끝 0.5m 안에서 뛰어야 넘는다. 대시 점프는 걸어가며
+ * 끝에서 3.45m 앞부터 끝까지 대시를 누르면 넘는다(약 0.86초, #2의 0.1~0.35초보다 넉넉하다, tests/bridge.test.ts).
+ */
+const BRIDGE_GAP = { left: -629, right: 121, deck: 669 };
 
 const TERRAIN: readonly TerrainData[] = [
   // 마을 첫째 장. 맨 아래 검은 띠의 윗변이다.
@@ -337,7 +346,9 @@ const TERRAIN: readonly TerrainData[] = [
     'picture',
   ),
   // 다리가 있는 복도와 큰 기계가 있는 복도. 다리 오른쪽 바위는 앞쪽 그림이라 그 앞을 지나간다.
-  ...floor([[-1654, 690], [-1554, 669], [696, 669], [1342, 719], [4138, 719]], 1000, 'picture'),
+  // 다리 가운데는 끊겨 있다(BRIDGE_GAP). 끊긴 자리 밑에는 아무것도 없다
+  ...floor([[-1654, 690], [-1554, 669], [BRIDGE_GAP.left, BRIDGE_GAP.deck]], 1000, 'picture'),
+  ...floor([[BRIDGE_GAP.right, BRIDGE_GAP.deck], [696, 669], [1342, 719], [4138, 719]], 1000, 'picture'),
   // 큰 방(#4): 인물이 선 칸까지의 두 칸, 덤불 너머 고리의 승강장과 긴 판과 뚜껑 밑의 겹친 판, 독니의 곁 발판, 위층 왼쪽 방 바닥의 뚜껑
   ...slabs(TALK_RUNGS, RUNG, 'added'),
   ...slabs([LOOP_LANDING, LOOP_DECK, ...CHUTE_RUNGS, FANG_LEDGE], RUNG, 'added'),
@@ -844,8 +855,28 @@ const LESSONS: LessonsData = {
 
 /*
  * #3 다리 위에는 2026-12-14 낮까지 가시 띠 둘(scene-3-spikes-1, -2)이 있었다. 끊기지 않은 다리 그림 위에 밀도 규칙을 채우려고 세운 것이라
- * 새 계획 3.2와 10절 1단계에서 뺐다(known-issues 119번). 디자인 담당이 다리 가운데를 끊은 그림을 주면 그 틈을 구덩이(pits)로 놓는다(새 계획 8.2의 #3).
+ * 새 계획 3.2와 10절 1단계에서 뺐다(known-issues 119번).
+ *
+ * 2026-12-15 팀 회의 뒤 다리 가운데를 처음부터 끊었다(BRIDGE_GAP). 몸통 중심이 상판보다 0.6m 내려가면 빠진 것이고, 남은 다리가 무너지는
+ * 장면 뒤에 꼬리 게이지가 차 있으면 불빛 하나를 써서 다리 앞(#3의 들어서는 자리)에 다시 서고, 덜 찼으면 탈락한다(새 계획 6.1).
  */
+const PITS: readonly PitData[] = [
+  {
+    id: 'scene-3-bridge-gap',
+    x: m(BRIDGE_GAP.left),
+    y: m(BRIDGE_GAP.deck) + 0.6,
+    width: m(BRIDGE_GAP.right - BRIDGE_GAP.left),
+    height: 12,
+    collapse: { back: onGround(-1400, BRIDGE_GAP.deck), facing: 1 },
+  },
+];
+
+/**
+ * 다리 그림에서 끊긴 자리의 다리를 지운다(src/art/bridgeGap.ts). 상판 윗면 70px 위부터 아치 밑까지다. 기획 담당의 끊긴 다리 그림이 오면 지운다.
+ */
+const BROKEN_SPANS: readonly BrokenSpanData[] = [
+  { file: 'gi-hall-1', left: m(BRIDGE_GAP.left), right: m(BRIDGE_GAP.right), top: m(BRIDGE_GAP.deck - 70), bottom: m(BRIDGE_GAP.deck + 230), deck: m(BRIDGE_GAP.deck) },
+];
 /** 뚜껑(LID) 밑의 그림 속 땅을 비운 자리. 부딪히지 않는 검은 네모로 칠해 뚫린 것이 보이게 한다. */
 const HOLES: readonly AreaData[] = [{ x: m(LID.left), y: m(WEST_FLOOR + RUNG), width: m(LID.right - LID.left), height: m(WEST_BOTTOM - WEST_FLOOR - RUNG) }];
 
@@ -1014,6 +1045,8 @@ export const GI_LOOP = {
   fang: FANG_LEDGE,
   rungThickness: RUNG,
 };
+/** #3 다리의 끊긴 자리(피그마 px). 테스트가 읽는다. */
+export const GI_BRIDGE_GAP = BRIDGE_GAP;
 export const GI_PATH: readonly PacePoint[] = PATH_PX.map(([x, y, scene, act]) => ({ ...at(x, y), scene, ...(act ? { act } : {}) }));
 
 export const GI_SECTION: RoomData = {
@@ -1035,6 +1068,7 @@ export const GI_SECTION: RoomData = {
   crates: CRATES,
   scarecrows: SCARECROWS,
   holes: HOLES,
+  pits: PITS,
   lessons: LESSONS,
   keys: KEYS,
   keyDoors: KEY_DOORS,
@@ -1048,5 +1082,6 @@ export const GI_SECTION: RoomData = {
   scenes: SCENES,
   sceneCuts: SCENE_CUTS,
   foregrounds: FOREGROUNDS,
+  brokenSpans: BROKEN_SPANS,
   cameraAreas: CAMERA_AREAS,
 };

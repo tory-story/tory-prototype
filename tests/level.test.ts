@@ -156,9 +156,11 @@ describe('#1 마을 첫째 장: 친구와 놀며 걷기, 점프, 꼬리 공격',
 describe('#3 다리: 가시 띠 없이 덩굴 벽까지 걷는다(10절 1단계)', () => {
   const wall = byId(GI_SECTION.vineWalls, 'scene-3-wall');
 
-  it('다리 위에 구덩이와 가시 띠가 없고, 왼쪽 끝에서 걸어서 덩굴 벽 앞에 닿는다', () => {
-    expect((GI_SECTION.pits ?? []).filter(({ x, y }) => sceneAt(GI_SECTION, { x, y })?.number === 3)).toEqual([]);
-    const run = Run.on(groundAt(-1300, BRIDGE));
+  it('다리 위에는 가운데의 끊긴 자리 하나뿐이고(2026-12-15), 그 너머에서 걸어서 덩굴 벽 앞에 닿는다', () => {
+    const pits = (GI_SECTION.pits ?? []).filter(({ x, y }) => sceneAt(GI_SECTION, { x, y })?.number === 3);
+    expect(pits.map(({ id, spikes }) => [id, spikes ?? false])).toEqual([['scene-3-bridge-gap', false]]);
+    // 끊긴 자리를 넘는 것은 tests/bridge.test.ts가 본다
+    const run = Run.on(groundAt(300, BRIDGE));
     run.walkTo(wall.x - wall.width / 2 - 0.6, 10);
     expect(run.count('pit-fall')).toBe(0);
     expect(run.x).toBeGreaterThan(wall.x - wall.width / 2 - 1);

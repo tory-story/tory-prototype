@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
-import { GI_SECTION } from '../src/rooms/giSection';
+import { GI_BRIDGE_GAP, GI_SECTION } from '../src/rooms/giSection';
 import { surfacesAt } from '../src/rooms/mapSheet';
 import type { Point, RoomData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
@@ -452,7 +452,8 @@ describe('대시 점프로 넘지 말아야 할 것', () => {
           run.input.moveX = dir;
           if (first === 'dash') run.press('dash', 'jump', 1);
           else run.press('jump', 'dash', 26);
-          const landed = run.until(4, () => run.sim.tori.grounded);
+          // #3 다리의 끊긴 자리에 빠지는 것은 무너지는 장면으로 이어지니 괜찮다(tests/bridge.test.ts)
+          const landed = run.until(4, () => run.sim.tori.grounded || run.sim.bridgeFall.active);
           const { x: tx, y: ty } = run.sim.tori.position;
           const inside = tx > bounds.left && tx < bounds.right && ty > bounds.top && ty < bounds.bottom;
           if (!landed || !inside) stuck.push(`${Math.round(x * 150)}/${Math.round(top * 150)} ${dir > 0 ? '→' : '←'}${first === 'jump' ? ' 점프 먼저' : ''}`);
@@ -478,6 +479,9 @@ describe('처음부터 #4까지', () => {
     expect(run.events).not.toContain('cut');
     expect(run.events).not.toContain('trap-caught');
     expect(run.sim.state).toMatchObject({ rewinds: 0, lights: DEFAULTS.tail.sections });
+    // #3 다리의 끊긴 자리를 대시 점프로 넘는다(2026-12-15, tests/bridge.test.ts)
+    expect(run.dashJump(m(GI_BRIDGE_GAP.left) - 2, m(GI_BRIDGE_GAP.left) - 1.2)).toBe(true);
+    expect(run.x).toBeGreaterThan(m(GI_BRIDGE_GAP.right));
     // 다리 끝의 덩굴 벽을 꼬리로 쳐서 연다(묶음 너)
     expect(run.openWall()).toBe(true);
     // #4의 인물은 임시 발판 위에 서 있어(2026-12-08) 복도 바닥을 걸어서는 말을 걸 자리에 들지 않고, 문 앞까지 간다

@@ -9,8 +9,9 @@ import { groundProbeGroups } from '../physics/groups';
 import { FixedStepper, PhysicsWorld } from '../physics/world';
 import type { Pose } from '../physics/world';
 import { standDistance } from '../rooms/mapSheet';
+import { BridgeFall } from './bridgeFall';
 import { findRoom, roomByNumber, wallKey } from '../rooms/rooms';
-import type { ExitData, NpcData, Point, RoomData, SceneData } from '../rooms/rooms';
+import type { ExitData, NpcData, PitData, Point, RoomData, SceneData } from '../rooms/rooms';
 import { MAP_VIEW } from '../config/mapView';
 import { arrivalState, findScene, inSaveArea, sceneAt, savedArrival } from '../rooms/scenes';
 import { restoreCheckpoint, takeCheckpoint } from '../state/checkpoints';
@@ -77,6 +78,7 @@ export type SimEvent =
   | 'back-to-entry'
   | 'respawn'
   | 'pit-fall'
+  | 'bridge-fall'
   | 'weapon-taken'
   | 'weapon-swapped'
   | 'weapon-drop'
@@ -157,6 +159,12 @@ export class Simulation {
   private footing: { at: Point; facing: 1 | -1 } | null = null;
   /** 이번 스텝에 구덩이에 빠졌는지. 방은 스텝 맨 끝에서 다시 만든다. */
   private fellInPit = false;
+  /** #3의 끊긴 다리에 빠진 뒤 무너지는 장면(sim/bridgeFall.ts). 그리기 쪽이 장면을 그리고, 영상을 트는 동안 held를 켠다. */
+  readonly bridgeFall = new BridgeFall();
+  /** 끊긴 다리에서 꼬리를 잘라 회귀하는 중이면 다시 설 자리. 회귀가 끝나면 저장 지점 대신 이 자리에 선다. */
+  private bridgeBack: NonNullable<PitData['collapse']> | null = null;
+  /** 끊긴 다리에 빠졌는데 꼬리 게이지가 덜 차 탈락했는지 */
+  private fellOff = false;
   /** 마지막으로 들어선 출구가 가리킨, 아직 없는 방의 번호 */
   missingRoom: number | null = null;
   /** 토리가 지금 서 있는 출구. 들어선 순간에 한 번만 옮기거나 알린다. */
@@ -315,7 +323,7 @@ export class Simulation {
 
   /** 탈락한 자리. 길에서 쓰러졌으면 road, 첫 전투에서 쓰러졌으면 duel이다. 빠른 엔딩의 글이 자리마다 다르다(config/dialogue.ts). */
   get eliminatedOn(): EarlyEndingKind | null {
-    if (this.room.hazards.lost) return 'road';
+    if (this.room.hazards.lost || this.fellOff) return 'road';
     return this.room.duels.some((duel) => duel.phase === 'lost' && !duel.data.finale) ? 'duel' : null;
   }
 
@@ -360,6 +368,9 @@ export class Simulation {
     const { cut } = this.config;
     // 결투장에 들어서는 것은 장면 전환이라 화면 전체가 어두워졌다 밝아진다(sim/arenaEntrance.ts)
     if (this.entrance.active) return { darkness: this.entrance.darkness(this.config), eyes: 1, iris: 1 };
+    // 끊긴 다리에 빠지면 무너지는 장면 끝에 화면이 검게 닫히고, 자르는 동안과 탈락한 뒤에도 깜깜한 채다(새 계획 6.1)
+    if (this.bridgeFall.active) return { darkness: this.bridgeFall.darkness(this.config), eyes: 1, iris: 1 };
+    if (this.fellOff || (this.bridgeBack && this.sequence.active)) return { darkness: 1, eyes: 1, iris: 1 };
     if (this.sequence.active) {
       // 자른 뒤 화면이 토리를 가운데로 동그랗게 모이며 깜깜해진다(10절 3단계). irisSeconds가 0이면 예전처럼 화면 전체가 어두워진다
       if (cut.irisSeconds > 0) return irisBlackout(this.sequence.seconds, cut.irisSeconds);
@@ -684,13 +695,16 @@ export class Simulation {
       if (struck !== null) this.hurtOnRoad(config.road.health * config.road.boulderDamageShare, struck);
     }
     if (!this.sequence.active) this.room.keys.step(tori.position, this.state, config);
-    if (!this.sequence.active && !this.room.hazards.collapsed) this.watchPits();
+    if (!this.sequence.active && !this.room.hazards.collapsed && !this.bridgeFall.active && !this.fellOff) this.watchPits();
     this.passSavePoints();
     this.noteMap();
     this.advanceWake();
     this.advanceFlash();
     // 방을 다시 만들면 지금 월드를 지우므로 스텝의 맨 끝에서 한다
-    if (this.sequence.advance(FIXED_DT, config.cut.rewindSeconds)) this.finishRewind();
+    if (this.bridgeFall.advance(FIXED_DT, config)) this.afterBridgeScene();
+    else if (this.bridgeFall.active || this.fellOff) {
+      // 무너지는 장면 동안과 탈락한 뒤에는 출구와 구덩이를 보지 않는다
+    } else if (this.sequence.advance(FIXED_DT, config.cut.rewindSeconds)) this.finishRewind();
     else if (this.room.duels.some((duel) => duel.retryDue)) this.retry();
     else if (this.room.hazards.returnDue) this.goBack();
     else if (this.fellInPit) this.outOfPit();
@@ -1120,7 +1134,13 @@ export class Simulation {
     const pits = this.roomData.pits ?? [];
     if (pits.length === 0) return;
     const { x, y } = this.tori.position;
-    if (pits.some((pit) => x >= pit.x && x <= pit.x + pit.width && y >= pit.y && y <= pit.y + pit.height)) {
+    const fell = pits.find((pit) => x >= pit.x && x <= pit.x + pit.width && y >= pit.y && y <= pit.y + pit.height);
+    if (fell?.collapse && this.config.bridge.rewindOnFall && !this.duel) {
+      this.bridgeFall.start(fell, this.tori.position);
+      this.events.push('bridge-fall');
+      return;
+    }
+    if (fell) {
       this.fellInPit = true;
       return;
     }
@@ -1199,7 +1219,7 @@ export class Simulation {
    */
   private control(): 'free' | 'bound' | 'blocked' {
     const held = this.room.duels.some((duel) => duel.holdsTori) || this.room.hazards.holdsTori;
-    if (this.dialogue || this.sequence.active || this.waking || this.entrance.blocking || held) return 'blocked';
+    if (this.dialogue || this.sequence.active || this.waking || this.entrance.blocking || held || this.bridgeFall.active || this.fellOff) return 'blocked';
     return this.room.hazards.bound || this.room.duels.some((duel) => duel.bound) ? 'bound' : 'free';
   }
 
@@ -1296,9 +1316,35 @@ export class Simulation {
   /** 꿈틀거림이 끝나면 meta를 고치고 timeline을 되돌린 뒤 방을 다시 만들어 마지막 저장 지점에 선다(PLAN 7.4) */
   private finishRewind(): void {
     this.sequence.stop();
+    const back = this.bridgeBack;
+    this.bridgeBack = null;
     rewindState(this.state, this.checkpoint, this.config.weapon.loseMostUsed, this.gateKeys());
     this.roadHealth = this.config.road.health;
-    this.backToCheckpoint();
+    if (back) this.backToBridge(back);
+    else this.backToCheckpoint();
+  }
+
+  /**
+   * 끊긴 다리의 무너지는 장면이 끝났다(새 계획 6.1). 꼬리 게이지가 차 있고 켜진 불빛이 있으면 꼬리를 잘라(불빛 하나, 게이지가 빈다)
+   * 회귀하고, 회귀가 끝나면 저장 지점이 아니라 다리 앞에 선다(backToBridge). 덜 찼으면 탈락해 빠른 엔딩으로 간다.
+   */
+  private afterBridgeScene(): void {
+    const collapse = this.bridgeFall.pit?.collapse ?? null;
+    this.bridgeFall.stop();
+    if (collapse && canCut(this.state)) {
+      this.bridgeBack = collapse;
+      if (this.cutTail()) return;
+      this.bridgeBack = null;
+    }
+    this.fellOff = true;
+  }
+
+  /** 끊긴 다리에서 회귀한 뒤 다리 앞에 서서 눈을 뜬다. 세상은 저장한 때로 돌아갔다(rewindState). */
+  private backToBridge({ back, facing }: NonNullable<PitData['collapse']>): void {
+    // 스텝 안이므로 stepper는 비우지 않는다(known-issues 17번)
+    this.rebuildWorld({ x: back.x, y: back.y - standDistance(this.config.torso) }, facing);
+    if (wakeTotal(this.config.cut) > 1e-9) this.wakeElapsed = 0;
+    this.events.push('rewind');
   }
 
   /**
@@ -1482,6 +1528,8 @@ export class Simulation {
     this.atExit = null;
     this.footing = null;
     this.fellInPit = false;
+    this.bridgeFall.stop();
+    this.fellOff = false;
   }
 }
 

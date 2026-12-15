@@ -1,0 +1,178 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
+import { initPhysics } from '../src/physics/world';
+import { GI_BRIDGE_GAP, GI_SECTION } from '../src/rooms/giSection';
+import type { RoomData } from '../src/rooms/rooms';
+import { createInputState } from '../src/sim/inputState';
+import type { SimEvent } from '../src/sim/simulation';
+import { Simulation } from '../src/sim/simulation';
+import type { GameState } from '../src/state/gameState';
+
+// #3의 끊긴 다리(2026-12-15 개발 담당, 새 계획 6.1과 8.2의 #3). 끊긴 자리는 폭 5m(750px)이고, 보통 점프로는 넘지 못하며 #2에서 익힌
+// 대시 점프로 넘는다. 빠지면 남은 다리가 무너지는 장면 뒤에 꼬리 게이지가 차 있으면 불빛 하나를 써서 다리 앞에 다시 서고, 덜 찼으면 탈락한다.
+
+beforeAll(async () => {
+  await initPhysics();
+});
+
+const m = (px: number): number => px / 150;
+const LEFT = m(GI_BRIDGE_GAP.left);
+const RIGHT = m(GI_BRIDGE_GAP.right);
+const DECK = m(GI_BRIDGE_GAP.deck);
+const PIT = (GI_SECTION.pits ?? []).find(({ id }) => id === 'scene-3-bridge-gap')!;
+/** 다리 앞에서 오른쪽으로 걸어 끊긴 자리에 이른다. 경비 몬스터와 덫은 없다 */
+const BRIDGE: RoomData = { ...GI_SECTION, guards: [], traps: [], boulders: [], spawn: { x: LEFT - 6, y: DECK - 0.6 } };
+
+class Run {
+  readonly sim: Simulation;
+  readonly input = createInputState();
+  readonly events: SimEvent[] = [];
+
+  constructor(initial: Partial<GameState> = {}, config = cloneConfig(DEFAULTS)) {
+    this.sim = new Simulation(config, BRIDGE, 'B', { checkpoints: [2], ...initial });
+    this.wait(1);
+  }
+
+  get x(): number {
+    return this.sim.tori.position.x;
+  }
+
+  step(): void {
+    this.sim.step(this.input);
+    this.events.push(...this.sim.drainEvents());
+  }
+
+  wait(seconds: number): void {
+    for (let i = 0; i < Math.round(seconds / FIXED_DT); i += 1) this.step();
+  }
+
+  until(seconds: number, done: () => boolean): boolean {
+    for (let i = 0; i < Math.round(seconds / FIXED_DT); i += 1) {
+      this.step();
+      if (done()) return true;
+    }
+    return false;
+  }
+
+  /** 오른쪽으로 걸어 x가 at을 넘으면 first를 누르고, after 스텝 뒤에 second를 누른다(없으면 하나만). 점프는 꾹 누른다 */
+  leap(at: number, first: 'jump' | 'dash', second: 'jump' | 'dash' | null, after = 4): void {
+    this.input.moveX = 1;
+    this.until(10, () => this.x >= at);
+    this.input.held.jump = true;
+    this.input.pressed[first] = true;
+    this.step();
+    if (second) {
+      this.wait((after - 1) * FIXED_DT);
+      this.input.pressed[second] = true;
+      this.step();
+    }
+  }
+
+  /** 끊긴 자리 너머에 내려섰는지, 빠졌는지 */
+  outcome(): 'across' | 'fell' | 'short' {
+    for (let i = 0; i < 300; i += 1) {
+      this.step();
+      if (this.sim.bridgeFall.active) return 'fell';
+      if (this.sim.tori.grounded && this.x > RIGHT) return 'across';
+    }
+    return 'short';
+  }
+}
+
+describe('#3 끊긴 다리: 대시 점프로 넘는다', () => {
+  it('끊긴 자리는 다리 그림의 왼쪽 끝에서 1025~1775px, 폭 750px이다(기획 담당에게 전한 숫자)', () => {
+    const picture = GI_SECTION.backdrops!.find(({ file }) => file === 'gi-hall-1')!;
+    expect(Math.round((LEFT - picture.x) * 150)).toBe(1025);
+    expect(Math.round((RIGHT - picture.x) * 150)).toBe(1775);
+    expect(PIT.x).toBeCloseTo(LEFT, 6);
+    expect(PIT.width).toBeCloseTo(RIGHT - LEFT, 6);
+  });
+
+  it('보통 점프는 다리 끝 어디에서 뛰어도 넘지 못한다', () => {
+    for (let d = -0.4; d <= 1.2 + 1e-9; d += 0.2) {
+      const run = new Run();
+      run.leap(LEFT - d, 'jump', null);
+      expect(run.outcome(), `끝에서 ${d.toFixed(1)}m 앞`).toBe('fell');
+    }
+  });
+
+  it('대시 점프는 끝에서 0.5~3m 앞에서 대시를 눌러도 넘는다(여유 약 0.6초)', () => {
+    const config = cloneConfig(DEFAULTS);
+    for (let d = 0.5; d <= 3 + 1e-9; d += 0.5) {
+      const run = new Run({}, config);
+      run.leap(LEFT - d, 'dash', 'jump');
+      expect(run.outcome(), `끝에서 ${d.toFixed(1)}m 앞`).toBe('across');
+    }
+    // 걸음(4m/s)으로 2.5m를 가는 시간이다
+    expect(2.5 / config.move.maxSpeed).toBeGreaterThan(0.6);
+  });
+});
+
+describe('#3 끊긴 다리: 빠지면 무너지고 회귀하거나 탈락한다', () => {
+  const fall = (run: Run): void => {
+    run.input.moveX = 1;
+    expect(run.until(10, () => run.sim.bridgeFall.active)).toBe(true);
+    run.input.moveX = 0;
+  };
+
+  it('꼬리 게이지가 차 있으면 장면 뒤에 불빛 하나를 쓰고 다리 앞에 다시 선다', () => {
+    const run = new Run();
+    const lights = run.sim.state.lights;
+    const rewinds = run.sim.state.rewinds;
+    fall(run);
+    expect(run.events).toContain('bridge-fall');
+    // 장면 동안에는 조작이 막히고 화면이 끝에서 검게 닫힌다
+    run.wait(DEFAULTS.bridge.sceneSeconds - 0.1);
+    expect(run.sim.bridgeFall.active).toBe(true);
+    expect(run.sim.blackout.darkness).toBeGreaterThan(0.5);
+    expect(run.until(DEFAULTS.cut.rewindSeconds + 1, () => run.events.includes('rewind'))).toBe(true);
+    expect(run.events).toContain('cut');
+    expect(run.sim.state.lights).toBe(lights - 1);
+    expect(run.sim.state.gauge).toBe(0);
+    expect(run.sim.state.rewinds).toBe(rewinds + 1);
+    expect(run.sim.eliminated).toBe(false);
+    const { back } = PIT.collapse!;
+    expect(Math.abs(run.x - back.x)).toBeLessThan(0.5);
+    expect(run.x).toBeLessThan(LEFT - 3);
+    run.wait(3);
+    expect(run.sim.tori.grounded).toBe(true);
+    expect(run.sim.waking).toBe(false);
+  });
+
+  it('꼬리 게이지가 덜 찼으면 장면 뒤에 탈락해 빠른 엔딩으로 간다', () => {
+    const run = new Run({ gauge: 0.5 });
+    fall(run);
+    run.wait(DEFAULTS.bridge.sceneSeconds + 0.2);
+    expect(run.sim.eliminatedOn).toBe('road');
+    expect(run.events).not.toContain('cut');
+    expect(run.sim.blackout.darkness).toBe(1);
+  });
+
+  it('켜진 불빛이 없으면 게이지가 차 있어도 탈락한다', () => {
+    const run = new Run({ lights: 0 });
+    fall(run);
+    run.wait(DEFAULTS.bridge.sceneSeconds + 0.2);
+    expect(run.sim.eliminatedOn).toBe('road');
+  });
+
+  it('그리기 쪽이 영상을 트는 동안(held)에는 장면이 끝나지 않는다', () => {
+    const run = new Run();
+    fall(run);
+    run.sim.bridgeFall.held = true;
+    run.wait(DEFAULTS.bridge.sceneSeconds + 2);
+    expect(run.sim.bridgeFall.active).toBe(true);
+    run.sim.bridgeFall.held = false;
+    run.wait(0.1);
+    expect(run.sim.bridgeFall.active).toBe(false);
+  });
+
+  it('bridge.rewindOnFall을 끄면 보통 구덩이처럼 마지막으로 디딘 자리로 돌아간다', () => {
+    const config = cloneConfig(DEFAULTS);
+    config.bridge.rewindOnFall = false;
+    const run = new Run({}, config);
+    run.input.moveX = 1;
+    expect(run.until(10, () => run.events.includes('pit-fall'))).toBe(true);
+    expect(run.sim.bridgeFall.active).toBe(false);
+    expect(run.x).toBeLessThan(LEFT);
+  });
+});

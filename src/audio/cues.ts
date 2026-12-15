@@ -91,6 +91,8 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'back-to-entry': 'return',
   respawn: 'return',
   'pit-fall': 'return',
+  // 끊긴 다리에 빠지면 남은 다리가 무너지며 땅이 울린다(2026-12-15). 연출 담당의 장면이 오면 그 영상의 소리를 쓴다
+  'bridge-fall': ['crumble', 'tremor'],
   'no-room': null,
 };
 
