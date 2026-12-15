@@ -23,6 +23,11 @@ export interface ParallaxSet {
   pictures: readonly string[];
   /** 먼 것부터 */
   layers: readonly ParallaxLayer[];
+  /**
+   * 맨 앞 층(src/assets/parallax/<id>/의 파일 이름, 확장자 뺌). 토리와 인물, 몬스터, 덫까지 모든 것보다 앞에 그리고, 카메라를 따라 화면 아래에
+   * 화면 폭으로 붙는다. 세트의 맵 그림이 화면에 들어올 때만 보인다. 크기와 내림은 설정의 parallax.frontScale, frontDrop이다.
+   */
+  front?: string;
 }
 
 export const PARALLAX_SETS: readonly ParallaxSet[] = [
@@ -36,5 +41,7 @@ export const PARALLAX_SETS: readonly ParallaxSet[] = [
       { file: 'gi-village-far-2', slot: 2 },
       { file: 'gi-village-far-3', slot: 3 },
     ],
+    // 2026-12-16 연출 담당이 준 화면 아래의 풀숲 실루엣
+    front: 'gi-village-front',
   },
 ];

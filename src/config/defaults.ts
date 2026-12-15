@@ -524,6 +524,10 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     far3Y: number;
     anchorX: number;
     anchorY: number;
+    /** 맨 앞 층(토리와 모든 것보다 앞, 화면 아래에 붙는다)을 보일지, 크기(화면 폭에 맞춘 크기의 배수), 아래로 내리는 몫(화면 높이의 비율) */
+    front: boolean;
+    frontScale: number;
+    frontDrop: number;
   };
   sound: {
     enabled: boolean;
@@ -1342,6 +1346,10 @@ export const DEFAULTS: GameConfig = {
     // 가로는 가운데(연출 담당 결정), 세로는 마을의 평평한 길에 섰을 때의 화면 가운데다.
     anchorX: 0.5,
     anchorY: 0.65,
+    // 2026-12-16 연출 담당: #1~#2 마을의 맨 앞 층. 화면 폭에 맞춰 화면 아래에 붙인다. 크기와 내림은 자리값이다
+    front: true,
+    frontScale: 1,
+    frontDrop: 0,
   },
   // 효과음(PLAN 10절 "12월 9일~14일", 3.1). 사건마다 낼 소리는 src/audio/cues.ts가, 소리 하나하나의 재료와 크기는 src/audio/sounds.ts가 정한다.
   // 여기의 크기는 묶음마다 곱하는 배율이고 모두 자리값이다. 팀이 배포된 주소에서 들어 보고 맞춘다.
@@ -1926,6 +1934,9 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'parallax.far3Y': { label: '가까운 층 세로 따라감', min: 0, max: 1, step: 0.05 },
   'parallax.anchorX': { label: '구도 맞는 가로 자리 (비율)', min: 0, max: 1, step: 0.05 },
   'parallax.anchorY': { label: '구도 맞는 세로 자리 (비율)', min: 0, max: 1, step: 0.05 },
+  'parallax.front': { label: '맨 앞 층 보이기' },
+  'parallax.frontScale': { label: '맨 앞 층 크기 (배)', min: 0.5, max: 2, step: 0.05 },
+  'parallax.frontDrop': { label: '맨 앞 층 내리기 (화면 높이 비율)', min: -0.3, max: 0.5, step: 0.01 },
   'view.pixelSize': { label: '도트 칸 크기 (px, 0은 끔)', min: 0, max: 12, step: 1 },
   'sound.enabled': { label: '소리 켜기' },
   'sound.volume': { label: '전체 소리 크기', min: 0, max: 1, step: 0.05 },
