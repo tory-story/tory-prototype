@@ -29,7 +29,7 @@ const EDGE_SLACK = 0.1;
  * 판의 양 끝에서 lift.callReach 안)에 토리가 서면 그쪽으로 온다. 끝에 닿은 채 토리가 위에 남아 있으면 다시 떠나지 않고, 내렸다가 다시 올라서야 떠난다.
  * 부른 리프트가 승강장에 선 토리 밑으로 와서 멈추면 그때 올라선 것으로 쳐서 곧 떠난다. 가는 동안 토리가 뛰어내려도 끝까지 간다.
  *
- * 결투에 묶인 리프트(LiftData.duel, #8)는 결투가 시작되면 위 끝으로 올라가 싸우는 동안 그 자리에 붙들린다. 올라가는 동안은 판이 단단하지 않아
+ * 결투에 묶인 리프트(LiftData.duel, #8)는 결투가 시작되면 위로(LiftData.heldAt, 없으면 위 끝) 올라가 싸우는 동안 그 자리에 붙들린다. 올라가는 동안은 판이 단단하지 않아
  * 토리가 올라타 싸움을 빠져나가지 못한다. 이기면 아래 끝으로 내려오고, 그 밑에 서 있던 토리는 내렸다가 다시 올라서야 태워 간다.
  */
 export class Lift {
@@ -114,7 +114,7 @@ export class Lift {
     const held = this.hold();
     if (held) {
       this.wait = null;
-      if (this.target !== null || this.at !== 'high') this.target = 'high';
+      if (this.target !== null || this.at !== 'high' || this.y !== this.parkedAt) this.target = 'high';
     } else if (this.target === null && !still) {
       if (boarded) this.wait = lift.departSeconds;
       if (!riding) this.wait = null;
@@ -131,7 +131,7 @@ export class Lift {
     }
     if (this.target === null) return;
 
-    const goal = this.data[this.target];
+    const goal = held ? this.parkedAt : this.data[this.target];
     const before = this.y;
     const left = goal - this.y;
     const side = Math.sign(left);
@@ -172,6 +172,11 @@ export class Lift {
     const at = feet(tori);
     if (at > before + STAND_SLACK || at < this.y - STAND_SLACK) return;
     tori.carry(Math.min(0, this.y - at));
+  }
+
+  /** 결투가 붙드는 동안 판 윗면이 서는 y */
+  private get parkedAt(): number {
+    return this.data.heldAt ?? this.data.high;
   }
 
   /** 결투가 리프트를 붙들고 있는지 정한다. 결투가 시작되면 붙들고, 이기면 놓아 아래 끝으로 보낸다. */

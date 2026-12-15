@@ -1,12 +1,13 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
-import { initPhysics } from '../src/physics/world';
+import { cloneConfig, DEFAULTS, FIXED_DT, VIEW_HEIGHT } from '../src/config/defaults';
+import { initPhysics, toMeters } from '../src/physics/world';
 import { GI_ARENA, GI_LOOP, GI_SECTION, THORN_4 } from '../src/rooms/giSection';
 import type { Point, RoomData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
+import { duelHold } from '../src/view/camera';
 
 beforeAll(() => initPhysics());
 
@@ -717,7 +718,7 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
     expect(run.sim.keys.doors[0].closed).toBe(true);
   });
 
-  it('정해 둔 입력으로 #5의 끝에서 세로 통로와 #7을 지나 리프트로 #8의 바닥에 내려서 걸어가면 싸움이 시작되고 리프트가 받침대로 올라간다', () => {
+  it('정해 둔 입력으로 #5의 끝에서 세로 통로와 #7을 지나 리프트로 #8의 바닥에 내려서 걸어가면 싸움이 시작되고 리프트가 위로 올라간다', () => {
     const run = new Walker({ ...PATH_ONLY, spawn: { x: m(4200), y: m(719) - 0.5 } }, { ...AFTER_CUT, checkpoints: [2], talkedTo: ['scene-4-boss'] });
     climbShaft(run);
     climbWest(run);
@@ -737,14 +738,14 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
     expect(run.walk(1, 5, () => run.sim.dialogue !== null)).toBe(true);
     expect(run.sim.dialogue).toMatchObject({ talker: 'scene-8-duel', speaker: '', text: '날개는 단 하나뿐이야. 비켜!' });
     expect(fight.phase).toBe('waiting');
-    // 대사를 닫으면 싸움이 시작되고, 리프트가 받침대 높이로 올라가 붙들린다
+    // 대사를 닫으면 싸움이 시작되고, 리프트가 위로 올라가 붙들린다
     run.input.moveX = 0;
     run.nextLine();
     expect(run.sim.dialogue).toBeNull();
     run.walk(0, 0.1, () => false);
     expect(fight.phase).not.toBe('waiting');
     run.walk(0, 4, () => false);
-    expect(lift.top).toBeCloseTo(lift.data.high, 6);
+    expect(lift.top).toBeCloseTo(lift.data.heldAt!, 6);
     expect(run.sim.drainEvents()).not.toContain('down');
   });
 
@@ -761,11 +762,13 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
     run.walk(0, DEFAULTS.duel.startSeconds + 0.2, () => false);
     expect(run.sim.duels[0].phase).toBe('fighting');
     const lift = liftIn(run, data.id);
-    // 리프트 밑으로 걸어가 서 있어도 받침대 높이에 머문다(결투장 왼쪽 벽 앞이다)
+    // 리프트 밑으로 걸어가 서 있어도 위에 붙들려 꼼짝하지 않는다(결투장 왼쪽 벽 앞이다)
     expect(walkTo(run, (data.left + data.right) / 2)).toBe(true);
-    run.walk(0, 4, () => false);
-    expect(lift.top).toBeCloseTo(data.high, 6);
-    expect(lift.moving).toBe(false);
+    for (let i = 0; i < Math.round(4 / FIXED_DT); i += 1) {
+      run.walk(0, FIXED_DT, () => false);
+      expect(lift.top).toBe(data.heldAt);
+      expect(lift.moving).toBe(false);
+    }
     // 리프트 밑에서 대시 점프해도 받침대 높이에 닿지 않는다
     run.input.pressed.dash = true;
     run.input.pressed.jump = true;
@@ -781,6 +784,31 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
     expect(run.center.y).toBeGreaterThan(duel.floorY - 1);
   });
 
+  it('싸우는 동안 붙들린 리프트는 결투 화면 위로 벗어나 보이지 않는다(받침대 높이에서는 판의 아랫부분이 화면 위 끝에 걸렸다)', () => {
+    const data = liftOf('scene-8-lift');
+    const center = duelHold(duel, DEFAULTS.torso)!.standY - DEFAULTS.camera.offsetY;
+    const viewTop = center - toMeters(VIEW_HEIGHT) / 2;
+    // 화면 흔들림에도 걸리지 않게 판의 아랫면이 화면 위 끝보다 0.5m 넘게 위다
+    expect(data.heldAt! + data.thickness).toBeLessThan(viewTop - 0.5);
+  });
+
+  it('싸우던 방을 다시 만들면 리프트는 받침대 높이로 돌아오고, 다시 싸우면 또 올라가 붙들린다', () => {
+    const data = liftOf('scene-8-lift');
+    const spawn = { x: duel.startX + 0.5, y: duel.floorY - 0.5 };
+    const run = new Walker({ ...PATH_ONLY, spawn }, AFTER_CUT);
+    const fightOnce = (): void => {
+      run.closeIntro();
+      run.walk(0, 4, () => false);
+      expect(run.sim.duels[0].active).toBe(true);
+      expect(liftIn(run, data.id).top).toBe(data.heldAt);
+    };
+    fightOnce();
+    run.sim.reset();
+    expect(liftIn(run, data.id).top).toBe(data.high);
+    expect(liftIn(run, data.id).moving).toBe(false);
+    fightOnce();
+  });
+
   it('이기면 리프트가 바닥으로 내려오고 열쇠가 나온다. 열쇠를 얻고 리프트로 받침대에 올라 위층 복도의 문을 열고 #9의 입구를 지나면 저장된다', () => {
     const run = new Walker({ ...PATH_ONLY, spawn: { x: duel.startX + 0.5, y: duel.floorY - 0.5 } }, { ...AFTER_CUT, checkpoints: [2, 7] });
     run.closeIntro();
@@ -792,7 +820,13 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
     run.walk(0, FIXED_DT * 2, () => false);
     expect(fight.phase).toBe('won');
     const lift = liftIn(run, 'scene-8-lift');
-    run.walk(0, 4, () => false);
+    // 위에서 바닥까지 한 번에 내려온다: 내려오는 동안 도로 올라가지 않는다
+    let before = lift.top;
+    for (let i = 0; i < Math.round(4 / FIXED_DT); i += 1) {
+      run.walk(0, FIXED_DT, () => false);
+      expect(lift.top).toBeGreaterThanOrEqual(before);
+      before = lift.top;
+    }
     expect(lift.top).toBeCloseTo(lift.data.low, 6);
     expect(run.sim.keys.shown(run.sim.state).map(({ id }) => id)).toEqual([key.id]);
     // 열쇠 쪽으로 걸어가 닿으면 얻는다
