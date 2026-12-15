@@ -727,7 +727,8 @@ const KEY_DOORS: readonly KeyDoorData[] = [
  */
 const TRAP_2_X = -3689;
 const TRAP_2_Y = 1690;
-const TRAP_2_WIDTH = 2.85;
+// 2026-12-16 연출 담당: 덩굴 그림 한 덩이(폭 1.5m, 키 0.57m)에 맞춰 2.85m에서 줄였다
+const TRAP_2_WIDTH = 1.5;
 /**
  * 바위에 맞아 다시 서는 자리(피그마 x, PLAN 6.1). 덩굴 왼쪽 끝의 3m 앞, #2의 인물 바로 앞이라, 그대로 오른쪽으로 걸으면 키 그림이 뜨고
  * 1.1m 앞(hint.dashStopAhead)에 멈춰 섰다가 다시 걷는다. 자리값이다.

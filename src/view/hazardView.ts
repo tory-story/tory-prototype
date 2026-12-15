@@ -81,8 +81,6 @@ const BUSH = { sink: 0.03, from: 0.85, sag: 0.18, fade: 0.55 };
  * 높이만 줄이면 가는 막대처럼 눌려 보여서, 솟는 동안에는 가로세로를 같은 비율로 키운다.
  */
 const ROAD_BUSH = { backShade: 0xb3b3b3, lean: 0.12, shiver: 0.015, from: 0.3 };
-/** 바닥을 기는 덫을 덩굴 그림으로 채울 때 한 장의 폭 상한(m). 한 장이 넓으면 덩굴이 너무 높아진다(2026-12-16 연출 담당) */
-const VINE_PIECE = 1.5;
 /**
  * 숨은 덫이 들썩일 때(Trap.stirring, 2026-12-14 팀 회의). 덤불 끝이 키의 peek만큼 땅 위로 나와 jitter(m) 폭으로 hz번 떨고,
  * 흙 알갱이 grains개가 뿌리 둘레 spread(m) 안에서 hop(m)까지 튀었다 떨어진다. ease초에 걸쳐 들썩임이 붙고 가라앉는다.
@@ -564,8 +562,8 @@ export class HazardView {
     const piece = BUSH_ART[0];
     const { data } = trap;
     const number = Number(/(\d+)$/.exec(data.id)?.[1] ?? 1);
-    // 덩굴 한 장이 VINE.piece(m)를 넘지 않게 나눠 놓는다. 그래야 넓은 덫도 덩굴이 낮아 뛰어넘을 수 있어 보인다
-    const count = Math.max(1, Math.ceil(data.width / VINE_PIECE - 1e-6));
+    // 덫 하나에 덩굴 한 덩이를 덫의 폭에 맞춰 놓는다(2026-12-16 연출 담당)
+    const count = 1;
     if (look.bushes?.length !== count) {
       for (const image of look.bushes ?? []) image.destroy();
       look.bushes = Array.from({ length: count }, (_, i) => this.scene.add.image(0, 0, piece.key).setDepth(DEPTH.plant).setFlipX((i + number) % 2 === 0));
