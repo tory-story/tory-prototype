@@ -7,11 +7,11 @@ import type { Simulation } from '../sim/simulation';
 import { cratePaints, crateStackLayout, stackDamage, type StackedCrate, WOOD } from '../art/crate';
 import { ROPE_CURTAIN_PICTURE, ropeCurtainPlaces, STEM_WALL_PICTURE, stemWallPlace } from '../art/propPictures';
 import type { PropPicture } from '../art/propPictures';
-import { BUSH_WALL, bushWallLayout, type BushWallPiece, droppedCount } from './bushWall';
+import type { BushWallPiece } from './bushWall';
 import { mix, px, thorns, vine, VINE } from './hazardView';
 import { makePicture, pictureReady, showPicture } from './propPictures';
 import { PropSurface } from './propSurface';
-import { ART_PX_PER_M, artReady, BUSH_ART } from './weaponArt';
+import { artReady, VINE_COLUMN_ART } from './weaponArt';
 
 /**
  * 꼬리나 불로 부수거나 여는 것을 그린다(PLAN 5절). #1의 나무상자, #3의 나무상자 더미, #4의 갈색 가시덤불, 무기로만 여는 문 둘이다.
@@ -542,7 +542,7 @@ export class BreakableView {
    */
   private drawBushWall(wall: VineWall, fall: number): boolean {
     let look = this.bushWalls.get(wall);
-    if (!this.config.frames.wallBushArt || !artReady(this.scene, BUSH_ART)) {
+    if (!this.config.frames.wallBushArt || !artReady(this.scene, [VINE_COLUMN_ART])) {
       for (const image of look?.images ?? []) image.setVisible(false);
       return false;
     }
@@ -551,63 +551,37 @@ export class BreakableView {
       return true;
     }
     look ??= this.makeBushWall(wall);
-    const { x, y, health: full } = wall.data;
+    // 2026-12-16 연출 담당: 덤불을 쌓는 대신 세로 덩굴 한 장(VINE_COLUMN_ART)을 벽의 키에 맞춰 세운다. 맞으면 흔들리며 밝아지고,
+    // 열리면(fall 0~1) 위가 먼저 내려오며 주저앉고 흐려진다
+    const { x, y, height } = wall.data;
     const hit = wall.flash > 0 ? wall.flash / Math.max(this.config.breakable.flashSeconds, 1e-3) : 0;
     const shake = WALL.shake * hit * Math.sin(this.time * 70);
-    const gone = droppedCount(look.pieces, wall.health, full);
-    const scale = (toPx(1) / ART_PX_PER_M) * BUSH_WALL.scale;
+    const scale = toPx(height) / VINE_COLUMN_ART.height;
     const bright = Math.round(BUSH_LOOK.flash * hit) * 0x010101;
-    for (let i = 0; i < look.pieces.length; i += 1) {
-      const piece = look.pieces[i];
-      const image = look.images[i];
-      let px = x + piece.x + shake;
-      let py = y + piece.y;
-      let angle = piece.angle;
-      let alpha = 1 - fall;
-      if (piece.drop >= 0 && piece.drop < gone) {
-        if (!look.dropped.has(piece.drop)) {
-          if (look.dropped.size === 0) look.away = Math.sign(x - this.sim.toriLook().torso.x) || 1;
-          look.dropped.set(piece.drop, this.time);
-        }
-        const t = this.time - (look.dropped.get(piece.drop) ?? this.time);
-        if (t >= BUSH_LOOK.drop) {
-          image.setVisible(false);
-          continue;
-        }
-        px += look.away * BUSH_LOOK.drift * t;
-        py += 0.5 * BUSH_LOOK.gravity * t * t;
-        angle += look.away * BUSH_LOOK.spin * t;
-        alpha *= 1 - t / BUSH_LOOK.drop;
-      }
-      // 주저앉을 때는 위가 먼저 내려온다(예전 코드 그림과 같다)
-      py = y + (py - y) * (1 - fall * fall);
-      image
-        .setPosition(toPx(px), toPx(py))
-        .setRotation(angle)
-        .setScale(scale, scale * (1 - BUSH_LOOK.squash * fall))
-        .setAlpha(alpha)
-        .setVisible(true);
-      const thorn = wall.data.burnOnly === true;
-      if (thorn && fall > 0) image.setTint(BUSH_LOOK.burnt).setTintMode(Phaser.TintModes.ADD);
-      else if (bright > 0) image.setTint(bright).setTintMode(Phaser.TintModes.ADD);
-      else if (piece.back) image.setTint(BUSH_LOOK.backShade).setTintMode(Phaser.TintModes.MULTIPLY);
-      else image.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
-    }
+    const image = look.images[0];
+    image
+      .setPosition(toPx(x + shake), toPx(y))
+      .setScale(scale, scale * (1 - fall * fall) * (1 - BUSH_LOOK.squash * fall))
+      .setAlpha(1 - fall)
+      .setVisible(true);
+    if (wall.data.burnOnly === true && fall > 0) image.setTint(BUSH_LOOK.burnt).setTintMode(Phaser.TintModes.ADD);
+    else if (bright > 0) image.setTint(bright).setTintMode(Phaser.TintModes.ADD);
+    else image.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
     return true;
   }
 
-  /** 덤불 벽의 그림을 만든다. 같은 깊이에서는 만든 차례로 그려지므로, 배치의 차례(뒷줄 먼저)대로 만들어 앞줄이 앞에 온다. */
+  /** 덤불 벽의 그림(세로 덩굴 한 장)을 만든다 */
   private makeBushWall(wall: VineWall): BushWallLook {
-    const pieces = bushWallLayout(wall.data.id, wall.data.height, wall.data.burnOnly === true ? 1 : 0);
-    const images = pieces.map((piece) =>
-      this.scene.add.image(0, 0, BUSH_ART[piece.art].key).setDepth(DEPTH.wall).setFlipX(piece.flip).setVisible(false),
-    );
-    const look: BushWallLook = { pieces, images, dropped: new Map(), away: 1 };
+    const image = this.scene.add
+      .image(0, 0, VINE_COLUMN_ART.key)
+      .setOrigin(VINE_COLUMN_ART.hold.x / VINE_COLUMN_ART.width, VINE_COLUMN_ART.hold.y / VINE_COLUMN_ART.height)
+      .setDepth(DEPTH.wall)
+      .setVisible(false);
+    const look: BushWallLook = { pieces: [], images: [image], dropped: new Map(), away: 1 };
     this.bushWalls.set(wall, look);
     return look;
   }
 }
-
 /** 화면 px의 네 점으로 된 사각형을 칠한다 */
 function quad(g: Phaser.GameObjects.Graphics, [a, b, c, d]: readonly Point[]): void {
   g.fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y);

@@ -100,11 +100,17 @@ export const ROCK_FRONT_ART: ArtPiece = { key: 'traps/ledge-rock-front.png', wid
 export const ROCK_FRONT_AT = { picture: 'gi-village-1', x: 279, y: 1168, pxPerM: 100 };
 /** 바위 그림을 땅에 묻는 깊이(m). 아래 끝의 그림자가 땅에 떠 보이지 않게 한다 */
 export const ROCK_SINK = 0.03;
+/**
+ * 세로 덩굴(연출 담당, 2026-12-16). 길을 막는 덩굴 벽(#4의 가시덤불)을 덤불을 쌓는 대신 이 한 장으로 그린다. 1m가 200px이고 키 4.2m(840px)다.
+ * hold는 아래 끝의 가운데다. 벽의 키에 맞춰 늘이고 줄인다(view/breakableView.ts)
+ */
+export const VINE_COLUMN_ART: ArtPiece = { key: 'traps/vine-column.png', width: 236, height: 840, hold: { x: 118, y: 840 } };
+
 /** 바위 그림에 곱하는 색. 배경의 안개 낀 어두운 초록에 섞이게 조금 어둡고 푸르게 누른다(2026-12-16) */
 export const ROCK_TINT = 0x8a9484;
 
 /** 게임에서 쓰는 그림 전부 */
-export const ART_PIECES: readonly ArtPiece[] = [...Object.values(WEAPON_ART), ...FLAME_ART, ...BUSH_ART, ...VINE_MOVE, ROCK_ART, ROCK_FRONT_ART];
+export const ART_PIECES: readonly ArtPiece[] = [...Object.values(WEAPON_ART), ...FLAME_ART, ...BUSH_ART, ...VINE_MOVE, ROCK_ART, ROCK_FRONT_ART, VINE_COLUMN_ART];
 
 /** 그림의 파일 주소. 없으면 null이다. */
 export function artUrl(piece: ArtPiece): string | null {
