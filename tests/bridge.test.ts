@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
+import type { GameConfig } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
 import { GI_BRIDGE_GAP, GI_SECTION } from '../src/rooms/giSection';
 import type { RoomData } from '../src/rooms/rooms';
@@ -22,6 +23,13 @@ const DECK = m(GI_BRIDGE_GAP.deck);
 const PIT = (GI_SECTION.pits ?? []).find(({ id }) => id === 'scene-3-bridge-gap')!;
 /** 다리 앞에서 오른쪽으로 걸어 끊긴 자리에 이른다. 경비 몬스터와 덫은 없다 */
 const BRIDGE: RoomData = { ...GI_SECTION, guards: [], traps: [], boulders: [], spawn: { x: LEFT - 6, y: DECK - 0.6 } };
+
+/** bridge.keepGauge를 켠 설정(2026-12-15 밤 연출 담당이 기본값을 껐다) */
+const keeping = (): GameConfig => {
+  const config = cloneConfig(DEFAULTS);
+  config.bridge.keepGauge = true;
+  return config;
+};
 
 class Run {
   readonly sim: Simulation;
@@ -126,8 +134,8 @@ describe('#3 끊긴 다리: 빠지면 무너지고 회귀하거나 탈락한다'
     run.input.moveX = 0;
   };
 
-  it('꼬리 게이지가 차 있으면 장면 뒤에 불빛 하나를 쓰고 다리 앞에 다시 선다. 게이지는 찬 채로 남는다', () => {
-    const run = new Run();
+  it('꼬리 게이지가 차 있으면 장면 뒤에 불빛 하나를 쓰고 다리 앞에 다시 선다. bridge.keepGauge를 켜면 게이지는 찬 채로 남는다', () => {
+    const run = new Run({}, keeping());
     const lights = run.sim.state.lights;
     const rewinds = run.sim.state.rewinds;
     fall(run);
@@ -150,8 +158,8 @@ describe('#3 끊긴 다리: 빠지면 무너지고 회귀하거나 탈락한다'
     expect(run.sim.waking).toBe(false);
   });
 
-  it('이어서 빠져도 켜진 불빛을 다 쓸 때까지 다리 앞에서 다시 하고, 다 쓴 뒤에 빠지면 탈락한다', () => {
-    const run = new Run();
+  it('이어서 빠져도 켜진 불빛을 다 쓸 때까지 다리 앞에서 다시 하고, 다 쓴 뒤에 빠지면 탈락한다(bridge.keepGauge를 켰을 때)', () => {
+    const run = new Run({}, keeping());
     const full = run.sim.state.lights;
     for (let left = full - 1; left >= 0; left -= 1) {
       fall(run);

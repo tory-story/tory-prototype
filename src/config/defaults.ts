@@ -496,6 +496,15 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     backdropShade: number;
     pixelSize: number;
   };
+  /** 오프닝 뒤 첫 판의 연출(view/introView.ts, ui/introCaption.ts) */
+  intro: {
+    enabled: boolean;
+    zoom: number;
+    zoomDistance: number;
+    captionDelay: number;
+    captionSeconds: number;
+    captionFadeSeconds: number;
+  };
   /** 패럴랙스 배경의 먼 층(config/parallax.ts, view/parallax.ts). far1이 가장 멀다. X는 가로, Y는 세로로 카메라를 따라가는 비율이다. */
   parallax: {
     enabled: boolean;
@@ -562,6 +571,12 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     fps: number;
     naruIdle: boolean;
     naruCenterX: number;
+    naruTalk: boolean;
+    naruTalkHeight: number;
+    naruTalkCenterX: number;
+    naruTalkFps: number;
+    naruTalkMinSeconds: number;
+    naruTalkMaxSeconds: number;
     weaponArt: boolean;
     bushArt: boolean;
     wallBushArt: boolean;
@@ -973,8 +988,9 @@ export const DEFAULTS: GameConfig = {
   bridge: {
     // 끄면 끊긴 자리도 보통 구덩이처럼 마지막으로 디딘 자리로 돌아가고 길의 체력이 깎인다(road.pitDamage)
     rewindOnFall: true,
-    // 다리에서 회귀할 때 꼬리 게이지를 비우지 않는다(2026-12-15 개발 담당). 다리 앞에는 게이지를 채울 것이 없어, 비우면 두 번 이어 빠졌을 때 바로 탈락한다
-    keepGauge: true,
+    // 켜면 다리에서 회귀할 때 꼬리 게이지를 비우지 않는다(2026-12-15 개발 담당이 켬). 같은 날 밤 연출 담당이 꺼서 회귀하면 게이지가 빈 채로 시작한다.
+    // 다리 앞에는 게이지를 채울 것이 없어, 꺼져 있으면 두 번 이어 빠졌을 때 바로 탈락한다
+    keepGauge: false,
     // 빠진 뒤 무너지는 장면의 길이(초). 연출 담당의 영상이 오면 영상이 끝날 때까지 기다리므로(ui/cutscene.ts) 이 값은 자리표시의 길이다
     sceneSeconds: 2.8,
     darkSeconds: 0.9, // 장면 끝에서 화면이 검게 닫히는 시간
@@ -1271,6 +1287,17 @@ export const DEFAULTS: GameConfig = {
     // 화면을 이 크기(px)의 칸으로 묶어 도트처럼 보이게 한다. 0이면 끈다. 팀이 도트와 일반 그래픽을 견주어 보게 하려는 것이다(PLAN 2.6, 11.4의 13번).
     pixelSize: 0,
   },
+  // 오프닝 뒤 첫 판의 연출(2026-12-15 연출 담당). 타이틀에서 오프닝을 본 뒤 열리는 판에만 한 번 나온다. 회귀하거나 방을 옮겨도 다시 나오지 않는다
+  intro: {
+    enabled: true, // 끄면 줌과 속말 띠 없이 바로 시작한다
+    // 처음에는 화면을 토리 쪽으로 이만큼 당겨(배) 시작하고, 오른쪽으로 갈수록 원래 화면으로 넓어진다. 카메라가 따라가는 방식은 그대로다
+    zoom: 1.6,
+    // 시작 자리에서 오른쪽으로 이만큼(m) 가면 원래 화면이 된다. 가장 멀리 간 자리로 재므로 왼쪽으로 돌아가도 다시 당겨지지 않는다. 자리값이다
+    zoomDistance: 12,
+    captionDelay: 1.6, // 판이 열린 뒤 아래 검은 띠의 속말이 뜨기까지(초). 눈을 뜨는 연출(cut.wakeAfterOpening) 뒤에 뜨게 둔 자리값이다
+    captionSeconds: 4.5, // 속말이 다 나온 뒤 머무는 시간(초)
+    captionFadeSeconds: 0.8, // 띠와 글이 나타나고 사라지는 시간(초)
+  },
   // 패럴랙스 배경(2026-12-15 연출 담당). 먼 층이 카메라를 따라가는 비율이다. 1이면 땅과 똑같이 움직이고 0이면 화면에 붙어 움직이지 않는다.
   // 2D 횡스크롤에서 흔히 쓰는 값(하늘 0~0.2, 먼 건물 0.3~0.5, 가까운 건물 0.6~0.8)에서 고른 자리값이다. 세로는 가로보다 약하게 둔다.
   parallax: {
@@ -1364,6 +1391,14 @@ export const DEFAULTS: GameConfig = {
     naruIdle: true,
     // 그림에서 몸 가운데(뒷다리와 앞다리 사이)의 x(px, 오른쪽을 보는 그림). 이 자리가 보스의 판정 상자 가운데에 온다. 그림 높이는 판정 상자의 키와 같게 맞춘다. 눈으로 맞춘 임시값이다
     naruCenterX: 390,
+    // 말을 거는 나루(#2와 #4)를 연출 담당의 그림 여덟 장(src/assets/naru/talk-*.png, 2026-12-15)으로 그린다. 끄면 예전처럼 코드로 그린 자리표시다.
+    // 꼬리를 아래에 두고 가만히 있다가, naruTalkMinSeconds~naruTalkMaxSeconds초 사이의 무작위 시간마다 한 번씩 꼬리를 들어 올렸다 내린다(연출 담당 결정)
+    naruTalk: true,
+    naruTalkHeight: 1.5, // 그림 전체의 높이(m). 머리 위의 말풍선(1.97m)에 닿지 않게 자리표시 인물(1.46m)과 비슷하게 둔 임시값이다
+    naruTalkCenterX: 430, // 그림에서 몸 가운데(뒷다리와 앞다리 사이)의 x(px, 오른쪽을 보는 그림). 인물이 선 자리에 온다. 눈으로 맞춘 임시값이다
+    naruTalkFps: 10, // 꼬리를 드는 동안 1초에 몇 장 넘기는지
+    naruTalkMinSeconds: 3,
+    naruTalkMaxSeconds: 10,
     // 기획 담당이 그린 무기 그림(2026-12-12)을 꼬리 끝과 길에 쓴다. 근접 강타 무기는 스프레이 통이고 치는 동안 노즐에서 불이 나오며,
     // 덩굴을 끊는 무기는 표창이다. 끄면 예전처럼 코드로 그린 도형이다(view/weaponArt.ts)
     weaponArt: true,
@@ -1820,6 +1855,12 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'view.interpolate': { label: '프레임 사이 부드럽게 그리기' },
   'view.backdrop': { label: '배경 그림 보이기' },
   'view.backdropShade': { label: '배경 밝기 (배)', min: 0.1, max: 1, step: 0.05 },
+  'intro.enabled': { label: '오프닝 뒤 줌과 속말 띠' },
+  'intro.zoom': { label: '첫 화면 당기기 (배)', min: 1, max: 3, step: 0.05 },
+  'intro.zoomDistance': { label: '원래 화면까지 가는 거리 (m)', min: 1, max: 60, step: 0.5 },
+  'intro.captionDelay': { label: '속말이 뜨기까지 (초)', min: 0, max: 10, step: 0.1 },
+  'intro.captionSeconds': { label: '속말이 머무는 시간 (초)', min: 0.5, max: 15, step: 0.5 },
+  'intro.captionFadeSeconds': { label: '속말 나타나고 사라짐 (초)', min: 0, max: 3, step: 0.1 },
   'parallax.enabled': { label: '먼 배경 층 보이기' },
   'parallax.far1X': { label: '가장 먼 층 가로 따라감', min: 0, max: 1, step: 0.05 },
   'parallax.far1Y': { label: '가장 먼 층 세로 따라감', min: 0, max: 1, step: 0.05 },
@@ -1876,6 +1917,12 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'frames.fps': { label: '걷기 1초에 몇 장', min: 1, max: 30, step: 1 },
   'frames.naruIdle': { label: '나루 그림 사용 (끄면 네모)' },
   'frames.naruCenterX': { label: '나루 몸 가운데 (그림 px)', min: 0, max: 537, step: 1 },
+  'frames.naruTalk': { label: '말 거는 나루 그림 사용' },
+  'frames.naruTalkHeight': { label: '말 거는 나루 높이 (m)', min: 0.5, max: 3, step: 0.05 },
+  'frames.naruTalkCenterX': { label: '말 거는 나루 몸 가운데 (px)', min: 0, max: 612, step: 1 },
+  'frames.naruTalkFps': { label: '나루 꼬리 들기 1초에 몇 장', min: 1, max: 30, step: 1 },
+  'frames.naruTalkMinSeconds': { label: '나루 꼬리 들기 간격 최소 (초)', min: 0.5, max: 30, step: 0.5 },
+  'frames.naruTalkMaxSeconds': { label: '나루 꼬리 들기 간격 최대 (초)', min: 0.5, max: 30, step: 0.5 },
   'frames.weaponArt': { label: '무기 그림 사용' },
   'frames.bushArt': { label: '보스 덫 덤불 그림 사용' },
   'frames.wallBushArt': { label: '가시덤불 덤불 그림 사용' },
@@ -1951,6 +1998,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   sceneChange: '장면 전환',
   physics: '물리',
   view: '화면',
+  intro: '오프닝 뒤 첫 화면',
   parallax: '패럴랙스 배경',
   sound: '소리',
   look: '코드로 그린 겉모습',
