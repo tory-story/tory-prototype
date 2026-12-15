@@ -23,7 +23,8 @@ const URLS = new Map(
 const textureKey = (file: string): string => `backdrop-${file}`;
 
 /** 그림은 눈금보다도 뒤에 그린다 */
-const DEPTH = -30;
+export const BACKDROP_DEPTH = -30;
+const DEPTH = BACKDROP_DEPTH;
 /** 토리 앞에 한 번 더 그리는 그림 조각(맵 끝의 검은 구조물). 토리 몸(20)보다 앞, 떨어지는 구조물(42)과 결투 게이지(48)보다 뒤다. */
 const FRONT_DEPTH = 30;
 
@@ -133,6 +134,12 @@ function drawForeground(
     .setOrigin(0, 0)
     .setDisplaySize(toPx(((u1 - u0) / sw) * width), toPx(((v1 - v0) / sh) * height))
     .setDepth(FRONT_DEPTH);
+}
+
+/** 불러온 배경 그림의 원본. 불러오지 않았으면 null이다(view/bridgeView.ts가 그림 속 다리를 지울 때 읽는다) */
+export function backdropSource(scene: Phaser.Scene, file: string): (CanvasImageSource & { width: number; height: number }) | null {
+  if (!scene.textures.exists(textureKey(file))) return null;
+  return scene.textures.get(textureKey(file)).getSourceImage() as CanvasImageSource & { width: number; height: number };
 }
 
 /** 배경 그림의 밝기(0~1)를 곱하는 회색 */

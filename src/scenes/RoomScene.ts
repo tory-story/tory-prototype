@@ -26,6 +26,9 @@ import { EventView } from '../view/eventView';
 import { HazardView } from '../view/hazardView';
 import { HintView } from '../view/hintView';
 import { SoulView } from '../view/soulView';
+import { BridgeView } from '../view/bridgeView';
+import { CUTSCENES } from '../config/cutscenes';
+import { hasCutscene, playCutscene } from '../ui/cutscene';
 import { GuardView } from '../view/guardView';
 import { PlayView } from '../view/playView';
 import { BreakableView } from '../view/breakableView';
@@ -74,6 +77,8 @@ export class RoomScene extends Phaser.Scene {
   private viewAreas: AreaData[] = [];
   /** 토리가 마지막으로 땅에 섰던 몸통 높이. 카메라를 가로로 가둘 범위를 이 높이에서 잰다(rooms/viewAreas.ts의 confineView) */
   private standY = 0;
+  /** 끊긴 다리에 빠진 자리. 카메라가 여기에 멈춘다. 빠지지 않았으면 null이다 */
+  private fallView: { x: number; y: number } | null = null;
   private darkness!: Phaser.GameObjects.Rectangle;
   /** 회귀 연출의 검은 화면과 눈꺼풀 */
   private wake!: WakeView;
@@ -89,6 +94,7 @@ export class RoomScene extends Phaser.Scene {
   private breakableView?: BreakableView;
   private hintView?: HintView;
   private soulView?: SoulView;
+  private bridgeView?: BridgeView;
   /** 도움말에 대시 키를 넣었는지 */
   private shownDash = false;
   private overlay?: TailOverlay;
@@ -230,6 +236,7 @@ export class RoomScene extends Phaser.Scene {
     this.guardView?.update(this.paused ? 0 : dt);
     this.hintView?.update(this.paused ? 0 : dt);
     this.soulView?.update(this.paused ? 0 : dt);
+    this.bridgeView?.update(view.backdropShade, this.paused ? 0 : dt);
     this.overlay?.update(this.usesRelativeCursor());
     const { torso, head } = this.sim.toriLook();
     this.updateSceneChange(this.paused ? 0 : dt, torso);
@@ -239,7 +246,9 @@ export class RoomScene extends Phaser.Scene {
     const hold = duelHold(this.sim.duel?.active ? this.sim.duel.data : null, config.torso);
     if (tori.grounded) this.standY = torso.y;
     const anchor = { x: torso.x, y: this.standY };
-    this.follow.update(dt, torso, tori.facing, config, {
+    // 끊긴 다리에 빠지면 카메라는 빠진 자리에 멈추고, 토리는 화면 아래로 떨어져 사라진다(sim/bridgeFall.ts). 회귀하면 방을 다시 그리며 풀린다
+    if (this.sim.bridgeFall.active && !this.fallView) this.fallView = { ...this.sim.bridgeFall.at };
+    this.follow.update(dt, this.fallView ?? torso, tori.facing, config, {
       grounded: tori.grounded,
       clampX: (x, half) => clampViewX(cuts, shown, torso.y, x, half),
       hold,
@@ -269,7 +278,10 @@ export class RoomScene extends Phaser.Scene {
   private playEvents(): void {
     const camera = this.cameras.main;
     const events = this.sim.drainEvents();
-    for (const name of soundsFor(events)) this.soundPlayer.play(name);
+    // 끊긴 다리의 영상이 있으면 영상의 소리를 쓰고 무너지는 소리를 내지 않는다
+    const video = events.includes('bridge-fall') && hasCutscene(CUTSCENES.bridgeFall);
+    for (const name of soundsFor(video ? events.filter((event) => event !== 'bridge-fall') : events)) this.soundPlayer.play(name);
+    if (video) this.playBridgeScene();
     for (const event of events) {
       if (event === 'cut') camera.shake(CUT_SHAKE.ms, CUT_SHAKE.intensity);
       else if (event === 'tori-hurt' || event === 'boulder-hit' || event === 'road-hurt') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
@@ -282,6 +294,17 @@ export class RoomScene extends Phaser.Scene {
       else if (event === 'rock-fall') this.startShake(this.session.config.hazard.rockStartShake);
       else if (event === 'no-room' && this.sim.missingRoom !== null) this.notifyMissing(this.sim.missingRoom);
     }
+  }
+
+  /** 끊긴 다리가 무너지는 연출 담당의 영상을 틀고, 끝날 때까지 시뮬레이션이 장면을 끝내지 않게 한다(sim/bridgeFall.ts) */
+  private playBridgeScene(): void {
+    const fall = this.sim.bridgeFall;
+    fall.held = true;
+    void playCutscene(CUTSCENES.bridgeFall).then(() => {
+      if (!fall.active) return;
+      fall.held = false;
+      fall.ended = true;
+    });
   }
 
   /**
@@ -503,6 +526,8 @@ export class RoomScene extends Phaser.Scene {
     this.breakableView?.destroy();
     this.hintView?.destroy();
     this.soulView?.destroy();
+    this.bridgeView?.destroy();
+    this.fallView = null;
     this.toriView?.destroy();
     this.overlay?.destroy();
     const { backdrop } = this.session.config.view;
@@ -519,6 +544,7 @@ export class RoomScene extends Phaser.Scene {
     this.toriView = new ToriView(this, this.sim, this.session.config);
     this.hintView = new HintView(this, this.sim, () => this.reader.moveKeys);
     this.soulView = new SoulView(this, this.sim, this.session.config);
+    this.bridgeView = backdrop ? new BridgeView(this, this.sim, this.session.config) : undefined;
     this.overlay = new TailOverlay(this, this.sim);
     this.follow.enterRoom(this.sim.roomData);
     this.viewAreas = viewAreas(this.sim.roomData);

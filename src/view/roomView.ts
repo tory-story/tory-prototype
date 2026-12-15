@@ -282,7 +282,8 @@ function drawPits(scene: Phaser.Scene, { pits, holes }: RoomData): Phaser.GameOb
     g.fillStyle(PIT_LOOK.fill, 1);
     g.fillRect(toPx(x), toPx(y), toPx(width), toPx(height));
   }
-  for (const { x, y, width, height, spikes } of pits ?? []) {
+  // 끊긴 다리(collapse)는 칠하지 않는다. 그림 속 다리를 지운 자리가 보인다(view/bridgeView.ts)
+  for (const { x, y, width, height, spikes } of (pits ?? []).filter(({ collapse }) => !collapse)) {
     // 땅 위의 가시 띠는 땅 윗면(네모의 아래 끝에서 spikeSink 위)에 가시만 세운다
     const base = spikes ? y + height - PIT_LOOK.spikeSink : y + PIT_LOOK.height;
     if (!spikes) {
