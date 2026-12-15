@@ -5,14 +5,18 @@ import type { Point } from '../rooms/rooms';
 import type { Crate, VineWall } from '../sim/breakables';
 import type { Simulation } from '../sim/simulation';
 import { cratePaints, crateStackLayout, stackDamage, type StackedCrate, WOOD } from '../art/crate';
+import { ROPE_CURTAIN_PICTURE, ropeCurtainPlaces, STEM_WALL_PICTURE, stemWallPlace } from '../art/propPictures';
+import type { PropPicture } from '../art/propPictures';
 import { BUSH_WALL, bushWallLayout, type BushWallPiece, droppedCount } from './bushWall';
 import { mix, px, thorns, vine, VINE } from './hazardView';
+import { makePicture, pictureReady, showPicture } from './propPictures';
 import { PropSurface } from './propSurface';
 import { ART_PX_PER_M, artReady, BUSH_ART } from './weaponArt';
 
 /**
- * 꼬리나 불로 부수거나 여는 것을 그린다(PLAN 5절). #1의 나무상자, #3의 나무상자 더미, #4의 갈색 가시덤불이다.
+ * 꼬리나 불로 부수거나 여는 것을 그린다(PLAN 5절). #1의 나무상자, #3의 나무상자 더미, #4의 갈색 가시덤불, 무기로만 여는 문 둘이다.
  * 나무상자는 src/art/crate.ts의 도형 목록으로 그리고(npm run props로 본다), 가시덤불은 기획 담당의 갈색 덤불 그림으로 쌓는다.
+ * #7 지붕의 줄기 벽과 #9 끝의 밧줄 발은 개발 담당이 나노바나나3로 만든 그림으로 그린다(art/propPictures.ts).
  * 부서진 조각과 무너지는 덤불은 그리는 쪽에서만 움직이는 장식이다. 방을 다시 만들면 새로 만든다.
  */
 
@@ -102,6 +106,8 @@ export class BreakableView {
   private readonly scene: Phaser.Scene;
   /** 덤불 그림으로 그리는 덩굴 벽. 처음 그릴 때 만든다 */
   private readonly bushWalls = new Map<VineWall, BushWallLook>();
+  /** 그림 파일로 그리는 문(줄기 벽은 한 장, 밧줄 발은 매듭 위와 아래 두 장). 처음 그릴 때 만든다 */
+  private readonly pictures = new Map<VineWall, Phaser.GameObjects.Image[]>();
 
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig) {
     this.scene = scene;
@@ -142,6 +148,11 @@ export class BreakableView {
       look.surface.destroy();
       this.stacks.delete(wall);
     }
+    for (const [wall, images] of this.pictures) {
+      if (walls.includes(wall)) continue;
+      for (const image of images) image.destroy();
+      this.pictures.delete(wall);
+    }
     for (const wall of walls) {
       if (!wall.closed && !this.falling.has(wall)) this.falling.set(wall, 0);
       const fall = this.falling.get(wall);
@@ -163,6 +174,8 @@ export class BreakableView {
     this.stacks.clear();
     for (const look of this.bushWalls.values()) for (const image of look.images) image.destroy();
     this.bushWalls.clear();
+    for (const images of this.pictures.values()) for (const image of images) image.destroy();
+    this.pictures.clear();
   }
 
   // ---- 나무상자 ----
@@ -311,14 +324,23 @@ export class BreakableView {
    * 독니로 무는 줄기 벽(rooms.ts의 opensWith 'hidden'). 땅에서 솟은 살진 자줏빛 줄기 넷에 숨은 무기의 분홍(weaponHidden.color) 꽃망울이 맺혀,
    * 독니의 색과 짝을 이룬다(슈퍼 메트로이드의 문 색과 무기 색처럼, 새 계획 4절 1번). 줄기는 어두운 바탕, 가운데 색, 왼쪽 위의 밝은 줄을 겹쳐
    * 둥글게 보이게 하고, 꽃망울도 테두리, 바탕, 밝은 면, 반짝임을 겹친다. 물리면 회갈색으로 시들며 위에서부터 주저앉는다.
+   * 2026-12-15 오후부터는 같은 색의 줄기 그림(art/propPictures.ts)으로 그리고, 위의 도형은 그림을 불러오지 못했을 때만 쓴다.
    */
   private drawFangGate(wall: VineWall, wither: number): void {
-    if (wither >= 1) return;
+    if (wither >= 1) {
+      this.hidePictures(wall);
+      return;
+    }
     const g = this.wall;
     const { x, y, height } = wall.data;
     const pink = this.config.weaponHidden.color;
     const hit = wall.flash > 0 ? wall.flash / Math.max(this.config.breakable.flashSeconds, 1e-3) : 0;
     const shake = WALL.shake * hit * Math.sin(this.time * 70);
+    if (pictureReady(this.scene, STEM_WALL_PICTURE)) {
+      const [image] = this.picturesOf(wall, STEM_WALL_PICTURE, 1);
+      showPicture(image, stemWallPlace(wall.data, wither, hit, shake));
+      return;
+    }
     const alpha = 1 - wither * wither;
     const dead = 0x4a4038;
     const tone = (color: number): number => mix(mix(color, dead, wither), 0xffffff, 0.45 * hit);
@@ -378,14 +400,24 @@ export class BreakableView {
    * 표창으로 끊는 밧줄 발(rooms.ts의 opensWith 'cutter'). 화면 위 밖에서 내려온 굵은 밧줄 다섯 가닥이 땅까지 늘어지고, 표창이 날아오는 높이에
    * 덩굴을 끊는 무기의 하늘색(weaponCutter.color)으로 감은 매듭이 있다. 밧줄은 꼰 무늬(어두운 빗금)와 밝은 줄로 둥글게 보이게 한다.
    * 끊기면 매듭 위는 위로 감겨 올라가고 아래는 땅으로 흘러내린다.
+   * 2026-12-15 오후부터는 하늘색 매듭이 있는 밧줄 그림(art/propPictures.ts)으로 그리고, 위의 도형은 그림을 불러오지 못했을 때만 쓴다.
+   * 그림은 매듭 띠의 가운데에서 위아래 두 장으로 잘라 놓아, 끊기면 그 자리에서 갈라진다.
    */
   private drawRopeGate(wall: VineWall, cut: number): void {
-    if (cut >= 1) return;
+    if (cut >= 1) {
+      this.hidePictures(wall);
+      return;
+    }
     const g = this.wall;
     const { x, y } = wall.data;
     const cyan = this.config.weaponCutter.color;
     const hit = wall.flash > 0 ? wall.flash / Math.max(this.config.breakable.flashSeconds, 1e-3) : 0;
     const shake = WALL.shake * hit * Math.sin(this.time * 70);
+    if (pictureReady(this.scene, ROPE_CURTAIN_PICTURE)) {
+      const images = this.picturesOf(wall, ROPE_CURTAIN_PICTURE, 2);
+      ropeCurtainPlaces(wall.data, cut, hit, shake).forEach((place, i) => showPicture(images[i], place));
+      return;
+    }
     const alpha = 1 - cut * cut;
     const tone = (color: number): number => mix(color, 0xffffff, 0.4 * hit);
     // 매듭의 높이(땅에서 m). 표창은 꼬리 끝 관절 높이(땅에서 0.3~0.6m)로 날아간다
@@ -426,6 +458,20 @@ export class BreakableView {
       g.lineBetween(left, t, right, t - toPx(0.03));
     }
     g.fillStyle(tone(mix(cyan, 0xffffff, 0.6)), 0.9).fillRect(left + toPx(0.05), top + toPx(0.05), toPx(0.18), toPx(0.03));
+  }
+
+  /** 문 하나의 그림 count장. 처음 부를 때 만든다 */
+  private picturesOf(wall: VineWall, picture: PropPicture, count: number): Phaser.GameObjects.Image[] {
+    let images = this.pictures.get(wall);
+    if (!images) {
+      images = Array.from({ length: count }, () => makePicture(this.scene, picture, DEPTH.wall));
+      this.pictures.set(wall, images);
+    }
+    return images;
+  }
+
+  private hidePictures(wall: VineWall): void {
+    for (const image of this.pictures.get(wall) ?? []) image.setVisible(false);
   }
 
   private drawWall(wall: VineWall, fall: number): void {

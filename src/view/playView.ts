@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { SCARECROW_PICTURE, scarecrowPlace } from '../art/propPictures';
 import { scarecrowPaints } from '../art/scarecrow';
 import type { GameConfig } from '../config/defaults';
 import { toPx } from '../physics/world';
@@ -6,13 +7,15 @@ import type { FriendPlay } from '../sim/friendPlay';
 import type { Simulation } from '../sim/simulation';
 import { frameKeys, placeFrame, placeStrike } from './toriFrames';
 import type { FramePlace, FrameSet } from './toriFrames';
+import { makePicture, pictureReady, showPicture } from './propPictures';
 import { PropSurface } from './propSurface';
 
 /**
  * #1의 친구 인물과 허수아비를 그린다(sim/friendPlay.ts, sim/scarecrow.ts).
  * 친구는 연출 팀원의 그림(달리기 4장, 점프 2장, 꼬리 휘두르기 3장, 손짓 2장, 기뻐하기 2장)이 올 때까지 디자인 담당이 그린 토리의 걷기와 1타 그림을
  * 주황빛으로 색을 돌려 쓴다. 토리와 같은 종류의 생물이라 토리의 그림말을 따르고(known-issues 93번), 색으로 토리와 가른다.
- * 손짓과 기뻐하기는 받은 그림이 없어 걷기 첫 장을 폴짝이고 기울여 보인다. 허수아비는 코드로 그린 도형이다(art/scarecrow.ts).
+ * 손짓과 기뻐하기는 받은 그림이 없어 걷기 첫 장을 폴짝이고 기울여 보인다. 허수아비는 개발 담당이 나노바나나3로 만든 그림이고(art/propPictures.ts),
+ * 그림을 불러오지 못했으면 코드로 그린 도형이다(art/scarecrow.ts).
  */
 
 /** 토리 그림의 색을 돌리는 각(도). 초록 몸이 주황빛 갈색이 되고 하늘색 돌기는 연두가 된다. */
@@ -35,7 +38,8 @@ export class PlayView {
   private readonly friend: Phaser.GameObjects.Image | null = null;
   private readonly walkKeys: string[] = [];
   private readonly strikeKeys: string[] = [];
-  private readonly scarecrows: PropSurface[];
+  /** 허수아비마다의 그림과, 그림을 불러오지 못했을 때 코드로 칠하는 캔버스. 처음 그릴 때 만든다 */
+  private readonly scarecrows: { picture: Phaser.GameObjects.Image | null; surface: PropSurface | null }[];
   private time = 0;
 
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig) {
@@ -47,7 +51,7 @@ export class PlayView {
       this.strikeKeys = recolor(scene, frameKeys('attack1'), 'attack1');
       if (this.walkKeys.length > 0) this.friend = scene.add.image(0, 0, this.walkKeys[0]).setDepth(FRIEND_DEPTH);
     }
-    this.scarecrows = sim.scarecrows.map(({ data }) => new PropSurface(scene, data.height * 2.2, SCARECROW_DEPTH));
+    this.scarecrows = sim.scarecrows.map(() => ({ picture: null, surface: null }));
   }
 
   update(dt: number): void {
@@ -56,9 +60,18 @@ export class PlayView {
     this.sim.scarecrows.forEach((scarecrow, i) => {
       const { x, y, height } = scarecrow.data;
       const pose = { x, y, height, angle: scarecrow.angle, flash: scarecrow.flash > 0 ? 1 : 0 };
+      const look = this.scarecrows[i];
+      if (pictureReady(this.scene, SCARECROW_PICTURE)) {
+        look.picture ??= makePicture(this.scene, SCARECROW_PICTURE, SCARECROW_DEPTH);
+        showPicture(look.picture, scarecrowPlace(pose));
+        look.surface?.hide();
+        return;
+      }
+      look.picture?.setVisible(false);
+      look.surface ??= new PropSurface(this.scene, height * 2.2, SCARECROW_DEPTH);
       // 흔들리는 동안은 1도 남짓마다 다시 칠한다(known-issues 92번)
       const stamp = `${Math.round(scarecrow.angle * 60)}:${pose.flash}`;
-      this.scarecrows[i].show({ x, y: y - height * 0.6 }, () => scarecrowPaints(pose), this.config.look.detail, 1, stamp);
+      look.surface.show({ x, y: y - height * 0.6 }, () => scarecrowPaints(pose), this.config.look.detail, 1, stamp);
     });
   }
 
@@ -138,7 +151,10 @@ export class PlayView {
 
   destroy(): void {
     this.friend?.destroy();
-    for (const surface of this.scarecrows) surface.destroy();
+    for (const { picture, surface } of this.scarecrows) {
+      picture?.destroy();
+      surface?.destroy();
+    }
   }
 }
 
