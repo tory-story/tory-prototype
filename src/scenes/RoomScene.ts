@@ -45,6 +45,7 @@ import { TailOverlay } from '../view/tailOverlay';
 import { ToriView } from '../view/toriView';
 import { WakeView } from '../view/wakeView';
 import { IntroZoom, introBounds } from '../view/introView';
+import { resetNaruActs } from '../view/naruTalk';
 import { IntroCaption } from '../ui/introCaption';
 import { EntranceView } from '../view/entranceView';
 import type { MapSceneData } from './MapScene';
@@ -159,6 +160,8 @@ export class RoomScene extends Phaser.Scene {
     if (isMuted()) this.silence();
     this.follow = new FollowCamera(this.cameras.main);
     this.cameras.main.setZoom(1);
+    // 오프닝을 거쳐 새 판이 열리면 #2의 나루가 다시 걸어 들어온다(view/naruTalk.ts)
+    if (data?.fromOpening) resetNaruActs();
     this.introZoom = data?.fromOpening ? new IntroZoom(this.cameras.main, introBounds(this.sim.roomData, this.sim.tori.position)) : null;
     this.introCaption = data?.fromOpening ? new IntroCaption(document.body) : null;
     this.pixels = new PixelFilter(this.cameras.main);

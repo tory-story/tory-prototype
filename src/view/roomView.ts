@@ -171,7 +171,7 @@ export class RoomView {
     this.hostAside = this.host && !this.host.doorClosed ? 1 : 0;
     this.doors = sim.talkers.map(({ data }) => (data.door ? drawDoor(scene, data.door, look ? SILHOUETTE_DOOR : DOOR_COLORS) : null));
     const naru = sim.talkers.filter(({ data }) => drawsNaruTalk(scene, data)).map(({ data }) => data);
-    this.naruTalk = new NaruTalkView(scene, naru, DEPTH.talker);
+    this.naruTalk = new NaruTalkView(scene, sim, naru, DEPTH.talker);
     this.naruStandIn = drawTalkers(scene, naru).setVisible(false);
     this.bubble = scene.add.graphics().setDepth(DEPTH.bubble);
     this.vanishing = drawTerrain(scene, roomData.terrain.filter(({ vanishWith }) => vanishWith), look ? SILHOUETTE_SURFACE : SURFACE_COLORS, look);
@@ -225,7 +225,8 @@ export class RoomView {
     // 말을 걸 수 있으면 인물의 머리 위에 빈 말풍선을 띄운다. 글은 쓰지 않는다(PLAN 2.5).
     this.bubble.clear();
     const near = this.sim.nearTalker;
-    if (near) drawBubble(this.bubble, near);
+    // 떠나 버린 나루(view/naruTalk.ts)의 자리에는 띄우지 않는다
+    if (near && !this.naruTalk.isGone(near.id)) drawBubble(this.bubble, near);
   }
 
   /** 리프트의 판을 보간한 자리로 옮기고, 판이 움직였으면 줄을 다시 긋는다 */
