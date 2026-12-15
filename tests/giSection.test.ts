@@ -654,13 +654,15 @@ describe('기 구간(방 5)', () => {
     expect(run.sim.keys.doors[0].closed).toBe(false);
     expect(run.sim.state).toMatchObject({ room: 5, checkpoints: [2, 9], talkedTo: [boss.id, host.id] });
     expect(run.sim.checkpoint.timeline).toMatchObject({ checkpoints: [2, 9], talkedTo: [boss.id] });
-    // 둘째 줄은 무기 둘을 가져갈 수 있다는 자리표시다(2026-12-15). 지닌 무기가 없어 고르지 않고 문이 열린다
+    // 둘째 줄과 셋째 줄은 결승이라는 것과 무기를 둘만 맡긴다는 자리표시다(2026-12-15). 지닌 무기가 없어 맡기지 않고 문이 열린다
+    run.nextLine();
     run.nextLine();
     run.nextLine();
     expect(run.sim.dialogue).toBeNull();
-    // 윗단에서 결투장 바닥으로 내려서 걸어가면 보스의 대사가 뜬다. 대사를 닫으면 벽이 서고 보스전이 시작된다(묶음 하)
-    const fight = run.sim.duels.find(({ data }) => data.id === 'scene-10-boss')!;
+    // 문을 지나면 화면이 어두워지고 통로를 걸은 뒤 결투장 옆문에서 걸어 나와 보스의 대사가 뜬다(2026-12-15, sim/arenaEntrance.ts).
+    // 대사를 닫으면 벽이 서고 보스전이 시작된다(묶음 하). 옆문으로 옮길 때 방을 다시 만들므로 결투는 그 뒤에 찾는다
     expect(run.walk(1, 10, () => run.sim.dialogue !== null)).toBe(true);
+    const fight = run.sim.duels.find(({ data }) => data.id === 'scene-10-boss')!;
     expect(run.sim.dialogue).toMatchObject({ talker: 'scene-10-boss', speaker: '나루' });
     expect(run.center.x).toBeGreaterThan(STEP_EDGE);
     expect(fight.phase).toBe('waiting');

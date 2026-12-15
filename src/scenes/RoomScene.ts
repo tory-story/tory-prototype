@@ -37,6 +37,7 @@ import { SoundPlayer } from '../view/soundPlayer';
 import { TailOverlay } from '../view/tailOverlay';
 import { ToriView } from '../view/toriView';
 import { WakeView } from '../view/wakeView';
+import { EntranceView } from '../view/entranceView';
 import type { MapSceneData } from './MapScene';
 
 /** 탭을 떠났다 돌아왔을 때 다리 그림과 카메라가 한 번에 움직일 시간의 상한(초) */
@@ -76,6 +77,8 @@ export class RoomScene extends Phaser.Scene {
   private darkness!: Phaser.GameObjects.Rectangle;
   /** 회귀 연출의 검은 화면과 눈꺼풀 */
   private wake!: WakeView;
+  /** 보스전 결투장에 들어서는 통로(view/entranceView.ts) */
+  private entranceView!: EntranceView;
   private roomView?: RoomView;
   private toriView?: ToriView;
   private duelView?: DuelView;
@@ -135,6 +138,7 @@ export class RoomScene extends Phaser.Scene {
       .setDepth(DARKNESS_DEPTH)
       .setAlpha(0);
     this.wake = new WakeView(this);
+    this.entranceView = new EntranceView(this);
     this.debugDraw = new DebugDraw(this);
 
     const commands: SystemCommands = {
@@ -246,6 +250,7 @@ export class RoomScene extends Phaser.Scene {
     const camera = this.cameras.main;
     const center = { x: toPx(torso.x) - camera.scrollX, y: toPx(torso.y) - camera.scrollY };
     this.wake.update(this.sim.blackout, toPx(head.y) - camera.scrollY, center, this.sim.vignette);
+    this.entranceView.update(this.sim.entrancePassage, this.paused ? 0 : dt);
     this.pixels.update(view.pixelSize);
     this.debugDraw.draw(this.sim);
     this.panel.setFps(this.game.loop.actualFps);
@@ -350,7 +355,7 @@ export class RoomScene extends Phaser.Scene {
     const { sound } = this.session.config;
     this.eliminatedFor = this.sim.eliminatedOn === null ? null : (this.eliminatedFor ?? 0) + seconds;
     const { rumble, shake } = groundRumble(this.sim.roomData, this.sim.hazards, this.sim.tori.position, this.session.config);
-    const levels = heldLevels(rumble, sirenLevel(this.eliminatedFor, sound.sirenAt, sound.sirenSeconds));
+    const levels = heldLevels(rumble, sirenLevel(this.eliminatedFor, sound.sirenAt, sound.sirenSeconds), this.sim.crowdLevel);
     for (const name of Object.keys(levels) as SoundName[]) this.soundPlayer.hold(name, levels[name] ?? 0, seconds);
     // 땅이 울리는 동안 화면을 계속 흔든다. 흔들림이 이미 돌고 있으면 Phaser가 새 흔들림을 받지 않으므로 짧게 이어 붙인다
     const camera = this.cameras.main;

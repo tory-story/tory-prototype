@@ -587,6 +587,12 @@ const DUELS: readonly DuelData[] = [
     opponentX: m(BOSS_10_X),
     numbers: ['번호 1', '번호 3'],
     finale: true,
+    // 진행자의 문을 지나면(문 바로 오른쪽에서 결투장 왼쪽 끝까지, 윗단 위 4m에서 윗단 아래 0.6m까지. 결투장 바닥은 넣지 않는다) 장면을 끊고 결투장의 옆문으로 들어선다.
+    // 윗단에서 결투장 바닥으로 뛰어내려 들어가던 흐름을 대신한다(2026-12-15 개발 담당). 옆문은 윗단 벽 바로 오른쪽이다
+    entrance: {
+      from: { left: m(HOST_X + DOOR_AHEAD) + DOOR.width / 2 + 0.05, right: m(ARENA_LEFT), top: m(UPPER_FLOOR) - 4, bottom: m(UPPER_FLOOR) + 0.6 },
+      x: m(15317) + 0.45,
+    },
     intro: 'scene-10-boss-before',
     rally: 'scene-10-boss-phase2',
     outro: 'scene-10-boss-won',

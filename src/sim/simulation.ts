@@ -43,7 +43,8 @@ import type { Guards, GuardEvent } from './guards';
 import type { Breakables, BreakableEvent } from './breakables';
 import { MoveCues } from './moveCues';
 import type { MoveEvent } from './moveCues';
-import { choosingPicks, cycleWeapon, greetHost, pickForBoss, picksDone, reachableWeapon, swappable, takeWeapon } from './weapons';
+import { cycleWeapon, handOver, picksDone, reachableWeapon, swappable, takeWeapon } from './weapons';
+import { ArenaEntrance } from './arenaEntrance';
 import { LEARNED } from '../state/memory';
 import type { GroundWeapon } from './weapons';
 import { weaponStats } from '../config/weapons';
@@ -79,6 +80,8 @@ export type SimEvent =
   | 'weapon-taken'
   | 'weapon-swapped'
   | 'weapon-drop'
+  | 'weapon-handed'
+  | 'arena-entrance'
   | 'heavy-hit'
   | 'road-hurt'
   | DuelEvent
@@ -125,10 +128,20 @@ export class Simulation {
   /** 방을 다시 만들 때마다 1씩 커진다. 그리기 쪽은 이 값이 바뀌면 그림을 다시 만든다. */
   generation = 0;
   stepCount = 0;
-  /** 보스전이 시작되며 떨어지는 무기(stepBossDrop). 떨어지는 중이 아니면 null이다. 방을 다시 만들면 지운다. */
-  private bossDrop: { kinds: string[]; elapsed: number; x: number; floorY: number } | null = null;
-  /** 보스전에 고른 무기가 떨어져 꼬리에 붙었는지. 그 뒤로 바꾸기 키가 둘 사이를 바꾼다. 방을 다시 만들면 거짓으로 돌아간다. */
-  private bossArmed = false;
+  /**
+   * 심판 카운트가 끝나며 떨어지는 맡긴 무기(stepBossDrop). kinds와 xs는 아직 집지 않은 무기와 그 자리(발밑 가운데의 x)이고, elapsed는 떨어지기
+   * 시작한 뒤 지난 시간이다. 떨어지기 전이거나 다 집었으면 null이다. 방을 다시 만들면 지운다.
+   */
+  private bossDrop: { kinds: string[]; xs: number[]; elapsed: number; floorY: number } | null = null;
+  /** 보스전에서 떨어진 무기를 집은 것. 바꾸기 키는 이 사이를 바꾼다. 방을 다시 만들면 비운다. */
+  private bossCollected: string[] = [];
+  /** 이번 보스전에서 무기를 떨어뜨렸는지 */
+  private bossDropped = false;
+  /** 결투장에 들어서는 연출(sim/arenaEntrance.ts). 토리를 옆문으로 옮기며 방을 다시 만들 때는 그치지 않는다(arriving). */
+  private readonly entrance = new ArenaEntrance();
+  private arriving = false;
+  /** 옆문에서 걸어 나오는 동안의 입력(오른쪽으로 걷기만) */
+  private readonly walkInput = createInputState();
   /** 히트스톱으로 남은 멈춤 스텝 수. 꼬리가 상대를 맞히면 모두가 한 타의 세기와 단 무기에 따라 멈춘다(hitStop). */
   private frozen = 0;
   /**
@@ -339,6 +352,8 @@ export class Simulation {
   /** 회귀 연출이 화면에 그릴 것. 자른 뒤 어두워지고, 회귀한 뒤 깜깜한 채 있다가 눈을 꿈뻑이며 뜬다(PLAN 7.4). */
   get blackout(): Blackout {
     const { cut } = this.config;
+    // 결투장에 들어서는 것은 장면 전환이라 화면 전체가 어두워졌다 밝아진다(sim/arenaEntrance.ts)
+    if (this.entrance.active) return { darkness: this.entrance.darkness(this.config), eyes: 1, iris: 1 };
     if (this.sequence.active) {
       // 자른 뒤 화면이 토리를 가운데로 동그랗게 모이며 깜깜해진다(10절 3단계). irisSeconds가 0이면 예전처럼 화면 전체가 어두워진다
       if (cut.irisSeconds > 0) return irisBlackout(this.sequence.seconds, cut.irisSeconds);
@@ -579,6 +594,7 @@ export class Simulation {
       duel.pace = pace;
       duel.spare = spare;
     }
+    this.stepEntrance();
     this.handleTalk(input);
     this.handleSwap(input);
     this.stepDuels(input);
@@ -813,17 +829,23 @@ export class Simulation {
     }
     if (!input.pressed.interact) return;
     if (this.room.hazards.bound || this.room.hazards.holdsTori || this.room.duels.some((duel) => duel.bound || duel.holdsTori)) return;
+    if (this.entrance.active) return;
     const talker = this.nearTalker;
+    // 경기 진행자에게 말을 건 뒤에는 E로 든 무기를 건넨다. 거치대에 걸리고, 다 맡기면 진행자가 비켜서며 문이 열린다
+    if (talker && talker.data.role === 'host' && handOver(this.roomData, this.state, this.config)) {
+      this.tori.weapon = weaponStats(this.config, this.state.weapon);
+      this.events.push('weapon-handed');
+      if (picksDone(this.state, this.config)) talker.openDoor();
+      return;
+    }
     if (talker) {
       this.talk(talker, input);
       return;
     }
-    // 말을 걸 인물이 없으면 무기를 줍는다. 길의 무기는 지닌 무기에 더해 들고, 진행자 앞에 늘어놓은 무기는 보스전에 가져갈 것으로 고른다
+    // 말을 걸 인물이 없으면 길의 무기를 주워 지닌 무기에 더해 든다
     const weapon = this.nearWeapon;
     if (!weapon) return;
-    if (weapon.laid) {
-      if (pickForBoss(this.state, weapon.kind, this.config)) for (const talker of this.room.talkers) if (talker.data.role === 'host') talker.openDoor();
-    } else takeWeapon(this.state, weapon.kind);
+    takeWeapon(this.state, weapon.kind);
     this.tori.weapon = weaponStats(this.config, this.state.weapon);
     this.events.push('weapon-taken');
   }
@@ -846,11 +868,10 @@ export class Simulation {
     return this.swapOrder.length >= 2;
   }
 
-  /** 바꾸기 키로 도는 무기의 차례. 진행자 앞에 무기를 내려놓고 고르는 동안에는 지닌 것이 없어 비어 있다. */
+  /** 바꾸기 키로 도는 무기의 차례. 보스전에서는 떨어진 무기 가운데 집은 것이고, 그 밖에는 진행자에게 맡기지 않은 지닌 무기다. */
   private get swapOrder(): string[] {
-    if (choosingPicks(this.roomData, this.state, this.config)) return [];
     const boss = this.bossDuel;
-    return swappable(this.state, boss !== null && boss.active, this.bossArmed);
+    return swappable(this.state, boss !== null && boss.active, this.bossCollected);
   }
 
   /** 보스전(엔딩이 갈리는 결투). 이 방에 없거나 이미 이겼으면 null이다. */
@@ -859,35 +880,50 @@ export class Simulation {
   }
 
   /**
-   * 보스전이 시작되면(대사를 닫고 벽이 선 때) 고른 무기가 결투장 위에서 토리 앞으로 떨어진다. weapon.dropSeconds 뒤 땅에 닿으면 꼬리에 붙고,
-   * 그때부터 바꾸기 키로 둘 사이를 바꾼다. 떨어지는 동안에는 맨꼬리다. 회귀하거나 방을 다시 만들면 처음부터다.
+   * 맡긴 무기를 떨어뜨리고 집게 한다(2026-12-15 개발 담당의 "전투 시작할 때 바닥에 무기 두 개 떨어지게"). 심판 카운트가 끝나 싸움이 시작되는
+   * 순간 결투장 위에서 토리 앞 바닥으로 떨어진다(weapon.dropSeconds). 땅에 닿은 뒤 토리의 몸통이 닿으면 집는다. 처음 집은 것을 들고,
+   * 바꾸기 키는 집은 것 사이를 바꾼다. 맡긴 무기가 없으면 아무것도 떨어지지 않는다.
    */
   private stepBossDrop(): void {
     const boss = this.bossDuel;
-    if (!boss || !boss.active || this.bossArmed) return;
-    const picks = swappable(this.state, true, true);
-    if (picks.length === 0) {
-      this.bossArmed = true;
-      return;
-    }
-    if (!this.bossDrop) {
+    if (!boss || boss.phase !== 'fighting') return;
+    const { weapon } = this.config;
+    if (!this.bossDropped) {
+      this.bossDropped = true;
+      const kinds = this.state.bossPicks.filter((kind) => this.state.weaponsHeld.includes(kind));
+      if (kinds.length === 0) return;
+      // 경기장에 들고 오는 것은 맡긴 무기만이다. 떨어진 것을 집을 때까지 맨꼬리다(맡긴 것이 없으면 든 그대로다)
+      this.state.weapon = null;
+      this.tori.weapon = weaponStats(this.config, null);
       const { x } = this.tori.position;
-      const side = x < (boss.data.left + boss.data.right) / 2 ? 1 : -1;
-      this.bossDrop = { kinds: picks, elapsed: 0, x: x + side * 1.2, floorY: boss.data.floorY };
+      const toward = x < (boss.data.left + boss.data.right) / 2 ? 1 : -1;
+      const xs = kinds.map((_, i) => x + toward * (weapon.dropAhead + i * weapon.dropGap));
+      this.bossDrop = { kinds, xs, elapsed: 0, floorY: boss.data.floorY };
       this.events.push('weapon-drop');
     }
-    this.bossDrop.elapsed += FIXED_DT;
-    if (this.bossDrop.elapsed + 1e-9 < this.config.weapon.dropSeconds) return;
-    this.bossDrop = null;
-    this.bossArmed = true;
-    this.state.weapon = picks[0];
-    this.tori.weapon = weaponStats(this.config, this.state.weapon);
+    const drop = this.bossDrop;
+    if (!drop) return;
+    drop.elapsed += FIXED_DT;
+    if (drop.elapsed + 1e-9 < weapon.dropSeconds) return;
+    const center = this.tori.position;
+    if (center.y < drop.floorY - weapon.height - 0.3) return;
+    const i = drop.xs.findIndex((x) => Math.abs(x - center.x) <= weapon.range * 0.6);
+    if (i < 0) return;
+    const kind = drop.kinds[i];
+    drop.kinds.splice(i, 1);
+    drop.xs.splice(i, 1);
+    this.bossCollected = [...this.bossCollected, kind];
+    if (this.state.weapon === null) {
+      this.state.weapon = kind;
+      this.tori.weapon = weaponStats(this.config, kind);
+    }
     this.events.push('weapon-taken');
+    if (drop.kinds.length === 0) this.bossDrop = null;
   }
 
   /**
-   * 떨어지는 무기를 그릴 자리. kind마다 x(발밑 가운데)와 y(땅에서 위로 높이를 뺀 자리, m)이고, progress는 떨어진 비율(0~1)이다.
-   * 둘은 0.5m 떨어져 나란히 떨어진다. 떨어지는 중이 아니면 빈 목록이다.
+   * 보스전의 떨어지는 무기와 바닥에 놓인 무기를 그릴 자리. kind마다 x(발밑 가운데)와 y(땅에서 위로 높이를 뺀 자리, m)이고,
+   * progress는 떨어진 비율(0~1, 1이면 바닥에 놓였다)이다. 없으면 빈 목록이다.
    */
   get droppingWeapons(): { kind: string; x: number; y: number; progress: number }[] {
     const drop = this.bossDrop;
@@ -895,19 +931,54 @@ export class Simulation {
     const progress = Math.min(1, drop.elapsed / Math.max(this.config.weapon.dropSeconds, 1e-3));
     // 처음에는 느리고 끝에서 빨라지는 떨어짐(가속)이다. 6m 위에서 떨어진다
     const height = 6 * (1 - progress * progress);
-    return drop.kinds.map((kind, i) => ({ kind, x: drop.x + (i - (drop.kinds.length - 1) / 2) * 0.5, y: drop.floorY - height, progress }));
+    return drop.kinds.map((kind, i) => ({ kind, x: drop.xs[i], y: drop.floorY - height, progress }));
+  }
+
+  /**
+   * 결투장에 들어서기(sim/arenaEntrance.ts). 경기 진행자에게 다 맡기고 문을 지나 들어서기 네모(DuelData.entrance.from)에 닿으면 시작한다.
+   * 화면이 다 어두워지면 토리를 결투장의 옆문 앞으로 옮기고(맨꼬리로), 밝아지면 싸움이 시작되는 자리까지 저절로 걸어 나온다.
+   */
+  private stepEntrance(): void {
+    const boss = this.bossDuel;
+    const data = boss?.data.entrance;
+    if (!boss || !data) return;
+    if (!this.entrance.active) {
+      if (boss.phase !== 'waiting' || this.sequence.active || this.waking) return;
+      const { x, y } = this.tori.position;
+      const { left, right, top, bottom } = data.from;
+      if (x < left || x > right || y < top || y > bottom) return;
+      this.entrance.start();
+      this.events.push('arena-entrance');
+      return;
+    }
+    const arrived = this.tori.position.x >= boss.data.startX + 0.2;
+    const step = this.entrance.step(FIXED_DT, this.config, arrived);
+    if (step !== 'arrive') return;
+    this.state.weapon = null;
+    this.arriving = true;
+    // 스텝 안이므로 stepper는 비우지 않는다(known-issues 17번)
+    this.rebuildWorld({ x: data.x, y: boss.data.floorY - standDistance(this.config.torso) }, 1);
+    this.arriving = false;
+  }
+
+  /** 결투장에 들어서는 연출의 통로를 걸은 비율(0~1). 통로가 아니면 null이다. 그리기 쪽이 통로 그림을 띄운다. */
+  get entrancePassage(): number | null {
+    return this.entrance.passage(this.config);
+  }
+
+  /** 관중 소리의 크기(0~1). 결투장에 들어서는 동안 커지고, 보스전 동안 이어지며, 끝나면 그친다. */
+  get crowdLevel(): number {
+    if (this.entrance.active) return this.entrance.crowd(this.config);
+    const boss = this.bossDuel;
+    return boss && boss.active && boss.data.entrance ? this.config.entrance.crowdFight : 0;
   }
 
   /** 말을 건다. 문이 있으면 열고 첫 줄을 띄운다. 저장하지 않는다(저장은 passSavePoints가 맡는다). */
   private talk(talker: Talker, input: InputState): void {
     const { state } = this;
     if (!state.talkedTo.includes(talker.id)) state.talkedTo.push(talker.id);
-    // 경기 진행자는 무기 둘을 쓸 수 있다고 말한 뒤 지닌 무기를 내려놓게 한다. 문은 다 고른 뒤에 열린다(handleTalk)
-    if (talker.data.role === 'host') {
-      greetHost(state, this.config);
-      this.tori.weapon = weaponStats(this.config, state.weapon);
-      if (picksDone(state, this.config)) talker.openDoor();
-    } else talker.openDoor();
+    // 경기 진행자의 문은 무기를 다 맡긴 뒤에 열린다(handleTalk). 지닌 무기가 없으면 말을 건 것으로 열린다
+    if (talker.data.role !== 'host' || picksDone(state, this.config)) talker.openDoor();
     this.showLines(talker.dialogue());
     this.keptGrab = { grab: input.held.grab, pointerGrab: input.held.pointerGrab };
   }
@@ -1060,7 +1131,7 @@ export class Simulation {
    */
   private control(): 'free' | 'bound' | 'blocked' {
     const held = this.room.duels.some((duel) => duel.holdsTori) || this.room.hazards.holdsTori;
-    if (this.dialogue || this.sequence.active || this.waking || held) return 'blocked';
+    if (this.dialogue || this.sequence.active || this.waking || this.entrance.blocking || held) return 'blocked';
     return this.room.hazards.bound || this.room.duels.some((duel) => duel.bound) ? 'bound' : 'free';
   }
 
@@ -1081,6 +1152,10 @@ export class Simulation {
       this.boundInput.held.attack = input.held.attack;
       this.boundInput.pressed.attack = input.pressed.attack;
       return this.boundInput;
+    }
+    if (control === 'free' && this.entrance.phase === 'walk') {
+      this.walkInput.moveX = 1;
+      return this.walkInput;
     }
     if (control === 'free') return this.hints.halting ? { ...input, moveX: 0 } : input;
     const talking = this.dialogue !== null;
@@ -1324,7 +1399,9 @@ export class Simulation {
     this.flames = new Flames();
     this.spray = null;
     this.bossDrop = null;
-    this.bossArmed = false;
+    this.bossCollected = [];
+    this.bossDropped = false;
+    if (!this.arriving) this.entrance.stop();
     this.controller = createController(this.scheme);
     this.dialogue = null;
     this.dialogueRest = [];

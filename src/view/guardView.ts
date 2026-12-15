@@ -11,7 +11,7 @@ import type { GuardData, Point } from '../rooms/rooms';
 import type { Guard } from '../sim/guards';
 import type { Box } from '../sim/opponent';
 import type { Simulation } from '../sim/simulation';
-import { groundWeapons, laidOutWeapons } from '../sim/weapons';
+import { groundWeapons, hostOf, rackSlots } from '../sim/weapons';
 import { AutoTail } from '../tori/controllers/autoTail';
 import { HealthBars } from './healthBar';
 import { PropSurface } from './propSurface';
@@ -61,6 +61,8 @@ const IDLE_HZ = 20;
  * 무기 도형. 길이는 꼬리 끝에서 앞으로 나간 거리(무기의 reach, 최소 min)이고 width는 가장 넓은 곳의 폭이다(m).
  * 땅에 놓이면 lift만큼 떠서 bob만큼 hz로 오르내리고, 주울 수 있으면 둘레에 고리를 띄운다.
  */
+/** 경기 진행자 옆 거치대의 모습(m와 색). 높이는 토리 키(0.55m)의 두 배쯤이다. 자리값이다 */
+const RACK_LOOK = { height: 1.05, post: 0.07, margin: 0.22, wood: 0x4a3423, light: 0x7a5636, dark: 0x22170f, iron: 0x8a8a8a, glow: 0xfff1c4 };
 const WEAPON_LOOK = { min: 0.14, width: 0.12, edge: 0x14110f, edgeWidth: 0.025, lift: 0.22, bob: 0.04, hz: 0.8, ring: 0.3, groundLength: 0.4 };
 const DEPTH = { guard: 15, ground: 16, tip: 21 };
 /**
@@ -235,57 +237,111 @@ export class GuardView {
   /**
    * 땅에 놓인 무기. 꼬리 끝에 달 때와 같은 도형을 눕혀 띄우고, 주울 수 있으면 고리를 둘러 E를 누르면 된다는 것을 글 없이 알린다.
    * 회귀해서 잃은 무기(PLAN 11.10)는 흐리게(LOST_ALPHA) 그리고 떠오르내리지 않는다. 집을 수 없어 고리도 두르지 않는다.
-   * 보스전 앞에서 경기 진행자에게 내려놓은 무기도 같은 모습이고, 보스전이 시작되며 떨어지는 무기는 세운 채 위에서 떨어진다(2026-12-15).
+   * 경기 진행자 옆의 거치대와 거기 맡긴 무기, 보스전이 시작되며 위에서 떨어져 바닥에 놓이는 무기도 여기서 그린다(2026-12-15).
    */
   private drawGroundWeapons(): void {
     const { sim, config } = this;
     const near = sim.nearWeapon;
     const g = this.ground;
+    const shown = new Set<WeaponId>();
+    this.drawRack(shown);
     for (const drop of sim.droppingWeapons) {
       if (!isWeaponId(drop.kind)) continue;
       const { color } = config[weaponGroup(drop.kind)];
-      const y = drop.y - WEAPON_LOOK.lift;
-      // 떨어지는 줄에 옅은 빛줄기를 남겨 위에서 내려온 것이 보이게 한다
-      g.fillStyle(color, 0.18 * (1 - drop.progress));
-      g.fillRect(toPx(drop.x - 0.04), toPx(y - 2.5), toPx(0.08), toPx(2.5));
-      const art = this.artOf(drop.kind);
-      if (!art) {
-        drawWeapon(g, drop.kind, { x: drop.x, y: y + WEAPON_LOOK.groundLength / 2 }, { x: 0, y: -1 }, WEAPON_LOOK.groundLength, color, 1);
-        continue;
+      const landed = drop.progress >= 1;
+      const bob = landed ? WEAPON_LOOK.bob * Math.sin(this.time * WEAPON_LOOK.hz * Math.PI * 2) : 0;
+      const y = drop.y - WEAPON_LOOK.lift - bob;
+      // 떨어지는 줄에 옅은 빛줄기를 남겨 위에서 내려온 것이 보이게 하고, 놓이면 집을 수 있다는 고리를 두른다
+      if (!landed) {
+        g.fillStyle(color, 0.18 * (1 - drop.progress));
+        g.fillRect(toPx(drop.x - 0.04), toPx(y - 2.5), toPx(0.08), toPx(2.5));
+      } else {
+        const pulse = 0.5 + 0.5 * Math.sin(this.time * 4 * Math.PI);
+        g.lineStyle(toPx(0.03), color, 0.5 + 0.4 * pulse);
+        g.strokeCircle(toPx(drop.x), toPx(y), toPx(WEAPON_LOOK.ring * (1 + 0.08 * pulse)));
       }
-      let image = this.groundArt.get(drop.kind);
-      if (!image) {
-        image = this.scene.add.image(0, 0, art.key).setDepth(DEPTH.ground);
-        this.groundArt.set(drop.kind, image);
-      }
-      placeArt(image, art, { x: toPx(drop.x), y: toPx(y) }, 0, 1, { x: art.width / 2, y: art.height / 2 });
-      image.setAlpha(1);
+      this.placeWeapon(drop.kind, drop.x, y, landed ? { x: 1, y: -0.12 } : { x: 0, y: -1 }, 1, shown);
     }
-    for (const item of [...groundWeapons(sim.roomData, sim.state), ...laidOutWeapons(sim.roomData, sim.state, config)]) {
+    for (const item of groundWeapons(sim.roomData, sim.state)) {
       const { color } = config[weaponGroup(item.kind)];
       const alpha = item.lost ? LOST_ALPHA : 1;
       const bob = item.lost ? 0 : WEAPON_LOOK.bob * Math.sin(this.time * WEAPON_LOOK.hz * Math.PI * 2);
       const y = item.y - WEAPON_LOOK.lift - bob;
-      const half = WEAPON_LOOK.groundLength / 2;
-      const from = { x: item.x - half, y: y + 0.05 };
       if (near && near.kind === item.kind) {
         const pulse = 0.5 + 0.5 * Math.sin(this.time * 4 * Math.PI);
         g.lineStyle(toPx(0.03), color, 0.5 + 0.4 * pulse);
         g.strokeCircle(toPx(item.x), toPx(y), toPx(WEAPON_LOOK.ring * (1 + 0.08 * pulse)));
       }
-      const art = this.artOf(item.kind);
-      if (!art) {
-        drawWeapon(g, item.kind, from, { x: 1, y: -0.12 }, WEAPON_LOOK.groundLength, color, alpha);
-        continue;
+      this.placeWeapon(item.kind, item.x, y, { x: 1, y: -0.12 }, alpha, shown);
+    }
+    for (const [kind, image] of this.groundArt) if (!shown.has(kind)) image.setVisible(false);
+  }
+
+  /** 무기 하나를 (x, y)(m, 그림의 가운데)에 그린다. 그림이 있으면 세워 띄우고, 없으면 direction 쪽으로 도형을 그린다. */
+  private placeWeapon(kind: WeaponId, x: number, y: number, direction: Point, alpha: number, shown: Set<WeaponId>): void {
+    const { color } = this.config[weaponGroup(kind)];
+    const art = this.artOf(kind);
+    if (!art || shown.has(kind)) {
+      const half = WEAPON_LOOK.groundLength / 2;
+      drawWeapon(this.ground, kind, { x: x - direction.x * half, y: y - direction.y * half }, direction, WEAPON_LOOK.groundLength, color, alpha);
+      return;
+    }
+    let image = this.groundArt.get(kind);
+    if (!image) {
+      image = this.scene.add.image(0, 0, art.key).setDepth(DEPTH.ground);
+      this.groundArt.set(kind, image);
+    }
+    placeArt(image, art, { x: toPx(x), y: toPx(y) }, 0, 1, { x: art.width / 2, y: art.height / 2 });
+    image.setAlpha(alpha).setVisible(true);
+    shown.add(kind);
+  }
+
+  /**
+   * 경기 진행자 옆의 무기 거치대(2026-12-15). 나무 받침에 칸마다 고리가 달려 있고, 맡긴 무기는 고리에 세워 걸린다. 빈칸 수가
+   * 맡길 수 있는 수(둘까지)를 글 없이 알린다. 진행자에게 말을 건 뒤 아직 맡기는 중이면 빈칸의 고리가 깜빡인다. 연출 담당의 그림이 오면 바꾼다.
+   */
+  private drawRack(shown: Set<WeaponId>): void {
+    const { sim, config } = this;
+    const host = hostOf(sim.roomData);
+    const slots = rackSlots(sim.roomData, sim.state, config);
+    if (!host || slots.length === 0 || sim.bossDuel === null) return;
+    const g = this.ground;
+    const left = slots[0].x - RACK_LOOK.margin;
+    const right = slots[slots.length - 1].x + RACK_LOOK.margin;
+    const top = host.y - RACK_LOOK.height;
+    const waiting = sim.state.talkedTo.includes(host.id) && slots.some(({ kind }) => kind === null) && sim.state.weapon !== null;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 4 * Math.PI);
+    // 기둥 둘과 가로대, 다리. 어두운 나무에 위쪽만 밝게 칠해 둥근 나무로 읽히게 한다
+    const post = (x: number): void => {
+      g.fillStyle(RACK_LOOK.wood, 1);
+      g.fillRect(toPx(x - RACK_LOOK.post / 2), toPx(top), toPx(RACK_LOOK.post), toPx(RACK_LOOK.height));
+      g.fillStyle(RACK_LOOK.light, 1);
+      g.fillRect(toPx(x - RACK_LOOK.post / 2), toPx(top), toPx(RACK_LOOK.post * 0.35), toPx(RACK_LOOK.height));
+      g.fillStyle(RACK_LOOK.dark, 1);
+      g.fillRect(toPx(x - RACK_LOOK.post / 2 - 0.05), toPx(host.y - 0.05), toPx(RACK_LOOK.post + 0.1), toPx(0.05));
+    };
+    post(left);
+    post(right);
+    const bar = (y: number, thick: number): void => {
+      g.fillStyle(RACK_LOOK.wood, 1);
+      g.fillRect(toPx(left - 0.04), toPx(y), toPx(right - left + 0.08), toPx(thick));
+      g.fillStyle(RACK_LOOK.light, 1);
+      g.fillRect(toPx(left - 0.04), toPx(y), toPx(right - left + 0.08), toPx(thick * 0.35));
+    };
+    bar(top, 0.07);
+    bar(host.y - 0.32, 0.05);
+    for (const slot of slots) {
+      // 고리: 가로대에서 내려온 쇠고리
+      const hookY = top + 0.07;
+      const glow = slot.kind === null && waiting ? 0.45 + 0.5 * pulse : 0;
+      g.lineStyle(toPx(0.025), RACK_LOOK.iron, 1);
+      g.strokeCircle(toPx(slot.x), toPx(hookY + 0.07), toPx(0.06));
+      if (glow > 0) {
+        g.lineStyle(toPx(0.03), RACK_LOOK.glow, glow);
+        g.strokeCircle(toPx(slot.x), toPx(hookY + 0.07), toPx(0.1));
       }
-      // 그림은 세워서 고리 가운데에 띄운다
-      let image = this.groundArt.get(item.kind);
-      if (!image) {
-        image = this.scene.add.image(0, 0, art.key).setDepth(DEPTH.ground);
-        this.groundArt.set(item.kind, image);
-      }
-      placeArt(image, art, { x: toPx(item.x), y: toPx(y) }, 0, 1, { x: art.width / 2, y: art.height / 2 });
-      image.setAlpha(alpha);
+      if (slot.kind === null || !isWeaponId(slot.kind)) continue;
+      this.placeWeapon(slot.kind, slot.x, hookY + 0.32, { x: 0, y: 1 }, 1, shown);
     }
   }
 

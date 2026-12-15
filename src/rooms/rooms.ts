@@ -202,6 +202,11 @@ export interface DuelData extends Appearance {
    * 방 5의 보스전과 12월 2일 체험판(방 4)의 결투 1이다. 아니면 지는 것은 배드엔딩 자리표시 글 뒤에 처음부터다.
    */
   finale?: true;
+  /**
+   * 결투장에 들어서는 연출(sim/arenaEntrance.ts, 2026-12-15). 토리의 몸통 중심이 from 네모에 들어서면 화면이 어두워지고 통로를 걷는 연출 뒤
+   * 결투장 바닥의 x(옆문)에서 밝아지며 걸어 나온다. 경기 진행자에게 무기를 다 맡겨야 문이 열려 이 네모에 닿는다.
+   */
+  entrance?: { from: { left: number; right: number; top: number; bottom: number }; x: number };
   /** 결투장에 들어서면 싸움이 시작되기 전에 띄우는 대사(config/dialogue.ts). 닫으면 싸움이 시작된다. */
   intro?: DialogueKey;
   /** 이기면 엔딩의 선택지가 뜨기 전에 띄우는 대사 */

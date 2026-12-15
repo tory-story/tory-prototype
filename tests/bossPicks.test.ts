@@ -2,23 +2,25 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
-import { hostOf, laidOutWeapons } from '../src/sim/weapons';
+import { hostOf, rackSlots } from '../src/sim/weapons';
 import { Duelist } from './duelist';
 import { ARRIVED, AT_10, BOSS, fighting, pilot } from './bossRun';
 
 beforeAll(() => initPhysics());
 
 /**
- * 보스전에 가져갈 무기 고르기(2026-12-15 팀 회의, 새 계획 8.2의 #10). 경기 진행자에게 말을 걸면 지닌 무기를 윗단에 내려놓고,
- * 둘을 E로 골라 집으면 문이 열린다. 보스전이 시작되면 고른 둘이 위에서 떨어져 꼬리에 붙고, 바꾸기 키로 둘 사이를 바꾼다.
+ * 보스전 접수와 들어서기(2026-12-15 개발 담당, 새 계획 8.2의 #10). 경기 진행자에게 말을 건 뒤 든 무기를 E로 건네면 옆 거치대에 걸린다.
+ * 다 맡기면 문이 열리고, 문을 지나면 화면이 어두워져 통로를 걷고 결투장의 옆문에서 걸어 나온다. 심판 카운트가 끝나면 맡긴 무기가
+ * 위에서 토리 앞 바닥에 떨어지고, 토리가 닿으면 집는다. 바꾸기 키는 집은 것 사이를 바꾼다.
  */
 const HOST = hostOf(GI_SECTION)!;
 const ALL = ['hidden', 'heavy', 'cutter'];
+const { entrance } = DEFAULTS;
 /** #10 입구에 온 상태에서 진행자에게 아직 말을 걸지 않았다 */
 const BEFORE_HOST = { ...ARRIVED, talkedTo: ['scene-4-boss'], weaponsHeld: ALL, weapon: 'cutter' };
 
 function atHost(held = ALL): Duelist {
-  const run = new Duelist('B', { ...GI_SECTION, spawn: { x: HOST.x - 0.6, y: HOST.y - 0.5 } }, {}, { ...BEFORE_HOST, weaponsHeld: held });
+  const run = new Duelist('B', { ...GI_SECTION, spawn: { x: HOST.x - 0.6, y: HOST.y - 0.5 } }, {}, { ...BEFORE_HOST, weaponsHeld: held, weapon: held.at(-1) ?? null });
   run.seconds(0.3);
   return run;
 }
@@ -30,55 +32,126 @@ function greet(run: Duelist): Duelist {
   return run.closeLines();
 }
 
-/** 내려놓은 무기 앞으로 옮겨 E로 집는다 */
-function pick(run: Duelist, kind: string): void {
-  const item = laidOutWeapons(run.sim.roomData, run.sim.state, DEFAULTS).find((each) => each.kind === kind);
-  if (!item) throw new Error(`${kind}가 놓여 있지 않다`);
-  run.sim.enterRoom(run.sim.roomData, { x: item.x, y: item.y - 0.5 });
-  run.seconds(0.3);
-  expect(run.sim.nearWeapon?.kind).toBe(kind);
+const doorClosed = (run: Duelist): boolean => run.sim.talkers.find(({ id }) => id === HOST.id)!.doorClosed;
+const hung = (run: Duelist): (string | null)[] => rackSlots(run.sim.roomData, run.sim.state, DEFAULTS).map(({ kind }) => kind);
+
+describe('보스전 접수: 진행자에게 무기 맡기기', () => {
+  it('말을 건 뒤 E로 든 무기를 건네면 거치대에 걸리고, 남은 무기를 들며, 둘을 맡겨야 문이 열린다', () => {
+    const run = greet(atHost());
+    // 말만 걸어서는 아무것도 맡기지 않는다. 거치대는 빈칸 둘이다
+    expect(run.sim.state.weapon).toBe('cutter');
+    expect(hung(run)).toEqual([null, null]);
+    expect(doorClosed(run)).toBe(true);
+    run.pressE();
+    expect(run.sim.dialogue).toBeNull();
+    expect(hung(run)).toEqual(['cutter', null]);
+    expect(run.events).toContain('weapon-handed');
+    // 맡기지 않은 것 가운데 첫 것을 들고, 바꾸기 키로 맡기지 않은 둘 사이를 바꾼다
+    expect(run.sim.state.weapon).toBe('hidden');
+    expect(run.sim.tori.weapon.id).toBe('hidden');
+    expect(doorClosed(run)).toBe(true);
+    run.input.pressed.swap = true;
+    run.seconds(0.05);
+    expect(run.sim.state.weapon).toBe('heavy');
+    run.input.pressed.swap = true;
+    run.seconds(0.05);
+    expect(run.sim.state.weapon).toBe('hidden');
+    run.input.pressed.swap = true;
+    run.seconds(0.05);
+    run.pressE();
+    expect(hung(run)).toEqual(['cutter', 'heavy']);
+    expect(run.sim.state.weapon).toBe('hidden');
+    expect(doorClosed(run)).toBe(false);
+    // 다 맡긴 뒤의 E는 다시 말을 건다
+    run.pressE();
+    expect(run.sim.dialogue).not.toBeNull();
+    expect(hung(run)).toEqual(['cutter', 'heavy']);
+  });
+
+  it('지닌 무기가 하나면 그것을 맡기면 문이 열리고, 하나도 없으면 말을 건 것으로 열린다', () => {
+    const one = greet(atHost(['hidden']));
+    expect(doorClosed(one)).toBe(true);
+    one.pressE();
+    expect(hung(one)).toEqual(['hidden', null]);
+    expect(one.sim.state.weapon).toBeNull();
+    expect(doorClosed(one)).toBe(false);
+    const none = greet(atHost([]));
+    expect(doorClosed(none)).toBe(false);
+  });
+
+  it('말을 걸기 전에는 E가 무기를 건네지 않고 말을 건다', () => {
+    const run = atHost();
+    run.pressE();
+    expect(run.sim.dialogue).not.toBeNull();
+    expect(hung(run)).toEqual([null, null]);
+  });
+});
+
+/** 다 맡기고 문 너머 윗단에 선다 */
+function pastDoor(): Duelist {
+  const run = greet(atHost());
   run.pressE();
+  run.input.pressed.swap = true;
+  run.seconds(0.05);
+  run.pressE();
+  expect(doorClosed(run)).toBe(false);
+  run.input.moveX = 1;
+  run.until(() => run.sim.blackout.darkness > 0, 4);
+  run.input.moveX = 0;
+  return run;
 }
 
-describe('보스전에 가져갈 무기 고르기', () => {
-  it('진행자에게 말을 걸면 지닌 셋을 내려놓아 맨꼬리가 되고, 둘을 고를 때까지 문이 닫혀 있다', () => {
-    const run = greet(atHost());
+describe('보스전 들어서기', () => {
+  it('문을 지나면 어두워지고 통로를 걸은 뒤 결투장 옆문에서 맨꼬리로 걸어 나와, 싸움이 시작되는 자리를 넘어 보스의 대사가 뜬다', () => {
+    const run = pastDoor();
+    expect(run.events).toContain('arena-entrance');
+    const data = BOSS.entrance!;
+    // 어두워지는 동안과 통로에서는 조작이 듣지 않는다
+    run.until(() => run.sim.entrancePassage !== null, entrance.fadeOutSeconds + 0.1);
+    expect(run.sim.blackout.darkness).toBeCloseTo(1, 5);
+    expect(run.center.x).toBeCloseTo(data.x, 0);
+    expect(run.center.y).toBeGreaterThan(BOSS.floorY - 1);
     expect(run.sim.state.weapon).toBeNull();
-    expect(run.sim.tori.weapon.id).toBeNull();
-    expect(laidOutWeapons(run.sim.roomData, run.sim.state, DEFAULTS).map(({ kind }) => kind)).toEqual(ALL);
-    const door = run.sim.talkers.find(({ id }) => id === HOST.id)!;
-    expect(door.doorClosed).toBe(true);
-    // 내려놓은 동안에는 바꾸기 키가 듣지 않고 키 그림도 뜨지 않는다
-    expect(run.sim.canSwap).toBe(false);
-    run.input.pressed.swap = true;
-    run.seconds(0.1);
-    expect(run.sim.state.weapon).toBeNull();
-    pick(run, 'heavy');
-    expect(run.sim.state.bossPicks).toEqual(['heavy']);
-    expect(run.sim.talkers.find(({ id }) => id === HOST.id)!.doorClosed).toBe(true);
-    pick(run, 'cutter');
-    expect(run.sim.state.bossPicks).toEqual(['heavy', 'cutter']);
-    expect(run.sim.talkers.find(({ id }) => id === HOST.id)!.doorClosed).toBe(false);
-    // 다 고르면 늘어놓은 무기가 사라진다
-    expect(laidOutWeapons(run.sim.roomData, run.sim.state, DEFAULTS)).toEqual([]);
+    expect(run.sim.crowdLevel).toBeGreaterThan(0);
+    const x = run.center.x;
+    run.input.moveX = -1;
+    run.seconds(entrance.passageSeconds / 2);
+    run.input.moveX = 0;
+    expect(run.center.x).toBeCloseTo(x, 1);
+    expect(run.duel.phase).toBe('waiting');
+    // 밝아진 뒤 저절로 걸어 나와 보스의 대사가 뜬다
+    run.until(() => run.sim.dialogue !== null, entrance.passageSeconds + entrance.fadeInSeconds + entrance.walkSeconds + 1);
+    expect(run.sim.dialogue).not.toBeNull();
+    expect(run.sim.blackout.darkness).toBe(0);
+    expect(run.center.x).toBeGreaterThan(BOSS.startX);
   });
 
-  it('지닌 무기가 둘 이하이면 고르지 않고 모두 가져가며 문이 바로 열린다', () => {
-    const run = greet(atHost(['hidden', 'cutter']));
-    expect(run.sim.state.bossPicks).toEqual(['hidden', 'cutter']);
-    expect(run.sim.talkers.find(({ id }) => id === HOST.id)!.doorClosed).toBe(false);
-  });
-
-  it('보스전이 시작되면 고른 둘이 떨어져 붙고, 바꾸기 키로 둘 사이만 바꾼다', () => {
-    const room = { ...GI_SECTION, duels: [BOSS], spawn: { x: BOSS.startX + 0.5, y: BOSS.floorY - 0.5 } };
-    const run = new Duelist('B', room, {}, { ...ARRIVED, weaponsHeld: ALL, weapon: null, bossPicks: ['hidden', 'heavy'] });
-    run.seconds(DEFAULTS.duel.startSeconds / 2);
-    run.closeIntro().until(() => run.duel.phase === 'fighting', DEFAULTS.duel.startSeconds + 1);
-    // 떨어지는 동안은 맨꼬리이고 바꿀 수 없다
-    expect(run.sim.droppingWeapons.length + (run.sim.state.weapon === null ? 0 : 1)).toBeGreaterThan(0);
-    run.until(() => run.sim.state.weapon !== null, DEFAULTS.weapon.dropSeconds + 2);
-    expect(run.sim.state.weapon).toBe('hidden');
+  it('카운트가 끝나면 맡긴 둘이 토리 앞 바닥에 떨어지고, 닿으면 집으며, 바꾸기 키는 집은 것 사이를 바꾼다', () => {
+    const run = pastDoor();
+    run.until(() => run.sim.dialogue !== null, 10);
+    run.closeLines();
+    run.until(() => run.duel.phase === 'fighting', DEFAULTS.duel.startSeconds + 1);
+    expect(run.duel.phase).toBe('fighting');
+    run.seconds(FIXED_DT * 2);
     expect(run.events).toContain('weapon-drop');
+    const drops = run.sim.droppingWeapons;
+    expect(drops.map(({ kind }) => kind)).toEqual(['cutter', 'heavy']);
+    // 결투장 가운데 쪽(오른쪽), 토리 앞에 떨어진다
+    expect(drops[0].x).toBeGreaterThan(run.center.x + 0.5);
+    expect(drops[1].x).toBeGreaterThan(drops[0].x);
+    expect(run.sim.state.weapon).toBeNull();
+    // 바닥에 닿기 전에는 집지 못한다
+    run.seconds(DEFAULTS.weapon.dropSeconds / 2);
+    expect(run.sim.droppingWeapons).toHaveLength(2);
+    run.seconds(DEFAULTS.weapon.dropSeconds);
+    expect(run.sim.droppingWeapons.every(({ progress }) => progress === 1)).toBe(true);
+    expect(run.sim.canSwap).toBe(false);
+    run.input.moveX = 1;
+    run.until(() => run.sim.state.weapon !== null, 3);
+    expect(run.sim.state.weapon).toBe('cutter');
+    run.until(() => run.sim.droppingWeapons.length === 0, 3);
+    run.input.moveX = 0;
+    expect(run.sim.droppingWeapons).toHaveLength(0);
     expect(run.sim.canSwap).toBe(true);
     const order: (string | null)[] = [];
     for (let i = 0; i < 3; i += 1) {
@@ -86,15 +159,20 @@ describe('보스전에 가져갈 무기 고르기', () => {
       run.seconds(0.05);
       order.push(run.sim.state.weapon);
     }
-    // 고르지 않은 덩굴을 끊는 무기는 들지 않는다
-    expect(order).toEqual(['heavy', 'hidden', 'heavy']);
+    // 맡기지 않은 숨은 무기는 들지 않는다
+    expect(order).toEqual(['heavy', 'cutter', 'heavy']);
   });
 });
 
-/** 고른 둘을 지니고 보스전을 시작해, 떨어진 무기가 붙을 때까지 기다린다 */
+/** 고른 둘을 맡기고 보스전을 시작해, 떨어진 무기를 걸어가 집는다 */
 function armed(picks: string[]): Duelist {
   const run = fighting(new Duelist('B', AT_10, {}, { ...ARRIVED, weaponsHeld: ALL, weapon: null, bossPicks: picks }));
-  run.until(() => run.sim.state.weapon !== null, DEFAULTS.weapon.dropSeconds + 1);
+  // 떨어지는 동안 달려가면 지나쳐 버리므로 바닥에 놓일 때까지 기다렸다가 걸어간다
+  run.seconds(DEFAULTS.weapon.dropSeconds + FIXED_DT * 2);
+  run.input.moveX = 1;
+  run.until(() => run.sim.droppingWeapons.length === 0 && run.sim.state.weapon !== null, DEFAULTS.weapon.dropSeconds + 3);
+  run.input.moveX = 0;
+  expect(run.sim.state.weapon).toBe(picks[0]);
   return run;
 }
 

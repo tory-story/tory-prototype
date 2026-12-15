@@ -92,12 +92,15 @@ export interface WeaponCommon {
    */
   loseMostUsed: boolean;
   /**
-   * 보스전에 가져가는 무기 수(2026-12-15 팀 회의의 "보스전에 가져올 수 있는 무기가 두 개 정도"). 경기 진행자에게 말을 걸면 지닌 무기를
-   * 윗단에 내려놓고 이만큼 골라 집는다. 지닌 무기가 이 수 이하이면 고르지 않고 모두 가져간다. 자리값이다.
+   * 보스전에 가져가는 무기 수(2026-12-15 팀 회의의 "보스전에 가져올 수 있는 무기가 두 개 정도"). 경기 진행자 옆 거치대의 칸 수이고,
+   * 이만큼 맡기면 결투장 문이 열린다. 지닌 무기가 이 수보다 적으면 지닌 것을 다 맡기면 열린다. 자리값이다.
    */
   bossPicks: number;
-  /** 초. 보스전이 시작되면 고른 무기가 결투장 위에서 토리 앞으로 떨어지는 데 걸리는 시간. 땅에 닿으면 꼬리에 붙는다. 자리값이다. */
+  /** 초. 심판 카운트가 끝나면 맡긴 무기가 결투장 위에서 토리 앞 바닥으로 떨어지는 데 걸리는 시간. 자리값이다. */
   dropSeconds: number;
+  /** m. 떨어진 무기 가운데 가까운 것이 토리 몸통 중심에서 앞으로 이만큼 떨어진 바닥에 떨어진다. 둘째는 dropGap만큼 더 앞이다. 자리값이다. */
+  dropAhead: number;
+  dropGap: number;
 }
 
 /**
@@ -197,6 +200,8 @@ export const WEAPON_DEFAULTS: WeaponGroups = {
     loseMostUsed: true,
     bossPicks: 2,
     dropSeconds: 0.7,
+    dropAhead: 1,
+    dropGap: 0.7,
   },
   // 정리의 말 "첫 전투에서 사용할 수 있는 숨은 강한 무기". 돌진을 피해 굳은 상대를 칠 때 가장 세다.
   // 2026-12-10 정리의 이름표는 "이빨에 끼울 수 있는 독침, 독사의 송곳니"이고, 사용자가 물어서 치는 것으로 정했다. 꼬리 끝에 달지 않고
@@ -335,6 +340,8 @@ export const WEAPON_META: Record<string, ParamMeta> = {
   'weapon.loseMostUsed': { label: '회귀하면 많이 쓴 무기 잃기' },
   'weapon.bossPicks': { label: '보스전에 가져가는 무기 수', min: 1, max: 3, step: 1 },
   'weapon.dropSeconds': { label: '보스전 무기 떨어지는 시간 (초)', min: 0.1, max: 3, step: 0.05 },
+  'weapon.dropAhead': { label: '보스전 무기 떨어지는 거리 (m)', min: 0.3, max: 4, step: 0.05 },
+  'weapon.dropGap': { label: '보스전 두 무기 사이 (m)', min: 0.2, max: 2, step: 0.05 },
   ...prefixed('weaponHidden', PARAMS_META),
   ...prefixed('weaponHeavy', PARAMS_META),
   ...prefixed('weaponHeavy', FLAME_META),

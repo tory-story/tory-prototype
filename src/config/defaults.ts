@@ -462,6 +462,16 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     airTopMargin: number;
     airBottomMargin: number;
   };
+  /** 보스전 결투장에 들어서는 연출(sim/arenaEntrance.ts). 시간은 초이고, 관중 소리는 소리 설정의 크기에 곱하는 비율(0~1)이다. */
+  entrance: {
+    fadeOutSeconds: number;
+    passageSeconds: number;
+    fadeInSeconds: number;
+    walkSeconds: number;
+    crowdStart: number;
+    crowdPeak: number;
+    crowdFight: number;
+  };
   sceneChange: {
     fadeOutSeconds: number;
     fadeInSeconds: number;
@@ -1194,6 +1204,17 @@ export const DEFAULTS: GameConfig = {
     airBottomMargin: 1.0,
   },
   // 맵 사이의 장면 전환(PLAN 10절 묶음 차). 시간은 자리값이고, 그동안 게임은 멈추지 않는다.
+  // 2026-12-15 개발 담당의 "냅다 투기장에 떨어져서 전투하지 말고, 맵 이동이든 뭐든 연출 한 번 넣고". 모두 자리값이다.
+  // 연출 담당이 장면을 만들어 오면 config/arenaEntrance.ts에 파일을 적어 통로 그림 대신 튼다.
+  entrance: {
+    fadeOutSeconds: 0.5, // 진행자의 문을 지나면 이 시간 동안 어두워진다
+    passageSeconds: 2.4, // 어두운 통로를 걷는 시간. 끝의 밝은 문이 다가오고 관중 소리가 커진다
+    fadeInSeconds: 0.6, // 결투장 옆문 앞에서 밝아지는 시간
+    walkSeconds: 1.6, // 밝아진 뒤 옆문에서 걸어 나오는 시간. 싸움이 시작되는 자리를 넘으면 일찍 끝난다
+    crowdStart: 0.15, // 통로에 들어설 때 관중 소리
+    crowdPeak: 1, // 통로 끝에서 관중 소리
+    crowdFight: 0.45, // 보스전 동안 이어지는 관중 소리
+  },
   sceneChange: {
     fadeOutSeconds: 0.2, // 끊기는 선을 넘으면 이 시간 동안 어두워진다
     fadeInSeconds: 0.3, // 카메라를 옮긴 뒤 이 시간 동안 밝아진다
@@ -1731,6 +1752,13 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'camera.holdInAir': { label: '공중에서 화면 높이 붙잡기' },
   'camera.airTopMargin': { label: '공중에서 화면 위 끝 여유 (m)', min: 0, max: 5, step: 0.1 },
   'camera.airBottomMargin': { label: '떨어질 때 화면 아래 끝 여유 (m)', min: 0, max: 1.25, step: 0.05 },
+  'entrance.fadeOutSeconds': { label: '어두워지는 시간 (초)', min: 0, max: 3, step: 0.05 },
+  'entrance.passageSeconds': { label: '통로를 걷는 시간 (초)', min: 0, max: 8, step: 0.1 },
+  'entrance.fadeInSeconds': { label: '밝아지는 시간 (초)', min: 0, max: 3, step: 0.05 },
+  'entrance.walkSeconds': { label: '옆문에서 걸어 나오는 시간 (초)', min: 0, max: 5, step: 0.1 },
+  'entrance.crowdStart': { label: '통로 처음의 관중 소리', min: 0, max: 1, step: 0.05 },
+  'entrance.crowdPeak': { label: '통로 끝의 관중 소리', min: 0, max: 1, step: 0.05 },
+  'entrance.crowdFight': { label: '보스전 동안 관중 소리', min: 0, max: 1, step: 0.05 },
   'sceneChange.fadeOutSeconds': { label: '어두워지는 시간 (초)', min: 0, max: 2, step: 0.05 },
   'sceneChange.fadeInSeconds': { label: '밝아지는 시간 (초)', min: 0, max: 2, step: 0.05 },
   'sceneChange.margin': { label: '끊기는 선 넘는 거리 (m)', min: 0, max: 1, step: 0.05 },
@@ -1858,6 +1886,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   ground: '바닥',
   props: '물건',
   camera: '카메라',
+  entrance: '보스전 들어서기',
   sceneChange: '장면 전환',
   physics: '물리',
   view: '화면',

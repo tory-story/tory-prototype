@@ -739,6 +739,26 @@ const SOUND_DEFS = {
       ],
     },
   },
+  /**
+   * 결투장의 관중(되풀이, 2026-12-15). 결투장에 들어서는 통로에서 점점 커지고 보스전 동안 낮게 이어진다(sim/arenaEntrance.ts).
+   * 웅성거림(가운데 높이의 잡음이 느리게 출렁임)과 낮은 울림, 흩뿌린 박수와 함성 조각이다. 4초 한 바퀴에 출렁임이 정수 번 들어가야
+   * 이음매가 들리지 않는다. 녹음 파일이 오면 바꾼다.
+   */
+  crowd: {
+    group: 'world',
+    volume: 0.45,
+    jitter: false,
+    synth: {
+      loop: 4,
+      layers: [
+        { wave: 'noise', attack: 0, decay: 0, gain: 1, filter: { type: 'band', freq: 700, q: 0.8 }, tremolo: { rate: 0.75, depth: 0.35 } },
+        { wave: 'noise', attack: 0, decay: 0, gain: 0.5, filter: { type: 'band', freq: 1400, q: 1.1 }, tremolo: { rate: 2.5, depth: 0.3 } },
+        { wave: 'noise', attack: 0, decay: 0, gain: 0.45, filter: { type: 'low', freq: 220, q: 0.7 }, tremolo: { rate: 0.5, depth: 0.25 } },
+        { wave: 'noise', attack: 0.002, decay: 0.03, gain: 0.18, filter: { type: 'band', freq: 2600, q: 1.6 }, grains: { count: 40, spread: 4 } },
+        { wave: 'noise', attack: 0.15, hold: 0.3, decay: 0.5, gain: 0.25, filter: { type: 'band', freq: 1000, to: 1300, q: 1.2 }, grains: { count: 3, spread: 4 } },
+      ],
+    },
+  },
 } satisfies Record<string, SoundDef>;
 
 export type SoundName = keyof typeof SOUND_DEFS;

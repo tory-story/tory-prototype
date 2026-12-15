@@ -92,6 +92,8 @@ const GRID_COLOR = 0x8b97a5;
 const GRID_ALPHA = { minor: 0.08, major: 0.2 };
 const GRID_MAJOR_EVERY = 5;
 
+/** 경기 진행자가 비켜서는 모습. seconds 동안 x(m)만큼 옆으로, up(m)만큼 위로(뒤로 물러서는 것처럼) 가고 fade만큼 어두워진다. 자리값이다 */
+const HOST_ASIDE = { seconds: 0.6, x: 0.25, up: 0.18, fade: 0.35 };
 const DEPTH = { grid: -20, decor: -15, terrain: -10, grate: -8.5, lift: -9, talker: -8, door: -6, branch: -5, box: 5, bubble: 45 };
 
 /** 지형, 물건, 대화하는 인물과 문을 그린다. 방을 다시 만들면 새로 만든다. */
@@ -101,6 +103,10 @@ export class RoomView {
   private readonly boxes: (Phaser.GameObjects.Rectangle | Phaser.GameObjects.Ellipse)[];
   /** 인물마다의 문. 문이 없는 인물은 null이다. */
   private readonly doors: (Phaser.GameObjects.Graphics | null)[];
+  /** 경기 진행자와 그 그림, 비켜선 정도(0~1) */
+  private readonly host: Simulation['talkers'][number] | null;
+  private readonly hostFigure: Phaser.GameObjects.Graphics | null;
+  private hostAside = 0;
   private readonly bubble: Phaser.GameObjects.Graphics;
   /** 결투가 시작되면 사라지는 땅(TerrainData.vanishWith). 결투 중에는 숨긴다. */
   private readonly vanishing: Phaser.GameObjects.Graphics;
@@ -135,11 +141,12 @@ export class RoomView {
       ...(look ? [] : [drawGrid(scene, roomData)]),
       drawTerrain(scene, roomData.terrain.filter(({ vanishWith }) => !vanishWith), look ? SILHOUETTE_SURFACE : SURFACE_COLORS, look),
       drawBranches(scene, roomData),
-      // #1의 친구 인물은 움직이므로 view/playView.ts가 그린다
-      drawTalkers(scene, sim.talkers.filter(({ id }) => id !== roomData.lessons?.play?.friend).map(({ data }) => data)),
+      // #1의 친구 인물은 움직이므로 view/playView.ts가 그리고, 경기 진행자는 비켜서므로 아래에서 따로 그린다
+      drawTalkers(scene, sim.talkers.filter(({ id, data }) => id !== roomData.lessons?.play?.friend && data.role !== 'host').map(({ data }) => data)),
       drawNpcs(scene, sim.npcs),
       drawDecor(scene, roomData.decor, look),
       drawPits(scene, roomData),
+      drawSideDoors(scene, roomData),
     ];
     this.boxes = sim.objects.map(({ width, height, data }, i) => {
       const color = data.look ? LOOK_COLORS[data.look] : data.grabbable ? GRABBABLE_COLOR : BOX_COLORS[i % BOX_COLORS.length];
@@ -150,6 +157,10 @@ export class RoomView {
       if (data.look === 'junk') shape.setStrokeStyle(3, 0x4f5a66);
       return shape.setDepth(DEPTH.box);
     });
+    // 경기 진행자는 무기를 다 맡기면 비켜서므로 따로 그려 옮긴다
+    this.host = sim.talkers.find(({ data }) => data.role === 'host') ?? null;
+    this.hostFigure = this.host ? drawTalkers(scene, [this.host.data]) : null;
+    this.hostAside = this.host && !this.host.doorClosed ? 1 : 0;
     this.doors = sim.talkers.map(({ data }) => (data.door ? drawDoor(scene, data.door, look ? SILHOUETTE_DOOR : DOOR_COLORS) : null));
     this.bubble = scene.add.graphics().setDepth(DEPTH.bubble);
     this.vanishing = drawTerrain(scene, roomData.terrain.filter(({ vanishWith }) => vanishWith), look ? SILHOUETTE_SURFACE : SURFACE_COLORS, look);
@@ -183,6 +194,13 @@ export class RoomView {
       this.boxes[i].setPosition(toPx(x), toPx(y)).setRotation(angle);
     });
     this.sim.talkers.forEach(({ doorClosed }, i) => this.doors[i]?.setVisible(doorClosed));
+    // 진행자는 문이 열리면 HOST_ASIDE.seconds 동안 뒤로 물러서듯 조금 올라가며 어두워진다(2026-12-15, 그림이 오면 바꾼다)
+    if (this.host && this.hostFigure) {
+      const goal = this.host.doorClosed ? 0 : 1;
+      this.hostAside = goal > this.hostAside ? Math.min(goal, this.hostAside + dt / HOST_ASIDE.seconds) : goal;
+      const t = this.hostAside * this.hostAside * (3 - 2 * this.hostAside);
+      this.hostFigure.setPosition(toPx(HOST_ASIDE.x * t), toPx(-HOST_ASIDE.up * t)).setAlpha(1 - HOST_ASIDE.fade * t);
+    }
     this.vanishing.setVisible(!this.sim.duels.some(({ platformsGone }) => platformsGone));
     this.sim.keys.doors.forEach(({ closed }, i) => this.keyDoors[i].setVisible(closed));
     this.keyItems.clear();
@@ -210,6 +228,7 @@ export class RoomView {
       object.destroy();
     }
     for (const door of this.doors) door?.destroy();
+    this.hostFigure?.destroy();
     for (const { surface } of this.grates) surface.destroy();
   }
 }
@@ -375,6 +394,28 @@ function keepSide(points: readonly Point[], sign: 1 | -1, limit: number): Point[
     }
   });
   return kept;
+}
+
+/**
+ * 보스전 결투장의 옆문(DuelData.entrance, 2026-12-15). 결투장에 들어서는 연출이 끝나면 토리가 이 문에서 걸어 나온다.
+ * 뒤쪽 벽에 난 어두운 아치이고 토리 뒤에 그린다. 연출 담당의 그림이 오면 바꾼다. 크기는 자리값이다.
+ */
+function drawSideDoors(scene: Phaser.Scene, roomData: RoomData): Phaser.GameObjects.Graphics {
+  const g = scene.add.graphics().setDepth(DEPTH.talker);
+  const { width, height, frame } = { width: 1, height: 1.6, frame: 0.12 };
+  for (const { entrance, floorY } of roomData.duels) {
+    if (!entrance) continue;
+    const left = entrance.x - width / 2;
+    const top = floorY - height;
+    // 돌 테두리, 안쪽은 아래로 갈수록 덜 어두운 통로
+    g.fillStyle(0x3b342d).fillRoundedRect(toPx(left - frame), toPx(top - frame), toPx(width + 2 * frame), toPx(height + frame), { tl: toPx(width / 2 + frame), tr: toPx(width / 2 + frame), bl: 0, br: 0 });
+    g.fillGradientStyle(0x050403, 0x050403, 0x1c1712, 0x1c1712, 1);
+    g.fillRoundedRect(toPx(left), toPx(top), toPx(width), toPx(height), { tl: toPx(width / 2), tr: toPx(width / 2), bl: 0, br: 0 });
+    g.lineStyle(toPx(0.025), 0x5a5046, 1);
+    for (let i = 1; i < 4; i += 1) g.lineBetween(toPx(left - frame), toPx(top + (height * i) / 4), toPx(left), toPx(top + (height * i) / 4));
+    for (let i = 1; i < 4; i += 1) g.lineBetween(toPx(left + width), toPx(top + (height * i) / 4), toPx(left + width + frame), toPx(top + (height * i) / 4));
+  }
+  return g;
 }
 
 /** 대화하는 인물의 자리표시 그림. 몸통과 머리, 토리가 오는 쪽(왼쪽)을 보는 눈. 역할마다 색이 다르다. */
