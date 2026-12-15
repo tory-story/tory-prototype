@@ -11,7 +11,7 @@ import type { GuardData, Point } from '../rooms/rooms';
 import type { Guard } from '../sim/guards';
 import type { Box } from '../sim/opponent';
 import type { Simulation } from '../sim/simulation';
-import { groundWeapons, hostOf, rackSlots } from '../sim/weapons';
+import { groundWeapons, hostOf, rackSlots, STORE, storeSlots } from '../sim/weapons';
 import { AutoTail } from '../tori/controllers/autoTail';
 import { HealthBars } from './healthBar';
 import { PropSurface } from './propSurface';
@@ -63,6 +63,8 @@ const IDLE_HZ = 20;
  */
 /** 경기 진행자 옆 거치대의 모습(m와 색). 높이는 토리 키(0.55m)의 두 배쯤이다. 자리값이다 */
 const RACK_LOOK = { height: 1.05, post: 0.07, margin: 0.22, wood: 0x4a3423, light: 0x7a5636, dark: 0x22170f, iron: 0x8a8a8a, glow: 0xfff1c4 };
+/** 보관 걸이의 판 두께(m)와 고리 바깥 여유(m) */
+const STORE_LOOK = { board: 0.12, margin: 0.18 };
 const WEAPON_LOOK = { min: 0.14, width: 0.12, edge: 0x14110f, edgeWidth: 0.025, lift: 0.22, bob: 0.04, hz: 0.8, ring: 0.3, groundLength: 0.4 };
 const DEPTH = { guard: 15, ground: 16, tip: 21 };
 /**
@@ -245,6 +247,7 @@ export class GuardView {
     const g = this.ground;
     const shown = new Set<WeaponId>();
     this.drawRack(shown);
+    this.drawStore(shown);
     for (const drop of sim.droppingWeapons) {
       if (!isWeaponId(drop.kind)) continue;
       const { color } = config[weaponGroup(drop.kind)];
@@ -343,6 +346,42 @@ export class GuardView {
       if (slot.kind === null || !isWeaponId(slot.kind)) continue;
       this.placeWeapon(slot.kind, slot.x, hookY + 0.32, { x: 0, y: 1 }, 1, shown);
     }
+  }
+
+  /**
+   * 보관 걸이(2026-12-15). 거치대보다 왼쪽 벽 높이에 박은 어두운 나무 판에 쇠고리가 달려 있다. 결투장 칸이 다 차면 진행자가 토리에게 남은 무기를 받아
+   * 여기 건다(sim/simulation.ts의 stowingWeapons). 결투장으로 가는 거치대와 달리 빛나지 않고 높이 걸려, 싸움에 가져가지 않는 것으로 읽힌다.
+   * 연출 담당의 그림이 오면 바꾼다.
+   */
+  private drawStore(shown: Set<WeaponId>): void {
+    const { sim, config } = this;
+    const host = hostOf(sim.roomData);
+    if (!host || sim.bossDuel === null) return;
+    const moving = sim.stowingWeapons;
+    const slots = storeSlots(sim.roomData, sim.state, config, moving.map(({ kind }) => kind));
+    if (slots.length === 0) return;
+    const g = this.ground;
+    const xs = slots.map(({ x }) => x);
+    const left = Math.min(...xs) - STORE_LOOK.margin;
+    const right = Math.max(...xs) + STORE_LOOK.margin;
+    const top = host.y - STORE.height - STORE_LOOK.board;
+    // 벽에 박은 판: 어두운 테두리, 판, 위쪽의 밝은 결, 양 끝의 못
+    g.fillStyle(RACK_LOOK.dark, 1).fillRect(toPx(left - 0.03), toPx(top - 0.03), toPx(right - left + 0.06), toPx(STORE_LOOK.board + 0.06));
+    g.fillStyle(RACK_LOOK.wood, 1).fillRect(toPx(left), toPx(top), toPx(right - left), toPx(STORE_LOOK.board));
+    g.fillStyle(RACK_LOOK.light, 1).fillRect(toPx(left), toPx(top), toPx(right - left), toPx(STORE_LOOK.board * 0.3));
+    g.fillStyle(RACK_LOOK.iron, 1);
+    for (const x of [left + 0.06, right - 0.06]) g.fillCircle(toPx(x), toPx(top + STORE_LOOK.board / 2), toPx(0.02));
+    for (const slot of slots) {
+      // 판 아래로 굽은 쇠고리
+      const hookY = top + STORE_LOOK.board;
+      g.lineStyle(toPx(0.025), RACK_LOOK.iron, 1);
+      g.beginPath();
+      g.arc(toPx(slot.x), toPx(hookY + 0.05), toPx(0.05), 0, Math.PI, false);
+      g.strokePath();
+      if (slot.kind === null || !isWeaponId(slot.kind)) continue;
+      this.placeWeapon(slot.kind, slot.x, hookY + 0.32, { x: 0, y: 1 }, 1, shown);
+    }
+    for (const item of moving) if (isWeaponId(item.kind)) this.placeWeapon(item.kind, item.x, item.y, { x: 0, y: 1 }, 1, shown);
   }
 
   /** 무기의 그림. 그림이 없는 무기이거나, 설정에서 껐거나, 아직 불러오지 못했으면 null이다. */

@@ -48,6 +48,7 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   // 보스전에 고른 무기가 떨어지기 시작할 때. 땅에 닿아 붙을 때 weapon-taken이 소리를 낸다
   'weapon-drop': null,
   'weapon-handed': 'equip',
+  'weapon-stowed': null,
   'arena-entrance': null,
   'key-taken': 'key',
   'key-door-open': 'door',
@@ -98,6 +99,7 @@ export const SILENT: Partial<Record<SimEvent, string>> = {
   'no-room': '디버그 키로 아직 없는 방의 출구에 들어선 알림이라 소리를 붙이지 않는다',
   'weapon-drop': '보스전의 무기가 떨어지기 시작한 때다. 싸움 시작 소리와 겹치고, 토리가 닿아 집을 때 weapon-taken이 소리를 낸다',
   'arena-entrance': '결투장에 들어서기 시작한 때다. 관중 소리(crowd)를 되풀이하는 소리로 점점 크게 낸다(heldLevels)',
+  'weapon-stowed': '진행자가 남은 무기를 받기 시작한 때다. 같은 순간 결투장 칸에 건넨 소리가 나고, 보관 걸이에 걸 때 weapon-handed가 한 번 더 소리를 낸다',
   'boulder-warn': '바위가 구르기 전에 흔들리는 동안 rumble을 점점 크게 이어서 낸다(heldLevels)',
 };
 

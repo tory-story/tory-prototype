@@ -2,8 +2,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
-import { hostOf, rackSlots } from '../src/sim/weapons';
-import { Duelist } from './duelist';
+import { findScene } from '../src/rooms/scenes';
+import { hostOf, rackSlots, storeSlots } from '../src/sim/weapons';
+import { Duelist, mashE } from './duelist';
 import { ARRIVED, AT_10, BOSS, collect, fighting, pilot, wantWeapon } from './bossRun';
 
 beforeAll(() => initPhysics());
@@ -12,6 +13,7 @@ beforeAll(() => initPhysics());
  * 보스전 접수와 들어서기(2026-12-15 개발 담당, 새 계획 8.2의 #10). 경기 진행자에게 말을 건 뒤 든 무기를 E로 건네면 옆 거치대에 걸린다.
  * 다 맡기면 문이 열리고, 문을 지나면 화면이 어두워져 통로를 걷고 결투장의 옆문에서 걸어 나온다. 심판 카운트가 끝나면 맡긴 무기가
  * 위에서 토리 앞 바닥에 떨어지고, 토리가 닿으면 집는다. 바꾸기 키는 집은 것 사이를 바꾼다.
+ * 결투장 칸이 다 차면 진행자가 남은 무기를 토리에게서 받아 보관 걸이에 걸고(weapon.stowSeconds), 그 뒤에 문이 열린다. 토리는 맨꼬리가 된다.
  */
 const HOST = hostOf(GI_SECTION)!;
 const ALL = ['hidden', 'heavy', 'cutter'];
@@ -34,9 +36,10 @@ function greet(run: Duelist): Duelist {
 
 const doorClosed = (run: Duelist): boolean => run.sim.talkers.find(({ id }) => id === HOST.id)!.doorClosed;
 const hung = (run: Duelist): (string | null)[] => rackSlots(run.sim.roomData, run.sim.state, DEFAULTS).map(({ kind }) => kind);
+const stored = (run: Duelist): (string | null)[] => storeSlots(run.sim.roomData, run.sim.state, DEFAULTS).map(({ kind }) => kind);
 
 describe('보스전 접수: 진행자에게 무기 맡기기', () => {
-  it('말을 건 뒤 E로 든 무기를 건네면 거치대에 걸리고, 남은 무기를 들며, 둘을 맡겨야 문이 열린다', () => {
+  it('말을 건 뒤 E로 든 무기를 건네면 거치대에 걸리고, 둘을 맡기면 진행자가 남은 무기를 보관 걸이에 건 뒤 문이 열린다', () => {
     const run = greet(atHost());
     // 말만 걸어서는 아무것도 맡기지 않는다. 거치대는 빈칸 둘이다
     expect(run.sim.state.weapon).toBe('cutter');
@@ -58,10 +61,27 @@ describe('보스전 접수: 진행자에게 무기 맡기기', () => {
     expect(run.sim.state.weapon).toBe('hidden');
     run.input.pressed.swap = true;
     run.seconds(0.05);
+    expect(stored(run)).toEqual([null]);
     run.pressE();
     expect(hung(run)).toEqual(['cutter', 'heavy']);
-    expect(run.sim.state.weapon).toBe('hidden');
+    // 손에 남은 숨은 무기는 토리에게서 빠져 진행자의 손을 거쳐 보관 걸이로 간다. 그동안 문은 닫혀 있다
+    expect(run.sim.state.weapon).toBeNull();
+    expect(run.sim.tori.weapon.id).toBeNull();
+    expect(run.sim.stowing).toBe(true);
+    expect(run.sim.stowingWeapons.map(({ kind }) => kind)).toEqual(['hidden']);
+    expect(doorClosed(run)).toBe(true);
+    // 옮기는 동안의 E는 말을 걸지 않는다
+    run.pressE();
+    expect(run.sim.dialogue).toBeNull();
+    run.seconds(DEFAULTS.weapon.stowSeconds);
+    expect(run.sim.stowing).toBe(false);
+    expect(stored(run)).toEqual(['hidden']);
     expect(doorClosed(run)).toBe(false);
+    // 보관한 무기는 바꾸기 키로 다시 들지 못한다
+    expect(run.sim.canSwap).toBe(false);
+    run.input.pressed.swap = true;
+    run.seconds(0.05);
+    expect(run.sim.state.weapon).toBeNull();
     // 다 맡긴 뒤의 E는 다시 말을 건다
     run.pressE();
     expect(run.sim.dialogue).not.toBeNull();
@@ -74,6 +94,9 @@ describe('보스전 접수: 진행자에게 무기 맡기기', () => {
     one.pressE();
     expect(hung(one)).toEqual(['hidden', null]);
     expect(one.sim.state.weapon).toBeNull();
+    // 남은 무기가 없으면 보관 걸이는 비어 있고 문이 바로 열린다
+    expect(one.sim.stowing).toBe(false);
+    expect(stored(one)).toEqual([null]);
     expect(doorClosed(one)).toBe(false);
     const none = greet(atHost([]));
     expect(doorClosed(none)).toBe(false);
@@ -94,6 +117,7 @@ function pastDoor(): Duelist {
   run.input.pressed.swap = true;
   run.seconds(0.05);
   run.pressE();
+  run.seconds(DEFAULTS.weapon.stowSeconds);
   expect(doorClosed(run)).toBe(false);
   run.input.moveX = 1;
   run.until(() => run.sim.blackout.darkness > 0, 4);
@@ -159,8 +183,31 @@ describe('보스전 들어서기', () => {
       run.seconds(0.05);
       order.push(run.sim.state.weapon);
     }
-    // 맡기지 않은 숨은 무기는 들지 않는다
+    // 보관 걸이의 숨은 무기는 들지 않는다
     expect(order).toEqual(['heavy', 'cutter', 'heavy']);
+    expect(stored(run)).toEqual(['hidden']);
+  });
+
+  it('보스전에서 쓰러져 회귀하면 #9의 입구에서 맡긴 것과 보관한 것을 모두 지니고, 진행자에게 다시 맡긴다', () => {
+    const run = pastDoor();
+    run.until(() => run.sim.dialogue !== null, 10);
+    run.closeLines();
+    run.until(() => run.duel.phase === 'fighting', DEFAULTS.duel.startSeconds + 1);
+    run.duel.toriHealth = 1;
+    run.until(() => run.duel.phase === 'downed', 40);
+    run.seconds(2.5, mashE(run));
+    expect(run.events).toContain('cut');
+    run.until(() => !run.sim.rewinding && !run.sim.waking, 10);
+    const entry = findScene(GI_SECTION, 9)!.entry;
+    expect(Math.abs(run.center.x - entry.x)).toBeLessThan(0.5);
+    // 접수 전으로 돌아가 결투장 칸도 보관 걸이도 비고, 잃은 무기 말고는 모두 지녀 바꿔 들 수 있다
+    expect(run.sim.state.bossPicks).toEqual([]);
+    expect(hung(run)).toEqual([null, null]);
+    expect(stored(run)).toEqual([null]);
+    expect(run.sim.state.talkedTo).not.toContain(HOST.id);
+    const kept = ALL.filter((kind) => !run.sim.state.weaponsLost.includes(kind));
+    expect(run.sim.state.weaponsHeld.slice().sort()).toEqual(kept.slice().sort());
+    expect(run.sim.canSwap).toBe(kept.length >= 2);
   });
 });
 

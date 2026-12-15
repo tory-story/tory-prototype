@@ -29,6 +29,9 @@ export function groundWeapons(room: RoomData, state: GameState): GroundWeapon[] 
 // 할로우 나이트의 투기장 접수와 킹덤 하츠 1의 콜로세움 접수처럼, 결투장 앞의 진행자에게 말을 걸어 싸움을 접수한다.
 // 진행자 옆의 무기 거치대에는 빈칸이 둘 있고, 든 무기를 E로 건네면 꼬리(독니는 입)에서 빠져 거치대에 걸린다. 빈칸 수가 "둘까지"를 글 없이 알린다.
 // 맡긴 무기는 싸움이 시작될 때 위에서 토리 앞 바닥에 떨어진다(sim/simulation.ts의 stepBossDrop).
+// 2026-12-15 개발 담당이 "셋을 들고 둘을 맡기면 손에 남은 하나가 사라진다"고 짚어, 지닌 무기를 모두 내놓게 바꿨다. 젤다의 전설 브레스 오브 더 와일드의
+// 시련의 섬과 검의 시련처럼 들어갈 때 장비를 모두 내놓고 싸울 것은 안에서 받는다. 결투장 칸이 다 차면 진행자가 남은 무기를 토리에게서 받아
+// 거치대 옆의 보관 걸이에 걸고(stored), 토리는 맨꼬리로 통로를 지난다. 회귀하면 맡긴 것과 보관한 것을 모두 돌려받고 접수를 다시 한다.
 
 /** 경기 진행자(보스전 앞의 인물). 없으면 null이다. */
 export function hostOf(room: RoomData): TalkerData | null {
@@ -50,6 +53,16 @@ export function picksDone(state: GameState, config: GameConfig): boolean {
   return state.bossPicks.length >= picksNeeded(state, config);
 }
 
+/** 접수를 마쳐 결투장 칸에 무기를 맡겼는지. 그 뒤로 길에서는 무기를 바꿔 들지 않는다(남은 무기는 보관 걸이에 있다). */
+export function received(state: GameState, config: GameConfig): boolean {
+  return state.bossPicks.length > 0 && picksDone(state, config);
+}
+
+/** 보관 걸이에 걸린 무기. 접수를 마친 뒤 결투장 칸에 맡기지 않은 지닌 무기다. 접수 전이면 빈 목록이다. */
+export function storedWeapons(state: GameState, config: GameConfig): string[] {
+  return received(state, config) ? state.weaponsHeld.filter((kind) => !state.bossPicks.includes(kind)) : [];
+}
+
 /** 진행자에게 말을 건 뒤 아직 맡기는 중인지 */
 export function handing(room: RoomData, state: GameState, config: GameConfig): boolean {
   const host = hostOf(room);
@@ -61,6 +74,25 @@ export function handing(room: RoomData, state: GameState, config: GameConfig): b
  * 칸 사이는 gap이다. 자리값이다
  */
 export const RACK = { ahead: -0.95, gap: 0.36, height: 1.05 };
+/**
+ * 보관 걸이. 거치대보다 더 왼쪽 벽에 높이 박은 나무 판에 고리가 pegs개 달렸다(길의 무기 셋에서 결투장 칸 수를 뺀 것, 적어도 하나).
+ * hand는 진행자가 무기를 받아 드는 손의 자리(진행자 발밑에서 m)다. 자리값이다.
+ */
+export const STORE = { ahead: -1.8, gap: 0.36, height: 1.55, roadWeapons: 3, hand: { x: -0.25, y: 0.95 } };
+
+/** 보관 걸이의 고리마다 자리(고리 가운데 아래의 x와 걸리는 높이의 y)와 걸린 무기. 진행자가 없으면 빈 목록이다. */
+export function storeSlots(room: RoomData, state: GameState, config: GameConfig, hide: readonly string[] = []): { kind: string | null; x: number; y: number }[] {
+  const host = hostOf(room);
+  if (!host) return [];
+  const kept = storedWeapons(state, config).filter((kind) => !hide.includes(kind));
+  const size = Math.max(1, STORE.roadWeapons - rackSize(config), kept.length);
+  const center = host.x + STORE.ahead;
+  return Array.from({ length: size }, (_, i) => ({
+    kind: kept[i] ?? null,
+    x: center - (i - (size - 1) / 2) * STORE.gap,
+    y: host.y - STORE.height,
+  }));
+}
 
 /** 거치대의 칸마다 자리(칸 가운데의 x와 걸리는 높이의 y)와 걸린 무기. 진행자가 없으면 빈 목록이다. */
 export function rackSlots(room: RoomData, state: GameState, config: GameConfig): { kind: string | null; x: number; y: number }[] {
@@ -108,10 +140,11 @@ export function takeWeapon(state: GameState, kind: string): void {
 
 /**
  * 바꿔 들 수 있는 무기의 차례. 보스전 동안(bossFight)에는 맡겼던 무기 가운데 결투장에서 다시 집은 것(collected)이고,
- * 그 밖에는 지닌 무기 가운데 진행자에게 맡기지 않은 것이다.
+ * 그 밖에는 지닌 무기 가운데 진행자에게 맡기지 않은 것이다. 접수를 마친 뒤(handedIn)에는 남은 무기도 보관 걸이에 있어 없다.
  */
-export function swappable(state: GameState, bossFight: boolean, collected: readonly string[] = []): string[] {
+export function swappable(state: GameState, bossFight: boolean, collected: readonly string[] = [], handedIn = false): string[] {
   if (bossFight) return state.bossPicks.filter((kind) => state.weaponsHeld.includes(kind) && collected.includes(kind));
+  if (handedIn) return [];
   return state.weaponsHeld.filter((kind) => !state.bossPicks.includes(kind));
 }
 

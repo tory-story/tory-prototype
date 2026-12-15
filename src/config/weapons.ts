@@ -101,6 +101,11 @@ export interface WeaponCommon {
   /** m. 떨어진 무기 가운데 가까운 것이 토리 몸통 중심에서 앞으로 이만큼 떨어진 바닥에 떨어진다. 둘째는 dropGap만큼 더 앞이다. 자리값이다. */
   dropAhead: number;
   dropGap: number;
+  /**
+   * 초. 결투장 칸을 다 채우면 진행자가 토리에게 남은 무기를 받아 보관 걸이에 거는 데 걸리는 시간. 앞의 절반은 토리에게서 진행자의 손으로,
+   * 뒤의 절반은 손에서 보관 걸이로 옮겨 가고, 다 걸면 문이 열린다(2026-12-15 개발 담당). 자리값이다.
+   */
+  stowSeconds: number;
 }
 
 /**
@@ -214,6 +219,7 @@ export const WEAPON_DEFAULTS: WeaponGroups = {
     dropSeconds: 0.7,
     dropAhead: 1,
     dropGap: 0.7,
+    stowSeconds: 1.2,
   },
   // 정리의 말 "첫 전투에서 사용할 수 있는 숨은 강한 무기". 돌진을 피해 굳은 상대를 칠 때 가장 세다.
   // 2026-12-10 정리의 이름표는 "이빨에 끼울 수 있는 독침, 독사의 송곳니"이고, 사용자가 물어서 치는 것으로 정했다. 꼬리 끝에 달지 않고
@@ -357,6 +363,7 @@ export const WEAPON_META: Record<string, ParamMeta> = {
   'weapon.dropSeconds': { label: '보스전 무기 떨어지는 시간 (초)', min: 0.1, max: 3, step: 0.05 },
   'weapon.dropAhead': { label: '보스전 무기 떨어지는 거리 (m)', min: 0.3, max: 4, step: 0.05 },
   'weapon.dropGap': { label: '보스전 두 무기 사이 (m)', min: 0.2, max: 2, step: 0.05 },
+  'weapon.stowSeconds': { label: '남은 무기 보관하는 시간 (초)', min: 0.2, max: 4, step: 0.1 },
   ...prefixed('weaponHidden', PARAMS_META),
   ...prefixed('weaponHeavy', PARAMS_META),
   ...prefixed('weaponHeavy', FLAME_META),

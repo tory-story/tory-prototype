@@ -43,7 +43,7 @@ import type { Guards, GuardEvent } from './guards';
 import type { Breakables, BreakableEvent } from './breakables';
 import { MoveCues } from './moveCues';
 import type { MoveEvent } from './moveCues';
-import { cycleWeapon, handOver, picksDone, reachableWeapon, swappable, takeWeapon } from './weapons';
+import { cycleWeapon, handOver, hostOf, picksDone, reachableWeapon, received, STORE, storedWeapons, storeSlots, swappable, takeWeapon } from './weapons';
 import { ArenaEntrance } from './arenaEntrance';
 import { LEARNED } from '../state/memory';
 import type { GroundWeapon } from './weapons';
@@ -81,6 +81,7 @@ export type SimEvent =
   | 'weapon-swapped'
   | 'weapon-drop'
   | 'weapon-handed'
+  | 'weapon-stowed'
   | 'arena-entrance'
   | 'heavy-hit'
   | 'road-hurt'
@@ -137,6 +138,11 @@ export class Simulation {
   private bossCollected: string[] = [];
   /** 이번 보스전에서 무기를 떨어뜨렸는지 */
   private bossDropped = false;
+  /**
+   * 결투장 칸을 다 채운 뒤 진행자가 남은 무기를 보관 걸이에 거는 중(weapon.stowSeconds). from은 토리에게서 빠져나온 자리,
+   * elapsed는 지난 시간이다. 다 걸면 문이 열리고 null이 된다.
+   */
+  private stow: { kinds: string[]; from: Point; elapsed: number } | null = null;
   /** 결투장에 들어서는 연출(sim/arenaEntrance.ts). 토리를 옆문으로 옮기며 방을 다시 만들 때는 그치지 않는다(arriving). */
   private readonly entrance = new ArenaEntrance();
   private arriving = false;
@@ -596,6 +602,7 @@ export class Simulation {
     this.handleSwap(input);
     this.stepDuels(input);
     this.stepBossDrop();
+    this.stepStow();
     if (!this.sequence.active && !this.waking) {
       // 밀치기에 맞으면 밀려나며 길의 체력이 깎인다(road.guardDamage). config의 guard.sendBack을 켜면
       // 장면 입구로도 돌아간다(기본은 끔, known-issues 109번). 체력이 다 깎여 쓰러졌으면 돌아가지 않는다(Hazards.sendBack이 넘긴다)
@@ -832,13 +839,13 @@ export class Simulation {
     }
     if (!input.pressed.interact) return;
     if (this.room.hazards.bound || this.room.hazards.holdsTori || this.room.duels.some((duel) => duel.bound || duel.holdsTori)) return;
-    if (this.entrance.active) return;
+    if (this.entrance.active || this.stow) return;
     const talker = this.nearTalker;
-    // 경기 진행자에게 말을 건 뒤에는 E로 든 무기를 건넨다. 거치대에 걸리고, 다 맡기면 진행자가 비켜서며 문이 열린다
+    // 경기 진행자에게 말을 건 뒤에는 E로 든 무기를 건넨다. 거치대에 걸리고, 다 맡기면 진행자가 남은 무기를 받아 보관 걸이에 건 뒤 비켜서며 문이 열린다
     if (talker && talker.data.role === 'host' && handOver(this.roomData, this.state, this.config)) {
-      this.tori.weapon = weaponStats(this.config, this.state.weapon);
       this.events.push('weapon-handed');
-      if (picksDone(this.state, this.config)) talker.openDoor();
+      if (picksDone(this.state, this.config)) this.startStow(talker);
+      this.tori.weapon = weaponStats(this.config, this.state.weapon);
       return;
     }
     if (talker) {
@@ -871,10 +878,68 @@ export class Simulation {
     return this.swapOrder.length >= 2;
   }
 
-  /** 바꾸기 키로 도는 무기의 차례. 보스전에서는 떨어진 무기 가운데 집은 것이고, 그 밖에는 진행자에게 맡기지 않은 지닌 무기다. */
+  /** 바꾸기 키로 도는 무기의 차례. 보스전에서는 떨어진 무기 가운데 집은 것이고, 그 밖에는 진행자에게 맡기지 않은 지닌 무기다. 접수를 마친 뒤로는 없다. */
   private get swapOrder(): string[] {
     const boss = this.bossDuel;
-    return swappable(this.state, boss !== null && boss.active, this.bossCollected);
+    return swappable(this.state, boss !== null && boss.active, this.bossCollected, received(this.state, this.config));
+  }
+
+  /**
+   * 결투장 칸을 다 채웠을 때. 남은 무기가 있으면 토리에게서 빼 진행자가 받아 보관 걸이에 걸게 하고(stepStow), 다 걸면 문이 열린다.
+   * 남은 무기가 없으면 바로 문이 열린다. 토리는 맨꼬리가 된다.
+   */
+  private startStow(host: Talker): void {
+    const kinds = storedWeapons(this.state, this.config);
+    this.state.weapon = null;
+    if (kinds.length === 0) {
+      host.openDoor();
+      return;
+    }
+    const { x, y } = this.tori.position;
+    this.stow = { kinds, from: { x, y }, elapsed: 0 };
+    this.events.push('weapon-stowed');
+  }
+
+  private stepStow(): void {
+    const stow = this.stow;
+    if (!stow) return;
+    stow.elapsed += FIXED_DT;
+    if (stow.elapsed + 1e-9 < this.config.weapon.stowSeconds) return;
+    this.stow = null;
+    this.room.talkers.find(({ data }) => data.role === 'host')?.openDoor();
+    this.events.push('weapon-handed');
+  }
+
+  /** 진행자가 보관 걸이에 거는 중인지. 다 걸어야 문이 열린다. */
+  get stowing(): boolean {
+    return this.stow !== null;
+  }
+
+  /**
+   * 진행자가 보관 걸이로 옮기는 중인 무기를 그릴 자리(m). 앞의 절반은 토리에게서 진행자의 손으로 떠서 가고, 잠깐 손에 들렸다가 뒤의 절반에 걸이로 간다.
+   * 옮기는 중이 아니면 빈 목록이다. 아직 걸이에 닿지 않은 무기는 storeSlots에서 뺀다(hide).
+   */
+  get stowingWeapons(): { kind: string; x: number; y: number }[] {
+    const stow = this.stow;
+    const host = hostOf(this.roomData);
+    if (!stow || !host) return [];
+    const t = Math.min(1, stow.elapsed / Math.max(this.config.weapon.stowSeconds, 1e-3));
+    const hand = { x: host.x + STORE.hand.x, y: host.y - STORE.hand.y };
+    const slots = storeSlots(this.roomData, this.state, this.config);
+    const ease = (s: number): number => s * s * (3 - 2 * s);
+    return stow.kinds.map((kind, i) => {
+      const slot = slots.find((each) => each.kind === kind) ?? slots[0];
+      // 0~0.4는 토리에게서 손으로(위로 볼록하게), 0.4~0.6은 손에 들린 채, 0.6~1은 손에서 걸이로
+      const lag = i * 0.08;
+      const s = Math.max(0, Math.min(1, t - lag));
+      if (s < 0.4) {
+        const u = ease(s / 0.4);
+        return { kind, x: stow.from.x + (hand.x - stow.from.x) * u, y: stow.from.y + (hand.y - stow.from.y) * u - 0.35 * Math.sin(Math.PI * u) };
+      }
+      if (s < 0.6) return { kind, ...hand };
+      const u = ease((s - 0.6) / 0.4);
+      return { kind, x: hand.x + (slot.x - hand.x) * u, y: hand.y + (slot.y + 0.3 - hand.y) * u - 0.2 * Math.sin(Math.PI * u) };
+    });
   }
 
   /** 보스전(엔딩이 갈리는 결투). 이 방에 없거나 이미 이겼으면 null이다. */
@@ -980,8 +1045,8 @@ export class Simulation {
   private talk(talker: Talker, input: InputState): void {
     const { state } = this;
     if (!state.talkedTo.includes(talker.id)) state.talkedTo.push(talker.id);
-    // 경기 진행자의 문은 무기를 다 맡긴 뒤에 열린다(handleTalk). 지닌 무기가 없으면 말을 건 것으로 열린다
-    if (talker.data.role !== 'host' || picksDone(state, this.config)) talker.openDoor();
+    // 경기 진행자의 문은 무기를 다 맡기고 남은 것을 보관 걸이에 건 뒤에 열린다(handleTalk). 지닌 무기가 없으면 말을 건 것으로 열린다
+    if (talker.data.role !== 'host' || (picksDone(state, this.config) && !this.stow)) talker.openDoor();
     this.showLines(talker.dialogue());
     this.keptGrab = { grab: input.held.grab, pointerGrab: input.held.pointerGrab };
   }
@@ -1404,6 +1469,7 @@ export class Simulation {
     this.bossDrop = null;
     this.bossCollected = [];
     this.bossDropped = false;
+    this.stow = null;
     if (!this.arriving) this.entrance.stop();
     this.controller = createController(this.scheme);
     this.dialogue = null;
