@@ -1824,7 +1824,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'camera.airBottomMargin': { label: '떨어질 때 화면 아래 끝 여유 (m)', min: 0, max: 1.25, step: 0.05 },
   'entrance.fadeOutSeconds': { label: '어두워지는 시간 (초)', min: 0, max: 3, step: 0.05 },
   'entrance.passageSeconds': { label: '통로를 걷는 시간 (초)', min: 0, max: 8, step: 0.1 },
-  'entrance.fadeInSeconds': { label: '결투장이 드러나는 시간 (초)', min: 0, max: 3, step: 0.05 },
+  'entrance.fadeInSeconds': { label: '결투장이 드러나는 시간 (초)', min: 0, max: 6, step: 0.05 },
   'entrance.walkSeconds': { label: '옆문에서 걸어 나오는 시간 (초)', min: 0, max: 5, step: 0.1 },
   'entrance.walkPace': { label: '옆문에서 걸어 나오는 빠르기 (배)', min: 0.1, max: 1, step: 0.02 },
   'entrance.quickOutSeconds': { label: '다시 볼 때 어두워지는 시간 (초)', min: 0, max: 2, step: 0.05 },
