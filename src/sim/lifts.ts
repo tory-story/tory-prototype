@@ -31,6 +31,7 @@ const EDGE_SLACK = 0.1;
  *
  * 결투에 묶인 리프트(LiftData.duel, #8)는 결투가 시작되면 위로(LiftData.heldAt, 없으면 위 끝) 올라가 싸우는 동안 그 자리에 붙들린다. 올라가는 동안은 판이 단단하지 않아
  * 토리가 올라타 싸움을 빠져나가지 못한다. 이기면 아래 끝으로 내려오고, 그 밑에 서 있던 토리는 lift.wonDepartSeconds를 기다렸다가 태워 간다.
+ * 이겨서 나온 열쇠를 아직 줍지 않았으면 태우지 않는다. 이긴 자리가 리프트 밑이면 열쇠를 두고 실려 올라가기 때문이다. 열쇠를 줍고 다시 올라서면 떠난다.
  * 2026-12-15까지는 내렸다가 다시 올라서야 태워 가서, 먼저 리프트 자리에 가서 기다린 토리는 리프트가 떠나지 않는 줄 알았다(known-issues 145번).
  */
 export class Lift {
@@ -109,8 +110,9 @@ export class Lift {
   /**
    * 토리의 스텝 뒤, 물리 스텝 전에 부른다. 갈지 정하고 판을 옮기며, 위에 선 토리를 같은 만큼 옮긴다.
    * 토리가 움직일 수 없을 때(대사, 연출 중)는 still을 참으로 준다. 그때는 새로 떠나지 않고 가던 길만 간다.
+   * keyLeft는 이 결투(DuelData.id)를 이겨 나온 열쇠가 아직 땅에 있는지다.
    */
-  step(tori: Tori, { lift }: GameConfig, still: boolean): void {
+  step(tori: Tori, { lift }: GameConfig, still: boolean, keyLeft: (duel: string) => boolean): void {
     const riding = this.riding(tori);
     const boarded = riding && !this.wasRiding;
     this.wasRiding = riding;
@@ -155,7 +157,7 @@ export class Lift {
       if (this.released) {
         this.released = false;
         this.wasRiding = true;
-        this.wait = lift.wonDepartSeconds;
+        if (!this.data.duel || !keyLeft(this.data.duel)) this.wait = lift.wonDepartSeconds;
       } else if (this.called && riding) this.wait = lift.departSeconds;
       this.called = false;
     }
@@ -214,7 +216,7 @@ export class Lifts {
   }
 
   /** 토리의 스텝 뒤, 물리 스텝 전에 부른다 */
-  step(tori: Tori, config: GameConfig, still: boolean): void {
-    for (const lift of this.items) lift.step(tori, config, still);
+  step(tori: Tori, config: GameConfig, still: boolean, keyLeft: (duel: string) => boolean = () => false): void {
+    for (const lift of this.items) lift.step(tori, config, still, keyLeft);
   }
 }

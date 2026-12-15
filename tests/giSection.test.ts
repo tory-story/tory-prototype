@@ -821,11 +821,12 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
     expect(data.heldAt! + data.thickness).toBeLessThan(viewTop - 0.5);
   });
 
-  it('이긴 뒤 리프트 밑에 먼저 가서 기다리면, 내려온 리프트가 lift.wonDepartSeconds 뒤에 토리를 태우고 올라간다', () => {
+  it('이긴 뒤 열쇠를 줍고 리프트 밑에 먼저 가서 기다리면, 내려온 리프트가 lift.wonDepartSeconds 뒤에 토리를 태우고 올라간다', () => {
     const run = new Walker({ ...PATH_ONLY, spawn: { x: duel.startX + 0.5, y: duel.floorY - 0.5 } }, AFTER_CUT);
     run.closeIntro();
     run.walk(0, DEFAULTS.duel.startSeconds + 0.2, () => false);
     run.sim.duels[0].opponent.hurt(1000, 0, run.center.x);
+    run.sim.state.keys.push(key.id);
     const lift = liftIn(run, 'scene-8-lift');
     expect(walkTo(run, (lift.data.left + lift.data.right) / 2)).toBe(true);
     expect(lift.moving).toBe(true);
@@ -833,6 +834,24 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
     expect(lift.top).toBeCloseTo(lift.data.low, 6);
     run.walk(0, DEFAULTS.lift.wonDepartSeconds - 0.1, () => false);
     expect(lift.top).toBeCloseTo(lift.data.low, 6);
+    expect(run.walk(0, 8, () => !lift.moving && run.center.y < lift.data.high)).toBe(true);
+  });
+
+  it('열쇠를 줍지 않고 리프트 밑에 서 있으면 내려온 리프트가 태워 가지 않고, 열쇠를 줍고 돌아와 올라서면 태우고 올라간다', () => {
+    const run = new Walker({ ...PATH_ONLY, spawn: { x: duel.startX + 0.5, y: duel.floorY - 0.5 } }, AFTER_CUT);
+    run.closeIntro();
+    run.walk(0, DEFAULTS.duel.startSeconds + 0.2, () => false);
+    run.sim.duels[0].opponent.hurt(1000, 0, run.center.x);
+    const lift = liftIn(run, 'scene-8-lift');
+    const middle = (lift.data.left + lift.data.right) / 2;
+    expect(walkTo(run, middle)).toBe(true);
+    run.walk(0, 8, () => false);
+    expect(run.sim.state.keys).toEqual([]);
+    expect(lift.moving).toBe(false);
+    expect(lift.top).toBeCloseTo(lift.data.low, 6);
+    expect(walkTo(run, key.x)).toBe(true);
+    expect(run.sim.state.keys).toEqual([key.id]);
+    expect(walkTo(run, middle)).toBe(true);
     expect(run.walk(0, 8, () => !lift.moving && run.center.y < lift.data.high)).toBe(true);
   });
 
