@@ -94,9 +94,9 @@ describe('불로만 태우는 가시덤불', () => {
 });
 
 describe('구덩이', () => {
-  // 바닥 0~10m와 13~40m 사이에 3m 틈이 있고, 틈 밑 1m부터 구덩이다
-  const pit = { id: 'pit', x: 10, y: 1, width: 3, height: 6 };
-  const base = room([ground(0, 10), ground(13, 40)]);
+  // 바닥 0~10m와 12.2~40m 사이에 2.2m 틈이 있고, 틈 밑 1m부터 구덩이다. 보통 점프는 평지에서 3m를 간다
+  const pit = { id: 'pit', x: 10, y: 1, width: 2.2, height: 6 };
+  const base = room([ground(0, 10), ground(12.2, 40)]);
   const data: RoomData = { ...base, bounds: { ...base.bounds, bottom: 8 }, pits: [pit] };
 
   it('걸어서 떨어지면 마지막으로 디딘 자리(구덩이에서 pitSafeMargin 넘게 떨어진 땅)로 돌아가고 길의 체력이 한 칸 깎인다', () => {

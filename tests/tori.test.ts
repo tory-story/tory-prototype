@@ -118,15 +118,16 @@ describe('토리 몸', () => {
     expect(Math.abs(run.vx)).toBeLessThanOrEqual(0.05);
   });
 
-  it('가감속을 켜면(예전 설정값) 0.45초에 걸쳐 빨라지고, 가속과 감속 값을 따로 따른다', () => {
+  it('가감속을 켜면(예전 설정값) 걷는 속도를 가속으로 나눈 시간에 걸쳐 빨라지고, 가속과 감속 값을 따로 따른다', () => {
     const config = cloneConfig(DEFAULTS);
     config.move.instant = false;
     const { accel, decel, maxSpeed } = config.move;
-    const run = new Run(FLAT, config).seconds(0.2, 1);
-    expect(run.vx).toBeCloseTo(accel * 0.2, 0);
-    run.seconds(0.2, 1);
+    const full = maxSpeed / accel;
+    const run = new Run(FLAT, config).seconds(full * 0.45, 1);
+    expect(run.vx).toBeCloseTo(maxSpeed * 0.45, 0);
+    run.seconds(full * 0.4, 1);
     expect(run.vx).toBeLessThan(maxSpeed * 0.95);
-    run.seconds(0.1, 1);
+    run.seconds(full * 0.25, 1);
     expect(run.vx).toBeCloseTo(maxSpeed, 1);
     run.seconds(1.5, 1);
     const stopFrom = run.x;

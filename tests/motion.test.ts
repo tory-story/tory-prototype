@@ -110,7 +110,7 @@ const SCRIPTS: [string, number, Script, RoomData, Partial<GameState>?][] = [
 ];
 
 /**
- * 대시와 대시 점프(PLAN 10절 묶음 타). 대시가 열린 상태(회귀 1번)로 돈다. 대시는 걷기보다 훨씬 빨라서 머리가 한 프레임에 가는 거리의 상한만
+ * 대시와, 점프에 대시를 붙이기(PLAN 10절 묶음 타). 대시가 열린 상태(회귀 1번)로 돈다. 대시는 걷기보다 훨씬 빨라서 머리가 한 프레임에 가는 거리의 상한만
  * 대시의 가장 빠른 속도가 한 프레임에 가는 거리만큼 올린다. 튀는지를 보는 변화율의 상한은 그대로다.
  */
 const DASH_SCRIPTS: [string, number, Script][] = [
@@ -119,7 +119,7 @@ const DASH_SCRIPTS: [string, number, Script][] = [
     input.moveX = 1;
     input.pressed.dash = i === 30;
   }],
-  ['대시 점프', 150, (i, input) => {
+  ['대시하다 점프', 150, (i, input) => {
     input.moveX = 1;
     input.pressed.dash = i === 20;
     input.pressed.jump = i === 24;
@@ -129,18 +129,22 @@ const DASH_SCRIPTS: [string, number, Script][] = [
     input.pressed.dash = i === 20;
     input.pressed.jump = i === 34;
   }],
-  // 뛴 뒤 0.45초(dash.jumpFirstSeconds) 안의 대시는 대시 점프로 바뀌어서, 공중 대시는 그 뒤(0.47초)에 누른다
-  ['뛰어올라 공중 대시', 120, (i, input) => {
+  ['점프와 대시를 함께', 150, (i, input) => {
+    input.moveX = 1;
+    input.pressed.jump = i === 10;
+    input.pressed.dash = i === 10;
+  }],
+  ['내려오며 대시', 120, (i, input) => {
     input.moveX = 1;
     input.pressed.jump = i === 10;
     input.pressed.dash = i === 38;
   }],
-  ['점프 직후 대시(대시 점프로 바뀜)', 150, (i, input) => {
+  ['점프 직후 대시', 150, (i, input) => {
     input.moveX = 1;
     input.pressed.jump = i === 10;
     input.pressed.dash = i === 16;
   }],
-  ['점프 꼭대기에서 대시(대시 점프로 바뀜)', 150, (i, input) => {
+  ['점프 꼭대기에서 대시', 150, (i, input) => {
     input.moveX = 1;
     input.pressed.jump = i === 10;
     input.pressed.dash = i === 36;
@@ -149,7 +153,7 @@ const DASH_SCRIPTS: [string, number, Script][] = [
     input.moveX = i < 3 ? -1 : 0;
     input.pressed.dash = i === 3;
   }],
-  ['대시 점프 중에 반대로 누르기', 150, (i, input) => {
+  ['대시하다 점프해 반대로 누르기', 150, (i, input) => {
     input.moveX = i < 40 ? 1 : -1;
     input.pressed.dash = i === 20;
     input.pressed.jump = i === 24;

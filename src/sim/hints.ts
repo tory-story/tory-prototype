@@ -6,7 +6,7 @@ import type { GameState } from '../state/gameState';
 import { LEARNED } from '../state/memory';
 import type { Tori } from '../tori/body';
 import type { Crate } from './breakables';
-import type { Hazards } from './hazards';
+import type { Boulder, Hazards } from './hazards';
 import type { InputState } from './inputState';
 import type { Scarecrow } from './scarecrow';
 import type { Talker } from './talker';
@@ -44,25 +44,20 @@ export interface HintMark {
   at: HintAnchor;
 }
 
-/** 점프를 먼저 누르는 대시 점프의 키 그림에서 두 키 사이(초). 넘는 간격(서서 0~0.32초, 오른쪽 키를 누른 채 0~0.45초)의 가운데쯤이다. */
-const JUMP_FIRST_GAP = 0.15;
 /**
- * 대시를 먼저 누르는 대시 점프의 키 그림에서 두 키 사이(초). 덫 왼쪽 끝의 2.3m 앞(hint.dashStopAhead)에 멈춘 자리에서는 0~0.18초 사이
- * 어느 때 Space를 눌러도 넘는다(2026-12-15 측정, tests/hints.test.ts).
+ * 점프에 대시를 붙이는 키 그림에서 두 키 사이(초). 오른쪽 키를 누른 채면 점프하고 0.6초 안의 어느 때에 대시를 눌러도 같은 거리를 간다
+ * (tests/hints.test.ts). 두 키를 차례로 누르는 것으로 보일 만큼만 벌렸다.
  */
-const DASH_FIRST_GAP = 0.1;
+const DASH_AFTER = 0.15;
 
 /**
- * 대시 점프의 키 그림(PLAN 2.5, 2.7). 그림의 순서와 박자대로 누르면 #2의 덫 앞에 멈춘 자리에서 덫을 넘어야 한다(tests/hints.test.ts).
- * hint.jumpFirstKeys를 켜면 SPACE를 누르고 0.15초 뒤에 SHIFT를 누른다. 점프를 먼저 누르면 dash.jumpFirstSeconds 안이면
- * 대시 점프로 바뀌던 때(2026-12-14 전, 0.45초)의 그림이다. 끄면(기본) SHIFT를 누르고 0.15초 뒤에 SPACE를 누른다.
- * 2026-12-15에 #2의 덫을 폭 3.2m의 눕은 덩굴로 바꾸며 멈추는 자리를 덫 왼쪽 끝에서 재게 했다.
- * 2026-12-12까지는 SHIFT를 누르고 0.33초 뒤에 SPACE를 누르는 모습이라, 오른쪽 키를 누른 채 그대로 따라 누르면 덫에 걸렸다(known-issues 108번).
+ * 점프에 대시를 붙이는 키 그림(PLAN 2.5, 2.7). SPACE를 누르고 0.15초 뒤에 SHIFT를 누른다. 그림의 순서와 박자대로 누르면 #2의 덫 앞에
+ * 멈춘 자리에서 덫을 넘어야 한다(tests/hints.test.ts). 대시를 먼저 눌러도 되지만, 점프가 늦을수록 땅에서 써 버린 만큼 덜 날아가서 점프부터 보여 준다.
+ * 2026-12-15까지는 땅의 대시에 이은 점프만 따로 멀리 가는 대시 점프라 SHIFT부터 그렸다(known-issues 108번, 155번).
  */
-export function dashJumpMark(config: GameConfig): HintMark {
-  const at: HintAnchor = { kind: 'tori' };
-  return config.hint.jumpFirstKeys ? { keys: ['jump', 'dash'], gap: JUMP_FIRST_GAP, at } : { keys: ['dash', 'jump'], gap: DASH_FIRST_GAP, at };
-}
+export const DASH_JUMP_MARK: HintMark = { keys: ['jump', 'dash'], gap: DASH_AFTER, at: { kind: 'tori' } };
+/** 덫 너머에서 굴러오는 바위는 보통 점프로 넘는다. 걸어 올라간 가파른 비탈에서 대시를 붙이면 발밑의 땅이 빨리 올라와 바위를 넘지 못한다. */
+export const BOULDER_JUMP_MARK: HintMark = { keys: ['jump'], at: { kind: 'tori' } };
 
 /** 안내를 정할 때 보는 것. Simulation이 스텝마다, 그리고 그리는 쪽이 물을 때 넘긴다. */
 export interface HintContext {
@@ -142,7 +137,7 @@ export class Hints {
       return;
     }
     const { hint } = this.config;
-    // 덫 왼쪽 끝까지의 거리. #2의 덫은 폭 3.6m라 가운데에서 재면 멈추는 자리가 덫 안이 된다
+    // 덫 왼쪽 끝까지의 거리. #2의 덫은 폭 2.85m라 가운데에서 재면 멈추는 자리가 덫 안이 된다
     const ahead = trap.x - trap.width / 2 - x;
     if (!inScene || ahead > hint.dashShowAhead) this.haltArmed = true;
     if (!free || !this.showsDash(context)) {
@@ -180,7 +175,7 @@ export class Hints {
 
     const basics = this.basicsMark(context);
     if (basics) marks.push(basics);
-    if (this.showsDash(context)) marks.push(dashJumpMark(this.config));
+    if (this.showsDash(context)) marks.push(this.boulderComing(context) ? BOULDER_JUMP_MARK : DASH_JUMP_MARK);
     return marks;
   }
 
@@ -244,9 +239,19 @@ export class Hints {
   private cleared({ tori, hazards }: HintContext, trap: TrapData): boolean {
     const { x } = tori.position;
     if (x <= trap.x + trap.width / 2) return false;
-    const id = this.lessons.dash?.boulder;
-    const boulder = id ? hazards.boulders.find(({ data }) => data.id === id) : undefined;
+    const boulder = this.boulder(hazards);
     if (!boulder || boulder.phase === 'gone') return true;
     return boulder.phase === 'rolling' && boulder.x + boulder.radius < x;
+  }
+
+  /** 덫에 걸렸거나 덫을 넘어서 바위가 흔들리거나 굴러오고 있는지 */
+  private boulderComing({ hazards }: HintContext): boolean {
+    const phase = this.boulder(hazards)?.phase;
+    return phase === 'warning' || phase === 'rolling';
+  }
+
+  private boulder(hazards: Hazards): Boulder | undefined {
+    const id = this.lessons.dash?.boulder;
+    return id ? hazards.boulders.find(({ data }) => data.id === id) : undefined;
   }
 }

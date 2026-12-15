@@ -17,7 +17,6 @@ export type MoveEvent = 'swing' | 'heavy-swing' | 'bite' | 'dash' | 'jump' | 'la
 export class MoveCues {
   private striking = false;
   private dashing = false;
-  private dashJumping = false;
 
   step(tori: Tori, command: TailCommand, ownMoves: boolean, landFrom: number): MoveEvent[] {
     const events: MoveEvent[] = [];
@@ -29,13 +28,10 @@ export class MoveCues {
     this.striking = striking;
 
     const { motion } = tori;
+    // 점프와 대시는 따로 더해지는 두 동작이라(motion.ts) 소리도 저마다 낸다
     if (motion.jumped) events.push('jump');
-    // 점프하고 곧 대시를 누르면 대시가 아니라 대시 점프로 바뀐다(motion.ts의 upgradeToDashJump). 그때도 대시 소리를 낸다.
-    // 대시하다 뛰어 대시 점프가 되면(launchDashJump) 대시 소리는 이미 냈고 점프 소리만 난다
-    const dashJumping = motion.inDashJump;
-    if ((tori.dashing && !this.dashing) || (dashJumping && !this.dashJumping && !motion.jumped)) events.push('dash');
+    if (tori.dashing && !this.dashing) events.push('dash');
     this.dashing = tori.dashing;
-    this.dashJumping = dashJumping;
     if (landFrom > 0 && motion.landingSpeed >= landFrom) events.push('land');
     return events;
   }
@@ -43,6 +39,5 @@ export class MoveCues {
   reset(): void {
     this.striking = false;
     this.dashing = false;
-    this.dashJumping = false;
   }
 }

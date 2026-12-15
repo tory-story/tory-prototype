@@ -57,12 +57,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     fallShare: number;
     cooldownSeconds: number;
     airDashes: number;
-    jumpGraceSeconds: number;
-    jumpFirstSeconds: number;
     airArc: boolean;
-    jumpHeight: number;
-    jumpDistance: number;
-    jumpRiseSeconds: number;
     stretch: number;
     tiltDeg: number;
     passFoes: boolean;
@@ -446,7 +441,6 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     dashShowAhead: number;
     dashStopAhead: number;
     dashStopSeconds: number;
-    jumpFirstKeys: boolean;
   };
   ground: {
     friction: number;
@@ -595,13 +589,13 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
 /** 근거를 적지 않은 값은 모두 자리값이고, PLAN에서 온 값도 자리값이다. 길이는 m, 시간은 초다. */
 export const DEFAULTS: GameConfig = {
   move: {
-    maxSpeed: 4, // m/s
+    maxSpeed: 3.6, // m/s. 2026-12-15까지는 4m/s였다. 너무 빠르다는 개발 담당의 지적으로 조금 낮췄다
     // 켜면 이동 키를 누른 스텝에 최고 속도가 되고, 떼면 그 스텝에 서고, 반대 키를 누르면 그 스텝에 방향이 바뀐다. 공중에서도 같다.
     // 팀이 가속도 같은 것은 필요하지 않다고 해서(2026-12-02, PLAN 2.9) 묶음 아(2026-12-03)에서 켰다. 그 말을 이렇게 읽은 것은 계획 세션이고
     // 팀의 답을 기다린다(PLAN 11.4의 20번). 끄면 아래 세 값으로 예전처럼 빨라지고 미끄러진다.
     instant: true,
-    accel: 9, // m/s². instant를 끄면 4m/s까지 약 0.45초. 물건과 상대를 몸으로 미는 힘에도 쓴다(torso.mass)
-    decel: 7, // m/s². instant를 끄면 4m/s에서 약 1.1m 미끄러진다. 맞거나 공격으로 내밀린 속도는 instant여도 이 값으로 줄어든다
+    accel: 9, // m/s². instant를 끄면 3.6m/s까지 0.4초. 물건과 상대를 몸으로 미는 힘에도 쓴다(torso.mass)
+    decel: 7, // m/s². instant를 끄면 3.6m/s에서 약 0.9m 미끄러진다. 맞거나 공격으로 내밀린 속도는 instant여도 이 값으로 줄어든다
     airControl: 0.6, // 공중에서 가속과 감속에 곱한다. instant를 켜면 내밀린 속도가 줄어드는 데만 쓴다
     turnSeconds: 0.25, // 보는 쪽이 바뀐 뒤 몸, 머리, 꼬리가 반대쪽으로 넘어가는 시간. 천천히 출발해 천천히 멈춘다. 예전 0.2초는 같은 빠르기로 넘어갔다
   },
@@ -615,31 +609,23 @@ export const DEFAULTS: GameConfig = {
     coyoteSeconds: 0.1, // PLAN 7.2. 발판 끝에서 떨어진 뒤에도 점프를 받아 주는 시간
     bufferSeconds: 0.1, // PLAN 7.2. 착지 직전에 누른 점프를 기억하는 시간
   },
-  // 대시와 대시 점프(PLAN 2.7, 10절 묶음 타). 모두 자리값이다. 대시는 보는 쪽으로 정해 둔 속도 곡선을 따라 나아가고,
-  // 땅에서 대시하는 동안이나 끝난 직후에 점프를 누르면 대시 점프다. 대시 점프의 높이와 평지 거리에서 처음 속도와 가로 속도를 계산한다.
-  // 본보기: 할로우 나이트와 셀레스트는 공중 대시를 한 번 허용하고 땅에 닿으면 다시 채운다. 셀레스트는 땅에서 대시하다 뛰면 가로 속도를 이어 멀리 뛴다.
+  // 대시(PLAN 2.7, 10절 묶음 타). 모두 자리값이다. 보는 쪽으로 정해 둔 속도 곡선을 따라 나아간다.
+  // 점프와 함께 쓰면 따로 더해진다. 점프는 세로만, 대시는 가로만 바꾸므로 어느 키를 먼저 눌러도 보통 점프의 높이 그대로 대시 거리만큼 더 간다.
+  // 2026-12-15까지는 땅의 대시 중이나 직후에 뛰면 높이 1.5m, 거리 7m의 대시 점프가 따로 있었는데, 여기저기 날아다니는 느낌이라 없앴다(known-issues 155번).
+  // 본보기: 할로우 나이트와 셀레스트는 공중 대시를 한 번 허용하고 땅에 닿으면 다시 채운다.
   dash: {
     unlockRewinds: 0, // 회귀를 이만큼 한 뒤부터 대시가 된다. 정리는 첫 회귀 뒤였지만 2026-12-14에 처음부터 열었다(PLAN 6.2, 8.2)
-    distance: 2.4, // m. 대시 한 번에 가는 거리(360px)
+    distance: 2.1, // m. 대시 한 번에 가는 거리(315px). 2026-12-15까지는 2.4m였다
     seconds: 0.22, // 대시 한 번의 시간. 계획의 자리값은 0.2초였는데, 돌아서며 대시하면 머리가 한 프레임에 0.123m 꺾여(상한 0.12, tests/motion.test.ts) 늘였다
     riseShare: 0.4, // 대시 시간 가운데 속도가 붙는 몫. 0.2면 머리가 한 프레임에 0.13m 꺾이고, 0이면 한 스텝에 최고 속도가 되어 몸이 튀어 보인다(tests/motion.test.ts)
-    fallShare: 0.4, // 대시 시간 가운데 속도가 잦아드는 몫. 가장 빠를 때 약 18m/s다
+    fallShare: 0.4, // 대시 시간 가운데 속도가 잦아드는 몫. 가장 빠를 때 약 16m/s다
     cooldownSeconds: 0.5, // 대시를 시작한 뒤 다시 대시할 수 있을 때까지
-    airDashes: 1, // 땅에 닿기 전에 공중에서 할 수 있는 대시 수
-    jumpGraceSeconds: 0.1, // 대시가 끝난 뒤에도 점프를 대시 점프로 받아 주는 시간
-    // 땅에서 보통 점프로 뛴 뒤 이 시간 안에 대시를 누르면 대시 점프로 바꾼다. 점프를 먼저 누르고 대시하는 사람(할로우 나이트, 셀레스트의 순서)을 위해
-    // 2026-12-06에 0.45초로 넣었다. 2026-12-14 팀 회의에서 점프 뒤 대시가 위로 더 오르지 않고 점프와 대시가 따로 더해지게 해 달라고 해서 껐다(0)
-    jumpFirstSeconds: 0,
+    // 땅에 닿기 전에 공중에서 할 수 있는 대시 수. 땅에서 대시하다 뛰면 그 대시도 이 점프의 대시로 센다(tori/motion.ts의 launch).
+    // 그래야 어느 키를 먼저 눌러도 점프 한 번에 대시가 이만큼만 붙는다
+    airDashes: 1,
     // 켜면 공중에서 시작한 대시는 가로만 바꾸고, 세로는 뛰던 곡선 그대로 오르내린다(2026-12-14 팀 회의). 점프한 뒤 대시해도 꼭대기는 보통 점프 높이다.
     // 끄면 2026-12-14 전처럼 공중 대시 동안 떨어지지 않는다(할로우 나이트, 셀레스트)
     airArc: true,
-    // m. 대시 점프의 높이. 보통 점프는 1.33m다. 2026-12-06에 #2 오르막의 구르는 바위(2026-12-15에 뺐다)를 넘으려고 2.4m로 올렸는데, 기획 담당의 글과 팀의 플레이 메모가
-    // 모두 위로 솟구친다고 해서 2026-12-15에 보통 점프 가까이 낮추고 앞으로 가는 거리를 늘렸다(PLAN 10절 8단계와 11절). 셀레스트에서 땅의 대시 중에
-    // 뛰면 높이는 보통 점프 그대로이고 옆으로 빨리 멀리 가는 것을 본떴다. 그래서 대시 점프로만 넘는 것은 높은 것이 아니라 넓은 것이다.
-    // 오르막에서는 앞으로 빨리 갈수록 발밑의 땅도 빨리 올라와, #2의 21도 오르막에서는 보통 점프(0.78m)보다 덜 뜬다(0.45~0.52m, known-issues 75번)
-    jumpHeight: 1.5,
-    jumpDistance: 7, // m. 대시 점프로 평지에서 가는 거리(1050px). 보통 점프는 3.4~3.7m다. 2026-12-14까지는 5.6m였다
-    jumpRiseSeconds: 0.48, // 대시 점프의 꼭대기까지 걸리는 시간. 보통 점프(0.45초)와 같은 무게로 보이게 높이의 제곱근에 맞췄다
     stretch: 0.12, // 대시하는 동안 그림을 앞뒤로 늘이는 비율. 대시 그림이 올 때까지의 자리표시다
     tiltDeg: 8, // 대시하는 동안 그림을 앞으로 숙이는 각(도). 자리표시다
     // 켜면 대시하는 동안 결투 상대의 공격에 맞지 않고 상대의 몸을 지나간다(PLAN 2.7의 [제안], 11.5). 곧장 달려드는 돌진을 피해
@@ -930,7 +916,7 @@ export const DEFAULTS: GameConfig = {
     returnSeconds: 0.5,
     flashSeconds: 0.6, // 다시 선 토리가 하얗게 번쩍이는 시간. 회귀의 어두워짐과 가르려고 밝게 번쩍인다(PLAN 6.1). 자리값이다
     // 조짐(2026-12-14 팀 회의 "덩굴이 너무 갑자기 나온다, 화면이 흔들린다거나 해서 조짐이 보이게"). 모두 자리값이다.
-    // 숨은 덫에 이만큼(m) 다가오면 묶기 전에 땅이 들썩이며 덤불 끝이 떨고 흙이 튄다. 걷는 빠르기(4m/s)로 0.6초 앞이다. 0이면 끈다
+    // 숨은 덫에 이만큼(m) 다가오면 묶기 전에 땅이 들썩이며 덤불 끝이 떨고 흙이 튄다. 걷는 빠르기(3.6m/s)로 0.7초 앞이다. 0이면 끈다
     trapStirAhead: 2.5,
     trapStirShake: 0.002, // 덫이 들썩이는 동안 화면이 흔들리는 폭(화면 크기에 대한 비율). 맞았을 때(0.006)의 3분의 1이다
     // 바위가 계기를 받고 구르기 전에 제자리에서 흔들리는 시간(초). 그동안 땅이 울리고 화면이 점점 세게 흔들린다. Spelunky의 우상 바위,
@@ -943,12 +929,13 @@ export const DEFAULTS: GameConfig = {
     // 구조물이 떨어질 때(0.012)보다 약하게 잡은 자리값이다. 바위 조각은 보스전에서 여러 번 떨어져서 바위보다 약하게 둔다.
     boulderStartShake: 0.009,
     // 바위가 맞는 원의 지름을 그림의 지름에 견준 비율. 그림은 크게 두고 판정은 바닥에 붙인 작은 원으로 봐, 스치는 것은 맞지 않는다.
-    // 1이면 그림 그대로라 낮게 뜨는 대시 점프(0.45~0.6m)로는 구르는 바위를 넘지 못했다(tests/hazards.test.ts). 자리값이다
+    // 1이면 그림 그대로라 비탈에서 낮게 뜨는 대시 붙인 점프로는 구르는 바위를 넘지 못한다(tests/hazards.test.ts). 자리값이다
     boulderHitShare: 0.55,
     rockStartShake: 0.005,
     // m. 길의 바위 조각(보스 앞 위층 복도)은 토리가 이만큼 다가오면 표시가 깜빡이기 시작한다. 표시(0.7초)와 떨어지는 시간(0.7초) 동안
-    // 걷는 토리(4m/s)가 5.5m를 가므로, 표시를 보고도 그대로 걸으면 맞고 멈추거나 대시로 앞질러 지나가면 피한다. 자리값이다
-    rockAhead: 5.5,
+    // 걷는 토리(3.6m/s)가 5m를 가므로, 표시를 보고도 그대로 걸으면 맞고 멈추거나 대시로 앞질러 지나가면 피한다. 걷는 속도를 바꾸면
+    // 함께 고친다(known-issues 155번). 자리값이다
+    rockAhead: 5,
     startShakeSeconds: 0.3, // 움직이기 시작할 때의 흔들림이 이어지는 시간(초). 자리값이다
   },
   // 길의 체력(PLAN 2.3, 2026-12-08). 디자인 담당이 길에도 체력을 두어 더 자주 쓰러지게 하자고 했고, 기획 담당이 "경비 몬스터한테는 한 8번
@@ -1190,18 +1177,14 @@ export const DEFAULTS: GameConfig = {
     range: 3, // m. 쳐 볼 나무상자와 허수아비(#1)에 이만큼 가까이 오면 공격 키가 뜬다
     waitSeconds: 4, // #1의 처음 자리에서 걷지 않거나 돌담 앞에서 넘지 않고 이만큼 머물면 걷기나 점프 키가 뜬다. 자리값이다
     weaponLift: 0.55, // m. 주울 수 있는 무기가 놓인 자리에서 이만큼 위에 키 그림을 띄운다. 떠 있는 무기와 그 둘레의 고리(0.52m)보다 위다
-    dashShowAhead: 3.4, // m. 덫 왼쪽 끝의 이만큼 앞에서부터 대시와 점프 키가 토리의 머리 위에 뜬다. 멈추는 자리보다 1m 앞이다
-    // m. 덫 왼쪽 끝의 이만큼 앞에 닿으면 멈춰 선다. #2의 눕은 덩굴(폭 3.2m)은 여기서 대시를 누르고 0.18초 안에 점프하면 넘고,
-    // 보통 점프로는 어디서 뛰어도 걸린다(rooms/giSection.ts의 TRAP_2_WIDTH, tests/hints.test.ts)
-    dashStopAhead: 2.3,
+    dashShowAhead: 2.2, // m. 덫 왼쪽 끝의 이만큼 앞에서부터 점프와 대시 키가 토리의 머리 위에 뜬다. 멈추는 자리보다 1.1m 앞이다
+    // m. 덫 왼쪽 끝의 이만큼 앞에 닿으면 멈춰 선다. 토리의 머리가 덩굴에 거의 닿는 자리다. #2의 눕은 덩굴은 여기서 오른쪽 키를 누른 채
+    // 점프와 대시를 어느 순서로 눌러도(대시가 먼저면 0.1초 안에 점프) 넘고, 보통 점프로는 어디서 뛰어도 걸린다
+    // (rooms/giSection.ts의 TRAP_2_WIDTH, tests/hints.test.ts). 1.3m보다 멀면 점프에 대시를 붙여도 덩굴 끝에 닿지 못한다
+    dashStopAhead: 1.1,
     // 멈춰 서는 시간. 누르고 있던 방향 키로는 나아가지 않고, 대시나 점프를 누르거나 방향 키를 뗐다가 다시 누르면 바로 풀린다.
     // 키 그림을 처음 보고 두 키를 찾아 누를 시간이다. 0이면 멈추지 않는다
     dashStopSeconds: 1.2,
-    // 켜면 대시 점프의 키 그림을 SPACE 다음 SHIFT로, SPACE를 누르고 0.15초 뒤에 SHIFT를 누르는 모습으로 그린다(sim/hints.ts의 dashJumpMark).
-    // 끄면 SHIFT와 SPACE를 함께 누르는 모습이다. 덫 앞에 멈춘 자리에서 재니 점프를 먼저 누르면 0.32~0.45초까지 넘고, 대시를 먼저 누르면
-    // 0.1초 이내라야 넘었다(2026-12-12, PLAN 2.5의 [제안], known-issues 108번). 2026-12-14 팀 회의 뒤로 점프 뒤의 대시는 대시 점프가 아니라서
-    // (dash.jumpFirstSeconds 0) 끄고 SHIFT와 SPACE를 함께 누르는 그림으로 돌렸다
-    jumpFirstKeys: false,
   },
   // 무기의 묶음. 튜닝 패널의 자리는 config/panelLayout.ts가 정한다
   ...WEAPON_DEFAULTS,
@@ -1238,7 +1221,7 @@ export const DEFAULTS: GameConfig = {
     // 끄면 예전처럼 공중에서도 몸통을 따라간다.
     holdInAir: true,
     // 공중에서 몸통이 화면 위 끝에 이 거리보다 가까워지면 그만큼 따라 올라간다. 서 있을 때 몸통은 화면 위 끝에서
-    // 5.9m 아래라 4.4m 넘게 솟아야 움직이고, 대시 점프(2.4m)로는 움직이지 않는다. 자리값이다
+    // 5.9m 아래라 4.4m 넘게 솟아야 움직이고, 점프(1.33m)로는 움직이지 않는다. 자리값이다
     airTopMargin: 1.5,
     // 몸통이 화면 아래 끝에서 이 높이보다 내려가면 바로 따라 내려간다(낭떠러지에서 떨어지고 내려설 때). 서 있을 때 몸통은
     // 화면 아래 끝에서 1.255m 위라, 이보다 크게 두면 서 있는 화면이 내려간다. 공중에서 화면 높이를 붙잡을 때만 쓴다. 자리값이다
@@ -1461,12 +1444,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'dash.fallShare': { label: '느려지는 시간 비율', min: 0, max: 0.5, step: 0.05 },
   'dash.cooldownSeconds': { label: '다시 대시까지 (초)', min: 0, max: 2, step: 0.05 },
   'dash.airDashes': { label: '공중 대시 횟수', min: 0, max: 3, step: 1 },
-  'dash.jumpGraceSeconds': { label: '대시 뒤 대시 점프 허용 (초)', min: 0, max: 0.3, step: 0.01 },
-  'dash.jumpFirstSeconds': { label: '점프 뒤 대시 점프로 바꾸기 (초)', min: 0, max: 0.8, step: 0.05 },
   'dash.airArc': { label: '공중 대시에도 점프 곡선 그대로' },
-  'dash.jumpHeight': { label: '대시 점프 높이 (m)', min: 0.5, max: 4, step: 0.05 },
-  'dash.jumpDistance': { label: '대시 점프 거리 (m)', min: 1, max: 10, step: 0.1 },
-  'dash.jumpRiseSeconds': { label: '대시 점프 꼭대기까지 (초)', min: 0.2, max: 1.2, step: 0.01 },
   'dash.stretch': { label: '대시 중 그림 늘이는 비율', min: 0, max: 0.5, step: 0.01 },
   'dash.tiltDeg': { label: '대시 중 그림 숙이기 (도)', min: 0, max: 30, step: 1 },
   'dash.passFoes': { label: '대시로 상대와 공격 지나가기' },
@@ -1731,9 +1709,8 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'hint.waitSeconds': { label: '걷기와 점프 키가 뜨기까지 (초)', min: 0, max: 15, step: 0.5 },
   'hint.weaponLift': { label: '무기 위 키 그림 높이 (m)', min: 0.2, max: 2, step: 0.05 },
   'hint.dashShowAhead': { label: '대시 키가 뜨는 거리 (m)', min: 1, max: 10, step: 0.1 },
-  'hint.dashStopAhead': { label: '덫 앞에 멈추는 거리 (m)', min: 1, max: 6, step: 0.05 },
+  'hint.dashStopAhead': { label: '덫 앞에 멈추는 거리 (m)', min: 0.2, max: 6, step: 0.05 },
   'hint.dashStopSeconds': { label: '덫 앞에 멈추는 시간 (초)', min: 0, max: 3, step: 0.05 },
-  'hint.jumpFirstKeys': { label: '대시 점프 키를 점프부터 그리기' },
   ...WEAPON_META,
   'hazard.trapSeconds': { label: '덫에 묶이는 시간 (초)', min: 0.2, max: 6, step: 0.1 },
   'hazard.trapAttackCut': { label: '공격 한 번에 풀리는 시간 (초)', min: 0, max: 2, step: 0.05 },
@@ -1916,7 +1893,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
 export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   move: '이동',
   jump: '점프',
-  dash: '대시와 대시 점프',
+  dash: '대시',
   pose: '몸통과 머리 자세',
   torso: '몸통 판정',
   head: '머리 판정',

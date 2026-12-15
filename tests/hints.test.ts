@@ -38,7 +38,9 @@ const PLAIN: RoomData = {
 const AFTER_FIRST_CUT: Partial<GameState> = { rewinds: 1, lights: FULL - 1, checkpoints: [2], talkedTo: ['scene-2-boss'] };
 const { hint } = DEFAULTS;
 
-const DASH_JUMP: HintMark = { keys: ['dash', 'jump'], gap: 0.1, at: { kind: 'tori' } };
+const DASH_JUMP: HintMark = { keys: ['jump', 'dash'], gap: 0.15, at: { kind: 'tori' } };
+/** 덫 너머에서 굴러오는 바위는 보통 점프로 넘는다 */
+const OVER_BOULDER: HintMark = { keys: ['jump'], at: { kind: 'tori' } };
 const talkerMark = (key: 'interact', { x, y }: Point): HintMark => ({ keys: [key], at: { kind: 'talker', x, y } });
 const aboveMark = (key: 'interact', x: number, y: number): HintMark => ({ keys: [key], at: { kind: 'above', x, y } });
 
@@ -261,7 +263,7 @@ describe('#2의 대시 점프 안내', () => {
     expect(run.walkIntoTrap()).toEqual({ shown: false, halted: false, bound: true });
   });
 
-  it('회귀한 뒤에는 덫 왼쪽 끝의 3.4m 앞에서 토리 위에 Shift와 Space가 뜨고, 2.3m 앞에서 1.2초 멈춰 섰다가 다시 걷는다', () => {
+  it('회귀한 뒤에는 덫 왼쪽 끝의 2.2m 앞에서 토리 위에 Space와 Shift가 뜨고, 1.1m 앞에서 1.2초 멈춰 섰다가 다시 걷는다', () => {
     const run = Run.afterCut();
     run.wait(0.3);
     expect(run.marks).toEqual([]);
@@ -293,82 +295,73 @@ describe('#2의 대시 점프 안내', () => {
     expect(run.stoodStill()).toBe(false);
   });
 
-  it('멈춰 선 자리에서 Shift를 누르고 0.18초 안에 Space를 누르면, 방향 키를 누르고 있든 뗐든 덫을 넘는다', () => {
-    // 2026-12-14 팀 회의 뒤로 점프 뒤의 대시는 옆으로만 가는 공중 대시라 점프 먼저는 대시 점프가 아니다(dash.jumpFirstSeconds 0)
+  it('멈춰 선 자리에서 오른쪽 키를 누른 채 점프하고 0.5초 안에 대시하거나, 대시하고 0.1초 안에 점프하면 덫을 넘는다', () => {
     const cases = [
-      ['dash', 0],
+      ['jump', 0],
+      ['jump', 9],
+      ['jump', 20],
+      ['jump', 30],
       ['dash', 3],
       ['dash', 6],
-      ['dash', 10],
     ] as const;
-    for (const hold of [true, false]) {
-      for (const [first, after] of cases) {
-        for (const delay of [0.1, 0.6, 1.1]) {
-          const run = Run.afterCut();
-          expect(run.walkUntilHalted()).toBe(true);
-          if (!hold) run.input.moveX = 0;
-          run.wait(delay);
-          run.press(first, first === 'dash' ? 'jump' : 'dash', after);
-          const label = `${hold ? '누른 채' : '뗀 채'} ${first} 먼저 ${after}스텝 뒤, 멈춘 뒤 ${delay}초`;
-          expect(run.events, label).not.toContain('trap-caught');
-          expect(run.x, label).toBeGreaterThan(TRAP_RIGHT);
-        }
+    for (const [first, after] of cases) {
+      for (const delay of [0.1, 0.6, 1.1]) {
+        const run = Run.afterCut();
+        expect(run.walkUntilHalted()).toBe(true);
+        run.wait(delay);
+        run.press(first, first === 'dash' ? 'jump' : 'dash', after);
+        const label = `${first} 먼저 ${after}스텝 뒤, 멈춘 뒤 ${delay}초`;
+        expect(run.events, label).not.toContain('trap-caught');
+        expect(run.x, label).toBeGreaterThan(TRAP_RIGHT);
       }
     }
   });
 
-  it('키 그림의 순서와 박자대로 누르면 멈춘 자리에서 덫을 넘는다(그림보다 0.08초 늦거나 함께 눌러도, 방향 키를 누르고 있든 뗐든). 예전 설정(점프 뒤 대시를 대시 점프로)을 켜면 Space 다음 Shift 그림이다', () => {
-    // 2026-12-12까지 그림은 Shift를 누르고 0.33초 뒤에 Space를 누르는 모습이라, 덫 3m 앞에서 오른쪽 키를 누른 채 따라 누르면 덫에 걸렸다(known-issues 108번).
-    // 2026-12-15부터는 폭 3.2m의 눕은 덩굴이라, 멈춘 자리에서 Shift와 Space를 함께 누르거나 0.18초 안에 이어 눌러야 넘는다
-    const jumpFirst = cloneConfig(DEFAULTS);
-    jumpFirst.hint.jumpFirstKeys = true;
-    jumpFirst.hint.dashStopAhead = 1.6;
-    jumpFirst.dash.jumpFirstSeconds = 0.45;
-    jumpFirst.dash.airArc = false;
-    const cases = [
-      { config: cloneConfig(DEFAULTS), keys: ['dash', 'jump'], early: 0.1, late: 0.08 },
-      // 예전 설정은 오른쪽 키를 누른 채일 때만 본다. 방향 키를 떼면 늦게 누른 공중 대시가 3.1m를 못 넘는다
-      { config: jumpFirst, keys: ['jump', 'dash'], early: 0.1, late: 0.1 },
-    ] as const;
-    for (const { config, keys, early, late } of cases) {
-      const probe = Run.afterCut({}, config);
-      expect(probe.walkUntilHalted()).toBe(true);
-      const [mark] = probe.marks;
-      expect(mark.keys).toEqual(keys);
-      const [first, second] = mark.keys as readonly ('dash' | 'jump')[];
-      const gap = mark.gap ?? 0;
-      for (const hold of config.hint.jumpFirstKeys ? [true] : [true, false]) {
-        for (let seconds = Math.max(0, gap - early); seconds <= gap + late + 1e-9; seconds += 0.05) {
-          const run = Run.afterCut({}, config);
-          expect(run.walkUntilHalted()).toBe(true);
-          if (!hold) run.input.moveX = 0;
-          run.wait(0.3);
-          run.press(first, second, Math.round(seconds / FIXED_DT));
-          const label = `${first} 다음 ${second} ${seconds.toFixed(2)}초, ${hold ? '누른 채' : '뗀 채'}`;
-          expect(run.events, label).not.toContain('trap-caught');
-          expect(run.x, label).toBeGreaterThan(TRAP_RIGHT);
-        }
-      }
-    }
-  });
-
-  it('덫을 넘은 뒤에도 바위를 넘을 때까지 키가 떠 있고, 바위까지 넘으면 배운 것으로 적혀 다시 뜨지 않는다', () => {
+  it('멈춰 선 자리에서 보통 점프만 하면 덫에 걸린다', () => {
     const run = Run.afterCut();
     expect(run.walkUntilHalted()).toBe(true);
-    run.press('dash', 'jump', 3);
+    run.wait(0.3);
+    run.input.held.jump = true;
+    run.input.pressed.jump = true;
+    expect(run.until(2, () => run.sim.hazards.bound)).toBe(true);
+  });
+
+  it('키 그림의 순서와 박자대로 누르면 멈춘 자리에서 덫을 넘는다(그림보다 0.15초 이르거나 0.3초 늦어도)', () => {
+    // 2026-12-12까지 그림은 Shift를 누르고 0.33초 뒤에 Space를 누르는 모습이라, 그대로 따라 누르면 덫에 걸렸다(known-issues 108번)
+    const probe = Run.afterCut();
+    expect(probe.walkUntilHalted()).toBe(true);
+    const [mark] = probe.marks;
+    const [first, second] = mark.keys as readonly ('dash' | 'jump')[];
+    const gap = mark.gap ?? 0;
+    for (let seconds = Math.max(0, gap - 0.15); seconds <= gap + 0.3 + 1e-9; seconds += 0.05) {
+      const run = Run.afterCut();
+      expect(run.walkUntilHalted()).toBe(true);
+      run.wait(0.3);
+      run.press(first, second, Math.round(seconds / FIXED_DT));
+      const label = `${first} 다음 ${second} ${seconds.toFixed(2)}초`;
+      expect(run.events, label).not.toContain('trap-caught');
+      expect(run.x, label).toBeGreaterThan(TRAP_RIGHT);
+    }
+  });
+
+  it('덫을 넘으면 바위를 넘을 때까지 점프 키만 떠 있고, 바위까지 넘으면 배운 것으로 적혀 다시 뜨지 않는다', () => {
+    const run = Run.afterCut();
+    expect(run.walkUntilHalted()).toBe(true);
+    run.press('jump', 'dash', 9);
     expect(run.x).toBeGreaterThan(TRAP_RIGHT);
     const boulder = run.sim.hazards.boulders.find(({ data }) => data.id === 'scene-2-boulder')!;
     // 내려서면 바위가 hazard.boulderWarnSeconds 동안 흔들린 뒤 구른다. 걸음을 멈추고 지켜본다
     run.input.moveX = 0;
     expect(run.until(0.2 + DEFAULTS.hazard.boulderWarnSeconds, () => boulder.phase === 'rolling')).toBe(true);
-    expect(run.showsDash).toBe(true);
+    expect(run.marks).toEqual([OVER_BOULDER]);
     expect(run.sim.state.memory[LEARNED.dashJump]).toBeUndefined();
-    // 서서 지켜보다가 바위가 3.5m 안에 오면 대시 점프한다(가만히 선 채 2.5m에서 대시하면 낮게 뜬 채 부딪힌다)
-    expect(run.until(3, () => boulder.x - run.x <= 3.5)).toBe(true);
+    // 서서 지켜보다가 바위가 2m 안에 오면 뛰어넘는다
+    expect(run.until(5, () => boulder.x - run.x <= 2)).toBe(true);
     run.input.moveX = 1;
-    run.press('dash', 'jump', 1);
+    run.input.held.jump = true;
+    run.input.pressed.jump = true;
+    expect(run.until(2, () => run.sim.state.memory[LEARNED.dashJump] === true)).toBe(true);
     expect(run.events).not.toContain('boulder-hit');
-    expect(run.until(1, () => run.sim.state.memory[LEARNED.dashJump] === true)).toBe(true);
     expect(run.marks).toEqual([]);
     // 배운 뒤에는 #2에 다시 와도 뜨지 않고 멈추지 않는다
     const again = Run.afterCut({ memory: { [LEARNED.dashJump]: true } });

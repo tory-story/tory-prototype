@@ -27,12 +27,12 @@ export interface MoveIntent {
  * (미리 누르기)를 받아 준다(Celeste의 방식, PLAN 7.2).
  * 한 스텝의 이동 거리는 처음과 끝 속도의 평균으로 계산한다. 가속이 일정하면 정확해서 점프 높이가 스텝 길이에 휘둘리지 않는다.
  *
- * 대시(PLAN 2.7, 10절 묶음 타): 대시 키를 누르면 누르고 있는 쪽(없으면 보는 쪽)으로 dash.seconds 동안 dash.distance만큼 나아간다.
- * 속도는 정해 둔 곡선(dashShape)을 따라 붙었다가 잦아든다. 공중에서 시작한 대시는 가로만 바꾸고 세로는 뛰던 곡선 그대로라,
- * 점프한 뒤 대시하면 꼭대기는 보통 점프 높이 그대로이고 옆으로만 더 간다(dash.airArc, 2026-12-14 팀 회의). 땅에서 시작한 대시 중이나 끝난 뒤
- * dash.jumpGraceSeconds 안에 점프를 누르면 대시 점프다. dash.jumpFirstSeconds를 0보다 크게 두면 예전처럼 보통 점프로 뛴 뒤
- * 그 시간 안에 누른 대시를 대시 점프로 바꾸고, 꼭대기는 뛴 자리에서 dash.jumpHeight다(2026-12-14에 껐다). 대시 점프는 높이(dash.jumpHeight)와 평지 거리(dash.jumpDistance)에서
- * 처음 속도, 중력, 가로 속도를 계산하고, 내려앉을 때까지 가로 속도를 이어 간다. 반대쪽을 누르면 이어 가던 속도를 놓고 보통 공중 조작으로 돌아온다.
+ * 대시: 대시 키를 누르면 누르고 있는 쪽(없으면 보는 쪽)으로 dash.seconds 동안 dash.distance만큼 나아간다. 속도는 정해 둔 곡선(dashShape)을 따라
+ * 붙었다가 잦아든다. 점프는 세로만, 대시는 가로만 바꾸고 둘은 따로 더해진다(2026-12-14 팀 회의, 2026-12-15 개발 담당). 그래서 대시 점프는 따로 있는 동작이 아니라
+ * 점프에 대시 한 번이 붙은 것이고, 어느 키를 먼저 눌러도 꼭대기는 보통 점프 높이(jump.height) 그대로다. 땅에서 대시하다 뛰면 하던 대시의 남은 몫이
+ * 공중에서 이어지고, 그 대시가 이번 점프의 공중 대시 한 번이 된다. 한 번 뛰는 동안 대시가 두 번 붙지 않는다.
+ * 2026-12-15까지는 땅의 대시 중이나 직후에 뛰면 높이 1.5m, 거리 7m로 날아가는 대시 점프가 따로 있었다. 보통 점프(3.4m)의 두 배를 조작 없이 날아가
+ * 여기저기 날아다니는 느낌이라고 해서 없앴다(known-issues 155번).
  */
 export class Locomotion {
   readonly velocity: Point = { x: 0, y: 0 };
@@ -63,35 +63,20 @@ export class Locomotion {
   private dashElapsed: number | null = null;
   /** 대시하는 쪽 */
   private dashSide: 1 | -1 = 1;
-  /** 지금 대시를 땅에서 시작했는지. 대시 점프는 땅에서 시작한 대시에서만 된다. */
-  private dashFromGround = false;
-  /** 대시가 끝난 뒤 지난 시간. 대시 점프를 받아 주는 데 쓴다. */
-  private sinceDash = Infinity;
+  /** 이번 대시 동안 높이를 그대로 지키는지. 땅에서 시작한 대시이거나 dash.airArc를 껐을 때다. 대시하다 뛰면 풀려서 점프 곡선을 따른다. */
+  private dashLevel = false;
   /** 다시 대시할 수 있을 때까지 남은 시간 */
   private dashCooldown = 0;
-  /** 땅에 닿기 전에 남은 공중 대시 수 */
+  /** 땅에 닿기 전에 남은 공중 대시 수. 대시하다 뛰면 그 대시가 한 번을 쓴 것으로 친다. */
   private airDashesLeft = 0;
-  /** 대시 점프로 뛰어 아직 내려앉지 않았는지. 그동안은 대시 점프의 중력과 가로 속도를 쓴다. */
-  private dashJumping = false;
-  /** 대시 점프가 이어 가는 가로 속도의 쪽. 0이면 이어 가지 않는다. */
-  private carrySide = 0;
-  /** 대시 점프가 이어 가는 가로 속도(m/s)와, 뛴 순간의 가로 속도. 뛴 뒤 CARRY_BLEND초 동안 앞의 값에서 뒤의 값으로 옮겨 간다. */
-  private carrySpeed = 0;
-  private carryFrom = 0;
-  /** 대시 점프로 뛴 뒤 지난 시간 */
-  private carryElapsed = 0;
-  /** 땅에서 보통 점프로 뛴 뒤 지난 시간. 뛰지 않았거나 땅에 닿았으면 Infinity다. 점프를 먼저 누르고 대시하면 대시 점프로 바꾸는 데 쓴다. */
-  private sinceLaunch = Infinity;
-  /** 땅에서 뛴 자리보다 지금 몇 m 위에 있는지. 실제로 움직인 거리(settle)로 쌓으므로 천장에 막힌 것도 들어간다. */
-  private risenSinceLaunch = 0;
 
   constructor(config: GameConfig) {
     this.config = config;
   }
 
-  /** 오를 때의 중력(m/s², 아래쪽). 대시 점프 중이면 대시 점프의 값이다. */
+  /** 오를 때의 중력(m/s², 아래쪽) */
   get riseGravity(): number {
-    const { height, riseSeconds } = this.arc;
+    const { height, riseSeconds } = this.config.jump;
     return (2 * Math.max(height, 0)) / Math.max(riseSeconds, 0.05) ** 2;
   }
 
@@ -106,43 +91,15 @@ export class Locomotion {
     return (2 * Math.max(height, 0)) / Math.max(riseSeconds, 0.05);
   }
 
-  /** 대시 점프로 뛰는 순간의 위쪽 속도. 이 속도로 오르면 꼭대기가 dash.jumpHeight다. */
-  get dashJumpSpeed(): number {
-    const { jumpHeight, jumpRiseSeconds } = this.config.dash;
-    return (2 * Math.max(jumpHeight, 0)) / Math.max(jumpRiseSeconds, 0.05);
-  }
-
-  /**
-   * 대시 점프가 이어 가는 가로 속도(m/s). 평지에서 떠 있는 시간(오르는 시간과 같은 높이로 내려오는 시간)에 dash.jumpDistance를 가게 한다.
-   * 내려올 때의 중력은 오를 때의 jump.fallGravity배라서, 내려오는 시간은 오르는 시간을 그 제곱근으로 나눈 값이다.
-   */
-  get dashCarrySpeed(): number {
-    const { jumpDistance, jumpRiseSeconds } = this.config.dash;
-    const rise = Math.max(jumpRiseSeconds, 0.05);
-    const airborne = rise * (1 + 1 / Math.sqrt(Math.max(this.config.jump.fallGravity, 0.1)));
-    return Math.max(jumpDistance, 0) / airborne;
-  }
-
   /** 대시하는 중인지 */
   get dashing(): boolean {
     return this.dashElapsed !== null;
-  }
-
-  /** 대시 점프로 떠 있는지 */
-  get inDashJump(): boolean {
-    return this.dashJumping;
   }
 
   /** 대시의 진행(0~1). 대시 중이 아니면 0이다. 그리는 쪽이 늘이고 숙이는 정도를 정한다. */
   get dashProgress(): number {
     if (this.dashElapsed === null) return 0;
     return Math.min(1, this.dashElapsed / Math.max(this.config.dash.seconds, FIXED_STEP));
-  }
-
-  /** 지금 쓰는 점프의 높이와 오르는 시간 */
-  private get arc(): { height: number; riseSeconds: number } {
-    const { jump, dash } = this.config;
-    return this.dashJumping ? { height: dash.jumpHeight, riseSeconds: dash.jumpRiseSeconds } : jump;
   }
 
   /**
@@ -165,15 +122,12 @@ export class Locomotion {
   plan(intent: MoveIntent, surface: Surface, dt: number): Point {
     const { jump } = this.config;
     this.jumped = false;
-    this.sinceLaunch += dt;
     this.face(intent.moveX);
 
     this.buffer = intent.jump ? Math.max(jump.bufferSeconds, dt) : Math.max(0, this.buffer - dt);
     this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     if (intent.dash) this.startDash(intent.dashX ?? intent.moveX);
-    const onGround = this.grounded || this.coyote > 0;
-    if (this.buffer > 0 && onGround && this.dashJumpReady) this.launchDashJump();
-    else if (this.buffer > 0 && onGround) this.launch();
+    if (this.buffer > 0 && (this.grounded || this.coyote > 0)) this.launch();
 
     const vx0 = this.velocity.x;
     const vy0 = this.velocity.y;
@@ -186,25 +140,28 @@ export class Locomotion {
       this.pushed = false;
       if (!this.config.move.instant) this.accelX = (this.velocity.x - vx0) / dt;
       const dashX = ((vx0 + this.velocity.x) / 2) * dt;
-      // 공중에서 시작한 대시는 가로만 바꾸고 세로는 뛰던 곡선 그대로 오르내린다(dash.airArc, 2026-12-14 팀 회의).
-      // 점프는 위로, 대시는 옆으로 따로 더해진다. 끄면 예전처럼 대시하는 동안 떨어지지 않는다(할로우 나이트, 셀레스트)
-      if (!this.dashFromGround && this.config.dash.airArc && !this.grounded) {
-        const gravity = vy0 < 0 ? this.riseGravity : this.fallGravity;
-        this.velocity.y = Math.min(vy0 + gravity * dt, Math.max(jump.maxFallSpeed, 0.5));
-        return { x: dashX, y: ((vy0 + this.velocity.y) / 2) * dt };
+      // 땅의 대시는 발판 끝을 지나가도 대시가 끝날 때까지 떨어지지 않는다. 공중에서 시작했거나(dash.airArc) 대시하다 뛰었으면
+      // 가로만 바꾸고 세로는 점프 곡선 그대로 오르내린다. 점프는 위로, 대시는 옆으로 따로 더해진다
+      if (this.dashLevel || this.grounded) {
+        this.velocity.y = 0;
+        return { x: dashX, y: 0 };
       }
-      this.velocity.y = 0;
-      return { x: dashX, y: 0 };
+      return { x: dashX, y: this.fall(vy0, dt) };
     }
-    this.velocity.x = this.carriedVelocityX(intent.moveX) ?? this.nextVelocityX(intent.moveX, surface, dt);
+    this.velocity.x = this.nextVelocityX(intent.moveX, surface, dt);
     if (!this.config.move.instant) this.accelX = (this.velocity.x - vx0) / dt;
     const dx = ((vx0 + this.velocity.x) / 2) * dt;
     // 땅에 서 있으면 아래로 밀지 않는다. 바닥에 붙는 것은 캐릭터 컨트롤러의 snap이 한다.
     // 바닥에 닿은 채 아래로 밀면 컨트롤러가 가로 이동을 가끔 잘라 먹어 걸음이 끊겼다(known-issues 30번).
     if (this.grounded) return { x: dx, y: 0 };
+    return { x: dx, y: this.fall(vy0, dt) };
+  }
+
+  /** 공중의 한 스텝. 세로 속도를 중력만큼 바꾸고 이번 스텝에 세로로 갈 거리를 준다. */
+  private fall(vy0: number, dt: number): number {
     const gravity = vy0 < 0 ? this.riseGravity : this.fallGravity;
-    this.velocity.y = Math.min(vy0 + gravity * dt, Math.max(jump.maxFallSpeed, 0.5));
-    return { x: dx, y: ((vy0 + this.velocity.y) / 2) * dt };
+    this.velocity.y = Math.min(vy0 + gravity * dt, Math.max(this.config.jump.maxFallSpeed, 0.5));
+    return ((vy0 + this.velocity.y) / 2) * dt;
   }
 
   /**
@@ -218,21 +175,15 @@ export class Locomotion {
     this.landingSpeed = 0;
     const wasGrounded = this.grounded;
     this.grounded = touching && this.lock === 0 && this.velocity.y >= 0;
-    this.risenSinceLaunch -= moved.y;
     if (this.grounded) {
-      this.sinceLaunch = Infinity;
       if (!wasGrounded) this.landingSpeed = Math.max(0, this.velocity.y);
       this.velocity.y = 0;
-      this.dashJumping = false;
-      this.carrySide = 0;
       this.airDashesLeft = Math.max(0, Math.round(this.config.dash.airDashes));
     } else if (blockedUp) {
       this.velocity.y = Math.max(this.velocity.y, 0);
     }
     this.blockedSide = blockedX ? Math.sign(this.velocity.x) : 0;
     if (blockedX && Math.abs(moved.x) < Math.abs(this.velocity.x * dt)) this.velocity.x = moved.x / dt;
-    // 대시 점프로 이어 가던 쪽이 벽에 막히면 놓는다. 막힌 쪽으로 다시 밀지 않는다.
-    if (blockedX && this.carrySide * this.blockedSide > 0) this.carrySide = 0;
     this.coyote = this.grounded ? jump.coyoteSeconds : Math.max(0, this.coyote - dt);
     if (this.config.move.instant) this.feel(dt);
   }
@@ -245,9 +196,9 @@ export class Locomotion {
   private feel(dt: number): void {
     const { move } = this.config;
     const vx = this.velocity.x;
-    // 대시와 대시 점프는 출발과 멈춤의 쏠림을 일으키지 않는다. 실제 속도(가장 빠를 때 18m/s)를 예전 가속 값으로 따라가면 쏠림이 상한에
+    // 대시는 출발과 멈춤의 쏠림을 일으키지 않는다. 실제 속도(가장 빠를 때 걷는 속도의 네 배쯤)를 예전 가속 값으로 따라가면 쏠림이 상한에
     // 붙었다가 뜨는 스텝에 공중 자세로 바뀌며 몸 기울기가 한 프레임에 꺾였고(tests/motion.test.ts), 대시가 끝난 뒤에도 한참 숙였다.
-    if (this.dashElapsed !== null || this.carrySide !== 0) {
+    if (this.dashElapsed !== null) {
       this.feltX = vx;
       this.accelX = 0;
       return;
@@ -279,11 +230,9 @@ export class Locomotion {
     return this.plan({ moveX: 0, jump: false }, 'normal', dt);
   }
 
-  /** 하던 대시와 대시 점프의 가로 속도를 멈춘다. 덫에 묶이거나 깔렸을 때 부른다. */
+  /** 하던 대시를 멈춘다. 덫에 묶이거나 깔렸을 때 부른다. */
   stopDash(): void {
-    if (this.dashElapsed !== null) this.sinceDash = 0;
     this.dashElapsed = null;
-    this.carrySide = 0;
   }
 
   // ---- 대시 ----
@@ -295,118 +244,36 @@ export class Locomotion {
     if (!fromGround) {
       if (this.airDashesLeft <= 0) return;
       this.airDashesLeft -= 1;
-      if (this.jumpFirstReady) {
-        this.face(moveX);
-        this.upgradeToDashJump();
-        return;
-      }
     }
     this.face(moveX);
     this.dashSide = this.facing;
-    this.dashFromGround = fromGround;
+    this.dashLevel = fromGround || !this.config.dash.airArc;
     this.dashElapsed = 0;
     this.dashCooldown = this.config.dash.cooldownSeconds;
-    this.dashJumping = false;
-    this.carrySide = 0;
-  }
-
-  /** 땅에서 보통 점프로 뛴 직후라, 공중에서 누른 대시를 대시 점프로 바꾸는지(dash.jumpFirstSeconds) */
-  private get jumpFirstReady(): boolean {
-    return !this.dashJumping && this.sinceLaunch <= this.config.dash.jumpFirstSeconds + 1e-9;
-  }
-
-  /**
-   * 보통 점프로 뛴 직후에 대시를 눌렀다. 뛴 자리에서 잰 꼭대기가 dash.jumpHeight가 되게 위쪽 속도를 다시 주고, 가로는 대시 점프처럼
-   * 이어 간다. 그래서 꼭대기 높이는 대시를 먼저 누른 대시 점프와 같다(문과 벽의 높이는 그대로 막는다). 할로우 나이트와 셀레스트처럼
-   * 점프를 먼저 누르고 대시하는 사람이 대시 점프를 못 하던 것을 고쳤다(2026-12-06 사용자 지적, PLAN 2.7).
-   */
-  private upgradeToDashJump(): void {
-    const side = this.facing;
-    this.dashJumping = true;
-    // arc가 대시 점프로 바뀐 뒤라 대시 점프의 오를 때 중력이다
-    const gravity = this.riseGravity;
-    const speed = this.dashJumpSpeed;
-    const risen = Math.max(0, this.risenSinceLaunch);
-    this.velocity.y = -Math.sqrt(Math.max(speed * speed - 2 * gravity * risen, 0));
-    this.dashSide = side;
-    this.dashFromGround = false;
-    this.sinceDash = Infinity;
-    this.sinceLaunch = Infinity;
-    this.dashCooldown = this.config.dash.cooldownSeconds;
-    this.carrySide = side;
-    this.carryFrom = Math.max(0, this.velocity.x * side);
-    this.carryElapsed = 0;
-    this.carrySpeed = this.dashCarrySpeed;
-  }
-
-  /** 땅에서 시작한 대시 중이거나 그 대시가 끝난 직후라 점프가 대시 점프가 되는지 */
-  private get dashJumpReady(): boolean {
-    if (!this.dashFromGround) return false;
-    return this.dashElapsed !== null || this.sinceDash <= this.config.dash.jumpGraceSeconds + 1e-9;
   }
 
   /** 대시의 이번 스텝 속도(m/s, 0 이상). 대시 중이 아니면 null이다. 시간이 다 되면 대시를 끝낸다. */
   private stepDash(dt: number): number | null {
-    if (this.dashElapsed === null) {
-      this.sinceDash += dt;
-      return null;
-    }
+    if (this.dashElapsed === null) return null;
     const { seconds, distance } = this.config.dash;
     const total = Math.max(seconds, dt);
     this.dashElapsed += dt;
     const t = this.dashElapsed / total;
     if (t > 1 + 1e-9) {
       this.dashElapsed = null;
-      this.sinceDash = 0;
       return null;
     }
     return (distance / total / dashShapeArea(this.config)) * dashShape(t, this.config);
   }
 
-  /**
-   * 대시 점프로 뛴다. 하던 대시는 끝내고 그 쪽으로 가로 속도를 이어 간다. 대시의 가장 빠른 속도(18m/s)에서 이어 가는 속도(약 5m/s)로
-   * 한 스텝에 바꾸면 머리가 한 프레임에 꺾여서(tests/motion.test.ts), 뛴 순간의 속도에서 CARRY_BLEND초 동안 옮겨 간다.
-   * 그 동안 더 가거나 덜 가는 거리를 빼서 이어 가는 속도를 정하므로, 평지 거리는 뛴 순간의 속도와 상관없이 dash.jumpDistance다.
-   */
-  private launchDashJump(): void {
-    const side = this.dashSide;
-    const from = Math.max(0, this.velocity.x * side);
-    this.dashElapsed = null;
-    this.sinceDash = Infinity;
-    this.dashFromGround = false;
-    this.dashJumping = true;
-    this.carrySide = side;
-    this.carryFrom = from;
-    this.carryElapsed = 0;
-    // 떠 있는 시간 T에 가는 거리 = 이어 가는 속도 × T + (뛴 순간의 속도 - 이어 가는 속도) × CARRY_BLEND / 2
-    const airborne = Math.max(this.config.dash.jumpDistance, 0) / Math.max(this.dashCarrySpeed, 1e-6);
-    const blend = Math.min(CARRY_BLEND, airborne / 2);
-    this.carrySpeed = Math.max(0, (Math.max(this.config.dash.jumpDistance, 0) - (from * blend) / 2) / (airborne - blend / 2));
-    this.launch();
-    this.velocity.y = -this.dashJumpSpeed;
-  }
-
-  /** 대시 점프로 이어 가는 가로 속도. 이어 가지 않거나 반대쪽을 누르면 null이고, 그때는 보통 조작이다. */
-  private carriedVelocityX(moveX: number): number | null {
-    if (this.carrySide === 0 || this.grounded) return null;
-    if (moveX * this.carrySide < 0) {
-      this.carrySide = 0;
-      return null;
-    }
-    this.carryElapsed += FIXED_STEP;
-    const t = Math.min(1, this.carryElapsed / CARRY_BLEND);
-    return this.carrySide * (this.carryFrom + (this.carrySpeed - this.carryFrom) * t);
-  }
-
+  /** 뛴다. 하던 대시는 끊지 않는다. 남은 몫이 공중에서 이어지고, 이번 점프의 공중 대시 한 번을 쓴 것이 된다. */
   private launch(): void {
     if (this.dashElapsed !== null) {
-      this.dashElapsed = null;
-      this.sinceDash = Infinity;
+      this.dashLevel = false;
+      this.airDashesLeft = Math.max(0, this.airDashesLeft - 1);
     }
     this.velocity.y = -this.jumpSpeed;
     this.grounded = false;
-    this.sinceLaunch = 0;
-    this.risenSinceLaunch = 0;
     this.buffer = 0;
     this.coyote = 0;
     this.lock = this.config.jump.groundLockSeconds;
@@ -440,9 +307,6 @@ export class Locomotion {
     return vx + change;
   }
 }
-
-/** 대시 점프로 뛴 뒤 가로 속도가 이어 가는 속도로 옮겨 가는 시간(초). 이보다 짧으면 머리가 한 프레임에 꺾인다. */
-const CARRY_BLEND = 0.1;
 
 /**
  * 대시의 속도 곡선(0~1). t는 대시의 진행(0~1)이다. 처음 dash.riseShare 동안 부드럽게 붙고, 마지막 dash.fallShare 동안 부드럽게 잦아든다.
