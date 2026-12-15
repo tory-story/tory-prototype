@@ -64,13 +64,30 @@ export const FLAME_STEP_SECONDS = 0.06;
  * hold는 아래 끝의 가운데다. 두 장을 나란히 놓으면 1.86m라, 덫의 폭(설정의 bossSnare.width, 1.8m)에 맞춰 조금 줄인다.
  */
 export const BUSH_ART: readonly ArtPiece[] = [
-  // 2026-12-15 밤에 연출 담당의 덩굴 그림 한 장으로 둘 다 바꿨다(bush-2는 좌우를 뒤집고 조금 작게). 예전 그림보다 납작하다
-  { key: 'traps/bush-1.png', width: 192, height: 73, hold: { x: 96, y: 73 } },
-  { key: 'traps/bush-2.png', width: 180, height: 68, hold: { x: 90, y: 68 } },
+  // 2026-12-16에 연출 담당의 엉킨 덩굴 그림으로 둘 다 바꿨다(bush-2는 좌우를 뒤집은 것). 묶을 때 움직이는 그림(VINE_MOVE)과 같은 크기의 판에
+  // 아래 끝을 맞춰 놓아서, 판의 위쪽(VINE_TOP px)은 비어 있다
+  { key: 'traps/bush-1.png', width: 220, height: 110, hold: { x: 110, y: 106 } },
+  { key: 'traps/bush-2.png', width: 220, height: 110, hold: { x: 110, y: 106 } },
 ];
 
+/** 덩굴 그림(BUSH_ART)에서 덩굴의 위 끝(그림 px). 여기서 아래 끝(hold.y)까지가 가만히 있는 덩굴의 키다 */
+export const VINE_TOP = 23;
+
+/**
+ * 토리가 걸리는 동안 덩굴이 꿈틀대는 그림 여덟 장(연출 담당의 움직이는 그림, 2026-12-16). BUSH_ART와 같은 크기의 판에 아래 끝을 맞췄다.
+ * 한 장을 VINE_MOVE_SECONDS초씩 띄운다
+ */
+export const VINE_MOVE: readonly ArtPiece[] = Array.from({ length: 8 }, (_, i) => ({
+  key: `traps/vine-move-${String(i + 1).padStart(2, '0')}.png`,
+  width: 220,
+  height: 110,
+  hold: { x: 110, y: 106 },
+}));
+
+export const VINE_MOVE_SECONDS = 0.12;
+
 /** 게임에서 쓰는 그림 전부 */
-export const ART_PIECES: readonly ArtPiece[] = [...Object.values(WEAPON_ART), ...FLAME_ART, ...BUSH_ART];
+export const ART_PIECES: readonly ArtPiece[] = [...Object.values(WEAPON_ART), ...FLAME_ART, ...BUSH_ART, ...VINE_MOVE];
 
 /** 그림의 파일 주소. 없으면 null이다. */
 export function artUrl(piece: ArtPiece): string | null {

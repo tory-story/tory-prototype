@@ -15,7 +15,7 @@ import { BUSH_WALL, bushWallLayout, SHOOTER_HEIGHT } from './bushWall';
 import type { BushWallPiece } from './bushWall';
 import { drawMashMark, PULSE_SECONDS } from './mashMark';
 import { PropSurface } from './propSurface';
-import { ART_PX_PER_M, artReady, BUSH_ART, matchColor } from './weaponArt';
+import { ART_PX_PER_M, artReady, BUSH_ART, matchColor, VINE_MOVE, VINE_MOVE_SECONDS, VINE_TOP } from './weaponArt';
 
 /**
  * 길의 위험을 그린다(PLAN 10절 묶음 타, 너). 덩굴 덫, 구르는 바위, #9의 덩굴을 쏘는 장치, 길에서 쓰러졌을 때 꼬리 위에 뜨는 연타 표시다.
@@ -81,6 +81,8 @@ const BUSH = { sink: 0.03, from: 0.85, sag: 0.18, fade: 0.55 };
  * 높이만 줄이면 가는 막대처럼 눌려 보여서, 솟는 동안에는 가로세로를 같은 비율로 키운다.
  */
 const ROAD_BUSH = { backShade: 0xb3b3b3, lean: 0.12, shiver: 0.015, from: 0.3 };
+/** 바닥을 기는 덫을 덩굴 그림으로 채울 때 한 장의 폭 상한(m). 한 장이 넓으면 덩굴이 너무 높아진다(2026-12-16 연출 담당) */
+const VINE_PIECE = 1.5;
 /**
  * 숨은 덫이 들썩일 때(Trap.stirring, 2026-12-14 팀 회의). 덤불 끝이 키의 peek만큼 땅 위로 나와 jitter(m) 폭으로 hz번 떨고,
  * 흙 알갱이 grains개가 뿌리 둘레 spread(m) 안에서 hop(m)까지 튀었다 떨어진다. ease초에 걸쳐 들썩임이 붙고 가라앉는다.
@@ -215,7 +217,7 @@ export class HazardView {
    * 세 예고 표시를 더한다.
    */
   private drawBossVines(duel: Duel, dt: number): void {
-    for (const snare of duel.snares) this.drawTrap(snare.trap, dt, true);
+    for (const snare of duel.snares) this.drawTrap(snare.trap, dt);
     for (const flying of duel.vines) this.drawVine(flying);
     for (const rock of duel.rocks) this.drawRock(rock);
     const on = Math.floor(this.time * WARN.hz * 2) % 2 === 0;
@@ -465,7 +467,7 @@ export class HazardView {
    * 기다리는 동안에는 숨 쉬듯 흔들리다가 토리가 다가오면 그쪽으로 기울며 싹의 빛이 세진다. 걸리면 줄기가 토리의 몸통을 감아 오르고,
    * 풀리면 늘어져 빛이 꺼졌다가 토리가 벗어나면 다시 일어선다.
    */
-  private drawTrap(trap: Trap, dt: number, boss = false): void {
+  private drawTrap(trap: Trap, dt: number): void {
     const look = this.plantOf(trap);
     look.seen = true;
     if (!trap.revealed) {
@@ -505,7 +507,7 @@ export class HazardView {
     const glow = spent ? 0.12 + 0.5 * (1 - look.droop) : 0.62 + 0.38 * look.alert;
 
     if (!trap.standing) {
-      if (boss && this.drawBushes(look, trap)) look.stand.hide();
+      if (this.drawBushes(look, trap)) look.stand.hide();
       else {
         const [first, last] = [trap.ground[0], trap.ground[trap.ground.length - 1]];
         const center = { x: (first.x + last.x) / 2, y: root.y - 0.5 };
@@ -554,22 +556,28 @@ export class HazardView {
    * 설정의 frames.bushArt를 껐거나 그림을 아직 불러오지 못했으면 그리지 않고 false를 내, 예전처럼 바닥을 기는 줄기로 그리게 한다.
    */
   private drawBushes(look: PlantLook, trap: Trap): boolean {
-    if (!this.config.frames.bushArt || !artReady(this.scene, BUSH_ART)) {
+    if (!this.config.frames.bushArt || !artReady(this.scene, BUSH_ART) || !artReady(this.scene, VINE_MOVE)) {
       for (const image of look.bushes ?? []) image.setVisible(false);
       return false;
     }
     const piece = BUSH_ART[0];
     const { data } = trap;
     const number = Number(/(\d+)$/.exec(data.id)?.[1] ?? 1);
-    const images = (look.bushes ??= [0, 1].map((i) => this.scene.add.image(0, 0, piece.key).setDepth(DEPTH.plant).setFlipX(i === number % 2)));
-    const natural = (piece.width * images.length) / ART_PX_PER_M;
-    const fit = data.width / natural;
+    // 덩굴 한 장이 VINE.piece(m)를 넘지 않게 나눠 놓는다. 그래야 넓은 덫도 덩굴이 낮아 뛰어넘을 수 있어 보인다
+    const count = Math.max(1, Math.ceil(data.width / VINE_PIECE - 1e-6));
+    if (look.bushes?.length !== count) {
+      for (const image of look.bushes ?? []) image.destroy();
+      look.bushes = Array.from({ length: count }, (_, i) => this.scene.add.image(0, 0, piece.key).setDepth(DEPTH.plant).setFlipX((i + number) % 2 === 0));
+    }
+    const key = this.vineKey(trap);
+    const fit = data.width / count / (piece.width / ART_PX_PER_M);
     const scale = (toPx(1) / ART_PX_PER_M) * fit;
     const rise = 1 - (1 - clamp01(look.grown)) ** 3;
     let left = data.x - data.width / 2;
-    for (const image of images) {
+    for (const image of look.bushes) {
       const width = (piece.width / ART_PX_PER_M) * fit;
       image
+        .setTexture(key)
         .setOrigin(piece.hold.x / piece.width, piece.hold.y / piece.height)
         .setPosition(toPx(left + width * (piece.hold.x / piece.width)), toPx(data.y + BUSH.sink))
         .setScale(scale * (BUSH.from + (1 - BUSH.from) * rise), scale * rise * (1 - BUSH.sag * look.droop))
@@ -580,19 +588,37 @@ export class HazardView {
     return true;
   }
 
+  /** 덩굴 그림의 텍스처. 토리를 묶는 동안에는 움직이는 그림(VINE_MOVE)을 차례로 띄운다(2026-12-16 연출 담당) */
+  private vineKey(trap: Trap): string {
+    if (trap.phase !== 'holding') return BUSH_ART[0].key;
+    return VINE_MOVE[Math.floor(this.time / VINE_MOVE_SECONDS) % VINE_MOVE.length].key;
+  }
+
   /**
-   * 길의 덫을 덤불 그림으로 그린다(frames.trapBushArt, 2026-12-14). #3의 덩굴 벽과 같은 배치(view/bushWall.ts)로 덫의 키만큼 쌓는다.
+   * 길의 덫(한 자리에 선 식물)을 덩굴 그림 한 장으로 그린다(frames.trapBushArt). 가만히 있는 덩굴의 키가 덫의 키(TrapData.height)에
+   * PLANT.above를 더한 것과 같아서, 그 위로 뛰면 걸리지 않는다는 것이 보인다(2026-12-16 연출 담당). 묶는 동안에는 덩굴이 꿈틀댄다.
    * rise는 솟은 정도(0~1)라 뿌리에서 위로 펴지고, shake는 좌우로 떠는 거리(m), lean은 토리 쪽으로 기우는 각(라디안)이다.
    * 풀린 뒤에는 보스의 덤불처럼 낮아지며 흐려진다. 설정을 껐거나 그림을 불러오지 못했으면 그리지 않고 false를 낸다.
    */
   private drawClump(look: PlantLook, trap: Trap, rise: number, shake: number, lean: number, sink: number): boolean {
-    if (!this.config.frames.trapBushArt || !artReady(this.scene, BUSH_ART)) {
+    if (!this.config.frames.trapBushArt || !artReady(this.scene, BUSH_ART) || !artReady(this.scene, VINE_MOVE)) {
       this.hideClump(look);
       return false;
     }
+    const piece = BUSH_ART[0];
     const height = (trap.data.height ?? 0.6) + PLANT.above;
-    look.clump ??= this.makeClump(trap.data.id, height);
-    placeClump(look.clump, trap.root, { rise, shake, lean, sink, droop: look.droop });
+    const number = Number(/(\d+)$/.exec(trap.data.id)?.[1] ?? 1);
+    look.bushes ??= [this.scene.add.image(0, 0, piece.key).setDepth(DEPTH.plant).setFlipX(number % 2 === 0)];
+    const scale = toPx(height) / (piece.hold.y - VINE_TOP);
+    const grow = ROAD_BUSH.from + (1 - ROAD_BUSH.from) * rise;
+    look.bushes[0]
+      .setTexture(this.vineKey(trap))
+      .setOrigin(piece.hold.x / piece.width, piece.hold.y / piece.height)
+      .setPosition(toPx(trap.root.x + shake), toPx(trap.root.y + BUSH.sink + sink))
+      .setRotation(lean)
+      .setScale(scale * (BUSH.from + (1 - BUSH.from) * grow), scale * grow * (1 - BUSH.sag * look.droop))
+      .setAlpha(1 - BUSH.fade * look.droop)
+      .setVisible(true);
     return true;
   }
 
@@ -608,7 +634,7 @@ export class HazardView {
   }
 
   private hideClump(look: PlantLook): void {
-    for (const image of look.clump?.images ?? []) image.setVisible(false);
+    for (const image of [...(look.clump?.images ?? []), ...(look.bushes ?? [])]) image.setVisible(false);
   }
 
   /**
