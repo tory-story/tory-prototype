@@ -255,7 +255,11 @@ export class Hud {
     const reply = element('div', 'ending-reply');
     reply.append(element('p', 'ending-speaker', TALKER_NAMES.boss), element('p', '', ending.reply));
     const toStart = makeButton('첫 화면으로', 'hud-button', () => this.commands.toStart());
-    const scene = ending.scene.map((line) => element('p', 'ending-scene', line));
+    const scene = ending.scene.map((line) => {
+      const paragraph = element('p', 'ending-scene');
+      paragraph.append(...sentences([phrasesOf(line)]));
+      return paragraph;
+    });
     const parts: HTMLElement[] = [element('h2', 'ending-title', ending.title), reply, ...scene, toStart];
     // 몇째로 나타나는지
     parts.forEach((part, i) => {
@@ -278,18 +282,7 @@ export class Hud {
     if (!dialogue) return;
     this.speaker.textContent = dialogue.speaker;
     this.speaker.hidden = dialogue.speaker === '';
-    // 문장마다 한 덩이로 묶어, 줄이 넘치면 문장 사이에서 먼저 꺾이게 한다("저 / 언덕만"처럼 구 중간에서 꺾이지 않게).
-    // 한 줄에 들지 않는 긴 문장은 그 안의 묶음 사이에서만 꺾인다("뛸 / 수"처럼 꺾이지 않게, style.css의 dialogue-phrase)
-    this.line.replaceChildren();
-    sentencesOf(dialogue.text).forEach((sentence, i) => {
-      if (i > 0) this.line.append(' ');
-      const words = element('span', 'dialogue-sentence');
-      phrasesOf(sentence).forEach((phrase, j) => {
-        if (j > 0) words.append(' ');
-        words.append(element('span', 'dialogue-phrase', phrase));
-      });
-      this.line.append(words);
-    });
+    this.line.replaceChildren(...sentences(sentencesOf(dialogue.text).map(phrasesOf)));
     this.aside.textContent = dialogue.aside;
     this.aside.hidden = dialogue.aside === '';
     // 오프닝의 대사처럼 줄마다 흐릿하게 떠오르고, 속마음은 조금 늦게 떠오른다(style.css의 dialogue-in).
@@ -375,14 +368,28 @@ export class Hud {
 }
 
 /**
- * 묶음마다 따로 감싼 문단. 줄은 묶음 사이에서만 바뀌어서, 화면 폭이 달라져도 구절 가운데에서 꺾이지 않는다(style.css의 .phrase).
- * 묶음 사이에는 빈칸 하나를 둬서 글 전체는 원문과 같다.
+ * 문장마다 나눈 묶음을 화면의 글로 만든다. 문장마다 한 덩이(.sentence)라 줄이 넘치면 문장 사이에서 먼저 꺾이고, 한 줄에 들지 않는 문장은
+ * 그 안의 묶음(.phrase) 사이에서만 꺾인다. 빈칸까지 그대로 이어져 글을 읽어 주는 프로그램에는 원래 문장으로 들린다.
  */
-function phrased(className: string, phrases: readonly string[]): HTMLParagraphElement {
-  const paragraph = element('p', className);
-  phrases.forEach((phrase, i) => {
-    if (i > 0) paragraph.append(' ');
-    paragraph.append(element('span', 'phrase', phrase));
+function sentences(split: readonly (readonly string[])[]): (HTMLElement | string)[] {
+  return split.flatMap((phrases, i) => {
+    const sentence = element('span', 'sentence');
+    phrases.forEach((phrase, j) => {
+      if (j > 0) sentence.append(' ');
+      sentence.append(element('span', 'phrase', phrase));
+    });
+    return i > 0 ? [' ', sentence] : [sentence];
   });
+}
+
+/** 줄이 꺾여도 되는 자리에서 사람이 나눠 적은 글(config/dialogue.ts의 EARLY_ENDINGS). 마침표로 끝나는 묶음에서 문장을 나눈다 */
+function phrased(className: string, phrases: readonly string[]): HTMLParagraphElement {
+  const split: string[][] = [[]];
+  phrases.forEach((phrase, i) => {
+    split[split.length - 1].push(phrase);
+    if (/[.?!]$/.test(phrase) && i < phrases.length - 1) split.push([]);
+  });
+  const paragraph = element('p', className);
+  paragraph.append(...sentences(split));
   return paragraph;
 }

@@ -225,13 +225,14 @@ kbd {
   word-break: keep-all;
 }
 
-/* 문장 한 덩이(ui/sentences.ts). 줄이 넘치면 문장 사이에서 먼저 꺾이고, 한 줄에 들지 않는 문장만 그 안의 띄어쓰기에서 꺾인다 */
-.dialogue-sentence {
+/* 대사와 엔딩 글의 문장 한 덩이(ui/hud.ts의 sentences). 줄이 넘치면 문장 사이에서 먼저 꺾이고, 한 줄에 들지 않는 문장만
+   그 안의 묶음 사이에서 꺾인다. 묶음 하나는 폭 320px에서 한 줄에 든다(tests/dialogue.test.ts) */
+.sentence {
   display: inline-block;
   max-width: 100%;
 }
 
-.dialogue-phrase {
+.phrase {
   white-space: nowrap;
 }
 
@@ -652,11 +653,6 @@ kbd {
 
 .bad-ending .early-story {
   color: #c9d1d9;
-}
-
-/* 글은 구와 절의 묶음마다 감싸 두고(hud.ts의 phrased), 줄은 묶음 사이에서만 바꾼다 */
-.early-text .phrase {
-  display: inline-block;
 }
 
 .bad-ending .early-note {

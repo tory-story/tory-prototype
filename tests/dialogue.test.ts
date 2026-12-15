@@ -145,13 +145,15 @@ describe('Esc로 대사 닫기(Simulation.closeDialogue)', () => {
 /** 오프닝의 대사. 덩이로 나오는 마지막 대사는 이어 붙여 한 줄로 본다 */
 const OPENING_LINES = [OPENING.lines.start, OPENING.lines.leaf, OPENING.lines.fan, OPENING.lines.toll.join(' ')];
 
+/** 글의 길이. 한글 한 글자를 1, 빈칸과 문장부호를 0.5로 센다 */
+const units = (text: string): number => [...text].reduce((sum, char) => sum + (char.codePointAt(0)! > 0x7f ? 1 : 0.5), 0);
+
 /**
  * 이야기 글의 분량과 말투(2026-12-16 개발 담당의 "너무 한 번에 다 담으려고 하지 마"). 규칙은 config/dialogue.ts의 머리말에 있다.
- * 넷플릭스의 한국어 자막 규칙(한 줄 16자, 두 줄까지)을 대화 상자 하나에 맞췄다. 한글 한 글자를 1, 빈칸과 문장부호를 0.5로 센다.
+ * 넷플릭스의 한국어 자막 규칙(한 줄 16자, 두 줄까지)을 대화 상자 하나에 맞췄다.
  */
 describe('대사의 분량과 말투', () => {
   const BOX = 32;
-  const units = (text: string): number => [...text].reduce((sum, char) => sum + (char.codePointAt(0)! > 0x7f ? 1 : 0.5), 0);
   /** 상자 하나에 들어가지 않는 글. 어느 글이 얼마나 긴지 함께 보인다 */
   const tooLong = (texts: readonly string[], limit = BOX): string[] =>
     texts.filter((text) => units(text) > limit || sentencesOf(text).length > 2).map((text) => `${units(text)}: ${text}`);
@@ -229,10 +231,17 @@ describe('대사 줄바꿈', () => {
     for (const lines of Object.values(DIALOGUES)) for (const { text } of lines) expect(sentencesOf(text).join(' ')).toBe(text);
   });
 
-  it('한 글자 낱말은 뒤 낱말과 묶여 줄 끝에 홀로 남지 않고, 묶음을 빈칸으로 이으면 문장과 같다', () => {
-    expect(phrasesOf('토리는 꼬리가 길어서 잘 뛸 수 있잖아?')).toEqual(['토리는', '꼬리가', '길어서', '잘 뛸 수 있잖아?']);
-    expect(phrasesOf('저 언덕만 넘으면 드라코 게임 시작이야!')).toEqual(['저 언덕만', '넘으면', '드라코', '게임', '시작이야!']);
-    for (const lines of Object.values(DIALOGUES))
-      for (const { text } of lines) for (const sentence of sentencesOf(text)) expect(phrasesOf(sentence).join(' ')).toBe(sentence);
+  it('꾸미는 말은 뒤 낱말과, 매인 말과 문장 끝의 서술어는 앞 낱말과 묶이고, 묶음을 빈칸으로 이으면 문장과 같다', () => {
+    const split = (sentence: string): string => phrasesOf(sentence).join(' | ');
+    expect(split('토리는 꼬리가 길어서 잘 뛸 수 있잖아?')).toBe('토리는 | 꼬리가 | 길어서 | 잘 뛸 수 있잖아?');
+    expect(split('저 언덕만 넘으면 드라코 게임이야.')).toBe('저 언덕만 | 넘으면 | 드라코 게임이야.');
+    expect(split('저 위에 쓸 만한 게 있을 것 같은데, 덤불이 막고 있네.')).toBe('저 위에 | 쓸 만한 게 있을 것 같은데, | 덤불이 | 막고 있네.');
+    expect(split('토리는 날개를 달고 드라코의 도시로 올라갔다.')).toBe('토리는 | 날개를 | 달고 | 드라코의 도시로 올라갔다.');
+    expect(split('바닥에 누운 토리 위로 깃털 하나가 내려앉았다.')).toBe('바닥에 | 누운 | 토리 | 위로 | 깃털 하나가 내려앉았다.');
+    // 화면이 묶음 사이에서만 줄을 바꾸는 글. 묶음이 너무 길면 폭 320px에서 글 상자를 넘친다
+    const texts = [...CONVERSATIONS.flatMap(([, lines]) => lines.map(({ text }) => text)), ...ENDINGS.flatMap(({ scene }) => scene)];
+    const written = texts.flatMap(sentencesOf);
+    for (const sentence of written) expect(phrasesOf(sentence).join(' ')).toBe(sentence);
+    expect(written.flatMap(phrasesOf).filter((phrase) => units(phrase) > 13)).toEqual([]);
   });
 });
