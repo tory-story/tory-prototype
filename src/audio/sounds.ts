@@ -156,20 +156,6 @@ const SOUND_DEFS = {
       ],
     },
   },
-  /** 꼬리가 경비 몬스터의 방어구에 튕김 */
-  armor: {
-    group: 'hit',
-    volume: 0.5,
-    jitter: true,
-    synth: {
-      layers: [
-        { wave: 'sine', freq: 523, attack: 0.001, decay: 0.45, gain: 0.6 },
-        { wave: 'sine', freq: 1347, attack: 0.001, decay: 0.3, gain: 0.5 },
-        { wave: 'sine', freq: 2213, attack: 0.001, decay: 0.2, gain: 0.35 },
-        { wave: 'noise', attack: 0.0008, decay: 0.03, gain: 0.8, filter: { type: 'band', freq: 4000, q: 1.5 } },
-      ],
-    },
-  },
   /** 토리가 맞음(상대의 공격, 밀치기, 바위) */
   hurt: {
     group: 'hit',

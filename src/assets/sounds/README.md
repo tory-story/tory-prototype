@@ -21,7 +21,6 @@
 | `struggle` | 쓰러지거나 묶였을 때 E를 누름 | `struggle-1~3.ogg` |
 | `hit` | 토리가 상대나 경비 몬스터를 맞힘 | 없음(합성) |
 | `heavy` | 센 타. 맞히는 소리 위에 겹쳐 남 | 없음(합성) |
-| `armor` | 꼬리가 경비 몬스터의 방어구에 튕김 | `armor-1~2.ogg` |
 | `hurt` | 토리가 맞음 | 없음(합성) |
 | `crush` | 바위나 구조물에 깔림 | 없음(합성) |
 | `thud` | 큰 몸이 바닥에 떨어짐(경비 몬스터가 쓰러짐, 보스가 떨어짐) | 없음(합성) |
@@ -59,5 +58,5 @@
 
 두 묶음 모두 CC0(퍼블릭 도메인)이라 출처를 밝히지 않아도 사용할 수 있음. 두 만든 사람 모두 이름을 밝혀 주면 좋겠다고 적어 두어서 여기에 적음.
 
-- `.ogg` 파일: Kenney의 RPG Sounds(www.kenney.nl), OpenGameArt에서 받음. 발소리, 천, 가죽, 냄비, 칼, 삐걱임, 문 소리를 골라 이름만 바꿈.
+- `.ogg` 파일: Kenney의 RPG Sounds(www.kenney.nl), OpenGameArt에서 받음. 발소리, 천, 가죽, 칼, 삐걱임, 문 소리를 골라 이름만 바꿈.
 - `.wav` 파일: artisticdude의 Swishes Sound Pack, OpenGameArt에서 받음. 휘두르는 소리를 골라 모노 16비트로 바꾸고 앞뒤의 조용한 부분을 잘라 냄.

@@ -20,9 +20,9 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'foe-hit': 'hit',
   'guard-hit': 'hit',
   'heavy-hit': 'heavy',
-  'guard-block': 'armor',
-  // 보스의 가시덤불 갑옷이나 꽃망울에 맞지 않는 무기가 막힘. 경비 몬스터의 방어구에 튕긴 것과 같은 소리다
-  'foe-block': 'armor',
+  'guard-block': null,
+  // 보스의 가시덤불 갑옷이나 꽃망울에 맞지 않는 무기가 막힘
+  'foe-block': null,
   'tori-hurt': 'hurt',
   'road-hurt': 'hurt',
   'guard-shove': 'hurt',
@@ -61,7 +61,7 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'guard-down': 'thud',
   'guard-spit': 'shot',
   'guard-land': 'land',
-  'guard-break': ['armor', 'crumble'],
+  'guard-break': 'crumble',
   'spit-pop': 'slice',
   // 첫 전투와 보스전
   'duel-start': 'whistle',
@@ -101,6 +101,8 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
 
 /** 소리를 내지 않는 사건과 그 까닭 */
 export const SILENT: Partial<Record<SimEvent, string>> = {
+  'guard-block': '방어구에 튕길 때 나던 금속 소리가 거슬려 뺐다(2026-12-15 개발 담당). 막힌 것은 불꽃으로 보이고, 휘두르는 소리는 그대로 난다',
+  'foe-block': 'guard-block과 같은 까닭이다. 막힌 것은 회색 번쩍임과 불꽃으로 보인다',
   'no-room': '디버그 키로 아직 없는 방의 출구에 들어선 알림이라 소리를 붙이지 않는다',
   'weapon-drop': '보스전의 무기가 떨어지기 시작한 때다. 싸움 시작 소리와 겹치고, 토리가 닿아 집을 때 weapon-taken이 소리를 낸다',
   'arena-entrance': '결투장에 들어서기 시작한 때다. 관중 소리(crowd)를 되풀이하는 소리로 점점 크게 낸다(heldLevels)',
