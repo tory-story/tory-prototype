@@ -1,16 +1,16 @@
 import type { GameConfig } from '../config/defaults';
 import { INTRO_MONOLOGUE } from '../config/dialogue';
-import { OPENING } from '../config/opening';
 import { element } from './dom';
-import { CAPTION_FONT, loadCaptionFont } from './opening';
+import { loadCaptionFont } from './opening';
 
 /**
- * 오프닝 뒤 첫 판이 열릴 때 화면 아래에 검은 띠를 깔고 토리의 속말(config/dialogue.ts의 INTRO_MONOLOGUE)을 띄운다(2026-12-15 연출 담당).
- * 글꼴과 글 색은 오프닝의 대사와 같다. 게임 시간으로 흐르므로 멈춘 동안에는 기다린다. 다 보이면 띠째 사라지고 다시 나오지 않는다.
+ * 오프닝 뒤 첫 판이 열릴 때 화면 아래 대사창에 토리의 속말(config/dialogue.ts의 INTRO_MONOLOGUE)을 띄운다(2026-12-15 연출 담당).
+ * 창의 모양과 글꼴, 글 색, 크기는 인물의 대사창과 같다. 게임 시간으로 흐르므로 멈춘 동안에는 기다린다. 다 보이면 창째 사라지고 다시 나오지 않는다.
  */
 export class IntroCaption {
-  private readonly bar = element('div', 'intro-caption');
-  private readonly text = element('div', '');
+  // 2026-12-15 밤 연출 담당: 인물의 대사창(style.css의 .dialogue)과 같은 반투명한 검은 창, 흰 글자, 크기로 띄운다
+  private readonly bar = element('div', 'dialogue intro-caption');
+  private readonly text = element('p', 'dialogue-line');
   private time = 0;
   private gone = false;
 
@@ -18,25 +18,8 @@ export class IntroCaption {
     void loadCaptionFont();
     this.text.textContent = INTRO_MONOLOGUE;
     Object.assign(this.bar.style, {
-      position: 'fixed',
-      left: '0',
-      right: '0',
-      bottom: '0',
-      height: '13vh',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      background: '#000',
       opacity: '0',
-      pointerEvents: 'none',
       zIndex: '5',
-    });
-    Object.assign(this.text.style, {
-      fontFamily: `${CAPTION_FONT}, serif`,
-      fontSize: `${OPENING.captions.size * 100}vw`,
-      color: OPENING.captions.color,
-      letterSpacing: '0.02em',
-      whiteSpace: 'nowrap',
     });
     this.bar.append(this.text);
     parent.append(this.bar);
