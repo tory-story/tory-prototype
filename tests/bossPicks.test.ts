@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULTS } from '../src/config/defaults';
+import { DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
 import { hostOf, laidOutWeapons } from '../src/sim/weapons';
 import { Duelist } from './duelist';
-import { ARRIVED, BOSS } from './bossRun';
+import { ARRIVED, AT_10, BOSS, fighting, pilot } from './bossRun';
 
 beforeAll(() => initPhysics());
 
@@ -83,5 +83,69 @@ describe('보스전에 가져갈 무기 고르기', () => {
     }
     // 고르지 않은 덩굴을 끊는 무기는 들지 않는다
     expect(order).toEqual(['heavy', 'hidden', 'heavy']);
+  });
+});
+
+/** 고른 둘을 지니고 보스전을 시작해, 떨어진 무기가 붙을 때까지 기다린다 */
+function armed(picks: string[]): Duelist {
+  const run = fighting(new Duelist('B', AT_10, {}, { ...ARRIVED, weaponsHeld: ALL, weapon: null, bossPicks: picks }));
+  run.until(() => run.sim.state.weapon !== null, DEFAULTS.weapon.dropSeconds + 1);
+  return run;
+}
+
+/**
+ * 무기 둘의 조합마다 잰 보스전(2026-12-15, 시드 다섯): 숨은 무기와 근접 강타 무기 48~53초, 숨은 무기와 덩굴을 끊는 무기 29~35초,
+ * 근접 강타 무기와 덩굴을 끊는 무기 33~38초, 맨꼬리 37~47초. 떨어진 보스가 깎이는 체력에 상한(boss2.fallDamage)을 두기 전에는
+ * 숨은 무기를 든 조합이 16~27초에 이기고 근접 강타 무기는 네 번 넘게 떨어뜨렸다. 근접 강타 무기 하나로는 52~63초이고 시드 하나에서 졌다.
+ */
+describe('보스전의 무기 조합 밸런스', () => {
+  it('정해 둔 입력은 줄을 끊을 때 덩굴을 끊는 무기나 불을, 떨어진 보스에는 다른 하나를 들고 조합마다 25~60초에 세 번 떨어뜨려 이긴다', () => {
+    for (const picks of [['hidden', 'heavy'], ['hidden', 'cutter'], ['heavy', 'cutter']]) {
+      const run = armed(picks);
+      const fly = pilot(run);
+      const rope = ['cutter', 'heavy'].find((k) => picks.includes(k)) as string;
+      const ground = picks.find((k) => k !== 'cutter') as string;
+      let time = 0;
+      run.until(() => {
+        const up = run.foe.second && (run.foe.phase === 'hang' || run.foe.phase === 'ride');
+        const want = up ? rope : ground;
+        if (run.sim.state.weapon !== want && run.sim.canSwap && Math.round(time / FIXED_DT) % 10 === 0) run.input.pressed.swap = true;
+        fly(time);
+        time += FIXED_DT;
+        return run.duel.phase !== 'fighting';
+      }, 90);
+      expect(run.duel.phase, picks.join('+')).toBe('won');
+      expect(time, picks.join('+')).toBeGreaterThan(25);
+      expect(time, picks.join('+')).toBeLessThan(60);
+      expect(run.events.filter((e) => e === 'rope-cut').length, picks.join('+')).toBe(3);
+    }
+  });
+
+  // 2026-12-07에 사용자가 짚은 "붙어서 J만 누르면 이긴다"에 무기 바꾸기를 더한 입력이다
+  it('보스 쪽으로 걸으며 J만 누르고 2초마다 무기를 바꿔도 보스의 체력을 절반 밑으로 깎지 못한다', () => {
+    for (const picks of [['hidden', 'heavy'], ['hidden', 'cutter'], ['heavy', 'cutter']]) {
+      const run = armed(picks);
+      let last = -1;
+      let swapped = 0;
+      run.seconds(60, (time) => {
+        run.input.moveX = 0;
+        if (run.sim.dialogue) {
+          if (Math.round(time / FIXED_DT) % 20 === 0) run.input.pressed.nextLine = true;
+          return;
+        }
+        if (run.duel.phase !== 'fighting') return;
+        run.input.moveX = Math.sign(run.foe.x - run.center.x);
+        if (time - swapped >= 2) {
+          run.input.pressed.swap = true;
+          swapped = time;
+        }
+        if (time - last >= 0.3) {
+          run.input.pressed.attack = true;
+          last = time;
+        }
+      });
+      expect(run.duel.phase, picks.join('+')).not.toBe('won');
+      expect(run.foe.health, picks.join('+')).toBeGreaterThanOrEqual(run.foe.maxHealth * DEFAULTS.boss2.atHealth - 1e-6);
+    }
   });
 });

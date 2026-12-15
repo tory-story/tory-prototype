@@ -289,6 +289,13 @@ export interface SecondPhaseConfig {
   fallSeconds: number;
   /** 떨어져 굳는 시간(초). 이 동안 피해를 다 받는다. */
   stunSeconds: number;
+  /**
+   * 한 번 떨어진 동안(굳기부터 다음에 줄이 끊길 때까지) 깎이는 체력의 상한. 최대 체력의 비율이고, 닿으면 굳기를 일찍 끝내고 다시 오른다.
+   * 0이면 상한이 없다. 할로우 나이트의 보스가 쓰러진 동안 일정한 피해를 받으면 일찍 일어나는 것을 본떴다. 무기마다 굳은 보스에게
+   * 넣는 피해가 크게 달라(숨은 무기는 한 번에 2페이즈를 끝냈고 근접 강타 무기는 네 번 넘게 떨어뜨려야 했다, 2026-12-15 측정)
+   * 2페이즈의 길이를 떨어뜨린 횟수로 맞춘다. 자리값이다.
+   */
+  fallDamage: number;
 }
 
 /** 2페이즈의 보스가 떨어뜨리는 바위 조각(PLAN 2.1의 #10). 예고 표시가 뜬 자리에 곧게 떨어진다. 코드가 옮기고 꼬리로 부수지 못한다. */
@@ -634,6 +641,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     ropeHits: 3,
     fallSeconds: 0.45,
     stunSeconds: 2.5,
+    fallDamage: 0.2,
   },
   bossRock: {
     warnSeconds: 0.7,
@@ -809,6 +817,7 @@ const SECOND_META: Record<keyof SecondPhaseConfig, ParamMeta> = {
   ropeHits: { label: '줄이 버티는 공격 수 (0은 무기만)', min: 0, max: 10, step: 1 },
   fallSeconds: { label: '떨어지는 시간 (초)', min: 0.1, max: 2, step: 0.05 },
   stunSeconds: { label: '떨어져 굳는 시간 (초)', min: 0.5, max: 6, step: 0.1 },
+  fallDamage: { label: '한 번 떨어져 깎이는 체력 상한', min: 0, max: 1, step: 0.05 },
 };
 
 const ROCK_META: Record<keyof RockConfig, ParamMeta> = {

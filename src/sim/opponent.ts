@@ -195,6 +195,8 @@ export class Opponent {
   enraged = false;
   /** 독이 1초에 깎는 체력 */
   private poisonRate = 0;
+  /** 2페이즈에서 이번에 떨어진 동안 깎이지 않는 체력(boss2.fallDamage). 줄이 끊길 때 0으로 돌아가고, 바닥에 닿을 때 정한다. */
+  private fallFloor = 0;
   /** 최근에 고른 공격들(오래된 것부터). 같은 공격을 maxRepeat번 넘게 잇지 않게 본다. */
   private history: AttackGroup[] = [];
   /** 뛰는 공격의 곡선. 내려찍기와 뒤로 뛰기의 공격 단계에서만 있다. */
@@ -942,7 +944,7 @@ export class Opponent {
   private get healthFloor(): number {
     const { second } = this.data;
     const first = !this.second && second?.enabled && this.arena ? this.maxHealth * second.atHealth : 0;
-    return Math.max(this.minHealth, first);
+    return Math.max(this.minHealth, first, this.fallFloor);
   }
 
   /** 2페이즈로 넘어갈 때가 됐는지. 체력이 넘어가는 체력에 닿았고 아직 넘어가지 않았다. */
@@ -1007,7 +1009,8 @@ export class Opponent {
         break;
       case 'grounded':
         this.drive(0, this.data.body.slideDecel);
-        if (this.elapsed + 1e-9 >= second.stunSeconds) this.startClimb(toriX);
+        // 이번에 떨어져 깎일 만큼 깎였으면 굳기를 일찍 끝낸다(boss2.fallDamage)
+        if (this.elapsed + 1e-9 >= second.stunSeconds || (this.fallFloor > 0 && this.health <= this.fallFloor + 1e-9)) this.startClimb(toriX);
         break;
       default:
         break;
@@ -1159,6 +1162,7 @@ export class Opponent {
     this.plungeFrom = this.body.translation().y;
     this.warnFor = null;
     this.ropeLeft = 0;
+    this.fallFloor = 0;
     this.enter('plunge');
     this.signals.push('rope-cut');
   }
@@ -1176,6 +1180,7 @@ export class Opponent {
     this.body.setLinvel({ x: 0, y: 0 }, true);
     this.body.setGravityScale(1, true);
     this.collider.setCollisionGroups(collisionGroups('Fallen'));
+    if (second.fallDamage > 0) this.fallFloor = Math.max(0, this.health - this.maxHealth * second.fallDamage);
     this.enter('grounded');
     this.signals.push('crash');
   }
