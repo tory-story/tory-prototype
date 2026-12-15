@@ -13,6 +13,7 @@ import { toPx } from '../physics/world';
 import { clampViewX, SceneChange } from '../rooms/sceneCuts';
 import { confineView, viewAreas } from '../rooms/viewAreas';
 import { WALL_WIDTH } from '../sim/duel';
+import { groundRumble } from '../sim/rumble';
 import { Simulation } from '../sim/simulation';
 import { groundWeapons } from '../sim/weapons';
 import { Hud, scoreboardFor } from '../ui/hud';
@@ -327,7 +328,7 @@ export class RoomScene extends Phaser.Scene {
   }
 
   /**
-   * 구르는 바위와 떨어지는 바위 조각이 움직이기 시작할 때 화면을 짧게 한 번 흔든다(10절 8단계). 바위가 구르기 직전의 흔들림(groundRumble)이
+   * 구르는 바위와 떨어지는 바위 조각이 움직이기 시작할 때 화면을 짧게 한 번 흔든다(10절 8단계). 바위가 구르기 직전의 흔들림(sim/rumble.ts)이
    * 돌고 있으면 Phaser가 새 흔들림을 받지 않으므로 덮어쓴다(force). 낮은 울림은 소리 표(audio/cues.ts)의 tremor다.
    */
   private startShake(intensity: number): void {
@@ -342,39 +343,12 @@ export class RoomScene extends Phaser.Scene {
   private playHeld(seconds: number): void {
     const { sound } = this.session.config;
     this.eliminatedFor = this.sim.eliminatedOn === null ? null : (this.eliminatedFor ?? 0) + seconds;
-    const { rumble, shake } = this.groundRumble();
+    const { rumble, shake } = groundRumble(this.sim.roomData, this.sim.hazards, this.sim.tori.position, this.session.config);
     const levels = heldLevels(rumble, sirenLevel(this.eliminatedFor, sound.sirenAt, sound.sirenSeconds));
     for (const name of Object.keys(levels) as SoundName[]) this.soundPlayer.hold(name, levels[name] ?? 0, seconds);
     // 땅이 울리는 동안 화면을 계속 흔든다. 흔들림이 이미 돌고 있으면 Phaser가 새 흔들림을 받지 않으므로 짧게 이어 붙인다
     const camera = this.cameras.main;
     if (shake > 0 && !camera.shakeEffect.isRunning) camera.shake(RUMBLE_SHAKE_MS, shake);
-  }
-
-  /**
-   * 길의 위험이 내는 조짐(2026-12-14 팀 회의). 바위가 구르기 전에 흔들리는 동안에는 땅 울림과 화면 흔들림이 점점 커지고,
-   * 구르는 동안에는 땅 울림이 크고 화면은 조금 흔들리며, 숨은 덫이 들썩이는 동안에는 둘 다 작다. 자른 뒤 멈추는 바위는 흔들지 않는다.
-   */
-  private groundRumble(): { rumble: number; shake: number } {
-    const { hazard } = this.session.config;
-    const { hazards } = this.sim;
-    let rumble = 0;
-    let shake = 0;
-    for (const boulder of hazards.boulders) {
-      if (boulder.phase === 'warning') {
-        const t = Math.min(1, boulder.warned / Math.max(hazard.boulderWarnSeconds, 1e-3));
-        rumble = Math.max(rumble, 0.4 + 0.6 * t);
-        shake = Math.max(shake, hazard.boulderWarnShake * (0.4 + 0.6 * t));
-      } else if (boulder.phase === 'rolling' && !hazards.cut) {
-        rumble = 1;
-        shake = Math.max(shake, hazard.boulderRollShake);
-      }
-    }
-    for (const trap of hazards.traps) {
-      if (!trap.stirring) continue;
-      rumble = Math.max(rumble, 0.35);
-      shake = Math.max(shake, hazard.trapStirShake);
-    }
-    return { rumble, shake };
   }
 
   /**

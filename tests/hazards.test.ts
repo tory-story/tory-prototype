@@ -6,6 +6,7 @@ import { GI_SECTION } from '../src/rooms/giSection';
 import { surfacesAt } from '../src/rooms/mapSheet';
 import type { Point, RoomData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
+import { groundRumble } from '../src/sim/rumble';
 import type { SimEvent } from '../src/sim/simulation';
 import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
@@ -479,6 +480,18 @@ describe('덫과 바위의 조짐(2026-12-14 팀 회의)', () => {
     const run = Run.afterCut(GI_SECTION, config);
     expect(run.dashJump(DASH_AT, JUMP_AT)).toBe(true);
     expect(run.until(0.1, () => run.sim.hazards.boulders[0].phase === 'rolling')).toBe(true);
+  });
+});
+
+describe('땅 울림과 화면 흔들림(sim/rumble.ts)', () => {
+  it('토리가 있는 장면의 위험만 세고, 다음 맵으로 넘어가면 바로 멈춘다(2026-12-15, known-issues 129번)', () => {
+    const run = Run.firstVisit();
+    const [trap] = run.sim.hazards.traps;
+    trap.stirring = true;
+    const at = (x: number) => groundRumble(GI_SECTION, run.sim.hazards, { x, y: trap.root.y - 0.5 }, DEFAULTS);
+    expect(at(trap.root.x)).toEqual({ rumble: 0.35, shake: DEFAULTS.hazard.trapStirShake });
+    // 다리 복도(#3)는 #2 다음 맵이다
+    expect(at(SCENE_2_END + 1)).toEqual({ rumble: 0, shake: 0 });
   });
 });
 
