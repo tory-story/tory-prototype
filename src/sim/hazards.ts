@@ -292,18 +292,18 @@ export class Hazards {
   readonly gauge = new StruggleGauge();
   /** 게이지가 다 차서 꼬리를 잘랐는지. 회귀할 때까지 게이지를 가득 찬 채로 보여 준다. */
   cut = false;
-  /** 쓰러진 뒤 심판이 센 시간 */
-  private countElapsed = 0;
+  /** 쓰러진 뒤 실제로 지난 시간(초) */
+  private downElapsed = 0;
   /**
    * 세상이 흐르는 빠르기(1이면 그대로). 위기에 세상이 느려지면 Simulation이 스텝마다 넣는다(cut.crisisSlow).
-   * 심판 카운트와 연타 게이지는 이것으로 나눠 실제 시간으로 센다.
+   * 탈락까지의 시간과 연타 게이지는 이것으로 나눠 실제 시간으로 센다.
    */
   pace = 1;
-  /** 처음 쓰러졌는지. 그러면 심판이 다 세어도 탈락하지 않는다(PLAN 6.4, cut.spareFirstDown). Simulation이 스텝마다 넣는다. */
+  /** 처음 쓰러졌는지. 그러면 시간이 다 되어도 탈락하지 않는다(PLAN 6.4, cut.spareFirstDown). Simulation이 스텝마다 넣는다. */
   spare = false;
-  /** 심판이 다 세도록 자르지 않아 탈락했는지 */
+  /** 시간이 다 되도록 자르지 않아 탈락했는지 */
   lost = false;
-  /** 길의 체력이 다 깎여 쓰러져 있는지(road.health, PLAN 2.3). 심판이 세는 동안 연타하면 게이지가 차서 꼬리를 자른다. */
+  /** 길의 체력이 다 깎여 쓰러져 있는지(road.health, PLAN 2.3). 시야가 좁아지는 동안 연타하면 게이지가 차서 꼬리를 자른다. */
   collapsed = false;
   /** 이번 스텝에 바위나 바위 조각이 토리를 밀어낸 쪽과 깎을 체력. Simulation이 꺼내 간다(takeStruck). */
   private struck: { side: number; damage: number } | null = null;
@@ -378,8 +378,8 @@ export class Hazards {
   }
 
   /**
-   * 길의 체력이 다 깎여 쓰러진다(road.health, PLAN 2.3). 첫 전투에서 쓰러졌을 때처럼 배를 위로 하고 눕고, 심판이 세는 동안 E를 연타하면
-   * 게이지가 차서 꼬리를 자른다(자르는 것은 Simulation이 한다). 다 세도록 자르지 않으면 탈락이고 빠른 엔딩으로 간다.
+   * 길의 체력이 다 깎여 쓰러진다(road.health, PLAN 2.3). 첫 전투에서 쓰러졌을 때처럼 배를 위로 하고 눕고, 시야가 좁아지는 동안 E를 연타하면
+   * 게이지가 차서 꼬리를 자른다(자르는 것은 Simulation이 한다). 시간이 다 되도록 자르지 않으면 탈락이고 빠른 엔딩으로 간다.
    * road.cutWhenDown을 끄면 쓰러지자마자 탈락이다. 입구로 돌아가던 중이면 돌아가지 않는다. side는 밀려난 쪽이다.
    */
   collapse(tori: Tori, side: number): void {
@@ -390,7 +390,7 @@ export class Hazards {
     this.returnTo = null;
     this.returnToFooting = false;
     this.collapsed = true;
-    this.countElapsed = 0;
+    this.downElapsed = 0;
     this.gauge.reset();
     tori.motion.stopDash();
     tori.knockDown(side);
@@ -634,14 +634,14 @@ export class Hazards {
   // ---- 쓰러짐 ----
 
   /**
-   * 길에서 쓰러져 있을 때. 연타하면 게이지가 차고, 다 차면 true를 준다. 결투처럼 심판이 세고, 다 세면 탈락이다.
-   * 자를 구간이 없으면 게이지가 차지 않아 카운트가 끝나 탈락한다.
+   * 길에서 쓰러져 있을 때. 연타하면 게이지가 차고, 다 차면 true를 준다. 결투처럼 duel.downSeconds가 지나면 탈락이다.
+   * 자를 구간이 없으면 게이지가 차지 않아 시간이 다 되어 탈락한다.
    */
   private struggle(tori: Tori, input: InputState, canCut: boolean): boolean {
     const { duel } = this.config;
-    this.countElapsed += FIXED_DT / this.pace;
-    // 처음 쓰러졌을 때는 다 세어도 탈락하지 않고 자르기를 기다린다(spare, PLAN 6.4)
-    if (!this.spare && this.countElapsed + 1e-9 >= duel.countTo * duel.countSeconds) {
+    this.downElapsed += FIXED_DT / this.pace;
+    // 처음 쓰러졌을 때는 시간이 다 되어도 탈락하지 않고 자르기를 기다린다(spare, PLAN 6.4)
+    if (!this.spare && this.downElapsed + 1e-9 >= duel.downSeconds) {
       this.lost = true;
       return false;
     }
@@ -653,11 +653,10 @@ export class Hazards {
     return full;
   }
 
-  /** 심판 카운트(1부터). 길에서 쓰러져 있지 않으면 null이다. 결투의 카운트와 같은 값으로 센다. */
-  get count(): number | null {
+  /** 쓰러진 뒤 탈락까지 지난 정도(0~1). 시야가 이만큼 좁아진다. 길에서 쓰러져 있지 않으면 null이다. 결투와 같은 시간을 쓴다. */
+  get fading(): number | null {
     if (!this.collapsed || this.cut || this.lost) return null;
-    const { countSeconds, countTo } = this.config.duel;
-    return Math.min(countTo, Math.floor(this.countElapsed / Math.max(countSeconds, FIXED_DT)) + 1);
+    return Math.min(1, this.downElapsed / Math.max(this.config.duel.downSeconds, FIXED_DT));
   }
 }
 

@@ -1,7 +1,7 @@
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { countTicked, heldLevels, SILENT, SOUND_OF, sirenLevel, soundsFor, VIEW_SOUNDS } from '../src/audio/cues';
+import { heldLevels, SILENT, SOUND_OF, soundsFor, VIEW_SOUNDS } from '../src/audio/cues';
 import { MUSIC_NAMES, musicLevels } from '../src/audio/music';
 import { fileVariants, SOUND_NAMES, SOUNDS, soundOfFile, soundVolume } from '../src/audio/sounds';
 import { loudestPower, PEAK, render, seedOf, soundLength } from '../src/audio/synth';
@@ -37,9 +37,9 @@ describe('사건과 소리의 표', () => {
     for (const event of Object.keys(SILENT) as SimEvent[]) expect(SOUND_OF[event], event).toBeNull();
   });
 
-  it('만든 소리는 모두 어느 사건이나 카운트, 되풀이하는 소리에서 쓰인다', () => {
+  it('만든 소리는 모두 어느 사건이나 장면, 되풀이하는 소리에서 쓰인다', () => {
     const fromEvents = soundsFor(Object.keys(SOUND_OF) as SimEvent[]);
-    const used = new Set<string>([...fromEvents, ...VIEW_SOUNDS, ...Object.keys(heldLevels(true, 1))]);
+    const used = new Set<string>([...fromEvents, ...VIEW_SOUNDS, ...Object.keys(heldLevels(true))]);
     for (const name of SOUND_NAMES) expect(used.has(name), name).toBe(true);
   });
 
@@ -88,11 +88,11 @@ describe('배경음악', () => {
 
 describe('땅 울림', () => {
   it('참이면 1, 수를 주면 0과 1 사이로 자른 그 크기로 되풀이한다(바위가 구르기 전과 덫이 들썩일 때)', () => {
-    expect(heldLevels(true, 0).rumble).toBe(1);
-    expect(heldLevels(false, 0).rumble).toBe(0);
-    expect(heldLevels(0.35, 0).rumble).toBeCloseTo(0.35, 9);
-    expect(heldLevels(1.7, 0).rumble).toBe(1);
-    expect(heldLevels(-0.2, 0).rumble).toBe(0);
+    expect(heldLevels(true).rumble).toBe(1);
+    expect(heldLevels(false).rumble).toBe(0);
+    expect(heldLevels(0.35).rumble).toBeCloseTo(0.35, 9);
+    expect(heldLevels(1.7).rumble).toBe(1);
+    expect(heldLevels(-0.2).rumble).toBe(0);
   });
 });
 
@@ -162,26 +162,6 @@ describe('소리 폴더의 녹음 파일', () => {
     expect(fileVariants('rope-snap', names)).toEqual(['rope-snap-1']);
     expect(soundOfFile('swing-heavy-2')).toBe('swing-heavy');
     expect(soundOfFile('Swing-1')).toBeNull();
-  });
-});
-
-describe('카운트와 사이렌', () => {
-  it('카운트의 숫자가 새로 뜰 때마다 한 번 소리를 낸다', () => {
-    expect(countTicked(null, 1)).toBe(true);
-    expect(countTicked(1, 1)).toBe(false);
-    expect(countTicked(1, 2)).toBe(true);
-    expect(countTicked(2, null)).toBe(false);
-  });
-
-  it('사이렌은 탈락한 뒤 at초에 울리기 시작해 커지고, length초 뒤에 잦아들어 그친다', () => {
-    const { sirenAt, sirenSeconds } = DEFAULTS.sound;
-    expect(sirenLevel(null, sirenAt, sirenSeconds)).toBe(0);
-    expect(sirenLevel(sirenAt - 0.1, sirenAt, sirenSeconds)).toBe(0);
-    expect(sirenLevel(sirenAt + 0.3, sirenAt, sirenSeconds)).toBeCloseTo(0.5);
-    expect(sirenLevel(sirenAt + sirenSeconds / 2, sirenAt, sirenSeconds)).toBe(1);
-    expect(sirenLevel(sirenAt + sirenSeconds - 0.75, sirenAt, sirenSeconds)).toBeCloseTo(0.5);
-    expect(sirenLevel(sirenAt + sirenSeconds + 0.1, sirenAt, sirenSeconds)).toBe(0);
-    expect(sirenLevel(10, sirenAt, 0)).toBe(0);
   });
 });
 

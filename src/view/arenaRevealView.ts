@@ -18,7 +18,7 @@ export interface RevealInput {
   walked: number | null;
   /** 한 번 본 뒤의 짧은 들어서기인지 */
   quick: boolean;
-  /** 싸움이 시작됐거나(카운트가 끝남) 결투장을 떠났는지. 조명과 어둠이 걷힌다 */
+  /** 싸움이 시작됐거나 결투장을 떠났는지. 조명과 어둠이 걷힌다 */
   over: boolean;
   /** 방을 다시 만든 횟수. 회귀하면 바로 지운다 */
   generation: number;

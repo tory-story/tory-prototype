@@ -77,7 +77,5 @@ export function withUserVolume(sound: GameConfig['sound'], { master, music, effe
     moveVolume: sound.moveVolume * effect,
     hitVolume: sound.hitVolume * effect,
     worldVolume: sound.worldVolume * effect,
-    signalVolume: sound.signalVolume * effect,
-    sirenVolume: sound.sirenVolume * effect,
   };
 }

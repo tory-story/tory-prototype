@@ -16,7 +16,7 @@ beforeAll(() => initPhysics());
 
 const TORSO_HALF = DEFAULTS.torso.length / 2;
 /** 쓰러진 뒤 탈락할 때까지 */
-const COUNT_SECONDS = DEFAULTS.duel.countTo * DEFAULTS.duel.countSeconds;
+const DOWN_SECONDS = DEFAULTS.duel.downSeconds;
 
 describe('꼬리 타격 피해', () => {
   it('B 방식: 기준 속도를 넘은 꼬리 마디가 상대에 닿으면 상대의 체력이 준다', () => {
@@ -80,7 +80,7 @@ describe('꼬리 타격 피해', () => {
   });
 });
 
-describe('쓰러짐, 심판 카운트, 버둥거림', () => {
+describe('쓰러짐, 탈락까지의 시간, 버둥거림', () => {
   /** 인물에게 말을 건 뒤 결투장으로 걸어가 한 번 맞고 쓰러진다(토리 체력 1) */
   function knockedDown(scheme: Scheme, initial: Partial<GameState> = {}, config: Record<string, boolean | number> = {}): Duelist {
     const run = new Duelist(scheme, duelRoom(), { 'duel.toriHealth': 1, ...config }, initial);
@@ -129,7 +129,7 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
     expect(run.sim.shownLights).toBe(DEFAULTS.tail.sections);
   });
 
-  it('쓰러지면 세상이 느려지고 비네트가 걸리지만 심판 카운트는 실제 시간으로 세고, 자르면 화면이 토리 쪽으로 동그랗게 닫힌다(10절 3단계)', () => {
+  it('쓰러지면 세상이 느려지고 시야가 실제 시간으로 좁아지고, 자르면 화면이 토리 쪽으로 동그랗게 닫힌다(10절 3단계)', () => {
     const run = knockedDown('B');
     const { cut, duel } = DEFAULTS;
     const frame = 1 / 60;
@@ -142,9 +142,10 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
     expect(run.sim.peril).toBe(true);
     advance(2.5);
     expect(run.sim.timeScale).toBeCloseTo(cut.crisisSlow, 5);
-    expect(run.sim.vignette).toBeCloseTo(cut.vignette, 5);
-    // 실제 2.5초가 지났으니 심판은 3을 센다
-    expect(run.duel.count).toBe(Math.floor(2.5 / duel.countSeconds) + 1);
+    // 세상은 느려져도 시야는 실제 시간으로 좁아진다
+    expect(run.sim.sight).toMatchObject({ shade: 1, shut: 0 });
+    expect(run.sim.sight.narrow).toBeCloseTo(2.5 / duel.downSeconds, 1);
+    const narrow = run.sim.sight.narrow;
 
     run.input.held.interact = true;
     for (let i = 0; i < 200 && !run.sim.rewinding; i += 1) advance(frame);
@@ -153,6 +154,10 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
     expect(run.sim.peril).toBe(false);
     expect(run.sim.blackout.iris).toBeGreaterThan(0.9);
     expect(run.sim.tailCut).toMatchObject({ darkAt: cut.irisSeconds });
+    // 자른 뒤 깜깜해질 때까지 좁아진 시야가 도로 넓어지지 않는다
+    advance(frame);
+    expect(run.sim.sight.shade).toBe(1);
+    expect(run.sim.sight.narrow).toBeGreaterThanOrEqual(narrow);
     // 닫히는 동안 구멍은 줄기만 하고, cut.irisSeconds가 지나면 깜깜하다
     let last = run.sim.blackout.iris;
     while ((run.sim.tailCut?.seconds ?? Infinity) < cut.irisSeconds - 0.02) {
@@ -162,10 +167,10 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
     }
     run.seconds(0.05);
     expect(run.sim.blackout).toMatchObject({ darkness: 1, iris: 0 });
-    // 위기를 벗어나면 cut.crisisEaseSeconds 안에 세상이 제 빠르기로 돌아오고 비네트가 걷힌다
+    // 위기를 벗어나면 cut.crisisEaseSeconds 안에 세상이 제 빠르기로 돌아오고 좁아진 시야가 걷힌다
     advance(cut.crisisEaseSeconds + 0.05);
     expect(run.sim.timeScale).toBe(1);
-    expect(run.sim.vignette).toBe(0);
+    expect(run.sim.sight).toEqual({ shade: 0, narrow: 0, shut: 0 });
   });
 
   it('쓰러진 채 E를 연타해도 옆의 인물에게 말을 걸지 않고, 좌우 키로는 게이지가 차지 않는다', () => {
@@ -195,11 +200,11 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
     expect(run.sim.state.rewinds).toBe(1);
   });
 
-  it('처음 쓰러졌을 때(회귀 0번)는 다 세어도 탈락하지 않고, E를 꾹 눌러 자를 때까지 기다린다(PLAN 6.4)', () => {
+  it('처음 쓰러졌을 때(회귀 0번)는 시간이 다 되어도 탈락하지 않고, E를 꾹 눌러 자를 때까지 기다린다(PLAN 6.4)', () => {
     const run = knockedDown('B');
-    run.seconds(COUNT_SECONDS + 3);
+    run.seconds(DOWN_SECONDS + 3);
     expect(run.duel.phase).toBe('downed');
-    expect(run.duel.count).toBe(DEFAULTS.duel.countTo);
+    expect(run.duel.fading).toBe(1);
     expect(run.duel.mashing).toBe(true);
     expect(run.sim.eliminated).toBe(false);
     // 중간에 떼면 고리가 빈다
@@ -214,19 +219,20 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
     expect(run.sim.rewinding).toBe(true);
   });
 
-  it('회귀한 뒤에 쓰러져 가만히 있으면 1부터 10까지 센 뒤 탈락하고, 상대는 공격을 멈추고 물러난다', () => {
+  it('회귀한 뒤에 쓰러져 가만히 있으면 시야가 다 좁아진 뒤 탈락하고, 상대는 공격을 멈추고 물러난다', () => {
     const run = knockedDown('B', { rewinds: 1, lights: DEFAULTS.tail.sections - 1 });
-    const counts: number[] = [];
+    const fades: number[] = [];
     const phases = new Set<FoePhase>();
     // 쓰러뜨린 스텝 바로 뒤부터 센다. 그 스텝에서 상대는 아직 공격 단계다.
     run.seconds(FIXED_DT);
-    run.seconds(COUNT_SECONDS + 0.5, () => {
-      const { count } = run.duel;
-      if (count !== null && count !== counts.at(-1)) counts.push(count);
+    run.seconds(DOWN_SECONDS + 0.5, () => {
+      if (run.duel.fading !== null) fades.push(run.duel.fading);
       // 뛰어 내려찍거나 뒤로 뛰던 중이면 내려설 때까지는 곡선을 따라간다(공중에서 멈추지 않는다). 내려서면 곧바로 물러난다
       if (run.foe.arcProgress === null) phases.add(run.foe.phase);
     });
-    expect(counts).toEqual(Array.from({ length: DEFAULTS.duel.countTo }, (_, i) => i + 1));
+    expect(fades.every((fade, i) => i === 0 || fade >= fades[i - 1])).toBe(true);
+    expect(fades[0]).toBeLessThan(0.05);
+    expect(fades.at(-1)).toBeGreaterThan(0.98);
     expect(run.duel.phase).toBe('lost');
     expect(run.sim.eliminated).toBe(true);
     expect(run.events).toContain('lost');
@@ -237,7 +243,7 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
 
   it('켜진 불빛이 남아도 꼬리 게이지가 덜 찼으면 자르지 못하고 탈락한다(PLAN 6.2, 2026-12-15)', () => {
     const run = knockedDown('B', { rewinds: 1, lights: DEFAULTS.tail.sections - 1, gauge: 0.4 });
-    run.seconds(COUNT_SECONDS + 0.5, (time) => mashE(run)(time));
+    run.seconds(DOWN_SECONDS + 0.5, (time) => mashE(run)(time));
     expect(run.sim.eliminated).toBe(true);
     expect(run.sim.state).toMatchObject({ rewinds: 1, lights: DEFAULTS.tail.sections - 1 });
     expect(run.events).not.toContain('cut');
@@ -246,7 +252,7 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
   it('켜진 꼬리 불빛이 없으면 버둥거려도 게이지가 차지 않아 자르지 못하고 탈락한다', () => {
     const run = knockedDown('B', { lights: 0 });
     let fullest = 0;
-    run.seconds(COUNT_SECONDS + 0.5, (time) => {
+    run.seconds(DOWN_SECONDS + 0.5, (time) => {
       mashE(run)(time);
       fullest = Math.max(fullest, run.duel.gauge.value);
     });

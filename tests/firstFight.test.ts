@@ -389,11 +389,11 @@ describe('#8의 첫 전투', () => {
     expect(run.sim.eliminated).toBe(false);
   });
 
-  it('쓰러진 채 카운트가 끝나면 탈락해 배드엔딩 화면이 뜬다', () => {
+  it('쓰러진 채 시간이 다 되면 탈락해 배드엔딩 화면이 뜬다', () => {
     const run = fighting(new Duelist('B', AT_8, { 'duel.toriHealth': 1 }, ARRIVED));
     run.until(() => run.duel.phase === 'downed', 30);
     expect(run.sim.eliminated).toBe(false);
-    run.seconds(DEFAULTS.duel.countTo * DEFAULTS.duel.countSeconds + 0.5);
+    run.seconds(DEFAULTS.duel.downSeconds + 0.5);
     expect(run.duel.phase).toBe('lost');
     expect(run.sim.eliminated).toBe(true);
     // 첫 전투에서 탈락했을 때의 글이 뜬다(config/dialogue.ts의 EARLY_ENDINGS.duel)

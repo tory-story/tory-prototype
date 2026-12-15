@@ -208,6 +208,8 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     crisisSlow: number;
     crisisEaseSeconds: number;
     vignette: number;
+    sightStart: number;
+    sightEnd: number;
     spareFirstDown: boolean;
     fadeSeconds: number;
     darkSeconds: number;
@@ -238,8 +240,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     finishSlow: number;
     finishSlowSeconds: number;
     finishEaseSeconds: number;
-    countSeconds: number;
-    countTo: number;
+    downSeconds: number;
     struggleKeys: boolean;
     struggleMouse: boolean;
     struggleOneKey: boolean;
@@ -521,16 +522,12 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     moveVolume: number;
     hitVolume: number;
     worldVolume: number;
-    signalVolume: number;
-    sirenVolume: number;
     musicVolume: number;
     musicDowned: number;
     musicFadeSeconds: number;
     files: boolean;
     pitchJitter: number;
     landFrom: number;
-    sirenAt: number;
-    sirenSeconds: number;
   };
   look: {
     headScale: number;
@@ -843,10 +840,14 @@ export const DEFAULTS: GameConfig = {
     // 화면 가장자리에 검은 비네트가 걸린다. 자르면 화면이 토리를 가운데로 동그랗게 모이며 깜깜해지고, 깜깜한 동안 왼쪽 위
     // 꼬리 그림이 떨며 불빛 하나가 꺼진다. 그 뒤 예전처럼 눈을 뜬다. 값은 모두 자리값이다.
     irisSeconds: 0.55, // 자른 뒤 화면이 토리 쪽으로 동그랗게 모여 깜깜해질 때까지. 0이면 예전처럼 화면 전체가 어두워진다(fadeSeconds)
-    crisisSlow: 0.3, // 위기 동안 세상이 흐르는 빠르기(1이면 그대로, PLAN 6.4). 심판 카운트와 E 누르기는 느려지지 않는다
+    crisisSlow: 0.3, // 위기 동안 세상이 흐르는 빠르기(1이면 그대로, PLAN 6.4). 탈락까지의 시간과 E 누르기는 느려지지 않는다
     crisisEaseSeconds: 0.3, // 위기에 들어서거나 벗어날 때 느려지고 돌아오는 데 걸리는 시간
-    vignette: 0.85, // 위기 동안 화면 가장자리를 덮는 검은 정도(0이면 없음)
-    spareFirstDown: true, // 처음 쓰러졌을 때(회귀 0번)는 심판이 다 세어도 탈락하지 않고 자르기를 기다린다(PLAN 6.4)
+    // 위기에는 시야가 점점 좁아진다(2026-12-16 개발 담당이 심판 카운트 대신 넣음). 쓰러지면 화면 가장자리가 vignette만큼 검어지고,
+    // duel.downSeconds 동안 검은 테두리가 짙어지며 토리 둘레로 다가온다. 시간이 다 되어 탈락하면 완전히 닫힌다
+    vignette: 0.5, // 쓰러진 순간 화면 가장자리를 덮는 검은 정도(0이면 시야가 좁아지지 않는다)
+    sightStart: 0.95, // 쓰러진 순간 검은 테두리까지의 거리. 화면 대각선의 반에 대한 비율이다
+    sightEnd: 2, // 탈락하기 직전 검은 테두리까지의 거리(m). 꼬리 위의 E 키 그림까지는 보여야 한다
+    spareFirstDown: true, // 처음 쓰러졌을 때(회귀 0번)는 시간이 다 되어도 탈락하지 않고 자르기를 기다린다(PLAN 6.4)
     // 회귀 연출(2026-12-04 사용자 요청). 불빛이 꺼지고 나서 화면이 어두워지고, 깜깜한 동안 마지막 저장 지점으로 돌아간 뒤
     // 눈을 꿈뻑이며 뜬다. 눈을 다 뜰 때까지 조작을 막는다. 시간과 횟수는 자리값이다.
     fadeSeconds: 0.6, // 회귀하기 이만큼 전부터 어두워진다
@@ -886,8 +887,9 @@ export const DEFAULTS: GameConfig = {
     finishSlow: 0.25,
     finishSlowSeconds: 1,
     finishEaseSeconds: 0.5,
-    countSeconds: 1, // 심판 카운트의 숫자 하나(PLAN 7.6)
-    countTo: 10, // 이 숫자까지 세면 탈락이다(PLAN 7.6)
+    // 쓰러진 뒤 꼬리를 자르지 않으면 탈락할 때까지(실제 시간, 초). 그동안 시야가 토리 둘레로 좁아진다(cut.sightStart, cut.sightEnd).
+    // 2026-12-16까지는 심판이 1부터 10까지 세는 숫자를 띄웠다
+    downSeconds: 10,
     struggleKeys: true, // struggleOneKey를 끈 때, 좌우 이동 키를 번갈아 누르면 버둥거린다(2026-11-30 회의의 방식)
     struggleMouse: true, // 마우스를 흔들면 버둥거린다(PLAN 2.2의 [제안])
     // E 키 하나를 연타해 버둥거린다. 정리의 #2에 "꼬리 부분에 E 연타 UI"로 적혀 있다(PLAN 2.2). 2026-12-08까지는 꺼 두고 좌우 키를
@@ -919,7 +921,7 @@ export const DEFAULTS: GameConfig = {
     fallAccel: 30, // m/s². 3.7m 위에서 0.5초 만에 떨어진다
     forceFirst: true, // 회귀 0번에는 반드시 깔린다. 예고와 낙하 동안 토리보다 두 배 빠르게 따라가고, 사건 전에는 두 참가자의 체력이 1 밑으로 내려가지 않는다(PLAN 7.8)
     foeBacksOff: true, // 예고하고 떨어지는 동안 상대가 공격을 멈추고 물러난다. 벽과 상대 사이에 몰려 있어도 비킬 자리가 생긴다
-    pinCount: true, // 깔려 있는 동안 심판이 센다. 끄면 자를 구간이 있는 한 세지 않는다
+    pinCount: true, // 깔려 있는 동안에도 탈락까지의 시간이 흐른다. 끄면 자를 구간이 있는 한 흐르지 않는다
     repinCuts: true, // 회귀한 뒤 또 깔리면 처음처럼 버둥거려 자른다. 끄면 자르지 않고 마지막 저장 지점으로 돌아가 다시 한다(11.1의 4번)
     retrySeconds: 1.5, // repinCuts를 끈 때, 다시 깔린 뒤 마지막 저장 지점으로 돌아갈 때까지
     pinSeconds: 0.15, // 깔린 몸이 구조물 밑으로 끌려 들어가는 시간
@@ -974,7 +976,7 @@ export const DEFAULTS: GameConfig = {
     pitDamage: 1,
     // m. 구덩이에서 가로로 이만큼 넘게 떨어진 땅을 디뎌야 마지막으로 디딘 자리로 적는다. 구덩이 끝에 서서 다시 떨어지지 않게 한다
     pitSafeMargin: 0.8,
-    // 다 깎여 쓰러지면 첫 전투에서 쓰러졌을 때처럼 심판이 세는 동안 E 연타로 꼬리를 잘라 회귀한다. 다 세도록 자르지 않으면 빠른 엔딩이다.
+    // 다 깎여 쓰러지면 첫 전투에서 쓰러졌을 때처럼 시야가 좁아지는 동안 E 연타로 꼬리를 잘라 회귀한다. 시간이 다 되도록 자르지 않으면 빠른 엔딩이다.
     // 끄면 쓰러지자마자 빠른 엔딩으로 간다
     cutWhenDown: true,
   },
@@ -1311,8 +1313,6 @@ export const DEFAULTS: GameConfig = {
     moveVolume: 0.7, // 꼬리 공격, 독니, 대시, 점프, 착지, 버둥거림
     hitVolume: 0.9, // 맞힘, 맞음, 쓰러짐, 깔림, 꼬리가 끊김
     worldVolume: 0.8, // 덫, 바위 조각, 덩굴, 경비 몬스터의 예고, 상대의 공격, 무기와 열쇠, 문, 보스전 2페이즈
-    signalVolume: 0.7, // 심판 카운트
-    sirenVolume: 0.6, // 빠른 엔딩(탈락 화면)의 사이렌
     // 배경음악(src/audio/music.ts). 효과음이 묻히지 않게 작게 깐다
     musicVolume: 0.5,
     musicDowned: 0.3, // 쓰러지거나 꼬리를 자르는 동안 음악 크기에 곱한다
@@ -1323,11 +1323,6 @@ export const DEFAULTS: GameConfig = {
     pitchJitter: 6,
     // m/s. 이 빠르기 이상으로 땅에 닿을 때만 착지 소리가 난다. 점프의 꼭대기에서 내려오면 6.6m/s, 0.2m 턱을 내려서면 2.6m/s다
     landFrom: 2.5,
-    // 탈락한 뒤 사이렌이 울리기 시작할 때까지(초). 기획 담당의 글은 game over가 깜빡이고 암전된 뒤 사이렌이 울린다(PLAN 2.2).
-    // 탈락 화면에서 깜빡임이 끝나고 어두워지기 시작하는 때(src/ui/style.css의 --early-title-end, 0.6초 × 4)에 맞췄다
-    sirenAt: 2.4,
-    // 사이렌이 울리는 시간(초). 처음 0.6초에 커지고 마지막 1.5초에 잦아든다. 흐린 병원 장면의 그림이 오면 그 길이에 맞춘다
-    sirenSeconds: 5,
   },
   // 토리의 겉모습(PLAN 10절 2단계 묶음 바). 디자인 담당의 도마뱀 그림(2026-11-30)에서 잰 비율과 뽑은 색이다.
   // 윤곽은 src/tori/drawing.ts에 그림에서 옮겨 두었고(750px이 1m), 여기에는 굵기와 색만 둔다.
@@ -1608,7 +1603,9 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'cut.irisSeconds': { label: '자른 뒤 동그란 암전 (초)', min: 0, max: 2, step: 0.05 },
   'cut.crisisSlow': { label: '위기 때 세상이 흐르는 빠르기', min: 0.1, max: 1, step: 0.05 },
   'cut.crisisEaseSeconds': { label: '위기 때 느려지는 시간 (초)', min: 0, max: 1, step: 0.05 },
-  'cut.vignette': { label: '위기 때 화면 가장자리 어둡기', min: 0, max: 1, step: 0.05 },
+  'cut.vignette': { label: '쓰러진 순간 화면 가장자리 어둡기', min: 0, max: 1, step: 0.05 },
+  'cut.sightStart': { label: '쓰러진 순간 시야 (화면 비율)', min: 0.3, max: 1.5, step: 0.05 },
+  'cut.sightEnd': { label: '탈락 직전 시야 반지름 (m)', min: 0.5, max: 6, step: 0.1 },
   'cut.spareFirstDown': { label: '처음 쓰러지면 탈락 없음' },
   'cut.fadeSeconds': { label: '회귀 전 어두워지는 시간 (초)', min: 0, max: 3, step: 0.05 },
   'cut.darkSeconds': { label: '회귀 뒤 깜깜한 시간 (초)', min: 0, max: 3, step: 0.05 },
@@ -1635,8 +1632,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'duel.finishSlow': { label: '마지막 타 뒤의 세상 빠르기', min: 0.1, max: 1, step: 0.05 },
   'duel.finishSlowSeconds': { label: '마지막 타 뒤 느린 시간 (초)', min: 0, max: 3, step: 0.1 },
   'duel.finishEaseSeconds': { label: '제 빠르기로 돌아오기 (초)', min: 0.05, max: 2, step: 0.05 },
-  'duel.countSeconds': { label: '심판 숫자 하나 세는 시간 (초)', min: 0.2, max: 3, step: 0.1 },
-  'duel.countTo': { label: '심판이 세는 끝 숫자 (탈락)', min: 1, max: 20, step: 1 },
+  'duel.downSeconds': { label: '쓰러진 뒤 탈락까지 (초)', min: 2, max: 30, step: 0.5 },
   'duel.struggleKeys': { label: '좌우 키 번갈아 버둥거리기' },
   'duel.struggleMouse': { label: '마우스 흔들어 버둥거리기' },
   'duel.struggleOneKey': { label: 'E 연타로 버둥거리기' },
@@ -1657,7 +1653,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'scripted.fallAccel': { label: '떨어지는 가속 (m/s²)', min: 2, max: 80, step: 1 },
   'scripted.forceFirst': { label: '처음에는 반드시 깔림' },
   'scripted.foeBacksOff': { label: '예고 중 상대 물러남' },
-  'scripted.pinCount': { label: '깔리면 심판 카운트' },
+  'scripted.pinCount': { label: '깔려도 시간이 지나면 탈락' },
   'scripted.repinCuts': { label: '다시 깔리면 자르기' },
   'scripted.retrySeconds': { label: '다시 하기까지 (초)', min: 0.2, max: 5, step: 0.1 },
   'scripted.pinSeconds': { label: '깔려 끌려가는 시간 (초)', min: 0.02, max: 1, step: 0.01 },
@@ -1862,16 +1858,12 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'sound.moveVolume': { label: '토리가 움직이는 소리 크기', min: 0, max: 1.5, step: 0.05 },
   'sound.hitVolume': { label: '맞히고 맞는 소리 크기', min: 0, max: 1.5, step: 0.05 },
   'sound.worldVolume': { label: '덫, 장치, 물건 소리 크기', min: 0, max: 1.5, step: 0.05 },
-  'sound.signalVolume': { label: '심판 카운트 소리 크기', min: 0, max: 1.5, step: 0.05 },
-  'sound.sirenVolume': { label: '탈락 화면 사이렌 크기', min: 0, max: 1.5, step: 0.05 },
   'sound.musicVolume': { label: '배경음악 크기', min: 0, max: 1.5, step: 0.05 },
   'sound.musicDowned': { label: '쓰러졌을 때 배경음악 줄이기 (배)', min: 0, max: 1, step: 0.05 },
   'sound.musicFadeSeconds': { label: '배경음악이 바뀌는 시간 (초)', min: 0.1, max: 6, step: 0.1 },
   'sound.files': { label: '녹음 파일 사용 (끄면 합성음)' },
   'sound.pitchJitter': { label: '같은 소리 높낮이 흔들기 (%)', min: 0, max: 30, step: 1 },
   'sound.landFrom': { label: '착지 소리가 나는 빠르기 (m/s)', min: 0, max: 12, step: 0.1 },
-  'sound.sirenAt': { label: '탈락 뒤 사이렌까지 (초)', min: 0, max: 8, step: 0.1 },
-  'sound.sirenSeconds': { label: '사이렌이 울리는 시간 (초)', min: 0, max: 15, step: 0.5 },
   'look.headScale': { label: '머리 크기 (배)', min: 0.3, max: 1.5, step: 0.01 },
   'look.legWidth': { label: '다리 굵기 (m)', min: 0.04, max: 0.25, step: 0.01 },
   'look.tailBase': { label: '꼬리 밑동 굵기 (m)', min: 0.08, max: 0.5, step: 0.01 },

@@ -21,8 +21,8 @@ import { Rock, Snare, Vine } from './vines';
 
 /**
  * 결투의 단계(PLAN 7.6). 결투 밖(waiting) → 시작(starting) → 싸움(fighting) → 끝.
- * 싸움은 셋으로 끝난다. 상대의 체력이 0이면 승리(won)다. 토리의 체력이 0이면 쓰러짐과 심판 카운트(downed)로 가고,
- * 거기서 꼬리를 자르면 회귀(cut), 카운트가 먼저 끝나면 탈락(lost)이다.
+ * 싸움은 셋으로 끝난다. 상대의 체력이 0이면 승리(won)다. 토리의 체력이 0이면 쓰러짐(downed)으로 가고,
+ * 거기서 꼬리를 자르면 회귀(cut), duel.downSeconds가 먼저 지나면 탈락(lost)이다.
  */
 export type DuelPhase = 'waiting' | 'starting' | 'fighting' | 'downed' | 'won' | 'cut' | 'lost';
 
@@ -119,11 +119,11 @@ const ORDERS: Record<DuelPhase, FoeOrder> = {
 };
 
 /**
- * 결투장 하나의 진행. 벽, 상대, 두 참가자의 체력, 토리가 맞은 뒤의 경직과 무적, 심판 카운트, 버둥거림 게이지를 들고 있다.
+ * 결투장 하나의 진행. 벽, 상대, 두 참가자의 체력, 토리가 맞은 뒤의 경직과 무적, 쓰러진 뒤의 시간, 버둥거림 게이지를 들고 있다.
  * 체력은 결투 안에만 있는 값이라 게임 상태(state/)에 넣지 않는다. 이긴 결투만 상태의 duelsWon에 적는다.
  * 꼬리로 상대를 치는 판정은 sim/strike.ts가 하고, 여기서는 상대의 공격이 토리에 닿는지를 본다.
  * 결투에 딸린 대본 사건(sim/scripted.ts)도 여기서 진행한다. 구조물에 깔리면 쓰러졌을 때와 같은 단계(downed)로 가서
- * 같은 심판 카운트와 버둥거림 게이지를 쓴다(PLAN 7.6).
+ * 같은 시간 제한과 버둥거림 게이지를 쓴다(PLAN 7.6).
  */
 export class Duel {
   readonly data: DuelData;
@@ -135,7 +135,7 @@ export class Duel {
   pace = 1;
   /** 켜면 싸우는 중에도 상대가 공격하지 않고 선 채로 기다린다. 보스전에서 떨어진 무기를 집는 동안 Simulation이 켠다(weapon.dropWaitSeconds) */
   holding = false;
-  /** 처음 쓰러졌는지. 그러면 심판이 다 세어도 탈락하지 않는다(PLAN 6.4, cut.spareFirstDown). Simulation이 스텝마다 넣는다. */
+  /** 처음 쓰러졌는지. 그러면 시간이 다 되어도 탈락하지 않는다(PLAN 6.4, cut.spareFirstDown). Simulation이 스텝마다 넣는다. */
   spare = false;
   readonly toriMaxHealth: number;
   toriHealth: number;
@@ -246,11 +246,10 @@ export class Duel {
     return this.phase === 'fighting' && this.stagger === 0 ? this.opponent : null;
   }
 
-  /** 심판 카운트에 띄울 숫자(1부터). 쓰러져 있고 심판이 세는 동안만 있다. */
-  get count(): number | null {
+  /** 쓰러진 뒤 탈락까지 지난 정도(0~1). 시야가 이만큼 좁아진다. 쓰러져 있고 시간이 흐르는 동안만 있다. */
+  get fading(): number | null {
     if (!this.counting) return null;
-    const { countSeconds, countTo } = this.config.duel;
-    return Math.min(countTo, Math.floor(this.elapsed / Math.max(countSeconds, FIXED_DT)) + 1);
+    return Math.min(1, this.elapsed / Math.max(this.config.duel.downSeconds, FIXED_DT));
   }
 
   /** 대본 사건을 붙인다. 방을 만들 때 Room이 부른다. */
@@ -363,7 +362,7 @@ export class Duel {
   beforeStep(tori: Tori, input: InputState, canCut: boolean, talking = false): boolean {
     const { duel } = this.config;
     this.canCut = canCut;
-    // 쓰러져 있는 동안의 심판 카운트는 위기에 세상이 느려져도 실제 시간으로 센다(pace)
+    // 쓰러져 있는 동안의 시간은 위기에 세상이 느려져도 실제 시간으로 센다(pace)
     this.elapsed += this.phase === 'downed' ? FIXED_DT / this.pace : FIXED_DT;
     this.stagger = Math.max(0, this.stagger - FIXED_DT);
     this.invulnerable = Math.max(0, this.invulnerable - FIXED_DT);
@@ -710,15 +709,15 @@ export class Duel {
   }
 
   /**
-   * 심판이 세는지. 쓰러졌으면 늘 세고, 깔렸으면 scripted.pinCount를 따른다. 자를 구간이 없으면 깔려도 센다.
-   * 다시 깔렸는데 자르지 않기로 했으면 세지 않고 마지막 저장 지점으로 돌아간다.
+   * 탈락까지의 시간이 흐르는지. 쓰러졌으면 늘 흐르고, 깔렸으면 scripted.pinCount를 따른다. 자를 구간이 없으면 깔려도 흐른다.
+   * 다시 깔렸는데 자르지 않기로 했으면 흐르지 않고 마지막 저장 지점으로 돌아간다.
    */
   private get counting(): boolean {
     if (this.phase !== 'downed' || this.retrying) return false;
     return !this.pinned || this.config.scripted.pinCount || !this.canCut;
   }
 
-  /** 쓰러져 있거나 깔려 있을 때. 버둥거리면 게이지가 차고, 심판이 다 세면 탈락이다. 게이지가 다 찬 스텝에 true를 준다. */
+  /** 쓰러져 있거나 깔려 있을 때. 버둥거리면 게이지가 차고, 시간이 다 되면 탈락이다. 게이지가 다 찬 스텝에 true를 준다. */
   private stepDowned(tori: Tori, input: InputState, canCut: boolean): boolean {
     const { duel, scripted } = this.config;
     const full = this.gauge.step(input, this.config, canCut && !this.retrying, duel.strugglePerInput, FIXED_DT / this.pace);
@@ -727,8 +726,8 @@ export class Duel {
       this.emit('struggle');
     }
     if (this.retrying && this.elapsed + 1e-9 >= scripted.retrySeconds) this.retryDue = true;
-    // 처음 쓰러졌을 때는 다 세어도 탈락하지 않고 자르기를 기다린다(spare, PLAN 6.4)
-    if (!full && this.counting && !this.spare && this.elapsed + 1e-9 >= duel.countTo * duel.countSeconds) {
+    // 처음 쓰러졌을 때는 시간이 다 되어도 탈락하지 않고 자르기를 기다린다(spare, PLAN 6.4)
+    if (!full && this.counting && !this.spare && this.elapsed + 1e-9 >= duel.downSeconds) {
       this.enter('lost');
       this.emit('lost');
     }
@@ -762,7 +761,7 @@ export class Duel {
     return this.events.some((event) => event.guards);
   }
 
-  /** 대본 사건의 구조물에 깔렸다. 쓰러졌을 때처럼 심판이 세고 버둥거림 게이지가 찬다. */
+  /** 대본 사건의 구조물에 깔렸다. 쓰러졌을 때처럼 탈락까지의 시간이 흐르고 버둥거림 게이지가 찬다. */
   private pin(tori: Tori, event: ScriptedEvent): void {
     this.enter('downed');
     this.pinned = true;

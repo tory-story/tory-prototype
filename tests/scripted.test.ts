@@ -82,8 +82,8 @@ describe('대본 사건', () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(run.duel).toMatchObject({ phase: 'downed', pinned: true });
     expect(run.sim.tori.pinned).toBe(true);
-    // 깔린 동안 심판이 센다(scripted.pinCount)
-    expect(run.duel.count).toBe(1);
+    // 깔린 동안에도 탈락까지의 시간이 흐른다(scripted.pinCount)
+    expect(run.duel.fading).toBeLessThan(0.1);
   });
 
   it('토리의 체력이 계기의 비율 밑으로 내려가면 예고가 오고, 예고와 낙하 동안 상대는 공격하지 않고 물러난다', () => {
@@ -211,7 +211,7 @@ describe('대본 사건', () => {
     const links = run.sim.tori.tail.links.length;
     watch(run, resolved, 12);
     expect(run.duel.pinned).toBe(true);
-    expect(run.duel.count).toBeNull();
+    expect(run.duel.fading).toBeNull();
     run.seconds(DEFAULTS.scripted.retrySeconds + 0.1, mashE(run));
     run.seconds(wakeTotal(DEFAULTS.cut));
     expect(run.events).not.toContain('cut');
@@ -222,11 +222,11 @@ describe('대본 사건', () => {
     expect(run.sim.dialogue).toBeNull();
   });
 
-  it('깔렸을 때 심판이 세지 않게 하면 카운트가 끝날 시간이 지나도 탈락하지 않는다', () => {
+  it('깔렸을 때 시간이 흐르지 않게 하면 아무리 있어도 탈락하지 않는다', () => {
     const run = fight('B', { config: { ...PASSIVE, 'scripted.pinCount': false } });
     watch(run, resolved, 12);
-    run.seconds(DEFAULTS.duel.countTo * DEFAULTS.duel.countSeconds + 0.5);
-    expect(run.duel).toMatchObject({ phase: 'downed', pinned: true, count: null });
+    run.seconds(DEFAULTS.duel.downSeconds + 0.5);
+    expect(run.duel).toMatchObject({ phase: 'downed', pinned: true, fading: null });
     expect(run.sim.eliminated).toBe(false);
   });
 

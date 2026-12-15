@@ -1,4 +1,7 @@
 import type Phaser from 'phaser';
+import type { GameConfig } from '../config/defaults';
+import { toPx } from '../physics/world';
+import type { Sight } from '../sim/simulation';
 import type { Blackout } from '../state/rewind';
 
 /** 장면 전환의 검은 판(2000)보다 앞에 그린다 */
@@ -25,10 +28,14 @@ const IRIS_HOLE = 0.8;
 const VIGNETTE_CLEAR = 0.3;
 const VIGNETTE_FULL = 0.95;
 /**
- * 비네트가 가장 짙어지는 반지름(화면 대각선의 반에 대한 비율). 토리가 화면 어디에 있든 같은 크기로 둘러싸고, 그 밖은 같은 짙기로 덮는다.
- * 1280×720에서 약 400px이라, 토리 둘레 130px쯤만 맑고 화면 가장자리는 거의 검다.
+ * 검은 테두리의 짙기(0~1)와 토리에서 다 검어지는 데까지의 거리. 쓰러진 순간에는 start만큼 떨어져 vignette의 짙기로 걸리고,
+ * 탈락할 때까지 end로 다가오며 완전히 검어진다. 탈락하면(shut) 거리가 0이 된다. 작은 화면에서도 좁아지기만 하게 end는 start를 넘지 않는다.
  */
-const VIGNETTE_REACH = 0.55;
+export function sightEdge({ shade, narrow, shut }: Readonly<Sight>, start: number, end: number, vignette: number): { alpha: number; reach: number } {
+  const dark = Math.min(1, Math.max(0, vignette));
+  const near = Math.min(start, end);
+  return { alpha: shade * (dark + (1 - dark) * Math.max(narrow, shut)), reach: (start + (near - start) * narrow) * (1 - shut) };
+}
 
 /** 화면 위의 한 점(px) */
 export interface ScreenPoint {
@@ -37,9 +44,9 @@ export interface ScreenPoint {
 }
 
 /**
- * 회귀 연출을 화면 위에 그린다(PLAN 7.4, 10절 3단계). 위기에는 화면 가장자리에 검은 비네트가 걸리고, 꼬리를 자르면 화면이
+ * 회귀 연출을 화면 위에 그린다(PLAN 7.4, 10절 3단계). 위기에는 화면 가장자리에 검은 비네트가 걸려 토리 둘레로 점점 다가오고, 꼬리를 자르면 화면이
  * 토리를 가운데로 동그랗게 모이며 깜깜해진다. 회귀한 뒤에는 위아래 눈꺼풀이 토리의 머리 높이에서 만나 있다가 꿈뻑이며 열린다.
- * 언제 얼마나 그릴지는 Simulation.blackout과 Simulation.vignette가 정한다.
+ * 언제 얼마나 그릴지는 Simulation.blackout과 Simulation.sight가 정한다.
  */
 export class WakeView {
   private readonly graphics: Phaser.GameObjects.Graphics;
@@ -82,10 +89,10 @@ export class WakeView {
 
   /**
    * lineY는 눈꺼풀이 만날 화면 높이(px)이고 토리의 머리 높이를 넘긴다. center는 동그랗게 모이는 가운데와 비네트의 가운데로,
-   * 토리 몸통의 화면 자리(px)다. vignette는 비네트의 짙기(0~1)다.
+   * 토리 몸통의 화면 자리(px)다. sight는 위기에 좁아진 시야이고, 어디까지 좁아질지는 config의 cut.sightStart와 cut.sightEnd다.
    */
-  update({ darkness, eyes, iris }: Blackout, lineY: number, center: ScreenPoint, vignette = 0): void {
-    this.drawShade(vignette, center);
+  update({ darkness, eyes, iris }: Blackout, lineY: number, center: ScreenPoint, sight: Readonly<Sight>, cut: GameConfig['cut']): void {
+    this.drawShade(sight, center, cut);
     const g = this.graphics;
     this.hole.setVisible(false);
     if (darkness <= 0 && eyes >= 1 && iris >= 1) {
@@ -116,15 +123,15 @@ export class WakeView {
     return Math.hypot(dx, dy);
   }
 
-  /** 비네트. 토리를 가운데로 화면 크기에 맞춘 같은 크기로 그리고, 그림 밖은 같은 짙기로 덮는다. */
-  private drawShade(level: number, center: ScreenPoint): void {
+  /** 비네트. 토리를 가운데로 그리고, 그림 밖은 같은 짙기로 덮는다. 시간이 지날수록 짙어지며 토리 둘레로 좁아진다. */
+  private drawShade({ shade, narrow, shut }: Readonly<Sight>, center: ScreenPoint, cut: GameConfig['cut']): void {
     this.shadeEdge.clear();
-    if (level <= 0.001) {
+    if (shade <= 0.001 || cut.vignette <= 0) {
       this.shade.setVisible(false);
       return;
     }
-    const alpha = Math.min(1, level);
-    const size = (VIGNETTE_REACH * Math.hypot(this.width, this.height)) / VIGNETTE_FULL;
+    const { alpha, reach } = sightEdge({ shade, narrow, shut }, (cut.sightStart * Math.hypot(this.width, this.height)) / 2, toPx(cut.sightEnd), cut.vignette);
+    const size = Math.max(2, (2 * reach) / VIGNETTE_FULL);
     this.shade.setVisible(true).setPosition(center.x, center.y).setDisplaySize(size, size).setAlpha(alpha);
     this.fillAround(this.shadeEdge, center, size / 2, alpha);
   }

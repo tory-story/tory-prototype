@@ -95,6 +95,16 @@ export type SimEvent =
   | BreakableEvent
   | MoveEvent;
 
+/** 위기에 좁아진 시야. 모두 0~1이다. */
+export interface Sight {
+  /** 검은 테두리가 걸린 정도. 0이면 그리지 않는다 */
+  shade: number;
+  /** 탈락까지 지난 정도. 1이면 토리 둘레만 보인다 */
+  narrow: number;
+  /** 탈락해 남은 시야까지 닫힌 정도 */
+  shut: number;
+}
+
 /**
  * 월드, 방, 토리, 게임 상태를 묶어 한 스텝씩 진행한다. 화면 없이도 돈다.
  * 상태는 방을 다시 만들어도 남는다. 회귀는 상태를 고친 뒤 방을 다시 만든다(PLAN 7.4).
@@ -133,7 +143,7 @@ export class Simulation {
   generation = 0;
   stepCount = 0;
   /**
-   * 심판 카운트가 끝나며 떨어지는 맡긴 무기(stepBossDrop). kinds와 xs는 아직 집지 않은 무기와 그 자리(발밑 가운데의 x)이고, elapsed는 떨어지기
+   * 싸움이 시작되며 떨어지는 맡긴 무기(stepBossDrop). kinds와 xs는 아직 집지 않은 무기와 그 자리(발밑 가운데의 x)이고, elapsed는 떨어지기
    * 시작한 뒤 지난 시간이다. 떨어지기 전이거나 다 집었으면 null이다. 방을 다시 만들면 지운다.
    */
   private bossDrop: { kinds: string[]; xs: number[]; elapsed: number; floorY: number } | null = null;
@@ -183,8 +193,10 @@ export class Simulation {
   private readonly moveCues = new MoveCues();
   /** 회귀한 뒤 눈을 뜨는 동안 지난 시간(초). 눈을 다 떴으면 null이다. */
   private wakeElapsed: number | null = null;
-  /** 위기에 들어선 정도(0~1). 실제 시간으로 cut.crisisEaseSeconds에 걸쳐 오르내린다. 세상이 느려지는 정도와 비네트가 따른다. */
+  /** 위기에 들어선 정도(0~1). 실제 시간으로 cut.crisisEaseSeconds에 걸쳐 오르내린다. 세상이 느려지는 정도가 따른다. */
   private perilLevel = 0;
+  /** 위기에 좁아진 시야(stepSight). 그리기는 view/wakeView.ts가 한다. */
+  private readonly narrowed: Sight = { shade: 0, narrow: 0, shut: 0 };
   /** 보스를 쓰러뜨린 뒤 실제로 지난 시간(초). 마지막 타에 세상이 멈췄다가 느리게 흐른다(duel.finishFreezeSeconds 등). 아직이면 null이다 */
   private finishing: number | null = null;
   /** 바꾸기 키를 다시 띄울 남은 시간(초)과, 마지막으로 본 보스의 막힌 횟수(nudgeSwap) */
@@ -300,7 +312,7 @@ export class Simulation {
 
   /**
    * 엔딩의 선택지를 띄울 쪽(PLAN 2.1의 #11, 10절 묶음 하). 엔딩이 갈리는 결투(DuelData.finale)를 이기고 이긴 뒤 대사를 닫았으면 won,
-   * 쓰러진 채 카운트가 끝났으면 lost다. 쓰러졌는데 자를 가시가 없으면 자르지 못하므로 카운트가 끝나 lost가 된다.
+   * 쓰러진 채 시간이 다 됐으면 lost다. 쓰러졌는데 자를 가시가 없으면 자르지 못하므로 시간이 다 되어 lost가 된다.
    */
   get ending(): EndingSide | null {
     for (const duel of this.room.duels) {
@@ -317,7 +329,7 @@ export class Simulation {
   }
 
   /**
-   * 탈락했는지. 첫 전투에서 쓰러진 채, 길에서 쓰러진 채(road.health), #2에서 깔린 채(hazard.firstCutCounted) 심판이 다 셀 때까지
+   * 탈락했는지. 첫 전투에서 쓰러진 채, 길에서 쓰러진 채(road.health), #2에서 깔린 채(hazard.firstCutCounted) 시간이 다 될 때까지
    * 자르지 않았을 때다. 빠른 엔딩 화면을 띄운다(PLAN 2.2, 7.6).
    */
   get eliminated(): boolean {
@@ -521,6 +533,7 @@ export class Simulation {
     const target = this.peril ? 1 : 0;
     const change = crisisEaseSeconds > 1e-6 ? Math.max(0, frameSeconds) / crisisEaseSeconds : 1;
     this.perilLevel += Math.max(-change, Math.min(change, target - this.perilLevel));
+    this.stepSight(change);
     if (this.finishing !== null) this.finishing += Math.max(0, frameSeconds);
     this.stepper.advance(frameSeconds * this.timeScale, this.config.physics.maxStepsPerFrame, () => this.step(input));
   }
@@ -558,9 +571,31 @@ export class Simulation {
     return finishSlow + (1 - finishSlow) * back;
   }
 
-  /** 화면 가장자리를 덮는 검은 비네트의 짙기(0~1). 위기에 들어선 정도에 cut.vignette를 곱한다. */
-  get vignette(): number {
-    return this.perilLevel * Math.min(1, Math.max(0, this.config.cut.vignette));
+  /** 위기에 좁아진 시야. 쓰러지면 검은 테두리가 걸리고, 탈락할 때까지 토리 둘레로 다가온다(2026-12-16, 심판 카운트를 대신한다). */
+  get sight(): Readonly<Sight> {
+    return this.narrowed;
+  }
+
+  /**
+   * 좁아진 시야를 맞춘다. change는 이번 프레임에 cut.crisisEaseSeconds를 얼마나 지났는지다.
+   * 꼬리를 자르면 그 시야에서 그대로 동그랗게 닫히도록 깜깜해질 때까지 붙들고, 깜깜한 동안 걷는다. 탈락하면 남은 시야까지 닫고 그대로 둔다.
+   */
+  private stepSight(change: number): void {
+    const sight = this.narrowed;
+    if (this.peril) {
+      sight.shade = Math.min(1, sight.shade + change);
+      sight.narrow = this.room.hazards.fading ?? this.duel?.fading ?? 0;
+      return;
+    }
+    const lost = this.room.hazards.lost || this.duel?.phase === 'lost';
+    if (lost && sight.shade > 0) {
+      sight.shut = Math.min(1, sight.shut + change);
+      return;
+    }
+    const { darkness, iris } = this.blackout;
+    if (this.sequence.active && darkness < 1 && iris > 0) return;
+    sight.shade = this.sequence.active || this.waking ? 0 : Math.max(0, sight.shade - change);
+    if (sight.shade === 0) sight.narrow = sight.shut = 0;
   }
 
   /**
@@ -595,7 +630,7 @@ export class Simulation {
       return;
     }
     this.holdCutKey(input);
-    // 위기에 세상이 느려져도 심판 카운트와 연타 게이지는 실제 시간으로 센다
+    // 위기에 세상이 느려져도 탈락까지의 시간과 연타 게이지는 실제 시간으로 센다
     const pace = Math.max(0.05, this.timeScale);
     // 아직 한 번도 회귀하지 않았으면 처음 쓰러진 것이라 탈락하지 않는다(PLAN 6.4)
     const spare = this.config.cut.spareFirstDown && this.state.rewinds === 0 && canCut(this.state);
@@ -997,7 +1032,7 @@ export class Simulation {
   }
 
   /**
-   * 맡긴 무기를 떨어뜨리고 집게 한다(2026-12-15 개발 담당의 "전투 시작할 때 바닥에 무기 두 개 떨어지게"). 심판 카운트가 끝나 싸움이 시작되는
+   * 맡긴 무기를 떨어뜨리고 집게 한다(2026-12-15 개발 담당의 "전투 시작할 때 바닥에 무기 두 개 떨어지게"). 싸움이 시작되는
    * 순간 결투장 위에서 토리 앞 바닥으로 떨어진다(weapon.dropSeconds). 땅에 닿은 뒤 토리의 몸통이 닿으면 집는다. 처음 집은 것을 들고,
    * 바꾸기 키는 집은 것 사이를 바꾼다. 맡긴 무기가 없으면 아무것도 떨어지지 않는다.
    */
