@@ -23,7 +23,8 @@ kbd {
 /* 디버그, 패널, 도움말 단추는 왼쪽 위의 꼬리 그림과 체력 칸(PLAN 6.2, 6.3) 아래에 둔다. 오른쪽 위는 튜닝 패널(F2)이 열리는 자리다 */
 .hud-bar {
   position: fixed;
-  top: 84px;
+  /* 왼쪽 위 꼬리, 체력 틀(높이 약 89px) 아래 */
+  top: 96px;
   left: 12px;
   display: flex;
   gap: 6px;
@@ -444,12 +445,13 @@ kbd {
   }
 }
 
-/* 왼쪽 위의 꼬리 그림(128×64px)과 체력 막대. 꼬리 그림의 불빛이 남은 목숨이고, 꼬리 몸이 푸르게 차오르는 것이 꼬리 게이지다(PLAN 6.2).
-   숫자는 띄우지 않는다. */
+/* 왼쪽 위의 꼬리 칸과 체력 칸(연출 담당이 그린 틀, 2026-12-15). 가시의 불빛이 남은 목숨이고, 꼬리 칸이 영혼 빛으로 차오르는 것이
+   꼬리 게이지다(PLAN 6.2). 체력은 아래 칸의 와인색 막대다(PLAN 6.3). 숫자는 띄우지 않는다. */
 .tail-hud {
   position: fixed;
-  top: 10px;
-  left: 14px;
+  /* 틀의 위와 왼쪽 면은 화면 밖까지 이어 그렸다(2026-12-15). 자를 때 틀이 2px 흔들려도 화면 끝이 비지 않게 조금 밖으로 낸다 */
+  top: -2px;
+  left: -3px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -457,57 +459,54 @@ kbd {
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 60%));
 }
 
-.tail-picture {
-  display: block;
-  transition: filter 0.3s;
-  /* 자를 때 끊긴 꼬리 끝이 그림 아래로 떨어지고, 그림이 왼쪽 위를 기준으로 커진다(10절 3단계) */
-  overflow: visible;
+.tail-frame {
+  position: relative;
+  /* 자를 때 그림이 왼쪽 위를 기준으로 커진다(10절 3단계) */
   transform-origin: 0 0;
+  transition: filter 0.3s;
 }
 
-/* 꼬리 게이지가 가득 차 다음 회귀를 쓸 수 있을 때. 꼬리가 1.4초마다 푸르게 부풀듯 빛난다 */
-.tail-hud.ready .tail-picture {
+.tail-frame-art {
+  display: block;
+}
+
+/* 꼬리 게이지가 가득 차 다음 회귀를 쓸 수 있을 때. 꼬리 칸의 흰 빛이 1.4초마다 푸르게 물들며 맥박처럼 빛난다 */
+.tail-hud.ready .tail-soul {
   animation: tail-ready 1.4s ease-in-out infinite;
 }
 
 @keyframes tail-ready {
   0%,
   100% {
-    filter: drop-shadow(0 0 2px rgb(127 214 255 / 55%));
+    background-color: #f7fbfb;
   }
   50% {
-    filter: drop-shadow(0 0 9px rgb(127 214 255 / 95%)) brightness(1.15);
+    background-color: #8fdcff;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tail-hud.ready .tail-picture {
+  .tail-hud.ready .tail-soul {
     animation: none;
-    filter: drop-shadow(0 0 6px rgb(127 214 255 / 85%));
+    background-color: #bfeaff;
   }
 }
 
-/* 켜진 불빛이 없어 더 회귀할 수 없을 때. 꼬리 그림이 흐려진다 */
-.tail-hud.spent .tail-picture {
+/* 켜진 불빛이 없어 더 회귀할 수 없을 때. 틀이 흐려진다 */
+.tail-hud.spent .tail-frame {
   filter: saturate(0.4) brightness(0.75);
 }
 
+/* 체력 막대는 연출 담당이 그린 틀(2026-12-15)의 체력 칸 자리에 놓는다. 자리와 색은 src/ui/tailHud.ts가 정한다 */
 .health-bar {
-  position: relative;
-  width: 150px;
-  height: 12px;
-  margin-top: 14px;
   overflow: hidden;
-  border: 2px solid #1a0d0c;
-  border-radius: 3px;
-  background: rgb(30 12 12 / 70%);
 }
 
 .health-bar[hidden] {
   display: none;
 }
 
-/* 체력 막대(2026-12-15 사용자 결정, 빨간 이어진 막대). 방금 깎인 만큼은 밝게 0.35초 남았다가 줄어든다 */
+/* 체력 막대(2026-12-15 사용자 결정, 이어진 막대. 색은 연출 담당의 와인색). 방금 깎인 만큼은 밝게 0.35초 남았다가 줄어든다 */
 .health-bar-fill,
 .health-bar-lost {
   position: absolute;
@@ -517,12 +516,10 @@ kbd {
 }
 
 .health-bar-lost {
-  background: #ffe1c8;
   transition: width 0.3s ease-in 0.35s;
 }
 
 .health-bar-fill {
-  background: linear-gradient(#f0675c 0 35%, #d23a30 35% 100%);
   transition: width 0.1s ease-out;
 }
 

@@ -1,3 +1,9 @@
+import backUrl from '../assets/hud/tail-back.png';
+import frameUrl from '../assets/hud/tail-frame.png';
+import spineLit1Url from '../assets/hud/spine-lit-1.png';
+import spineLit2Url from '../assets/hud/spine-lit-2.png';
+import spineLit3Url from '../assets/hud/spine-lit-3.png';
+import tailWindowUrl from '../assets/hud/tail-window.png';
 import { element } from './dom';
 
 /** 왼쪽 위에 띄울 것(PLAN 6.2, 6.3). 숫자는 띄우지 않는다. */
@@ -5,7 +11,7 @@ export interface TailStatus {
   /** 켜진 꼬리 불빛 수와 꼬리 가시 수 */
   lights: number;
   maxLights: number;
-  /** 꼬리 게이지(0~1). 꼬리 몸이 밑동부터 끝 쪽으로 이만큼 영혼 빛으로 차오른다. 가득 차고 켜진 불빛이 있으면 다음 회귀를 쓸 수 있다. */
+  /** 꼬리 게이지(0~1). 꼬리 칸이 꼬리 밑동(왼쪽 고리)부터 끝 쪽으로 이만큼 영혼 빛으로 차오른다. 가득 차고 켜진 불빛이 있으면 다음 회귀를 쓸 수 있다. */
   gauge: number;
   /** 남은 체력 비율(0~1). 체력이 없으면(길의 체력을 끈 채 길에 있으면) null이고 칸을 숨긴다. */
   health: number | null;
@@ -13,93 +19,77 @@ export interface TailStatus {
   cells: number;
   /**
    * 자르고 나서 지난 시간(초)과 화면이 다 깜깜해지는 때(Simulation.tailCut). 자른 뒤 회귀하기 전이 아니면 null이다.
-   * lights는 이미 하나 꺼진 수라서, 깜깜해지기 전에는 하나 더 켜 보이다가 깜깜해진 뒤 꼬리가 끊기며 꺼진다(10절 3단계).
+   * lights는 이미 하나 꺼진 수라서, 깜깜해지기 전에는 하나 더 켜 보이다가 깜깜해진 뒤 꺼진다(10절 3단계).
    */
   cut?: { seconds: number; darkAt: number } | null;
-  /** 끊긴 꼬리 끝이 다시 보이는 정도(0~1). 회귀한 뒤 눈을 뜨는 만큼 돌아온다. 평소에는 1이다. */
+  /** 회귀한 뒤 눈을 뜨는 정도(0~1). 자를 때 키운 그림이 이만큼 원래 크기로 돌아온다. 평소에는 1이다. */
   regrow?: number;
 }
 
-const SVG = 'http://www.w3.org/2000/svg';
-
 /**
- * 꼬리 그림의 자리(SVG 좌표). 왼쪽 위로 말려 올라간 꼬리 끝에서 오른쪽의 몸 쪽 밑동까지다. 디자인 담당의 걷기 그림처럼 꼬리가 왼쪽에 있다.
- * 가시 셋은 꼬리 윗변에 몸 쪽부터 놓이고, 불빛은 가시의 가운데에 있다.
+ * 연출 담당이 그린 틀(2026-12-15, src/assets/hud/tail-frame.png, 원본 1994×789px)에서 잰 자리. 원본 픽셀을 틀의 폭과 높이에 대한 비율로 쓴다.
+ * 꼬리 칸은 왼쪽 고리 안(162px)부터 오른쪽으로 말려 올라간 끝(1828px)까지, 체력 칸은 567~1798px, 576~667px이다.
+ * 가시 셋은 몸 쪽(왼쪽 고리 쪽)부터이고, 불빛이 켜지면 연출 담당이 그린 빛나는 가시 그림(spine-lit-*.png)이 틀의 가시를 덮는다.
+ * 빛나는 가시 그림은 틀의 가시 테두리에 맞춰 잘라 키웠고, 아래 자리(원본 px)에 놓는다.
  */
-const TAIL_PATH = 'M12 6 C 8 26, 26 42, 56 44 C 80 46, 102 42, 126 37 L 126 55 C 100 60, 76 62, 52 60 C 22 58, 0 36, 12 6 Z';
-/** 몸 쪽부터. x와 윗변의 y, 가시의 기울기(도) */
-const SPINES: readonly { x: number; y: number; tilt: number }[] = [
-  { x: 104, y: 41, tilt: 8 },
-  { x: 77, y: 45, tilt: 0 },
-  { x: 47, y: 42, tilt: -18 },
+const SOURCE = { width: 1994, height: 789 };
+const TAIL_SPAN = { from: 162, to: 1828, top: 247, bottom: 488 };
+const HP_WINDOW = { left: 567, right: 1798, top: 576, bottom: 667 };
+const SPINES: readonly { url: string; x: number; y: number; w: number; h: number }[] = [
+  { url: spineLit1Url, x: 380, y: 95, w: 316, h: 178 },
+  { url: spineLit2Url, x: 778, y: 99, w: 340, h: 170 },
+  { url: spineLit3Url, x: 1217, y: 113, w: 333, h: 163 },
 ];
+
 /**
- * 꼬리가 끊기는 금. 위에서 아래로 꼬리를 가로지르는 꺾은선이다. 이 왼쪽이 끊겨 떨어지는 꼬리 끝이고, 가시 셋은 모두 오른쪽에 있다.
- * PIVOT은 끝이 떨어지며 도는 가운데다.
+ * 틀을 화면에 띄우는 폭과 높이(CSS px). 2026-12-15 연출 담당의 말대로 처음(340px)보다 40% 줄인 204px에서
+ * 가로로만 10% 늘리고, 다시 전체를 10% 키웠다
  */
-const CRACK = [
-  [31, 22],
-  [35, 34],
-  [29, 42],
-  [35, 50],
-  [30, 58],
-  [33, 70],
-] as const;
-const PIVOT = { x: 31, y: 50 };
-/** 깜깜해진 뒤 끊기는 움직임의 시간표(초). 금이 가며 떨고, 끝이 떨어지고, 그 사이에 불빛 하나가 번쩍이고 꺼진다. 그림을 키워 눈에 띄게 한다. */
-const BREAK = { crackAt: 0.15, fallSeconds: 0.7, offAt: 0.35, fadeSeconds: 0.35, zoomSeconds: 0.2, zoom: 1.35 };
-/** 끊겨 떨어지는 꼬리 끝이 내려가는 거리와 도는 각(도) */
-const FALL = { drop: 46, drift: -6, turn: -40 };
-
-/** 불빛의 반지름과 가시 윗변에서 불빛 가운데까지의 높이 */
-const LIGHT = { r: 5.2, rise: 8 };
+const FRAME_WIDTH = 204 * 1.1 * 1.1;
+const FRAME_HEIGHT = ((204 * SOURCE.height) / SOURCE.width) * 1.1;
+/**
+ * 틀, 바탕, 빛나는 가시에만 거는 색 보정. 게임의 그림(흐린 초록빛, 낮은 채도)에 맞춘다. 게이지(흰 꼬리 칸, 와인색 체력)에는 걸지 않는다
+ */
+const ART_GRADE = 'saturate(0.72) sepia(0.2) hue-rotate(20deg) brightness(0.9)';
 
 /**
- * 빈 꼬리(어두운 그릇), 그림의 청록 가시, 켜진 불빛(look.colorSpot, colorSpotCore), 꺼진 불빛(colorSpotOff),
- * 꼬리를 채우는 영혼 빛(view/soulView.ts와 같은 푸른 빛). 경고의 주황(PLAN 5절)과 겹치지 않게 푸른 쪽에 둔다.
+ * 색. 꼬리 칸은 영혼 빛으로 흰색이 차오르고, 차오른 끝에는 밝은 띠가 있다. 체력은 채도가 낮은 와인색이다(연출 담당).
+ * 빈 칸의 바탕은 연출 담당이 그린 바탕 그림(tail-back.png, 틀과 같은 크기)이다.
+ * 영혼 빛은 맞은 자리에서 나와 토리에 닿고(view/soulView.ts), 닿을 때 게이지가 오른다(sim/souls.ts).
  */
 const COLORS = {
-  empty: '#1d2b2c',
-  emptyShade: '#111a1b',
-  outline: '#0d1d1f',
-  spine: '#2a9c9a',
-  lit: '#26c2e0',
-  core: '#d8fdfd',
-  off: '#24443d',
-  soulDeep: '#2f8fd0',
-  soul: '#7fd6ff',
-  soulCore: '#eafaff',
+  soul: '#f7fbfb',
+  front: 'linear-gradient(90deg, rgb(234 250 255 / 0%) 0%, #eafaff 45%, rgb(127 214 255 / 0%) 100%)',
+  hp: 'linear-gradient(#8f4753 0 35%, #733440 35% 100%)',
+  hpLost: '#e9cfc4',
 };
-/** 꼬리 게이지가 차오르는 가로 범위(SVG x). 밑동(오른쪽 끝)에서 말린 꼬리 끝(왼쪽 끝)까지다. */
-const FILL = { base: 127, tip: 1 };
+
 /** 게이지가 보이는 값을 따라가는 빠르기(1/초)와, 빛을 흡수했을 때 차오른 끝이 밝게 번쩍이는 시간(초) */
 const EASE = { rate: 9, gulpSeconds: 0.35 };
+/** 차오른 끝의 밝은 띠 폭(원본 px) */
+const FRONT_WIDTH = 60;
 
-function svg<K extends keyof SVGElementTagNameMap>(name: K, attributes: Record<string, string | number>): SVGElementTagNameMap[K] {
-  const node = document.createElementNS(SVG, name);
-  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
-  return node;
-}
+/** 자를 때 깜깜해진 뒤의 시간표(초). 그림이 떨고 커지며, 그 사이에 불빛 하나가 번쩍이고 꺼진다 */
+const BREAK = { shakeSeconds: 0.5, offAt: 0.35, fadeSeconds: 0.35, zoomSeconds: 0.2, zoom: 1.35 };
+
+const pct = (value: number, whole: number): string => `${(value / whole) * 100}%`;
 
 /**
- * 왼쪽 위의 꼬리 그림과 체력 칸(PLAN 6.2, 6.3). 꼬리 그림은 코드로 그린 SVG이고, 가시 셋의 불빛이 토리의 꼬리 가시와 같은 수만큼 켜진다.
- * 불빛은 남은 목숨이고 다시 켜지지 않는다. 꼬리 몸은 하나의 그릇이라, 회귀하면 비고 영혼 빛을 모으면 밑동부터 끝 쪽으로 푸르게 차오른다.
- * 가득 차고 켜진 불빛이 있으면 꼬리가 맥박처럼 빛나 다음 회귀를 쓸 수 있다는 것을 보인다(CSS의 .ready). 체력은 그 오른쪽의 빨간 막대다
- * (2026-12-15 사용자 결정. 그 전의 크림색 칸은 체력으로 읽히지 않았다).
- * 디자인 담당이 그림을 주면 꼬리 그림을 그 그림으로 바꾼다(PLAN 11절).
+ * 왼쪽 위의 꼬리 칸과 체력 칸(PLAN 6.2, 6.3). 2026-12-15에 연출 담당이 그린 틀로 바꿨다.
+ * 겹의 순서는 아래부터 바탕 그림, 영혼(꼬리, 흰색)과 체력(와인색), 칸이 뚫린 틀 그림, 빛나는 가시다. 틀의 칸 자리만 뚫려 있어서 그 안에만 보인다.
+ * 불빛(빛나는 가시)은 남은 목숨이고 다시 켜지지 않는다. 꼬리 칸은 하나의 그릇이라, 회귀하면 비고 영혼 빛을 모으면 왼쪽 고리부터 끝 쪽으로 차오른다.
+ * 가득 차고 켜진 불빛이 있으면 꼬리 칸이 맥박처럼 빛나 다음 회귀를 쓸 수 있다는 것을 보인다(CSS의 .ready). 차는 규칙은 개발 담당이 정한 그대로다(PLAN 6.2).
  */
 export class TailHud {
   readonly root = element('div', 'tail-hud');
-  private readonly lights: { glow: SVGCircleElement; core: SVGCircleElement; off: SVGCircleElement }[] = [];
+  private readonly frame = element('div', 'tail-frame');
+  private readonly soulFill = element('div', 'tail-soul');
+  private readonly front = element('div', '');
   private readonly bar = element('div', 'health-bar');
   private readonly barLost = element('span', 'health-bar-lost');
   private readonly barFill = element('span', 'health-bar-fill');
+  private readonly lights: HTMLImageElement[] = [];
   private shown = '';
-  private readonly picture: SVGSVGElement;
-  /** 끊겨 떨어지는 꼬리 끝 */
-  private readonly tip: SVGGElement;
-  /** 꼬리 몸과 끝에 하나씩 있는, 영혼 빛으로 찬 부분과 그 앞쪽 끝의 밝은 띠 */
-  private readonly fills: { body: SVGRectElement; front: SVGRectElement }[] = [];
   /** 지금 보이는 게이지. 실제 값을 부드럽게 따라간다. */
   private level = -1;
   private target = 0;
@@ -109,70 +99,67 @@ export class TailHud {
 
   constructor() {
     this.root.setAttribute('aria-hidden', 'true');
-    const picture = svg('svg', { viewBox: '0 0 128 64', width: 128, height: 64, class: 'tail-picture' });
-    const defs = svg('defs', {});
-    const glow = svg('radialGradient', { id: 'tail-hud-glow' });
-    glow.append(svg('stop', { offset: '0%', 'stop-color': COLORS.lit, 'stop-opacity': 0.75 }), svg('stop', { offset: '100%', 'stop-color': COLORS.lit, 'stop-opacity': 0 }));
-    defs.append(glow);
-    picture.append(defs);
-    // 꼬리는 금을 따라 둘로 잘라 그린다. 평소에는 하나로 보이고, 자를 때 왼쪽의 끝만 떨어진다
-    const crack = CRACK.map(([x, y]) => `${x} ${y}`);
-    const bodyClip = svg('clipPath', { id: 'tail-hud-body' });
-    bodyClip.append(svg('polygon', { points: [...crack, '140 70', '140 -10', `${CRACK[0][0]} -10`].join(' ') }));
-    const tipClip = svg('clipPath', { id: 'tail-hud-tip' });
-    tipClip.append(svg('polygon', { points: [...crack, '-10 70', '-10 -10', `${CRACK[0][0]} -10`].join(' ') }));
-    defs.append(bodyClip, tipClip);
-    // 영혼 빛의 색. 위가 밝고 아래가 짙다
-    const soulFill = svg('linearGradient', { id: 'tail-hud-soul', x1: 0, y1: 0, x2: 0, y2: 1 });
-    soulFill.append(
-      svg('stop', { offset: '0%', 'stop-color': COLORS.soul }),
-      svg('stop', { offset: '100%', 'stop-color': COLORS.soulDeep }),
-    );
-    const frontFill = svg('linearGradient', { id: 'tail-hud-front', x1: 0, y1: 0, x2: 1, y2: 0 });
-    frontFill.append(
-      svg('stop', { offset: '0%', 'stop-color': COLORS.soulCore, 'stop-opacity': 0 }),
-      svg('stop', { offset: '45%', 'stop-color': COLORS.soulCore, 'stop-opacity': 1 }),
-      svg('stop', { offset: '100%', 'stop-color': COLORS.soul, 'stop-opacity': 0 }),
-    );
-    const vessel = svg('clipPath', { id: 'tail-hud-vessel' });
-    vessel.append(svg('path', { d: TAIL_PATH }));
-    defs.append(soulFill, frontFill, vessel);
-    // 꼬리는 빈 그릇이다. 영혼 빛이 밑동부터 끝 쪽으로 차오르고, 윤곽선은 그 위에 그린다
-    const tailParts = (): SVGElement[] => {
-      const filled = svg('g', { 'clip-path': 'url(#tail-hud-vessel)' });
-      const body = svg('rect', { x: FILL.base, y: 0, width: 0, height: 64, fill: 'url(#tail-hud-soul)' });
-      const front = svg('rect', { x: FILL.base, y: 0, width: 8, height: 64, fill: 'url(#tail-hud-front)' });
-      filled.append(body, front);
-      this.fills.push({ body, front });
-      return [
-        svg('path', { d: TAIL_PATH, fill: COLORS.empty }),
-        // 빈 꼬리 아랫변의 그늘
-        svg('path', { d: 'M126 49 C 100 55, 76 57, 52 55 C 30 54, 14 42, 9 24 C 8 40, 24 58, 52 60 C 76 62, 100 60, 126 55 Z', fill: COLORS.emptyShade, opacity: 0.8 }),
-        filled,
-        svg('path', { d: TAIL_PATH, fill: 'none', stroke: COLORS.outline, 'stroke-width': 2.4, 'stroke-linejoin': 'round' }),
-      ];
+    Object.assign(this.frame.style, { width: `${FRAME_WIDTH.toFixed(1)}px`, height: `${FRAME_HEIGHT.toFixed(1)}px` });
+    const layer = (node: HTMLElement, mask: string | null): HTMLElement => {
+      Object.assign(node.style, { position: 'absolute', inset: '0' });
+      if (mask) {
+        node.style.maskImage = `url(${mask})`;
+        node.style.maskSize = '100% 100%';
+        node.style.webkitMaskImage = `url(${mask})`;
+        node.style.webkitMaskSize = '100% 100%';
+      }
+      return node;
     };
-    const body = svg('g', { 'clip-path': 'url(#tail-hud-body)' });
-    body.append(...tailParts());
-    const tipInner = svg('g', { 'clip-path': 'url(#tail-hud-tip)' });
-    tipInner.append(...tailParts());
-    this.tip = svg('g', {});
-    this.tip.append(tipInner);
-    picture.append(this.tip, body);
-    this.picture = picture;
-    SPINES.forEach((spine) => {
-      const group = svg('g', { transform: `translate(${spine.x} ${spine.y}) rotate(${spine.tilt})` });
-      group.append(svg('path', { d: 'M-9 1 L0 -17 L9 1 Z', fill: COLORS.spine, stroke: COLORS.outline, 'stroke-width': 1.8, 'stroke-linejoin': 'round' }));
-      const cy = -LIGHT.rise + 2;
-      const off = svg('circle', { cx: 0, cy, r: LIGHT.r, fill: COLORS.off, stroke: COLORS.outline, 'stroke-width': 1 });
-      const halo = svg('circle', { cx: 0, cy, r: LIGHT.r * 2.4, fill: 'url(#tail-hud-glow)' });
-      const core = svg('circle', { cx: 0, cy, r: LIGHT.r, fill: COLORS.core, stroke: COLORS.lit, 'stroke-width': 1.6 });
-      group.append(halo, off, core);
-      picture.append(group);
-      this.lights.push({ glow: halo, core, off });
+    // 1. 바탕 그림(빈 칸의 갈색 바탕까지 그려져 있다)
+    const back = element('img', 'tail-frame-art');
+    back.src = backUrl;
+    back.alt = '';
+    layer(back, null);
+    Object.assign(back.style, { width: '100%', height: '100%', filter: ART_GRADE });
+    // 2. 영혼으로 차는 꼬리 칸. 왼쪽 고리부터 오른쪽으로 자른 만큼만 보인다
+    layer(this.soulFill, tailWindowUrl);
+    this.soulFill.style.backgroundColor = COLORS.soul;
+    // 차오른 끝의 밝은 띠. 꼬리 칸 모양으로 잘려 보인다
+    layer(this.front, tailWindowUrl);
+    this.front.style.background = COLORS.front;
+    this.front.style.backgroundRepeat = 'no-repeat';
+    // 2. 체력 칸. 칸 자리에 맞춰 놓고 남은 만큼 왼쪽부터 찬다
+    Object.assign(this.bar.style, {
+      position: 'absolute',
+      left: pct(HP_WINDOW.left - 4, SOURCE.width),
+      top: pct(HP_WINDOW.top - 4, SOURCE.height),
+      width: pct(HP_WINDOW.right - HP_WINDOW.left + 8, SOURCE.width),
+      height: pct(HP_WINDOW.bottom - HP_WINDOW.top + 8, SOURCE.height),
     });
+    this.barFill.style.background = COLORS.hp;
+    this.barLost.style.background = COLORS.hpLost;
     this.bar.append(this.barLost, this.barFill);
-    this.root.append(picture, this.bar);
+    // 3. 틀
+    const picture = element('img', 'tail-frame-art');
+    picture.src = frameUrl;
+    picture.alt = '';
+    layer(picture, null);
+    Object.assign(picture.style, { width: '100%', height: '100%', filter: ART_GRADE });
+    // 4. 빛나는 가시. 불빛이 켜진 가시만 보인다
+    for (const spine of SPINES) {
+      const lit = element('img', '');
+      lit.src = spine.url;
+      lit.alt = '';
+      Object.assign(lit.style, {
+        position: 'absolute',
+        left: pct(spine.x, SOURCE.width),
+        top: pct(spine.y, SOURCE.height),
+        width: pct(spine.w, SOURCE.width),
+        height: pct(spine.h, SOURCE.height),
+        transformOrigin: '50% 70%',
+        filter: ART_GRADE,
+      });
+      this.frame.append(lit);
+      this.lights.push(lit);
+    }
+    this.frame.prepend(back, this.soulFill, this.front, this.bar, picture);
+    this.root.append(this.frame);
+    this.showFill(0, 0);
   }
 
   /** 프레임마다 불러도 바뀔 때만 고친다 */
@@ -199,20 +186,18 @@ export class TailHud {
       const present = k < status.maxLights;
       const going = k === dying && fade < 1;
       const lit = present && (k < status.lights || going);
-      light.glow.style.display = lit ? '' : 'none';
-      light.core.style.display = lit ? '' : 'none';
-      light.off.style.display = present && (!lit || going) ? '' : 'none';
-      // 꺼지는 불빛은 한 번 크게 번지며 옅어진다
-      light.glow.style.opacity = going ? String(1 - fade) : '';
-      light.core.style.opacity = going ? String(1 - fade) : '';
-      light.glow.setAttribute('r', String(LIGHT.r * 2.4 * (going ? 1 + 1.2 * Math.sin(Math.PI * Math.min(1, fade * 1.5)) : 1)));
+      light.style.display = lit ? '' : 'none';
+      // 꺼지는 가시는 한 번 크게 번쩍이며 옅어진다
+      light.style.opacity = going ? String(1 - fade) : '';
+      light.style.transform = going ? `scale(${(1 + 0.35 * Math.sin(Math.PI * Math.min(1, fade * 1.5))).toFixed(3)})` : '';
+      light.style.filter = going ? `${ART_GRADE} brightness(${(1 + 1.5 * (1 - fade)).toFixed(2)})` : ART_GRADE;
     });
     this.showBar(status);
   }
 
   /**
    * 보이는 게이지가 실제 값을 따라가게 한다. 오를 때는 빛이 스며들듯 부드럽게 오르고, 그때마다 차오른 끝이 잠깐 밝아진다.
-   * 자르는 동안(instant)과 처음에는 바로 맞춘다.
+   * 자르는 동안(instant)과 처음, 줄어들 때는 바로 맞춘다.
    */
   private follow(target: number, instant: boolean): number {
     const now = typeof performance === 'undefined' ? 0 : performance.now() / 1000;
@@ -227,50 +212,37 @@ export class TailHud {
     return this.level;
   }
 
-  /** 꼬리 몸을 밑동부터 level만큼 영혼 빛으로 채운다. 차오른 끝에는 밝은 띠를 두고, 방금 흡수했으면(gulp) 더 밝힌다. */
+  /** 꼬리 칸을 왼쪽 고리부터 level(0~1)만큼 채운다. 차오른 끝에는 밝은 띠를 두고, 방금 흡수했으면(gulp) 더 밝힌다. */
   private showFill(level: number, gulp: number): void {
-    const front = FILL.base - (FILL.base - FILL.tip) * level;
-    for (const fill of this.fills) {
-      fill.body.setAttribute('x', front.toFixed(2));
-      fill.body.setAttribute('width', (FILL.base + 2 - front).toFixed(2));
-      fill.front.setAttribute('x', (front - 4).toFixed(2));
-      fill.front.style.display = level > 0.001 && level < 0.999 ? '' : 'none';
-      fill.front.style.opacity = String(0.55 + 0.45 * gulp);
-    }
+    const left = TAIL_SPAN.from - 6;
+    const edge = TAIL_SPAN.from + (TAIL_SPAN.to - TAIL_SPAN.from) * level;
+    const right = level >= 1 ? 0 : Math.max(0, ((SOURCE.width - edge) / SOURCE.width) * 100);
+    this.soulFill.style.clipPath = level <= 0 ? 'inset(0 100% 0 0)' : `inset(0 ${right}% 0 ${(left / SOURCE.width) * 100}%)`;
+    this.front.style.display = level > 0.001 && level < 0.999 ? '' : 'none';
+    this.front.style.backgroundSize = `${pct(FRONT_WIDTH, SOURCE.width)} 100%`;
+    this.front.style.backgroundPosition = `${(((edge - FRONT_WIDTH / 2) / (SOURCE.width - FRONT_WIDTH)) * 100).toFixed(2)}% 0`;
+    this.front.style.opacity = String(0.55 + 0.45 * gulp);
   }
 
   /**
-   * 꼬리 끝이 끊겨 떨어지는 모습. since는 깜깜해진 뒤 지난 시간(초)이고, 자른 뒤가 아니면 null이다.
-   * 금이 가면 떨다가 끝이 아래로 돌며 떨어져 사라지고, 회귀한 뒤 눈을 뜨는 만큼(regrow) 제자리에 다시 보인다.
-   * 그동안 그림을 키워 깜깜한 화면에서 눈에 띄게 한다.
+   * 자를 때의 그림. since는 깜깜해진 뒤 지난 시간(초)이고, 자른 뒤가 아니면 null이다.
+   * 깜깜해지면 그림이 커지며 떨고, 회귀한 뒤 눈을 뜨는 만큼(regrow) 원래 크기로 돌아온다.
    */
   private showBreak(since: number | null, regrow: number): void {
-    let transform = '';
-    let opacity = 1;
     let zoom = 0;
+    let shake = 0;
     if (since !== null && since >= 0) {
       zoom = Math.min(1, since / BREAK.zoomSeconds);
-      if (since < BREAK.crackAt) {
-        transform = `translate(${(Math.sin(since * 90) * 1.2).toFixed(2)} 0)`;
-      } else {
-        const p = Math.min(1, (since - BREAK.crackAt) / BREAK.fallSeconds);
-        const { x, y } = PIVOT;
-        transform = `translate(${(FALL.drift * p).toFixed(2)} ${(FALL.drop * p * p).toFixed(2)}) rotate(${(FALL.turn * p).toFixed(2)} ${x} ${y})`;
-        opacity = 1 - p;
-      }
+      shake = since < BREAK.shakeSeconds ? Math.sin(since * 90) * 2 : 0;
     } else if (since === null && regrow < 1) {
-      // 회귀한 뒤 눈을 뜨는 동안. 끝이 제자리에 다시 보이고, 키운 그림이 원래 크기로 돌아온다
-      opacity = regrow;
       zoom = 1 - regrow;
     }
-    this.tip.setAttribute('transform', transform);
-    this.tip.style.opacity = opacity >= 1 ? '' : String(Math.max(0, opacity));
     const scale = 1 + (BREAK.zoom - 1) * zoom * zoom * (3 - 2 * zoom);
-    this.picture.style.transform = scale > 1.0001 ? `scale(${scale.toFixed(4)})` : '';
+    this.frame.style.transform = scale > 1.0001 || shake ? `translateX(${shake.toFixed(2)}px) scale(${scale.toFixed(4)})` : '';
   }
 
   /**
-   * 체력 막대. 남은 비율만큼 빨갛게 찬다. 길과 싸움 모두 같은 막대다. 방금 깎인 만큼은 밝게 잠깐 남았다가 줄어든다(CSS의 transition).
+   * 체력 막대. 가득 찬 상태에서 남은 비율만큼 와인색으로 찬다. 길과 싸움 모두 같은 막대다. 방금 깎인 만큼은 밝게 잠깐 남았다가 줄어든다(CSS의 transition).
    */
   private showBar({ health, cells }: TailStatus): void {
     this.bar.hidden = health === null || cells <= 0;
