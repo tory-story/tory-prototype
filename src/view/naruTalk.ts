@@ -13,7 +13,8 @@ import { NARU_EYE, NARU_RUN_KEYS, NARU_RUN_SIZE, NARU_TALK_KEYS, NARU_TALK_SIZE,
  *
  * #2의 나루(ACT_ID)만 두 가지를 더 한다(2026-12-15 밤 연출 담당).
  * 1. 처음 화면에 잡히면 왼쪽 frames.naruWalkIn(m)에 서 있다가 오른쪽으로 천천히 걸어 와 지금 자리에 앉는다.
- * 2. 토리가 오른쪽의 덩굴 덫에 묶이면 일어나 덩굴 위를 뛰어넘고 오른쪽 길을 빠르게 달려 다음 맵 쪽으로 사라진다.
+ * 2. 토리가 오른쪽의 덩굴 덫에 처음 묶인 뒤 풀려 깨어나면(회귀한 뒤 눈을 뜬 때도), 화면 안에서 일어나 덩굴 위를 뛰어넘고
+ *    오른쪽 길을 빠르게 달려 다음 맵 쪽으로 사라진다. 나루가 화면 왼쪽 밖에 있으면 화면 왼쪽 끝에서 달려 들어온다(2026-12-15 밤 연출 담당).
  * 둘 다 그림만 움직이고, 말을 거는 자리(방 데이터의 인물 자리)는 그대로다. 사라진 뒤에는 머리 위 말풍선을 띄우지 않는다.
  * 걸어 왔는지와 사라졌는지는 회귀해도 남고, 오프닝을 거쳐 새 판이 열리면 지운다(resetNaruActs).
  */
@@ -22,11 +23,14 @@ const ACT_ID = 'scene-2-boss';
 /** 걸어 들어오기를 마친 인물과 사라진 인물 */
 const walkedIn = new Set<string>();
 const gone = new Set<string>();
+/** 토리가 그 나루 오른쪽의 덩굴 덫에 한 번 묶였는지. 묶였다 풀려 깨어나면 나루가 달려 나간다 */
+const trapped = new Set<string>();
 
 /** 새 판(오프닝 뒤)이 열릴 때 부른다 */
 export function resetNaruActs(): void {
   walkedIn.clear();
   gone.clear();
+  trapped.clear();
 }
 
 type Act = 'wait' | 'walk' | 'sit' | 'run' | 'gone';
@@ -125,12 +129,20 @@ export class NaruTalkView {
       }
     }
     if (figure.act === 'sit' && data.id === ACT_ID && frames.naruMove) {
-      // 토리가 나루 오른쪽의 덩굴 덫에 묶이면 달려 나간다
-      const trap = this.sim.hazards.traps.find((t) => t.phase === 'holding' && t.data.x > data.x);
-      if (trap) {
+      // 토리가 나루 오른쪽의 덩굴 덫에 묶인 것을 기억해 두었다가, 풀려 깨어나면 달려 나간다
+      const traps = this.sim.hazards.traps.filter((t) => t.data.x > data.x);
+      if (traps.some((t) => t.phase === 'holding')) trapped.add(data.id);
+      const free = !this.sim.hazards.bound && !this.sim.waking;
+      const trap = traps[0];
+      if (trapped.has(data.id) && free && trap) {
         figure.act = 'run';
         figure.moved = 0;
         figure.jump = { from: trap.data.x - trap.data.width / 2 - 0.6, to: trap.data.x + trap.data.width / 2 + 0.6 };
+        const left = this.scene.cameras.main.worldView.x / toPx(1);
+        if (figure.x < left) {
+          figure.x = left - 0.5;
+          figure.y = this.groundAt(figure.x, figure.y);
+        }
       }
     } else if (figure.act === 'run') {
       figure.moved += dt;
@@ -140,7 +152,9 @@ export class NaruTalkView {
       // 덩굴 위에서는 포물선으로 뛰어넘는다
       const t = jump ? (figure.x - jump.from) / (jump.to - jump.from) : -1;
       figure.y = t > 0 && t < 1 ? ground - frames.naruRunJump * 4 * t * (1 - t) : ground;
-      if (!this.onScreen(figure.x - 1.5, figure.y, 0)) {
+      // 화면 오른쪽 끝을 넘어가거나(비탈을 올라 위로 벗어나거나) 오래 달리면 사라진다
+      const view = this.scene.cameras.main.worldView;
+      if (toPx(figure.x - 1.5) > view.right || toPx(figure.y + 1) < view.y || figure.moved > 8) {
         figure.act = 'gone';
         gone.add(data.id);
         this.leave(data.id);
