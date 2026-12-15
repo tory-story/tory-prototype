@@ -324,6 +324,11 @@ describe('기록 보기', () => {
     expect(names.filter((name) => !name.startsWith('records'))).toEqual([]);
   });
 
+  it('화면 전체를 덮는 게임 상자를 이 화면에서는 치운다(known-issues 144번)', () => {
+    const css = readFileSync(new URL('../src/ui/recordsView.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/html\.records-page #game,\s*html\.records-page #hud \{\s*display: none;/);
+  });
+
   it('맵 그림마다 부르는 이름이 있고, 쓰러진 자리는 주소의 at에 넣을 수 있게 적는다', () => {
     const unnamed = (GI_SECTION.backdrops ?? []).map(({ file }) => file).filter((file) => placeLabel(file) === file);
     expect(unnamed).toEqual([]);

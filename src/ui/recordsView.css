@@ -5,6 +5,12 @@ html.records-page body {
   overflow: auto;
 }
 
+/* 게임을 띄우지 않아도 #game은 화면 전체를 덮는 고정 상자라, 그대로 두면 단추가 마우스로 눌리지 않는다(known-issues 144번) */
+html.records-page #game,
+html.records-page #hud {
+  display: none;
+}
+
 .records {
   box-sizing: border-box;
   max-width: 1100px;
