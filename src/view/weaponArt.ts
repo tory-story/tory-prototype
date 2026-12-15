@@ -62,8 +62,9 @@ export const FLAME_STEP_SECONDS = 0.06;
  * hold는 아래 끝의 가운데다. 두 장을 나란히 놓으면 1.86m라, 덫의 폭(설정의 bossSnare.width, 1.8m)에 맞춰 조금 줄인다.
  */
 export const BUSH_ART: readonly ArtPiece[] = [
-  { key: 'traps/bush-1.png', width: 192, height: 120, hold: { x: 96, y: 120 } },
-  { key: 'traps/bush-2.png', width: 180, height: 105, hold: { x: 90, y: 105 } },
+  // 2026-12-15 밤에 연출 담당의 덩굴 그림 한 장으로 둘 다 바꿨다(bush-2는 좌우를 뒤집고 조금 작게). 예전 그림보다 납작하다
+  { key: 'traps/bush-1.png', width: 192, height: 73, hold: { x: 96, y: 73 } },
+  { key: 'traps/bush-2.png', width: 180, height: 68, hold: { x: 90, y: 68 } },
 ];
 
 /** 게임에서 쓰는 그림 전부 */
