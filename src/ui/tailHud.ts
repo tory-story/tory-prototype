@@ -53,12 +53,11 @@ const FRAME_HEIGHT = ((204 * SOURCE.height) / SOURCE.width) * 1.1;
 const ART_GRADE = 'saturate(0.72) sepia(0.2) hue-rotate(20deg) brightness(0.9)';
 
 /**
- * 색. 꼬리 칸은 영혼 빛으로 흰색이 차오르고, 차오른 끝에는 밝은 띠가 있다. 체력은 채도가 낮은 와인색이다(연출 담당).
+ * 색. 꼬리 칸은 영혼 빛으로 흰색이 차오르고(색은 style.css의 .tail-soul), 차오른 끝에는 밝은 띠가 있다. 체력은 채도가 낮은 와인색이다(연출 담당).
  * 빈 칸의 바탕은 연출 담당이 그린 바탕 그림(tail-back.png, 틀과 같은 크기)이다.
  * 영혼 빛은 맞은 자리에서 나와 토리에 닿고(view/soulView.ts), 닿을 때 게이지가 오른다(sim/souls.ts).
  */
 const COLORS = {
-  soul: '#f7fbfb',
   front: 'linear-gradient(90deg, rgb(234 250 255 / 0%) 0%, #eafaff 45%, rgb(127 214 255 / 0%) 100%)',
   hp: 'linear-gradient(#8f4753 0 35%, #733440 35% 100%)',
   hpLost: '#e9cfc4',
@@ -118,7 +117,6 @@ export class TailHud {
     Object.assign(back.style, { width: '100%', height: '100%', filter: ART_GRADE });
     // 2. 영혼으로 차는 꼬리 칸. 왼쪽 고리부터 오른쪽으로 자른 만큼만 보인다
     layer(this.soulFill, tailWindowUrl);
-    this.soulFill.style.backgroundColor = COLORS.soul;
     // 차오른 끝의 밝은 띠. 꼬리 칸 모양으로 잘려 보인다
     layer(this.front, tailWindowUrl);
     this.front.style.background = COLORS.front;

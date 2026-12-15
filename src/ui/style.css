@@ -470,6 +470,11 @@ kbd {
   display: block;
 }
 
+/* 꼬리 칸을 채우는 영혼 빛의 색. 색을 코드에서 요소에 바로 넣으면 아래의 움직임을 줄인 화면의 하늘색을 덮으므로 여기서 정한다(known-issues 148번) */
+.tail-soul {
+  background-color: #f7fbfb;
+}
+
 /* 꼬리 게이지가 가득 차 다음 회귀를 쓸 수 있을 때. 꼬리 칸의 흰 빛이 1.4초마다 푸르게 물들며 맥박처럼 빛난다 */
 .tail-hud.ready .tail-soul {
   animation: tail-ready 1.4s ease-in-out infinite;

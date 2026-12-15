@@ -552,7 +552,7 @@ export class Simulation {
   }
 
   /**
-   * 자르고 나서 지난 시간(초)과 화면이 다 닫히는 때(cut.irisSeconds). 왼쪽 위 꼬리 그림이 깜깜해진 뒤에 꼬리가 끊기며 불빛 하나가 꺼진다.
+   * 자르고 나서 지난 시간(초)과 화면이 다 닫히는 때(cut.irisSeconds). 왼쪽 위 꼬리 그림이 깜깜해진 뒤에 떨며 불빛 하나가 꺼진다.
    * 자르고 나서 회귀하기 전이 아니면 null이다.
    */
   get tailCut(): { seconds: number; darkAt: number } | null {
