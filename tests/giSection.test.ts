@@ -26,7 +26,7 @@ const DOOR_OPEN: Partial<GameState> = { talkedTo: ['scene-4-boss'], wallsOpened:
  * 경비 몬스터를 쓰러뜨리고 지나가는 경로는 tests/guards.test.ts가 본다. #3의 덩굴 벽은 남겨 두어, 처음부터 걷는 테스트가 쳐서 연다.
  */
 // 무기로만 여는 문(#7 지붕의 줄기 벽, #9 끝의 밧줄 발, 2026-12-15)도 뺀다. 문은 tests/weaponGates.test.ts가 본다
-const PATH_ONLY: RoomData = { ...GI_SECTION, traps: [], launchers: [], guards: [], pits: [], vineWalls: (GI_SECTION.vineWalls ?? []).filter(({ opensWith }) => !opensWith) };
+const PATH_ONLY: RoomData = { ...GI_SECTION, traps: [], boulders: [], launchers: [], guards: [], pits: [], vineWalls: (GI_SECTION.vineWalls ?? []).filter(({ opensWith }) => !opensWith) };
 
 /**
  * #8의 첫 전투와 #9 입구의 열쇠 문을 뺀 기 구간(묶음 파). 위층 왼쪽 끝 방과 위층 복도에서 길만 보는 테스트가 이것을 쓴다(known-issues 72번).
@@ -34,7 +34,7 @@ const PATH_ONLY: RoomData = { ...GI_SECTION, traps: [], launchers: [], guards: [
  * 경비 몬스터도 뺀다(묶음 거). #7의 덫과 #9의 바위, 덩굴을 쏘는 장치도 뺀다(묶음 너, tests/hazards.test.ts가 본다).
  */
 // 무기로만 여는 문(2026-12-15)도 뺀다. 문은 tests/weaponGates.test.ts가 본다
-const WAY: RoomData = { ...GI_SECTION, duels: [], keyDoors: [], guards: [], traps: [], launchers: [], pits: [], vineWalls: (GI_SECTION.vineWalls ?? []).filter(({ opensWith }) => !opensWith) };
+const WAY: RoomData = { ...GI_SECTION, duels: [], keyDoors: [], guards: [], traps: [], boulders: [], launchers: [], pits: [], vineWalls: (GI_SECTION.vineWalls ?? []).filter(({ opensWith }) => !opensWith) };
 
 /** 결투장 윗단의 오른쪽 끝. 여기서 결투장 바닥으로 2.9m 내려선다. */
 const STEP_EDGE = m(15317);

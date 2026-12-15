@@ -72,6 +72,7 @@ export type SimEvent =
   | 'rewind'
   | 'no-room'
   | 'back-to-entry'
+  | 'respawn'
   | 'pit-fall'
   | 'weapon-taken'
   | 'weapon-swapped'
@@ -103,7 +104,7 @@ export class Simulation {
   /** 지금 대사 줄이 뜬 뒤 흐른 시간(초). talk.lineHoldSeconds가 지나기 전에는 넘기기 키를 받지 않는다(lineReady). */
   private lineAge = 0;
   /**
-   * 길의 체력(config의 road.health, PLAN 2.3). 경비 몬스터의 밀치기에 맞거나 구덩이에 빠지면 깎이고, 저장 지점을 처음 지날 때와 회귀한 뒤에
+   * 길의 체력(config의 road.health, PLAN 2.3). 경비 몬스터의 밀치기나 구르는 바위에 맞거나 구덩이에 빠지면 깎이고, 저장 지점을 처음 지날 때와 회귀한 뒤에
    * 다시 꽉 찬다. 방을 다시 만들어도(맞아서 장면 입구로 돌아가도) 남는다. 다 깎이면 쓰러진다(Hazards.collapse). 화면에는 띄우지 않고
    * 위기 단계(danger)로만 알린다.
    */
@@ -219,7 +220,7 @@ export class Simulation {
     return this.room.events;
   }
 
-  /** 덩굴 덫과 덩굴 장치(PLAN 2.3) */
+  /** 덩굴 덫, 구르는 바위, 덩굴 장치(PLAN 2.3) */
   get hazards(): Hazards {
     return this.room.hazards;
   }
@@ -332,7 +333,7 @@ export class Simulation {
       return { darkness: fadeDarkness(this.sequence.seconds, cut), eyes: 1, iris: 1 };
     }
     if (this.wakeElapsed !== null) return { darkness: 0, eyes: eyeOpening(this.wakeElapsed, cut), iris: 1 };
-    // 밀려 장면 입구로 가거나 구덩이에 빠져 다시 설 때는 어둡게 하지 않는다. 어두워졌다가 눈을 뜨는 화면은 회귀에만 쓴다(새 계획 6.1).
+    // 바위나 밀치기에 밀려 돌아가거나 구덩이에 빠져 다시 설 때는 어둡게 하지 않는다. 어두워졌다가 눈을 뜨는 화면은 회귀에만 쓴다(새 계획 6.1).
     return CLEAR;
   }
 
@@ -605,6 +606,9 @@ export class Simulation {
     this.duelLines();
     if (!this.sequence.active) {
       this.room.hazards.afterStep(tori);
+      // 구르는 바위에 맞았으면 길의 체력이 깎인다(road.boulderDamage). 다 깎이면 돌아가지 않고 쓰러진다
+      const struck = this.room.hazards.takeStruck();
+      if (struck !== null) this.hurtOnRoad(config.road.boulderDamage, struck);
     }
     if (!this.sequence.active) this.room.keys.step(tori.position, this.state, config);
     if (!this.sequence.active && !this.room.hazards.collapsed) this.watchPits();
@@ -615,7 +619,7 @@ export class Simulation {
     // 방을 다시 만들면 지금 월드를 지우므로 스텝의 맨 끝에서 한다
     if (this.sequence.advance(FIXED_DT, config.cut.rewindSeconds)) this.finishRewind();
     else if (this.room.duels.some((duel) => duel.retryDue)) this.retry();
-    else if (this.room.hazards.returnDue) this.backToEntry(this.room.hazards.returnScene);
+    else if (this.room.hazards.returnDue) this.goBack();
     else if (this.fellInPit) this.outOfPit();
     else this.passExit();
     // 한 프레임에 여러 스텝이 돌아도 누른 순간은 한 번만 쓴다. 스텝이 돌지 않은 프레임의 입력은 다음까지 남는다.
@@ -1130,6 +1134,24 @@ export class Simulation {
   /** 오프닝이 끝나고 게임이 열릴 때 깜깜한 데서 눈을 뜨며 시작한다(scenes/RoomScene.ts). 회귀가 아니므로 'rewind' 이벤트는 내지 않는다 */
   wakeUp(): void {
     if (wakeTotal(this.config.cut) > 1e-9) this.wakeElapsed = 0;
+  }
+
+  /**
+   * 바위나 밀치기에 맞은 뒤 다시 선다(PLAN 6.1). 바위에 안전한 자리(BoulderData.safe)가 있으면 거기에, 없으면 그 장면의 입구에 선다.
+   * 회귀가 아니라 상태는 그대로 두고 방만 다시 만들어, 덫과 바위가 처음 자리로 돌아간다. 화면은 어둡게 하지 않고 토리가 하얗게 번쩍인다.
+   */
+  private goBack(): void {
+    const { returnTo, returnScene } = this.room.hazards;
+    if (!returnTo) {
+      this.backToEntry(returnScene);
+      return;
+    }
+    const healths = this.config.guard.healOnReturn ? null : this.room.guards.healths();
+    // 스텝 안이므로 stepper는 비우지 않는다(known-issues 17번)
+    this.rebuildWorld({ x: returnTo.at.x, y: returnTo.at.y - standDistance(this.config.torso) }, returnTo.facing);
+    if (healths) this.room.guards.restore(healths);
+    this.flashing = 0;
+    this.events.push('respawn');
   }
 
   /**

@@ -46,7 +46,7 @@ function guardData(id: string): GuardData {
 const frontOf = ({ x, width, facing }: GuardData): number => x + (facing * width) / 2;
 
 /** 덫과 바위를 뺀 방. 2의 뒤(왼쪽)에는 #7의 덩굴 덫이 깔려 있어(묶음 너) 걸어 지나가면 묶인다. */
-const NO_HAZARDS: RoomData = { ...GI_SECTION, traps: [] };
+const NO_HAZARDS: RoomData = { ...GI_SECTION, traps: [], boulders: [] };
 
 /** 몬스터 앞 distance(m)에 선 토리. 몸통 중심이 땅 위 0.5m다. guard는 config의 guard에서 바꿀 값이다. */
 function inFront(
@@ -686,7 +686,7 @@ describe('무기(묶음 거)', () => {
   it('덩굴을 끊는 무기로는 덫에 묶였을 때 꼬리 공격 한 번에 풀리고, 맨꼬리로는 풀리지 않는다', () => {
     const trap = GI_SECTION.traps?.[0];
     if (!trap) throw new Error('#2의 덫이 없다');
-    const room: RoomData = { ...GI_SECTION };
+    const room: RoomData = { ...GI_SECTION, boulders: [] };
     const bound = (weapon: WeaponId | null): boolean => {
       const sim = new Simulation(cloneConfig(DEFAULTS), room, 'B', { ...AFTER_CUT, weapon });
       sim.enterRoom(room, { x: trap.x - 1.5, y: trap.y - 0.6 });

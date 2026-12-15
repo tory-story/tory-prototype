@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { boulderPaints, dustPaints } from '../src/art/boulder';
 import { cratePaints, crateStackLayout, stackDamage } from '../src/art/crate';
 import { grateLidPaints } from '../src/art/grate';
 import { stoneWallPaints } from '../src/art/stoneWall';
@@ -11,6 +12,7 @@ import { creeperPaints, dartPaints, plantPaints, podPaints, wrapPaints } from '.
 import type { PlantPose } from '../src/art/plant';
 import { DEFAULTS, PPM } from '../src/config/defaults';
 import { GI_SECTION } from '../src/rooms/giSection';
+import { surfacesAt } from '../src/rooms/mapSheet';
 import type { Point } from '../src/rooms/rooms';
 import type { Paint, Stop } from '../src/tori/paint';
 
@@ -170,6 +172,8 @@ const GUARD_1 = guardOf('scene-5-guard');
 const GUARD_2 = guardOf('scene-7-guard');
 /** 큰 방 고리의 작은 몬스터 셋(#4) */
 const CRITTERS = (['scene-4-guard-1', 'scene-4-guard-2', 'scene-4-guard-3'] as const).map(guardOf);
+/** 위층 복도 바닥(#9) */
+const UPPER = { x: m(10350), y: m(-1889) };
 const ARENA = GI_SECTION.duels?.find((duel) => duel.finale) ?? GI_SECTION.duels?.[0];
 
 const plant = (root: Point, height: number, over: Partial<PlantPose> = {}): PlantPose => ({
@@ -245,6 +249,46 @@ function plantSheet(): Sheet {
     }
   }
   return { name: 'plant', cells, columns: 3 };
+}
+
+function rockSheet(): Sheet {
+  const cells: Cell[] = [];
+  const rock2 = GI_SECTION.boulders![0];
+  for (const [i, angle] of [0, -0.9, -1.8, -2.9].entries()) {
+    const at = { x: UPPER.x - 2 + i * 0.4, y: UPPER.y - 0.75 };
+    cells.push({
+      title: `#9 지름 1.5m, 굴러감 ${angle} rad (2배)`,
+      center: { x: at.x, y: UPPER.y - 0.9 },
+      size: [3.2, 2.6],
+      zoom: 2,
+      back: [...dustPaints(at.x + 0.55, UPPER.y, 0.75, i === 0 ? 0 : 1, i * 0.37), ...boulderPaints({ x: at.x, y: at.y, radius: 0.75, angle, seed: 9 })],
+    });
+  }
+  // #2의 바위를 실제 크기로, 내려오는 오르막의 토리 옆에 놓는다. 점선은 맞는 원(hazard.boulderHitShare)이다
+  const radius2 = rock2.diameter / 2;
+  const hit = radius2 * DEFAULTS.hazard.boulderHitShare;
+  const beside = rock2.x - 1.4;
+  const groundAt = (x: number): number => [...surfacesAt(GI_SECTION.terrain, x)].sort((p, q) => Math.abs(p - rock2.y) - Math.abs(q - rock2.y))[0];
+  cells.push({
+    title: `#2 지름 ${rock2.diameter}m, 토리와 견줌 (2배)`,
+    center: { x: rock2.x - 0.6, y: rock2.y - 0.5 },
+    size: [4.2, 3],
+    zoom: 2,
+    frame: { foot: { x: beside, y: groundAt(beside) }, facing: 1 },
+    back: [
+      ...boulderPaints({ x: rock2.x, y: rock2.y - radius2, radius: radius2, angle: -1.2, seed: 2 }),
+      { kind: 'ellipse', x: rock2.x, y: rock2.y - hit, rx: hit, ry: hit, fill: [[0, 0xffffff, 0.14], [1, 0xffffff, 0.14]] },
+    ],
+  });
+  cells.push({
+    title: '#9 게임 화면 크기',
+    center: { x: UPPER.x - 3, y: UPPER.y - 2.6 },
+    size: [12.8, 7.2],
+    zoom: 1,
+    tori: { x: UPPER.x - 7, y: UPPER.y - 0.255 },
+    back: [...dustPaints(UPPER.x - 2.4, UPPER.y, 0.75, 1, 0.2), ...boulderPaints({ x: UPPER.x - 3, y: UPPER.y - 0.75, radius: 0.75, angle: -2.2, seed: 9 })],
+  });
+  return { name: 'rock', cells, columns: 4 };
 }
 
 /** 경비 몬스터 칸의 보이는 범위. 꼬리 끝(뒤로 1.45m)과 달려든 머리(앞으로 1.3m), 펼친 목도리(위로 2.2m)가 다 들어온다. */
@@ -481,7 +525,7 @@ function critterSheet(): Sheet {
   return { name: 'critter', cells, columns: 8 };
 }
 
-export const SHEETS: Record<string, () => Sheet> = { plant: plantSheet, guard: guardSheet, 'guard-motion': guardMotionSheet, critter: critterSheet, wood: woodSheet };
+export const SHEETS: Record<string, () => Sheet> = { plant: plantSheet, rock: rockSheet, guard: guardSheet, 'guard-motion': guardMotionSheet, critter: critterSheet, wood: woodSheet };
 
 export async function makeSheets(outDir: string, only: readonly string[]): Promise<{ name: string; file: string; width: number; height: number }[]> {
   mkdirSync(outDir, { recursive: true });

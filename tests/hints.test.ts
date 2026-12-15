@@ -22,6 +22,7 @@ beforeAll(async () => {
 const FULL = DEFAULTS.tail.sections;
 const SCENE_2 = GI_SECTION.scenes!.find(({ number }) => number === 2)!;
 const TRAP = GI_SECTION.traps!.find(({ id }) => id === 'scene-2-trap')!;
+const TRAP_LEFT = TRAP.x - TRAP.width / 2;
 const TRAP_RIGHT = TRAP.x + TRAP.width / 2;
 const FRIEND = GI_SECTION.talkers.find(({ id }) => id === 'scene-1-friend')!;
 const [CRATE_1, CRATE_2] = GI_SECTION.crates!;
@@ -35,10 +36,10 @@ const PLAIN: RoomData = {
   guards: GI_SECTION.guards!.filter(({ id }) => id !== 'scene-1-guard'),
 };
 /** 첫 회귀를 마친 상태. #2의 입구를 지나 저장했고 가시가 둘이다. */
-const AFTER_FIRST_CUT: Partial<GameState> = { rewinds: 1, lights: FULL - 1, checkpoints: [2] };
+const AFTER_FIRST_CUT: Partial<GameState> = { rewinds: 1, lights: FULL - 1, checkpoints: [2], talkedTo: ['scene-2-boss'] };
 const { hint } = DEFAULTS;
 
-const DASH_JUMP: HintMark = { keys: ['dash', 'jump'], gap: 0.15, at: { kind: 'tori' } };
+const DASH_JUMP: HintMark = { keys: ['dash', 'jump'], gap: 0.1, at: { kind: 'tori' } };
 const talkerMark = (key: 'interact' | 'attack', { x, y }: Point): HintMark => ({ keys: [key], at: { kind: 'talker', x, y } });
 const aboveMark = (key: 'interact' | 'attack', x: number, y: number): HintMark => ({ keys: [key], at: { kind: 'above', x, y } });
 
@@ -70,7 +71,7 @@ class Run {
 
   /** 덫의 줄기까지 남은 거리(m) */
   get ahead(): number {
-    return TRAP.x - this.x;
+    return TRAP_LEFT - this.x;
   }
 
   get marks(): HintMark[] {
@@ -173,12 +174,13 @@ class Run {
 }
 
 describe('조작을 알려 주는 자리의 데이터', () => {
-  it('방 5의 lessons가 가리키는 인물, 나무상자, 덫이 모두 방에 있다', () => {
+  it('방 5의 lessons가 가리키는 인물, 나무상자, 덫, 바위가 모두 방에 있다', () => {
     const { attack, dash } = GI_SECTION.lessons!;
     expect(GI_SECTION.talkers.map(({ id }) => id)).toContain(attack!.talker);
     expect(GI_SECTION.crates!.map(({ id }) => id)).toEqual(expect.arrayContaining([...attack!.crates]));
     expect(attack!.crates.length).toBeGreaterThan(0);
     expect(GI_SECTION.traps!.map(({ id }) => id)).toContain(dash!.trap);
+    expect(GI_SECTION.boulders!.map(({ id }) => id)).toContain(dash!.boulder);
     expect(dash!.scene).toBe(2);
     // 다 넘은 자리는 덫의 오른쪽이고 #2의 그림 안이다
     expect(dash!.doneX).toBeGreaterThan(TRAP_RIGHT);
@@ -258,7 +260,7 @@ describe('#2의 대시 점프 안내', () => {
     expect(run.walkIntoTrap()).toEqual({ shown: false, halted: false, bound: true });
   });
 
-  it('회귀한 뒤에는 덫의 5.3m 앞에서 토리 위에 Shift와 Space가 뜨고, 3.8m 앞에서 1.2초 멈춰 섰다가 다시 걷는다', () => {
+  it('회귀한 뒤에는 덫 왼쪽 끝의 3.4m 앞에서 토리 위에 Shift와 Space가 뜨고, 2.3m 앞에서 1.2초 멈춰 섰다가 다시 걷는다', () => {
     const run = Run.afterCut();
     run.wait(0.3);
     expect(run.marks).toEqual([]);
@@ -290,14 +292,13 @@ describe('#2의 대시 점프 안내', () => {
     expect(run.stoodStill()).toBe(false);
   });
 
-  it('멈춰 선 자리에서 Shift를 누르고 대시하는 동안(0~0.33초) Space를 누르면, 방향 키를 누르고 있든 뗐든 덫을 넘는다', () => {
+  it('멈춰 선 자리에서 Shift를 누르고 0.18초 안에 Space를 누르면, 방향 키를 누르고 있든 뗐든 덫을 넘는다', () => {
     // 2026-12-14 팀 회의 뒤로 점프 뒤의 대시는 옆으로만 가는 공중 대시라 점프 먼저는 대시 점프가 아니다(dash.jumpFirstSeconds 0)
     const cases = [
       ['dash', 0],
       ['dash', 3],
       ['dash', 6],
-      ['dash', 12],
-      ['dash', 19],
+      ['dash', 10],
     ] as const;
     for (const hold of [true, false]) {
       for (const [first, after] of cases) {
@@ -315,16 +316,17 @@ describe('#2의 대시 점프 안내', () => {
     }
   });
 
-  it('키 그림의 순서와 박자대로 누르면 멈춘 자리에서 덫을 넘는다(0.15초 이르거나 늦어도, 방향 키를 누르고 있든 뗐든). 예전 설정(점프 뒤 대시를 대시 점프로)을 켜면 Space 다음 Shift 그림이다', () => {
+  it('키 그림의 순서와 박자대로 누르면 멈춘 자리에서 덫을 넘는다(그림보다 0.08초 늦거나 함께 눌러도, 방향 키를 누르고 있든 뗐든). 예전 설정(점프 뒤 대시를 대시 점프로)을 켜면 Space 다음 Shift 그림이다', () => {
     // 2026-12-12까지 그림은 Shift를 누르고 0.33초 뒤에 Space를 누르는 모습이라, 덫 3m 앞에서 오른쪽 키를 누른 채 따라 누르면 덫에 걸렸다(known-issues 108번).
-    // 2026-12-14에 멈추는 자리를 3.8m 앞으로 물려 대시하는 동안 아무 때나 뛰어도 넘는다
+    // 2026-12-15부터는 폭 3.2m의 눕은 덩굴이라, 멈춘 자리에서 Shift와 Space를 함께 누르거나 0.18초 안에 이어 눌러야 넘는다
     const jumpFirst = cloneConfig(DEFAULTS);
     jumpFirst.hint.jumpFirstKeys = true;
-    jumpFirst.hint.dashStopAhead = 3;
+    jumpFirst.hint.dashStopAhead = 1.6;
     jumpFirst.dash.jumpFirstSeconds = 0.45;
     jumpFirst.dash.airArc = false;
     const cases = [
-      { config: cloneConfig(DEFAULTS), keys: ['dash', 'jump'], early: 0.15, late: 0.15 },
+      { config: cloneConfig(DEFAULTS), keys: ['dash', 'jump'], early: 0.1, late: 0.08 },
+      // 예전 설정은 오른쪽 키를 누른 채일 때만 본다. 방향 키를 떼면 늦게 누른 공중 대시가 3.1m를 못 넘는다
       { config: jumpFirst, keys: ['jump', 'dash'], early: 0.1, late: 0.1 },
     ] as const;
     for (const { config, keys, early, late } of cases) {
@@ -334,7 +336,7 @@ describe('#2의 대시 점프 안내', () => {
       expect(mark.keys).toEqual(keys);
       const [first, second] = mark.keys as readonly ('dash' | 'jump')[];
       const gap = mark.gap ?? 0;
-      for (const hold of [true, false]) {
+      for (const hold of config.hint.jumpFirstKeys ? [true] : [true, false]) {
         for (let seconds = Math.max(0, gap - early); seconds <= gap + late + 1e-9; seconds += 0.05) {
           const run = Run.afterCut({}, config);
           expect(run.walkUntilHalted()).toBe(true);
@@ -349,16 +351,38 @@ describe('#2의 대시 점프 안내', () => {
     }
   });
 
-  it('덫을 넘어 땅에 서면 배운 것으로 적혀 다시 뜨지 않는다', () => {
+  it('덫을 넘은 뒤에도 바위를 넘을 때까지 키가 떠 있고, 바위까지 넘으면 배운 것으로 적혀 다시 뜨지 않는다', () => {
     const run = Run.afterCut();
     expect(run.walkUntilHalted()).toBe(true);
     run.press('dash', 'jump', 3);
     expect(run.x).toBeGreaterThan(TRAP_RIGHT);
-    expect(run.until(2, () => run.sim.state.memory[LEARNED.dashJump] === true)).toBe(true);
+    const boulder = run.sim.hazards.boulders.find(({ data }) => data.id === 'scene-2-boulder')!;
+    // 내려서면 바위가 hazard.boulderWarnSeconds 동안 흔들린 뒤 구른다. 걸음을 멈추고 지켜본다
+    run.input.moveX = 0;
+    expect(run.until(0.2 + DEFAULTS.hazard.boulderWarnSeconds, () => boulder.phase === 'rolling')).toBe(true);
+    expect(run.showsDash).toBe(true);
+    expect(run.sim.state.memory[LEARNED.dashJump]).toBeUndefined();
+    // 서서 지켜보다가 바위가 3.5m 안에 오면 대시 점프한다(가만히 선 채 2.5m에서 대시하면 낮게 뜬 채 부딪힌다)
+    expect(run.until(3, () => boulder.x - run.x <= 3.5)).toBe(true);
+    run.input.moveX = 1;
+    run.press('dash', 'jump', 1);
+    expect(run.events).not.toContain('boulder-hit');
+    expect(run.until(1, () => run.sim.state.memory[LEARNED.dashJump] === true)).toBe(true);
     expect(run.marks).toEqual([]);
     // 배운 뒤에는 #2에 다시 와도 뜨지 않고 멈추지 않는다
     const again = Run.afterCut({ memory: { [LEARNED.dashJump]: true } });
     expect(again.walkIntoTrap()).toEqual({ shown: false, halted: false, bound: true });
+  });
+
+  it('덫에 걸려 바위에 맞고 덫 앞에 다시 서면, 다시 다가올 때 또 멈춰 선다', () => {
+    const run = Run.afterCut();
+    expect(run.walkUntilHalted()).toBe(true);
+    expect(run.until(10, () => run.events.includes('respawn'))).toBe(true);
+    expect(run.sim.state.memory[LEARNED.dashJump]).toBeUndefined();
+    run.wait(0.5);
+    expect(run.walkUntilHalted()).toBe(true);
+    expect(run.ahead).toBeGreaterThan(hint.dashStopAhead - 0.1);
+    expect(run.showsDash).toBe(true);
   });
 
   it('멈춰 서는 시간을 0으로 두면 키만 뜨고 멈추지 않으며, 조작 안내를 끄면 키도 뜨지 않는다', () => {
@@ -382,10 +406,10 @@ describe('말 걸기와 무기 줍기의 키', () => {
 
   it('이미 말을 건 인물 앞에서는 E가 뜨지 않는다', () => {
     const boss = GI_SECTION.talkers.find(({ id }) => id === 'scene-2-boss')!;
-    const fresh = Run.on(boss, { memory: { [LEARNED.attack]: true } });
+    const fresh = Run.on(boss, { memory: { [LEARNED.attack]: true, [LEARNED.dashJump]: true } });
     fresh.wait(0.5);
     expect(fresh.marks).toEqual([talkerMark('interact', boss)]);
-    const met = Run.on(boss, { talkedTo: [boss.id], memory: { [LEARNED.attack]: true } });
+    const met = Run.on(boss, { talkedTo: [boss.id], memory: { [LEARNED.attack]: true, [LEARNED.dashJump]: true } });
     met.wait(0.5);
     expect(met.sim.nearTalker?.id).toBe(boss.id);
     expect(met.marks).toEqual([]);

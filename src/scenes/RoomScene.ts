@@ -264,12 +264,13 @@ export class RoomScene extends Phaser.Scene {
     for (const name of soundsFor(events)) this.soundPlayer.play(name);
     for (const event of events) {
       if (event === 'cut') camera.shake(CUT_SHAKE.ms, CUT_SHAKE.intensity);
-      else if (event === 'tori-hurt' || event === 'road-hurt') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
+      else if (event === 'tori-hurt' || event === 'boulder-hit' || event === 'road-hurt') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
       else if (event === 'heavy-hit') camera.shake(HEAVY_HIT_SHAKE.ms, HEAVY_HIT_SHAKE.intensity);
       else if (event === 'down') camera.shake(DOWN_SHAKE.ms, DOWN_SHAKE.intensity);
       else if (event === 'pinned' || event === 'event-land' || event === 'guard-down' || event === 'wall-open' || event === 'boss-crash')
         camera.shake(DROP_SHAKE.ms, DROP_SHAKE.intensity);
       else if (event === 'rope-cut') camera.shake(HEAVY_HIT_SHAKE.ms, HEAVY_HIT_SHAKE.intensity);
+      else if (event === 'boulder-roll') this.startShake(this.session.config.hazard.boulderStartShake);
       else if (event === 'rock-fall') this.startShake(this.session.config.hazard.rockStartShake);
       else if (event === 'no-room' && this.sim.missingRoom !== null) this.notifyMissing(this.sim.missingRoom);
     }
@@ -330,8 +331,8 @@ export class RoomScene extends Phaser.Scene {
   }
 
   /**
-   * 떨어지는 바위 조각이 움직이기 시작할 때 화면을 짧게 한 번 흔든다(10절 8단계). 다른 흔들림이 돌고 있으면 Phaser가 새 흔들림을
-   * 받지 않으므로 덮어쓴다(force). 낮은 울림은 소리 표(audio/cues.ts)의 tremor다.
+   * 구르는 바위와 떨어지는 바위 조각이 움직이기 시작할 때 화면을 짧게 한 번 흔든다(10절 8단계). 바위가 구르기 직전의 흔들림(sim/rumble.ts)이
+   * 돌고 있으면 Phaser가 새 흔들림을 받지 않으므로 덮어쓴다(force). 낮은 울림은 소리 표(audio/cues.ts)의 tremor다.
    */
   private startShake(intensity: number): void {
     const seconds = this.session.config.hazard.startShakeSeconds;
@@ -339,7 +340,7 @@ export class RoomScene extends Phaser.Scene {
   }
 
   /**
-   * 되풀이하는 소리의 크기를 맞춘다. 땅이 울리는 동안 울리는 소리를, 탈락하면 빠른 엔딩 화면이 암전된 뒤 사이렌을 낸다(PLAN 2.2).
+   * 되풀이하는 소리의 크기를 맞춘다. 바위가 구르는 동안 구르는 소리를, 탈락하면 빠른 엔딩 화면이 암전된 뒤 사이렌을 낸다(PLAN 2.2).
    * 사이렌은 탈락 화면의 CSS 연출과 같은 실제 시간으로 잰다.
    */
   private playHeld(seconds: number): void {

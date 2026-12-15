@@ -42,17 +42,16 @@ export interface HintMark {
 /** 점프를 먼저 누르는 대시 점프의 키 그림에서 두 키 사이(초). 넘는 간격(서서 0~0.32초, 오른쪽 키를 누른 채 0~0.45초)의 가운데쯤이다. */
 const JUMP_FIRST_GAP = 0.15;
 /**
- * 대시를 먼저 누르는 대시 점프의 키 그림에서 두 키 사이(초). 덫의 3.8m 앞(hint.dashStopAhead)에 멈춘 자리에서는 대시하는 동안과
- * 끝난 뒤 0.1초까지(0~0.33초) 어느 때 Space를 눌러도 넘어서, 그 가운데쯤이다(2026-12-14 측정, tests/hints.test.ts).
+ * 대시를 먼저 누르는 대시 점프의 키 그림에서 두 키 사이(초). 덫 왼쪽 끝의 2.3m 앞(hint.dashStopAhead)에 멈춘 자리에서는 0~0.18초 사이
+ * 어느 때 Space를 눌러도 넘는다(2026-12-15 측정, tests/hints.test.ts).
  */
-const DASH_FIRST_GAP = 0.15;
+const DASH_FIRST_GAP = 0.1;
 
 /**
  * 대시 점프의 키 그림(PLAN 2.5, 2.7). 그림의 순서와 박자대로 누르면 #2의 덫 앞에 멈춘 자리에서 덫을 넘어야 한다(tests/hints.test.ts).
  * hint.jumpFirstKeys를 켜면 SPACE를 누르고 0.15초 뒤에 SHIFT를 누른다. 점프를 먼저 누르면 dash.jumpFirstSeconds 안이면
  * 대시 점프로 바뀌던 때(2026-12-14 전, 0.45초)의 그림이다. 끄면(기본) SHIFT를 누르고 0.15초 뒤에 SPACE를 누른다.
- * 덫 3m 앞에 멈추던 때는 대시가 0.22초에 2.4m를 가서 뛰어도 되는 자리를 금방 지나쳐 0.1초 이내에 점프해야 넘었다.
- * 2026-12-14에 멈추는 자리를 3.8m 앞으로 물려, 대시하는 동안 아무 때나 뛰어도 넘는다.
+ * 2026-12-15에 #2의 덫을 폭 3.2m의 눕은 덩굴로 바꾸며 멈추는 자리를 덫 왼쪽 끝에서 재게 했다.
  * 2026-12-12까지는 SHIFT를 누르고 0.33초 뒤에 SPACE를 누르는 모습이라, 오른쪽 키를 누른 채 그대로 따라 누르면 덫에 걸렸다(known-issues 108번).
  */
 export function dashJumpMark(config: GameConfig): HintMark {
@@ -131,7 +130,8 @@ export class Hints {
       return;
     }
     const { hint } = this.config;
-    const ahead = trap.x - x;
+    // 덫 왼쪽 끝까지의 거리. #2의 덫은 폭 3.6m라 가운데에서 재면 멈추는 자리가 덫 안이 된다
+    const ahead = trap.x - trap.width / 2 - x;
     if (!inScene || ahead > hint.dashShowAhead) this.haltArmed = true;
     if (!free || !this.showsDash(context)) {
       this.halt = 0;
@@ -145,7 +145,7 @@ export class Hints {
       return;
     }
     if (freshMove) this.halt = 0;
-    if (this.haltArmed && hint.dashStopSeconds > 0 && tori.grounded && ahead <= hint.dashStopAhead && ahead > trap.width / 2) {
+    if (this.haltArmed && hint.dashStopSeconds > 0 && tori.grounded && ahead <= hint.dashStopAhead && ahead > 0) {
       this.haltArmed = false;
       this.halt = hint.dashStopSeconds;
     }
@@ -197,8 +197,8 @@ export class Hints {
   }
 
   /**
-   * 대시 점프의 키를 띄울 때인지. 대시가 열렸고(첫 회귀 뒤), 아직 덫을 넘어 본 적이 없고, 그 장면에서 덫의 앞(dashShowAhead)부터
-   * 다 넘은 자리(doneX)까지다. 덫에 묶였거나 밀려 돌아가는 동안에는 띄우지 않는다.
+   * 대시 점프의 키를 띄울 때인지. 대시가 열렸고(첫 회귀 뒤), 아직 덫과 바위를 넘어 본 적이 없고, 그 장면에서 덫의 앞(dashShowAhead)부터
+   * 다 넘은 자리(doneX)까지다. 덫에 묶였거나 바위에 맞아 돌아가는 동안에는 띄우지 않는다.
    */
   private showsDash({ tori, state, hazards, dashUnlocked }: HintContext): boolean {
     const { dash } = this.lessons;
@@ -206,12 +206,17 @@ export class Hints {
     if (!this.config.hint.enabled || !dash || !trap || !dashUnlocked || state.memory[LEARNED.dashJump]) return false;
     if (hazards.bound || hazards.holdsTori || tori.downed) return false;
     const { x } = tori.position;
-    if (x < trap.x - this.config.hint.dashShowAhead || x > dash.doneX) return false;
+    if (x < trap.x - trap.width / 2 - this.config.hint.dashShowAhead || x > dash.doneX) return false;
     return sceneAt(this.room, tori.position)?.number === dash.scene;
   }
 
-  /** 덫을 넘었는지 */
-  private cleared({ tori }: HintContext, trap: TrapData): boolean {
-    return tori.position.x > trap.x + trap.width / 2;
+  /** 덫을 넘었고, 그 뒤에 굴러온 바위도 토리의 뒤로 지나갔는지. 바위가 없는 자리면 덫만 본다. */
+  private cleared({ tori, hazards }: HintContext, trap: TrapData): boolean {
+    const { x } = tori.position;
+    if (x <= trap.x + trap.width / 2) return false;
+    const id = this.lessons.dash?.boulder;
+    const boulder = id ? hazards.boulders.find(({ data }) => data.id === id) : undefined;
+    if (!boulder || boulder.phase === 'gone') return true;
+    return boulder.phase === 'rolling' && boulder.x + boulder.radius < x;
   }
 }

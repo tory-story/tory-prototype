@@ -1,8 +1,9 @@
+import RAPIER from '@dimforge/rapier2d-compat';
 import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
 import { surfacesAt } from '../rooms/mapSheet';
 import { appears } from '../rooms/rooms';
-import type { LauncherData, Point, RoomData, TerrainData, TrapData } from '../rooms/rooms';
+import type { BoulderData, LauncherData, Point, RoomData, TerrainData, TrapData } from '../rooms/rooms';
 import { sceneAt } from '../rooms/scenes';
 import type { Tori } from '../tori/body';
 import type { InputState } from './inputState';
@@ -12,10 +13,11 @@ import { StruggleGauge } from './struggle';
 import { Vine } from './vines';
 
 /**
- * 길의 위험: 덩굴 덫과 덩굴을 쏘는 장치, 그리고 길의 체력이 다 깎여 쓰러졌을 때의 꼬리 자르기(PLAN 6.1).
- * 덫은 한 자리에서 위로 말려 자란 식물 한 줄기이고, 그 줄기에 들어서면 토리를 묶는다. 묶기만 하고 체력은 깎지 않는다.
- * 덫은 물리 바디가 아니다. 판정은 이 파일이 한다(CLAUDE.md 반드시 지킬 것 4번). 방을 다시 만들면 처음 배치로 돌아간다.
- * 2026-12-15까지 #2에는 구르는 바위도 있었다. 반드시 죽게 하던 첫 절단을 위한 것이라 개발 담당이 함께 뺐다.
+ * 길의 위험(PLAN 2.3): 덩굴 덫, 구르는 바위, 덩굴을 쏘는 장치, 그리고 길의 체력이 다 깎여 쓰러졌을 때의 꼬리 자르기(PLAN 6.1).
+ * 덫은 서 있는 식물 한 줄기이거나 땅에 눕은 덩굴(#2)이고, 들어서면 토리를 묶는다. 묶기만 하고 체력은 깎지 않는다.
+ * 바위는 토리를 밀어내 길의 체력을 깎고, 그 위험 앞의 안전한 자리(BoulderData.safe, 없으면 장면 입구)에 다시 세운다.
+ * 덫과 바위는 물리 바디가 아니다. 판정은 이 파일이 하고, 바위는 땅의 윗면(방 데이터의 지형)을 따라 코드가 옮긴다(CLAUDE.md 반드시 지킬 것 4번).
+ * 방을 다시 만들면 처음 배치로 돌아간다. 그래서 회귀하거나 돌려보내면 덫과 바위가 처음 자리에 있다.
  */
 
 /** 그리기 쪽이 연출을 붙일 일 */
@@ -23,6 +25,9 @@ export type HazardEvent =
   | 'trap-caught'
   | 'trap-free'
   | 'trap-stir'
+  | 'boulder-warn'
+  | 'boulder-roll'
+  | 'boulder-hit'
   | 'struggle'
   | 'down'
   | 'launcher-shot'
@@ -31,6 +36,12 @@ export type HazardEvent =
 
 /** 덫의 단계. 걸리기를 기다림(armed) → 묶음(holding) → 풀림(spent). 풀린 덫은 토리가 덫 밖으로 나가면 다시 걸리기를 기다린다. */
 export type TrapPhase = 'armed' | 'holding' | 'spent';
+
+/**
+ * 바위의 단계. 멈춰 있음(waiting) → 구르기 전에 제자리에서 흔들림(warning) → 굴러감(rolling) → 사라짐(gone).
+ * 흔들리는 동안(hazard.boulderWarnSeconds) 땅이 울리고 화면이 흔들린다(2026-12-14 팀 회의, 조짐).
+ */
+export type BoulderPhase = 'waiting' | 'warning' | 'rolling' | 'gone';
 
 /** 숨은 덫이 들썩이는 것을 보는 높이(m). 토리의 발이 뿌리의 땅에서 위아래로 이 안이어야 한다. 다른 층을 지날 때는 들썩이지 않는다. */
 const STIR_HEIGHT = 1.5;
@@ -76,6 +87,15 @@ export class Trap {
     return this.data.height !== undefined;
   }
 
+  /** x에서의 땅 윗면. 덮은 땅의 점(ground) 사이를 곧게 잇는다. 폭 밖이면 가까운 끝이다. */
+  groundAt(x: number): number {
+    const { ground } = this;
+    const i = ground.findIndex((point) => point.x >= x);
+    if (i <= 0) return ground[i === 0 ? 0 : ground.length - 1].y;
+    const [a, b] = [ground[i - 1], ground[i]];
+    return a.y + ((b.y - a.y) * (x - a.x)) / Math.max(b.x - a.x, 1e-6);
+  }
+
   /** 뿌리의 자리. 가운데의 땅 윗면이다. */
   get root(): Point {
     return this.ground[(TRAP_SAMPLES - 1) / 2];
@@ -93,6 +113,52 @@ export class Trap {
     if (foot <= y - height || foot > y + reach) return false;
     const half = width / 2 + margin;
     return Math.max(fromX, x) >= this.data.x - half && Math.min(fromX, x) <= this.data.x + half;
+  }
+}
+
+export class Boulder {
+  readonly data: BoulderData;
+  phase: BoulderPhase = 'waiting';
+  /** 가운데 */
+  x: number;
+  y: number;
+  /** 구른 각(라디안). 그리는 쪽이 금을 돌린다. */
+  angle = 0;
+  /** 토리가 계기 선(trigger.pastX)의 왼쪽에 있은 적이 있는지 */
+  seenLeft = false;
+  /** 구르기 전에 제자리에서 흔들린 시간(초). 흔들리는 동안(warning)에만 는다. */
+  warned = 0;
+
+  private readonly terrain: readonly TerrainData[];
+  /** 지금 굴러가는 땅 윗면의 y */
+  private groundY: number;
+
+  constructor(data: BoulderData, terrain: readonly TerrainData[]) {
+    this.data = data;
+    this.terrain = terrain;
+    this.x = data.x;
+    this.groundY = nearestTop(terrain, data.x, data.y) ?? data.y;
+    this.y = this.groundY - this.radius;
+  }
+
+  get radius(): number {
+    return this.data.diameter / 2;
+  }
+
+  /** 땅의 윗면을 따라 한 스텝 굴러간다. 땅이 없거나 끝(endX)에 닿으면 사라진다. */
+  roll(): void {
+    const { direction, speed, endX } = this.data;
+    const dx = direction * speed * FIXED_DT;
+    const x = this.x + dx;
+    const top = nearestTop(this.terrain, x, this.groundY);
+    if (top === null || (x - endX) * direction >= 0) {
+      this.phase = 'gone';
+      return;
+    }
+    this.x = x;
+    this.groundY = top;
+    this.y = top - this.radius;
+    this.angle += dx / Math.max(this.radius, 1e-3);
   }
 }
 
@@ -146,12 +212,13 @@ export class Launcher {
 }
 
 /**
- * 한 방의 덫과 덩굴을 쏘는 장치. Simulation이 스텝마다 앞뒤로 부른다. 방을 다시 만들면 새로 만든다.
+ * 한 방의 덫과 바위, 덩굴을 쏘는 장치. Simulation이 스텝마다 앞뒤로 부른다. 방을 다시 만들면 새로 만든다.
  * 묶인 동안(bound)은 꼬리 공격만 받고, 쓰러진 동안(collapsed)과 입구로 돌아가는 동안(returnScene)은 입력을 모두 막는다.
  * 쓰러진 동안(mashing)에는 E를 읽어 게이지를 채운다.
  */
 export class Hazards {
   readonly traps: readonly Trap[];
+  readonly boulders: readonly Boulder[];
   readonly launchers: readonly Launcher[];
   /** 장치가 쏘아 날아가는 덩굴 */
   vines: Vine[] = [];
@@ -173,8 +240,12 @@ export class Hazards {
   lost = false;
   /** 길의 체력이 다 깎여 쓰러져 있는지(road.health, PLAN 2.3). 심판이 세는 동안 연타하면 게이지가 차서 꼬리를 자른다. */
   collapsed = false;
-  /** 밀치기에 맞아 돌아갈 장면. 돌아가기 전까지 입력을 막는다. 화면은 어둡게 하지 않는다(PLAN 6.1). */
+  /** 이번 스텝에 토리를 밀어낸 바위가 굴러가던 쪽. Simulation이 길의 체력을 깎으며 꺼내 간다(takeStruck). */
+  private struck: number | null = null;
+  /** 바위나 밀치기에 맞아 돌아갈 장면. 돌아가기 전까지 입력을 막는다. 화면은 어둡게 하지 않는다(PLAN 6.1). */
   returnScene: number | null = null;
+  /** 돌아가서 설 안전한 자리(발밑)와 보는 쪽. null이면 returnScene의 입구로 간다. */
+  returnTo: { at: Point; facing: 1 | -1 } | null = null;
   /** 돌아가기 시작한 뒤 지난 시간 */
   returnElapsed = 0;
   /** 지난 스텝에 본 토리의 가로 자리. 서 있는 식물이 지나온 자리를 볼 때 쓴다. */
@@ -182,15 +253,20 @@ export class Hazards {
 
   private readonly config: GameConfig;
   private readonly emit: (event: HazardEvent) => void;
-  /** 방 좌표의 한 점이 든 장면의 번호. 장치가 토리가 그 장면에 있는지 본다(known-issues 80번). */
+  /** 방 좌표의 한 점이 든 장면의 번호. 장치와 바위의 계기가 토리가 그 장면에 있는지 본다(known-issues 80번). */
   private readonly sceneOf: (point: Point) => number | null;
 
-  /** rewinds는 방을 만들 때의 회귀 횟수다. 회귀 횟수 범위(minRewinds, maxRewinds) 밖의 덫은 놓지 않는다. */
+  /** rewinds는 방을 만들 때의 회귀 횟수다. 회귀 횟수 범위(minRewinds, maxRewinds) 밖의 덫과 바위는 놓지 않는다. */
   constructor(room: RoomData, config: GameConfig, rewinds: number, emit: (event: HazardEvent) => void) {
     this.config = config;
     this.emit = emit;
     this.sceneOf = (point) => sceneAt(room, point)?.number ?? null;
     this.traps = (room.traps ?? []).filter((trap) => appears(trap, rewinds)).map((trap) => new Trap(trap, rewinds, room.terrain));
+    this.boulders = (room.boulders ?? []).filter((boulder) => appears(boulder, rewinds)).map((boulder) => new Boulder(boulder, room.terrain));
+    for (const boulder of this.boulders) {
+      const { trap } = boulder.data.trigger;
+      if (trap && !(room.traps ?? []).some(({ id }) => id === trap)) throw new Error(`바위 ${boulder.data.id}의 계기 덫 ${trap}가 방에 없다`);
+    }
     this.launchers = (room.launchers ?? []).map((launcher) => new Launcher(launcher));
   }
 
@@ -209,7 +285,7 @@ export class Hazards {
     return this.collapsed || this.returnScene !== null;
   }
 
-  /** 돌아갈 때가 됐는지. Simulation이 스텝 끝에서 보고 방을 다시 만들어 장면 입구에 세운다. */
+  /** 돌아갈 때가 됐는지. Simulation이 스텝 끝에서 보고 방을 다시 만든다(안전한 자리가 있으면 거기, 없으면 장면 입구). */
   get returnDue(): boolean {
     return this.returnScene !== null && this.returnElapsed + 1e-9 >= this.config.hazard.returnSeconds;
   }
@@ -221,7 +297,15 @@ export class Hazards {
   sendBack(scene: number): void {
     if (this.returnScene !== null || this.collapsed) return;
     this.returnScene = scene;
+    this.returnTo = null;
     this.returnElapsed = 0;
+  }
+
+  /** 이번 스텝에 구르는 바위가 토리를 밀어냈으면 바위가 굴러가던 쪽을 주고 지운다. 아니면 null이다. */
+  takeStruck(): number | null {
+    const side = this.struck;
+    this.struck = null;
+    return side;
   }
 
   /**
@@ -234,6 +318,7 @@ export class Hazards {
     for (const trap of this.traps) this.release(trap);
     this.vineBind = 0;
     this.returnScene = null;
+    this.returnTo = null;
     this.collapsed = true;
     this.countElapsed = 0;
     this.gauge.reset();
@@ -253,13 +338,19 @@ export class Hazards {
     if (this.mashing && !this.cut) full = this.struggle(tori, input, canCut);
     this.stepTraps(tori, input);
     this.stepLaunchers(tori, input);
+    this.stepBoulders(tori);
     return full;
   }
 
-  /** 물리 스텝 직후. 날아가는 덩굴이 토리의 몸통이나 머리에 닿았는지 본다. */
+  /** 물리 스텝 직후. 날아가는 덩굴과 굴러가는 바위가 토리의 몸통이나 머리에 닿았는지 본다. */
   afterStep(tori: Tori): void {
     if (this.collapsed || this.returnScene !== null) return;
     this.hitVines(tori);
+    for (const boulder of this.boulders) {
+      if (boulder.phase !== 'rolling' || !touches(tori, boulder, this.config.hazard.boulderHitShare)) continue;
+      this.hit(tori, boulder);
+      return;
+    }
   }
 
   /** 꼬리를 자른 스텝에 Simulation이 부른다. 쓰러져서 자른 것이면 회귀할 때까지 게이지를 가득 찬 채로 둔다. */
@@ -332,7 +423,8 @@ export class Hazards {
           if (!trap.revealed) this.stir(trap, x, foot);
           // 서 있는 식물은 몸이 닿으면, 깔린 띠는 땅에 디딘 채 그 위에 오면 걸린다. 쓰러져 있으면 걸리지 않는다.
           if (tori.downed) break;
-          if (trap.standing ? !trap.reaches(from, x, foot, hazard.trapReach) : !tori.grounded || !trap.covers(x) || Math.abs(foot - trap.data.y) > hazard.trapReach) break;
+          // 눕은 덩굴은 비탈을 따라 놓이므로, 발 높이는 덫의 가운데가 아니라 발밑의 땅과 비교한다
+          if (trap.standing ? !trap.reaches(from, x, foot, hazard.trapReach) : !tori.grounded || !trap.covers(x) || Math.abs(foot - trap.groundAt(x)) > hazard.trapReach) break;
           trap.phase = 'holding';
           trap.remaining = hazard.trapSeconds;
           trap.revealed = true;
@@ -359,7 +451,7 @@ export class Hazards {
    */
   private stir(trap: Trap, x: number, foot: number): void {
     const ahead = this.config.hazard.trapStirAhead;
-    const near = ahead > 0 && Math.abs(x - trap.data.x) <= ahead && Math.abs(foot - trap.root.y) <= STIR_HEIGHT;
+    const near = ahead > 0 && Math.abs(x - trap.data.x) - trap.data.width / 2 <= ahead && Math.abs(foot - trap.root.y) <= STIR_HEIGHT;
     if (near && !trap.stirring) this.emit('trap-stir');
     trap.stirring = near;
     trap.stirTime = near ? trap.stirTime + FIXED_DT : 0;
@@ -370,6 +462,61 @@ export class Hazards {
     trap.phase = 'spent';
     trap.remaining = 0;
     this.emit('trap-free');
+  }
+
+  // ---- 바위 ----
+
+  private stepBoulders(tori: Tori): void {
+    for (const boulder of this.boulders) {
+      // 꼬리를 자른 뒤에는 새로 굴러오지 않는다. 흔들리던 바위는 제자리에 선다
+      if (this.cut && boulder.phase === 'warning') boulder.phase = 'waiting';
+      if (!this.cut && boulder.phase === 'waiting' && this.triggered(boulder, tori)) {
+        boulder.phase = 'warning';
+        boulder.warned = 0;
+        this.emit('boulder-warn');
+      }
+      if (boulder.phase === 'warning') {
+        boulder.warned += FIXED_DT;
+        if (boulder.warned + 1e-9 >= this.config.hazard.boulderWarnSeconds) {
+          boulder.phase = 'rolling';
+          this.emit('boulder-roll');
+        }
+      }
+      if (boulder.phase === 'rolling') boulder.roll();
+    }
+  }
+
+  /** 계기 가운데 하나라도 맞는지. 덫은 지금 묶고 있으면 맞는다. */
+  private triggered(boulder: Boulder, tori: Tori): boolean {
+    const { trigger } = boulder.data;
+    if (trigger.trap && this.traps.some(({ data, phase }) => data.id === trigger.trap && phase === 'holding')) return true;
+    if (trigger.pastX === undefined) return false;
+    // 그 장면의 그림 안에서만 본다. 같은 x의 다른 층을 걸을 때는 굴러오지 않는다(known-issues 80번)
+    if (trigger.scene !== undefined && this.sceneOf(tori.position) !== trigger.scene) return false;
+    const { x } = tori.position;
+    // 왼쪽에서 넘어올 때만이다. 다음 장면에서 거꾸로 걸어 들어오면 처음부터 선의 오른쪽이라 굴러오지 않는다.
+    if (x <= trigger.pastX) boulder.seenLeft = true;
+    // 뛰어서 선을 넘는 동안에는 기다리고, 땅에 내려선 뒤에 굴러온다. 덫을 넘어 내려서기도 전에 바위가 굴러와
+    // 내려서자마자 다시 뛰어야 했다(2026-12-06 사용자 지적, known-issues 75번)
+    return boulder.seenLeft && x > trigger.pastX && tori.grounded;
+  }
+
+  /**
+   * 바위가 토리에 닿았다. 토리를 바위가 가는 쪽으로 밀어내고, returnSeconds 뒤에 그 위험 앞의 안전한 자리(safe, 없으면 장면 입구)에
+   * 다시 세운다. 화면은 어둡게 하지 않는다. 꼬리는 그대로이고 길의 체력이 깎인다(PLAN 6.1, Simulation이 takeStruck으로 깎는다).
+   */
+  private hit(tori: Tori, boulder: Boulder): void {
+    const { hazard } = this.config;
+    for (const trap of this.traps) this.release(trap);
+    this.vineBind = 0;
+    tori.motion.stopDash();
+    tori.knockback(boulder.data.direction, hazard.hitPush, hazard.hitLift);
+    const { data } = boulder;
+    this.returnScene = data.scene;
+    this.returnTo = data.safe ? { at: data.safe, facing: data.direction === 1 ? -1 : 1 } : null;
+    this.returnElapsed = 0;
+    this.struck = data.direction;
+    this.emit('boulder-hit');
   }
 
   // ---- 쓰러짐 ----
@@ -400,6 +547,14 @@ export class Hazards {
     const { countSeconds, countTo } = this.config.duel;
     return Math.min(countTo, Math.floor(this.countElapsed / Math.max(countSeconds, FIXED_DT)) + 1);
   }
+}
+
+/** 바위가 토리의 몸통이나 머리에 닿았는지. 맞는 원은 그림의 share배 크기이고 그림의 바닥에 붙어 있다(hazard.boulderHitShare) */
+function touches(tori: Tori, boulder: Boulder, share: number): boolean {
+  const radius = boulder.radius * share;
+  const ball = new RAPIER.Ball(radius);
+  const center = { x: boulder.x, y: boulder.y + boulder.radius - radius };
+  return tori.colliders.some((collider) => collider.intersectsShape(ball, center, 0));
 }
 
 /** x에서 near에 가장 가까운 땅 윗면의 y. 그 x에 땅이 없으면 null이다. */

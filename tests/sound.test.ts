@@ -42,8 +42,10 @@ describe('사건과 소리의 표', () => {
     for (const name of SOUND_NAMES) expect(used.has(name), name).toBe(true);
   });
 
-  it('바위 조각이 떨어지기 시작할 때 땅이 낮게 울리고(tremor) 부스러기 소리를 함께 낸다(10절 8단계)', () => {
+  it('바위가 구르기 시작할 때와 바위 조각이 떨어지기 시작할 때 땅이 낮게 울리고(tremor), 바위 조각은 부스러기 소리를 함께 낸다(10절 8단계)', () => {
+    expect(soundsFor(['boulder-roll'])).toEqual(['tremor']);
     expect(soundsFor(['rock-fall'])).toEqual(['tremor', 'pebbles']);
+    expect(soundsFor(['boulder-roll', 'rock-fall'])).toEqual(['tremor', 'pebbles']);
   });
 
   it('한 프레임에 같은 소리가 여러 번 나오면 한 번만, 처음 나온 차례대로 낸다', () => {

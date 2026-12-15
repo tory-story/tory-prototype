@@ -337,7 +337,7 @@ describe('프레임을 땅에 붙이기', () => {
     // 마을 첫째 장의 오른쪽 끝(피그마 -5400)에서 오르막을 지나 복도(-1400)까지 갔다가 돌아온다. 길만 보므로 #2의 덫과 바위는 뺀다(known-issues 72번).
     const sim = new Simulation(
       cloneConfig(DEFAULTS),
-      { ...GI_SECTION, traps: [], guards: [], pits: [], spawn: { x: -5400 / 150, y: 1813 / 150 - 0.5 } },
+      { ...GI_SECTION, traps: [], boulders: [], guards: [], pits: [], spawn: { x: -5400 / 150, y: 1813 / 150 - 0.5 } },
       'B',
     );
     let turn = 0;

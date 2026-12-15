@@ -250,16 +250,18 @@ describe('#4 큰 방(레-3): 인물, 가시덤불, 고리, 독니의 곁 발판'
 });
 
 describe('밀도를 채우려고 놓았던 것을 뺐다(10절 1단계, known-issues 119번)', () => {
-  it('#6 바닥, #7 지붕, #8 받침대의 덫과 #7 지붕의 작은 경비 몬스터, #9의 뒤쪽 덩굴 장치가 없고, #2의 구르는 바위도 없다(2026-12-15)', () => {
+  it('#6 바닥, #7 지붕, #8 받침대의 덫과 #7 지붕의 작은 경비 몬스터, #9의 구르는 바위와 뒤쪽 덩굴 장치가 없다', () => {
     const ids = [
       ...(GI_SECTION.traps ?? []),
       ...(GI_SECTION.guards ?? []),
+      ...(GI_SECTION.boulders ?? []),
       ...(GI_SECTION.launchers ?? []),
       ...(GI_SECTION.pits ?? []),
     ].map(({ id }) => id);
-    for (const gone of ['scene-6-trap', 'scene-8-trap-roof', 'scene-8-trap-ledge', 'scene-8-guard-roof', 'scene-9-boulder-1', 'scene-9-boulder-2', 'scene-2-boulder']) {
+    for (const gone of ['scene-6-trap', 'scene-8-trap-roof', 'scene-8-trap-ledge', 'scene-8-guard-roof', 'scene-9-boulder-1', 'scene-9-boulder-2']) {
       expect(ids).not.toContain(gone);
     }
+    expect((GI_SECTION.boulders ?? []).map(({ id }) => id)).toEqual(['scene-2-boulder']);
   });
 });
 
