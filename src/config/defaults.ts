@@ -490,6 +490,18 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     backdropShade: number;
     pixelSize: number;
   };
+  /** 패럴랙스 배경의 먼 층(config/parallax.ts, view/parallax.ts). far1이 가장 멀다. X는 가로, Y는 세로로 카메라를 따라가는 비율이다. */
+  parallax: {
+    enabled: boolean;
+    far1X: number;
+    far1Y: number;
+    far2X: number;
+    far2Y: number;
+    far3X: number;
+    far3Y: number;
+    anchorX: number;
+    anchorY: number;
+  };
   sound: {
     enabled: boolean;
     volume: number;
@@ -1256,6 +1268,21 @@ export const DEFAULTS: GameConfig = {
     // 화면을 이 크기(px)의 칸으로 묶어 도트처럼 보이게 한다. 0이면 끈다. 팀이 도트와 일반 그래픽을 견주어 보게 하려는 것이다(PLAN 2.6, 11.4의 13번).
     pixelSize: 0,
   },
+  // 패럴랙스 배경(2026-12-15 연출 담당). 먼 층이 카메라를 따라가는 비율이다. 1이면 땅과 똑같이 움직이고 0이면 화면에 붙어 움직이지 않는다.
+  // 2D 횡스크롤에서 흔히 쓰는 값(하늘 0~0.2, 먼 건물 0.3~0.5, 가까운 건물 0.6~0.8)에서 고른 자리값이다. 세로는 가로보다 약하게 둔다.
+  parallax: {
+    enabled: true, // 끄면 먼 층을 숨긴다
+    far1X: 0.15, // 가장 먼 층(하늘과 먼 동굴)
+    far1Y: 0.1,
+    far2X: 0.35, // 흐린 마을과 동굴
+    far2Y: 0.25,
+    far3X: 0.65, // 마을 집들
+    far3Y: 0.55,
+    // 화면 가운데가 이 자리(맵 그림 네모의 왼쪽 위에서 잰 폭과 높이의 비율)에 올 때 모든 층이 피그마의 구도대로 겹친다.
+    // 가로는 가운데(연출 담당 결정), 세로는 마을의 평평한 길에 섰을 때의 화면 가운데다.
+    anchorX: 0.5,
+    anchorY: 0.65,
+  },
   // 효과음(PLAN 10절 "12월 9일~14일", 3.1). 사건마다 낼 소리는 src/audio/cues.ts가, 소리 하나하나의 재료와 크기는 src/audio/sounds.ts가 정한다.
   // 여기의 크기는 묶음마다 곱하는 배율이고 모두 자리값이다. 팀이 배포된 주소에서 들어 보고 맞춘다.
   sound: {
@@ -1791,6 +1818,15 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'view.interpolate': { label: '프레임 사이 부드럽게 그리기' },
   'view.backdrop': { label: '배경 그림 보이기' },
   'view.backdropShade': { label: '배경 밝기 (배)', min: 0.1, max: 1, step: 0.05 },
+  'parallax.enabled': { label: '먼 배경 층 보이기' },
+  'parallax.far1X': { label: '가장 먼 층 가로 따라감', min: 0, max: 1, step: 0.05 },
+  'parallax.far1Y': { label: '가장 먼 층 세로 따라감', min: 0, max: 1, step: 0.05 },
+  'parallax.far2X': { label: '중간 층 가로 따라감', min: 0, max: 1, step: 0.05 },
+  'parallax.far2Y': { label: '중간 층 세로 따라감', min: 0, max: 1, step: 0.05 },
+  'parallax.far3X': { label: '가까운 층 가로 따라감', min: 0, max: 1, step: 0.05 },
+  'parallax.far3Y': { label: '가까운 층 세로 따라감', min: 0, max: 1, step: 0.05 },
+  'parallax.anchorX': { label: '구도 맞는 가로 자리 (비율)', min: 0, max: 1, step: 0.05 },
+  'parallax.anchorY': { label: '구도 맞는 세로 자리 (비율)', min: 0, max: 1, step: 0.05 },
   'view.pixelSize': { label: '도트 칸 크기 (px, 0은 끔)', min: 0, max: 12, step: 1 },
   'sound.enabled': { label: '소리 켜기' },
   'sound.volume': { label: '전체 소리 크기', min: 0, max: 1, step: 0.05 },
@@ -1913,6 +1949,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   sceneChange: '장면 전환',
   physics: '물리',
   view: '화면',
+  parallax: '패럴랙스 배경',
   sound: '소리',
   look: '코드로 그린 겉모습',
   frames: '프레임 그림',

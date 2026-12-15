@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import type { GameConfig } from '../config/defaults';
 import type { TalkerRole } from '../config/dialogue';
 import { toPx } from '../physics/world';
 import { SPIKE_SINK } from '../rooms/pits';
@@ -8,6 +9,7 @@ import { grateLidPaints } from '../art/grate';
 import { stoneWallPaints } from '../art/stoneWall';
 import type { Paint } from '../tori/paint';
 import { drawBackdrops, hasBackdrops, shadeColor, SILHOUETTE } from './backdrops';
+import { ParallaxView } from './parallax';
 import { PropSurface } from './propSurface';
 
 /** 도형 색(자리값) */
@@ -122,6 +124,8 @@ export class RoomView {
   private readonly detail: number;
   private time = 0;
   private readonly backdrops: Phaser.GameObjects.Image[];
+  /** 패럴랙스 배경의 먼 층. 배경 그림을 끄면 없다. */
+  private readonly parallax: ParallaxView | null;
   private shade = -1;
   /** 배경 그림을 깔아 땅과 벽을 실루엣 색으로 그렸는지. 결투장 벽과 대본 사건의 발판도 이것을 따른다. */
   readonly silhouette: boolean;
@@ -131,7 +135,8 @@ export class RoomView {
     this.sim = sim;
     this.detail = detail;
     const { roomData } = sim;
-    this.backdrops = backdrop ? drawBackdrops(scene, roomData) : [];
+    this.parallax = backdrop ? new ParallaxView(scene, roomData) : null;
+    this.backdrops = backdrop ? [...drawBackdrops(scene, roomData), ...this.parallax!.images] : [];
     // 그림을 방에 들어갈 때 불러오므로, 불러오는 동안에도 그림이 있는 방의 모습(검은 배경과 실루엣)으로 그린다
     this.silhouette = backdrop && hasBackdrops(roomData);
     const look = this.silhouette;
@@ -181,9 +186,10 @@ export class RoomView {
     });
   }
 
-  /** shade는 배경 그림의 밝기(설정의 view.backdropShade)다 */
-  update(shade: number, dt = 0): void {
+  /** shade는 배경 그림의 밝기(설정의 view.backdropShade)다. config가 있으면 패럴랙스 배경의 먼 층을 그 설정에 맞춘다 */
+  update(shade: number, dt = 0, config?: GameConfig): void {
     this.time += dt;
+    if (config) this.parallax?.update(config);
     if (shade !== this.shade) {
       this.shade = shade;
       for (const image of this.backdrops) image.setTint(shadeColor(shade));

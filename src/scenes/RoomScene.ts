@@ -247,7 +247,7 @@ export class RoomScene extends Phaser.Scene {
     this.hud.showDialogue(this.sim.dialogue, this.sim.lineReady);
     this.showDuel();
     const { tori } = this.sim;
-    this.roomView?.update(view.backdropShade, this.paused ? 0 : dt);
+    this.roomView?.update(view.backdropShade, this.paused ? 0 : dt, this.session.config);
     this.duelView?.update(this.paused ? 0 : dt);
     this.eventView?.update(this.paused ? 0 : dt);
     this.hazardView?.update(this.paused ? 0 : dt);

@@ -1,0 +1,124 @@
+import type Phaser from 'phaser';
+import type { GameConfig } from '../config/defaults';
+import { PARALLAX_SETS } from '../config/parallax';
+import type { ParallaxSet } from '../config/parallax';
+import { toPx } from '../physics/world';
+import type { RoomData } from '../rooms/rooms';
+import { BACKDROP_DEPTH } from './backdrops';
+
+/**
+ * 패럴랙스 배경의 먼 층(config/parallax.ts). 맵 그림(가장 가까운 층)보다 뒤에 깔고, 층마다 Phaser의 scrollFactor로 카메라를 덜 따라가게 한다.
+ * 화면이 기준 자리(설정의 parallax.anchorX, anchorY)를 볼 때 모든 층이 피그마의 구도대로 겹치도록 놓는다.
+ * 따라가는 비율이 f인 층을 x에 놓으면 화면에서는 x - (카메라 x)·f에 보인다. 기준 카메라 C에서 맵 그림과 같은 자리(base - C)에 보이려면
+ * x = base - C·(1 - f)이다.
+ */
+
+// 빌드할 때 있는 파일만 목록에 들어온다(backdrops.ts와 같은 방식)
+const FILES = import.meta.glob<string>('../assets/parallax/*/*.{webp,png}', {
+  eager: true,
+  query: '?url&no-inline',
+  import: 'default',
+});
+
+/** '<폴더>/<파일 이름(확장자 뺌)>' → 주소 */
+const URLS = new Map(
+  Object.entries(FILES).map(([path, url]) => {
+    const [folder, name] = path.split('/').slice(-2);
+    return [`${folder}/${name.slice(0, name.lastIndexOf('.'))}`, url];
+  }),
+);
+
+const textureKey = (set: ParallaxSet, file: string): string => `parallax-${set.id}-${file}`;
+
+/** 먼 층은 맵 그림(BACKDROP_DEPTH)보다 뒤다. 먼 층일수록 더 뒤에 그린다. */
+const depthOf = (slot: number): number => BACKDROP_DEPTH - 10 + slot;
+
+/** 방의 맵 그림 가운데 하나라도 그 세트의 그림이면 그 세트를 쓴다 */
+function setsOf({ backdrops = [] }: RoomData): ParallaxSet[] {
+  const files = new Set(backdrops.map(({ file }) => file));
+  return PARALLAX_SETS.filter(({ pictures }) => pictures.some((picture) => files.has(picture)));
+}
+
+/** 방이 쓰는 먼 층 가운데 아직 불러오지 않은 것을 불러오기 목록에 넣고, 넣은 수를 준다 */
+export function queueParallax(scene: Phaser.Scene, room: RoomData): number {
+  let queued = 0;
+  for (const set of setsOf(room)) {
+    for (const { file } of set.layers) {
+      const url = URLS.get(`${set.id}/${file}`);
+      if (!url || scene.textures.exists(textureKey(set, file))) continue;
+      scene.load.image(textureKey(set, file), url);
+      queued += 1;
+    }
+  }
+  return queued;
+}
+
+/** keep 방이 쓰지 않는 먼 층을 메모리에서 지운다 */
+export function releaseParallax(scene: Phaser.Scene, keep: RoomData): void {
+  const used = new Set(setsOf(keep).flatMap((set) => set.layers.map(({ file }) => textureKey(set, file))));
+  for (const set of PARALLAX_SETS) {
+    for (const { file } of set.layers) {
+      const key = textureKey(set, file);
+      if (!used.has(key) && scene.textures.exists(key)) scene.textures.remove(key);
+    }
+  }
+}
+
+interface Placed {
+  image: Phaser.GameObjects.Image;
+  slot: 1 | 2 | 3;
+  /** 세트의 네모(px) */
+  area: { x: number; y: number; width: number; height: number };
+}
+
+/** 방의 먼 층을 그린다. 자리와 따라가는 비율은 update가 설정을 읽어 정한다. */
+export class ParallaxView {
+  private readonly scene: Phaser.Scene;
+  private readonly placed: Placed[] = [];
+  private shown = '';
+
+  constructor(scene: Phaser.Scene, room: RoomData) {
+    this.scene = scene;
+    for (const set of setsOf(room)) {
+      const pictures = (room.backdrops ?? []).filter(({ file }) => set.pictures.includes(file));
+      const left = Math.min(...pictures.map(({ x }) => x));
+      const top = Math.min(...pictures.map(({ y }) => y));
+      const right = Math.max(...pictures.map(({ x, width }) => x + width));
+      const bottom = Math.max(...pictures.map(({ y, height }) => y + height));
+      const area = { x: toPx(left), y: toPx(top), width: toPx(right - left), height: toPx(bottom - top) };
+      for (const { file, slot } of set.layers) {
+        const key = textureKey(set, file);
+        if (!scene.textures.exists(key)) continue;
+        const image = scene.add.image(area.x, area.y, key).setOrigin(0, 0).setDisplaySize(area.width, area.height).setDepth(depthOf(slot));
+        this.placed.push({ image, slot, area });
+      }
+    }
+  }
+
+  /** 그린 그림. 배경 밝기(view.backdropShade)를 맵 그림과 함께 받는다. */
+  get images(): Phaser.GameObjects.Image[] {
+    return this.placed.map(({ image }) => image);
+  }
+
+  /** 프레임마다 불러도 설정이 바뀌었을 때만 고친다 */
+  update({ parallax }: GameConfig): void {
+    const camera = this.scene.cameras.main;
+    const [viewW, viewH] = [camera.width / camera.zoom, camera.height / camera.zoom];
+    const key = `${JSON.stringify(parallax)}|${viewW}|${viewH}`;
+    if (key === this.shown) return;
+    this.shown = key;
+    for (const { image, slot, area } of this.placed) {
+      image.setVisible(parallax.enabled);
+      const fx = parallax.enabled ? parallax[`far${slot}X`] : 1;
+      const fy = parallax.enabled ? parallax[`far${slot}Y`] : 1;
+      // 화면 가운데가 세트 네모의 기준 자리에 올 때의 카메라
+      const cx = area.x + area.width * parallax.anchorX - viewW / 2;
+      const cy = area.y + area.height * parallax.anchorY - viewH / 2;
+      image.setScrollFactor(fx, fy).setPosition(area.x - cx * (1 - fx), area.y - cy * (1 - fy));
+    }
+  }
+
+  destroy(): void {
+    for (const { image } of this.placed) image.destroy();
+  }
+}

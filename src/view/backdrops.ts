@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import { toPx } from '../physics/world';
 import type { BackdropData, ForegroundData, RoomData } from '../rooms/rooms';
+import { queueParallax, releaseParallax } from './parallax';
 
 /**
  * 방 뒤에 까는 디자인 담당의 그림(PLAN 9.1, 10절 묶음 마). src/assets/backdrops/에 방 데이터의 file과 같은 이름의
@@ -51,7 +52,8 @@ export function hasBackdrops({ backdrops = [] }: RoomData): boolean {
 /**
  * 방의 그림 가운데 아직 불러오지 않은 것을 불러오기 목록에 넣고, 넣은 수를 준다. preload 밖에서 부르면 scene.load.start()를 따로 불러야 한다.
  */
-export function queueBackdrops(scene: Phaser.Scene, { backdrops = [] }: RoomData): number {
+export function queueBackdrops(scene: Phaser.Scene, room: RoomData): number {
+  const { backdrops = [] } = room;
   let queued = 0;
   for (const { file } of backdrops) {
     const url = URLS.get(file);
@@ -59,7 +61,8 @@ export function queueBackdrops(scene: Phaser.Scene, { backdrops = [] }: RoomData
     scene.load.image(textureKey(file), url);
     queued += 1;
   }
-  return queued;
+  // 패럴랙스 배경의 먼 층(view/parallax.ts)도 함께 부른다
+  return queued + queueParallax(scene, room);
 }
 
 /** keep 방이 쓰지 않는 배경 그림을 메모리에서 지운다. 그 그림을 쓰는 화면 물체를 지운 뒤에 부른다. 앞에 그리는 조각도 모두 지운다. */
@@ -70,7 +73,9 @@ export function releaseBackdrops(scene: Phaser.Scene, keep: RoomData): void {
 }
 
 /** keep 방이 쓰지 않는 배경 그림만 지운다. 전체 맵 보기(scenes/MapScene.ts)가 닫을 때 부른다. 앞에 그리는 조각은 남긴다. */
-export function releaseUnusedBackdrops(scene: Phaser.Scene, { backdrops = [] }: RoomData): void {
+export function releaseUnusedBackdrops(scene: Phaser.Scene, keep: RoomData): void {
+  const { backdrops = [] } = keep;
+  releaseParallax(scene, keep);
   const used = new Set(backdrops.map(({ file }) => textureKey(file)));
   for (const name of URLS.keys()) {
     const key = textureKey(name);

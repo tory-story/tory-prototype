@@ -1,0 +1,40 @@
+/**
+ * 패럴랙스 배경(2026-12-15, 연출 담당). 맵 그림 하나를 멀고 가까운 여러 층으로 나눠, 먼 층일수록 카메라를 덜 따라가게 해 깊이를 낸다.
+ *
+ * 가장 가까운 층(토리가 걷는 땅)은 보통 맵 그림처럼 src/assets/backdrops/에 넣고 방 데이터(rooms/giSection.ts의 BACKDROPS)에 놓는다.
+ * 땅의 충돌 선은 이 층에만 맞춘다. 먼 층은 src/assets/parallax/<id>/에 넣고 아래 PARALLAX_SETS에 적는다.
+ * 먼 층은 pictures에 적은 맵 그림들을 합친 네모에 같은 크기로 깔리고, 화면이 anchor 자리(설정의 parallax.anchorX, anchorY)를 볼 때
+ * 피그마에서 짠 구도와 똑같이 겹친다. 그 밖의 자리에서는 먼 층이 덜 움직여 그림의 일부만 보인다.
+ * 층마다 카메라를 따라가는 비율은 설정의 parallax.far1X~far3Y다(1이면 땅과 똑같이, 0이면 화면에 붙어 움직이지 않는다).
+ *
+ * 새 배경을 넣는 순서는 src/assets/parallax/README.md에 있다.
+ */
+export interface ParallaxLayer {
+  /** src/assets/parallax/<id>/의 파일 이름(확장자 뺌). 배포하면 파일 이름만 남으므로 세트의 id로 시작해 다른 세트와 겹치지 않게 짓는다 */
+  file: string;
+  /** 따라가는 비율을 가져올 칸. 1이 가장 멀다(설정의 far1X, far1Y). */
+  slot: 1 | 2 | 3;
+}
+
+export interface ParallaxSet {
+  /** src/assets/parallax/의 폴더 이름 */
+  id: string;
+  /** 먼 층을 깔 자리가 되는 맵 그림(가장 가까운 층)들. 이 그림들을 합친 네모에 먼 층을 깐다. */
+  pictures: readonly string[];
+  /** 먼 것부터 */
+  layers: readonly ParallaxLayer[];
+}
+
+export const PARALLAX_SETS: readonly ParallaxSet[] = [
+  // #1~#2 마을. 연출 담당이 2026-12-15에 피그마에 올린 네 층(먼 것부터 하늘과 동굴, 흐린 마을과 동굴, 마을 집들, 땅)이다.
+  // 넷째 층(땅)이 맵 그림 gi-village-1, gi-village-2다.
+  {
+    id: 'gi-village',
+    pictures: ['gi-village-1', 'gi-village-2'],
+    layers: [
+      { file: 'gi-village-far-1', slot: 1 },
+      { file: 'gi-village-far-2', slot: 2 },
+      { file: 'gi-village-far-3', slot: 3 },
+    ],
+  },
+];

@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { GI_SECTION } from '../src/rooms/giSection';
 import type { BackdropData, TerrainData } from '../src/rooms/rooms';
@@ -77,6 +77,29 @@ function jpegSize(bytes: Buffer): { width: number; height: number } {
   throw new Error('JPG 크기를 읽지 못했다');
 }
 
+/** WebP 그림의 크기(VP8X, VP8, VP8L 머리) */
+function webpSize(bytes: Buffer): { width: number; height: number } {
+  const kind = bytes.toString('ascii', 12, 16);
+  if (kind === 'VP8X') return { width: 1 + bytes.readUIntLE(24, 3), height: 1 + bytes.readUIntLE(27, 3) };
+  if (kind === 'VP8 ') return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
+  if (kind === 'VP8L') {
+    const bits = bytes.readUInt32LE(21);
+    return { width: 1 + (bits & 0x3fff), height: 1 + ((bits >> 14) & 0x3fff) };
+  }
+  throw new Error('WebP 크기를 읽지 못했다');
+}
+
+/** 배경 그림 파일. JPG가 없으면 WebP를 읽는다(2026-12-15부터 마을 그림은 패럴랙스의 가까운 층이라 투명한 WebP다) */
+function backdropFile(root: string, file: string): { bytes: Buffer; mime: string; size: { width: number; height: number } } {
+  const jpg = resolve(root, 'src/assets/backdrops', `${file}.jpg`);
+  if (existsSync(jpg)) {
+    const bytes = readFileSync(jpg);
+    return { bytes, mime: 'image/jpeg', size: jpegSize(bytes) };
+  }
+  const bytes = readFileSync(resolve(root, 'src/assets/backdrops', `${file}.webp`));
+  return { bytes, mime: 'image/webp', size: webpSize(bytes) };
+}
+
 /** 그림 안에서 돌아가는 재기와 그리기. 결과는 <pre id="out">에 JSON으로 쓴다(--dump-dom으로 읽는다). */
 const PAGE_SCRIPT = `
 const art = document.getElementById('art');
@@ -147,14 +170,13 @@ export function makeGroundSheets(root: string, outDir: string, only: readonly st
   const sheets: GroundSheet[] = [];
   for (const art of GI_SECTION.backdrops ?? []) {
     if (only.length > 0 && !only.includes(art.file)) continue;
-    const bytes = readFileSync(resolve(root, 'src/assets/backdrops', `${art.file}.jpg`));
-    const size = jpegSize(bytes);
+    const { bytes, mime, size } = backdropFile(root, art.file);
     const segments = inPicture(edges, art, size);
     const k = SHOT / Math.max(size.width, size.height);
     const [width, height] = [Math.round(size.width * k), Math.round(size.height * k)];
     const html =
       `<!DOCTYPE html><html><body style="margin:0;background:#000">` +
-      `<img id="art" style="display:none" src="data:image/jpeg;base64,${bytes.toString('base64')}">` +
+      `<img id="art" style="display:none" src="data:${mime};base64,${bytes.toString('base64')}">` +
       `<canvas id="shot" width="${width}" height="${height}" style="display:block"></canvas><pre id="out" style="display:none"></pre>` +
       `<script>const SEGMENTS = ${JSON.stringify(segments)}; const FIGMA_SCALE = ${(art.width * FIGMA_PER_M) / size.width};${PAGE_SCRIPT}</script>` +
       `</body></html>`;
@@ -197,7 +219,7 @@ export function report(name: string, measured: readonly Measured[], figmaPerImag
 export function figmaScale(root: string, name: string): number {
   const art = (GI_SECTION.backdrops ?? []).find((b) => b.file === name);
   if (!art) throw new Error(name);
-  const size = jpegSize(readFileSync(resolve(root, 'src/assets/backdrops', `${art.file}.jpg`)));
+  const { size } = backdropFile(root, art.file);
   return (art.width * FIGMA_PER_M) / size.width;
 }
 
@@ -228,7 +250,7 @@ export function makeZoomSheet(root: string, outDir: string, rect: { left: number
     return l < rect.right && l + art.width * FIGMA_PER_M > rect.left && t < rect.bottom && t + art.height * FIGMA_PER_M > rect.top;
   });
   const images = arts.map((art) => ({
-    src: `data:image/jpeg;base64,${readFileSync(resolve(root, 'src/assets/backdrops', `${art.file}.jpg`)).toString('base64')}`,
+    src: ((file) => `data:${file.mime};base64,${file.bytes.toString('base64')}`)(backdropFile(root, art.file)),
     x: (art.x * FIGMA_PER_M - rect.left) * k,
     y: (art.y * FIGMA_PER_M - rect.top) * k,
     w: art.width * FIGMA_PER_M * k,
