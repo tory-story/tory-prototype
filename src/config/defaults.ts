@@ -368,6 +368,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     keepGap: number;
     turnSeconds: number;
     armorPoints: number;
+    cooldownSeconds: number;
   };
   foeCharge: {
     sight: number;
@@ -1065,8 +1066,13 @@ export const DEFAULTS: GameConfig = {
     keepGap: 1.0, // m. 앞면과 토리의 몸통 중심 사이가 이만큼이 될 때까지 다가간다. guard.noticeRange 안이라 다가가면 예고한다
     turnSeconds: 0.6, // 토리가 등 뒤로 가면 이 시간 뒤에 돌아선다. 그 사이에 등을 치면 목도리에 막히지 않는다
     // 목도리(갑옷)의 칸. 앞에서 친 꼬리가 튕길 때마다 한 칸 깎이고 다 깎이면 깨져 어디서든 맞는다. 하데스의 갑옷 막대를 본떴다.
-    // 체력(#5는 4, #7은 3)과 더해 맨꼬리로 앞에서만 쳐도 7번과 6번 안에 쓰러진다. 쉬는 틈에 치면 그보다 적다
-    armorPoints: 3,
+    // 체력(#5와 #7 모두 3)과 더해 맨꼬리로 앞에서만 쳐도 5번에 쓰러진다. 3칸에 체력 4였을 때는 7번이 들어 작은 몬스터(2번)의 세 배가 넘었다
+    // (2026-12-15 측정. 할로우 나이트의 길 몬스터는 2~3번, 큰 몬스터도 그 두 배 안팎이다)
+    armorPoints: 2,
+    // 밀친 뒤 쉬기가 끝나고 다시 예고할 수 있을 때까지(초). 이동안 앞에서 목도리를 쳐도 밀쳐지지 않는다. 없을 때는 쉬기가 끝나자마자 앞에 선 토리에게
+    // 예고해, 목도리를 치려고 누른 꼬리(약 1초)가 끝나기 전에 예고(0.8초)가 끝나 목도리를 칠 때마다 밀쳐 났다(2026-12-15 측정, 조심스러운 봇도 세 번).
+    // 데드 셀의 방패병이 밀치기 뒤 느리게 돌아서는 틈을 본떴다
+    cooldownSeconds: 1.2,
   },
   // 돌진 몬스터(2026-12-15). 낮고 긴 도마뱀이 걸어 다니다 토리가 보이면 땅을 긁으며 예고하고 일직선으로 달려든다. 몸이 낮아 뛰어넘는다.
   // 대시하는 동안에는 지나간다. 모두 자리값이다.
@@ -1615,6 +1621,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'foeShield.keepGap': { label: '다가와 멈추는 거리 (m)', min: 0.3, max: 3, step: 0.05 },
   'foeShield.turnSeconds': { label: '뒤로 돌아서는 데 걸리는 시간 (초)', min: 0, max: 3, step: 0.05 },
   'foeShield.armorPoints': { label: '목도리 칸 (앞에서 튕기는 횟수)', min: 0, max: 10, step: 1, rebuild: true },
+  'foeShield.cooldownSeconds': { label: '쉬고 나서 다시 예고하기까지 (초)', min: 0, max: 4, step: 0.05 },
   'foeCharge.sight': { label: '토리를 알아보는 거리 (m)', min: 0.5, max: 12, step: 0.1 },
   'foeCharge.walkSpeed': { label: '걷는 빠르기 (m/s)', min: 0, max: 5, step: 0.05 },
   'foeCharge.pauseSeconds': { label: '구역 끝에서 쉬는 시간 (초)', min: 0, max: 5, step: 0.1 },

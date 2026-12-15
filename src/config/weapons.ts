@@ -161,6 +161,12 @@ export interface FlameParams {
   flameHeight: number;
   /** m. 불의 굵기(위아래). 불 그림도 이 굵기로 그린다. */
   flameThickness: number;
+  /**
+   * m. 경비 몬스터를 맞힐 때만 불의 아랫변을 이만큼 더 내린다. 불은 발에서 0.57~0.97m 높이로 뻗어, 키 0.5m인 돌진 몬스터에는 닿지 않고
+   * 키 0.6m인 뛰어들기 몬스터에는 0.03m만 닿았다(2026-12-15 측정). 그래서 불을 든 토리는 꼬리가 닿는 1m 안에서만 낮은 몬스터를 잡았다.
+   * 표창의 starReachDown과 같은 방법이다. 결투 상대, 덩굴, 나무상자는 내리지 않는다. 자리값이다.
+   */
+  flameReachDown: number;
   /** 한 번 뿜어 맞힌 피해. 꼬리로 친 한 타의 상한(duel.maxDamage)의 몇 배인지이고, 무기의 피해 배율(damage)을 또 곱한다. */
   flameStrength: number;
   /** 초. 맞은 결투 상대가 굳는 시간. 다시 경직될 수 없는 동안(staggerCooldownSeconds)에는 굳지 않는다. */
@@ -248,6 +254,7 @@ export const WEAPON_DEFAULTS: WeaponGroups = {
     flameBack: 1.13,
     flameHeight: 0.77,
     flameThickness: 0.4,
+    flameReachDown: 0.35,
     flameStrength: 0.5,
     flameFreezeSeconds: 0.6,
     burnSeconds: 2,
@@ -330,6 +337,7 @@ const FLAME_META: Record<keyof FlameParams, ParamMeta> = {
   flameBack: { label: '노즐 뒤로도 맞는 거리 (m)', min: 0, max: 1.5, step: 0.01 },
   flameHeight: { label: '불 높이 (발에서 m)', min: 0, max: 2, step: 0.01 },
   flameThickness: { label: '불 굵기 (m)', min: 0.05, max: 1.5, step: 0.01 },
+  flameReachDown: { label: '불이 몬스터를 맞히는 아래쪽 여유 (m)', min: 0, max: 0.8, step: 0.05 },
   flameStrength: { label: '불 한 번 피해 (꼬리 최대의 배)', min: 0, max: 3, step: 0.05 },
   flameFreezeSeconds: { label: '불 맞은 상대 굳는 시간 (초)', min: 0, max: 3, step: 0.05 },
   burnSeconds: { label: '불타는 시간 (초)', min: 0, max: 10, step: 0.1 },

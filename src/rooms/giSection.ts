@@ -629,7 +629,8 @@ const WEAPONS: readonly WeaponData[] = [
  * 구역은 땅 한 토막 안쪽으로 잡아 몬스터가 땅 끝에서 떨어지지 않는다. 모두 자리값이다.
  * - #4 큰 방 고리의 긴 판(LOOP_DECK): 작은 몬스터 셋을 하나씩, 돌진, 뛰어들기, 침의 차례로 놓는다. 리프트에서 건너오는 토리(왼쪽)를 본다.
  *   돌진의 구역은 판의 왼쪽 끝에서 1.4m 안쪽에서 끝나, 건너온 자리에 서 있으면 돌진이 코앞에서 멈춘다(예고와 헐떡임을 다치지 않고 본다).
- *   숨은 무기로 가는 고르는 길이라 가야 하는 길은 막지 않는다.
+ *   숨은 무기로 가는 고르는 길이라 가야 하는 길은 막지 않는다. 뛰어들기와 침의 구역은 뚜껑 밑의 한 줄(CHUTE) 왼쪽에서 끝난다. 침이 한 줄 밑에
+ *   몰려 있을 때는 침을 뛰어넘은 토리가 첫 발판(0.93m 위)에 올라서서 침 몬스터를 치지 못했다(2026-12-15 측정).
  * - #5 등이 달린 방(경비 몬스터 1): 방패 몬스터 하나. 긴 발판 위 세로 통로 입구(6002)에서 리프트 앞(6520)까지를 오가고, 토리를 보면 통로 입구에
  *   선다. 몸의 벽이 통로 왼쪽 벽과 이어져 리프트를 막으므로, 쓰러뜨려야 세로 통로로 간다(8.2). 앞은 긴 발판 끝까지 2.1m라 더 나오지 않는다.
  *   불 무기(근접 강타 무기)를 막 얻은 자리라, 불이 목도리를 뚫는 것을 익힌다.
@@ -643,7 +644,7 @@ const CHARGER = { kind: 'charger' as const, width: 0.95, height: 0.5, health: 2 
 /** 뛰어들기 몬스터. 맨꼬리 두 번에 쓰러진다. */
 const LEAPER = { kind: 'leaper' as const, width: 0.62, height: 0.6, health: 2 };
 /** 침 몬스터. 맨꼬리 한 번에 쓰러진다. */
-const SPITTER = { kind: 'spitter' as const, width: 0.5, height: 0.78, health: 1 };
+const SPITTER = { kind: 'spitter' as const, width: 0.5, height: 0.78, health: 2 };
 /** 경비 몬스터 2의 처음 자리. 뚜껑(LID)의 오른쪽이다. 뚜껑으로 들어오면 몬스터의 왼쪽(등 뒤)에 선다. */
 const GUARD_7_X = 5330;
 /** 피그마 x 둘로 적은 구역을 미터로 */
@@ -655,9 +656,9 @@ const zone = (left: number, right: number): readonly [number, number] => [m(left
  */
 const GUARDS: readonly GuardData[] = [
   // 고리의 긴 판(3940~5080). 리프트에서 건너온 토리가 설 자리를 판의 왼쪽 끝에 3.4m 남긴다
-  { id: 'scene-4-guard-1', ...at(4600, LOOP_DECK[2]), ...CHARGER, facing: -1, zone: zone(4150, 4900) },
-  { id: 'scene-4-guard-2', ...at(4800, LOOP_DECK[2]), ...LEAPER, facing: -1, zone: zone(4450, 4980) },
-  { id: 'scene-4-guard-3', ...at(5030, LOOP_DECK[2]), ...SPITTER, facing: -1, zone: zone(4880, 5078) },
+  { id: 'scene-4-guard-1', ...at(4480, LOOP_DECK[2]), ...CHARGER, facing: -1, zone: zone(4150, 4900) },
+  { id: 'scene-4-guard-2', ...at(4660, LOOP_DECK[2]), ...LEAPER, facing: -1, zone: zone(4300, CHUTE.left - 5) },
+  { id: 'scene-4-guard-3', ...at(4800, LOOP_DECK[2]), ...SPITTER, facing: -1, zone: zone(4620, CHUTE.left - 5) },
   // 위층 왼쪽 방의 지붕에 묶음 레-5에서 세웠던 작은 경비 몬스터(scene-8-guard-roof)는 밀도 규칙을 채우려고 놓은 것이라
   // 새 계획 3.2와 10절 1단계에서 뺐다(known-issues 119번)
   {
@@ -665,7 +666,7 @@ const GUARDS: readonly GuardData[] = [
     ...at(6002 + (SHIELD.width * FIGMA_PER_M) / 2, LONG_PLATFORM.top),
     ...SHIELD,
     blockHeight: m(LONG_PLATFORM.top + 473),
-    health: 4,
+    health: 3,
     facing: -1,
     zone: zone(6002, 6520),
     scene: 5,

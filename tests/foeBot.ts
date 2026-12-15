@@ -9,7 +9,7 @@ import type { Simulation } from '../src/sim/simulation';
  * - 날아오는 침과 달려오는 돌진: 가까워지면 뛰어넘는다.
  * - 뛰어들기의 예고: 몬스터에게서 멀어지는 쪽으로 걷는다(내린 뒤에 친다).
  * - 방패의 밀치기 예고: 밀치기가 닿지 않는 거리까지 물러난다.
- * - 그 밖에는 가장 가까운 몬스터에게 걸어가 0.25초마다 공격을 누른다. 방패의 목도리는 앞에서 쳐서 깎는다.
+ * - 그 밖에는 가장 가까운 몬스터에게 걸어가, 등지고 있으면 돌아선 뒤 0.25초마다 공격을 누른다. 방패의 목도리는 앞에서 쳐서 깎는다.
  */
 export interface BotResult {
   /** 다 쓰러뜨리기까지(초). 못 쓰러뜨렸으면 Infinity */
@@ -19,6 +19,8 @@ export interface BotResult {
   /** 맞힌 타와 튕긴 타 */
   hits: number;
   blocks: number;
+  /** 공격을 누른 횟수 */
+  presses: number;
 }
 
 export interface BotOptions {
@@ -35,14 +37,47 @@ export interface BotOptions {
   onStep?: (sim: Simulation) => void;
   /** 거짓이면 예고를 보지 않고 다가가 공격만 연타한다(견줄 때) */
   dodge?: boolean;
+  /** 공격을 누르는 간격(초). 사람은 0.25초보다 띄엄띄엄 누른다 */
+  attackEvery?: number;
+  /** 누르는 간격이 흔들리는 폭(초). 간격에 0~jitter를 더한다 */
+  jitter?: number;
+  /** 예고 하나를 놓치고 대응하지 않을 확률(0~1). 놓친 예고는 그 공격이 끝날 때까지 보지 못한다 */
+  miss?: number;
+  /** 뛰는 때가 흔들리는 폭. 날아오는 침과 달려오는 돌진을 뛰어넘는 거리에 (1 - timing)~(1 + timing)을 곱한다 */
+  timing?: number;
+  /** 놓침과 흔들림의 난수 씨앗 */
+  seed?: number;
 }
 
-const ATTACK_EVERY = Math.round(0.25 / FIXED_DT);
+/** 같은 씨앗이면 같은 수열을 내는 난수(mulberry32) */
+function random(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 export function clearGroup(sim: Simulation, ids: readonly string[], options: BotOptions = {}): BotResult {
   const { seconds = 60, reaction = 0.25, fallY = Infinity, ground = [-Infinity, Infinity], onHurt, onStep, dodge = true } = options;
+  const { attackEvery = 0.25, jitter = 0, miss = 0, timing = 0, seed = 1 } = options;
+  const roll = random(seed);
   const input = createInputState();
-  const result: BotResult = { seconds: Infinity, hurts: 0, hits: 0, blocks: 0 };
+  const result: BotResult = { seconds: Infinity, hurts: 0, hits: 0, blocks: 0, presses: 0 };
+  /** 공격 하나(예고에서 쉬기까지)마다 정한 것: 놓쳤는지와 뛰는 거리의 배율. 침은 침마다, 몬스터는 예고를 시작할 때마다 새로 정한다 */
+  const seen = new Map<object, { missed: boolean; scale: number; phase?: string }>();
+  const notice = (threat: object, phase?: string): { missed: boolean; scale: number } => {
+    let entry = seen.get(threat);
+    if (!entry || (phase !== undefined && entry.phase !== phase && phase === 'windup')) {
+      entry = { missed: roll() < miss, scale: 1 + (roll() * 2 - 1) * timing, phase };
+      seen.set(threat, entry);
+    }
+    if (phase !== undefined) entry.phase = phase;
+    return entry;
+  };
   let attackWait = 0;
   let jumpHold = 0;
   for (let i = 0; i < Math.round(seconds / FIXED_DT); i += 1) {
@@ -66,20 +101,32 @@ export function clearGroup(sim: Simulation, ids: readonly string[], options: Bot
     };
     const dx = (guard: Guard): number => guard.x - at.x;
     // 1. 날아오는 침
-    const spit = dodge && sim.guards.spits.find((one) => (at.x - one.x) * one.direction > 0 && Math.abs(at.x - one.x) < 1.5);
+    for (const guard of alive) if (guard.phase === 'windup' || guard.phase === 'attack') notice(guard, guard.phase);
+    const known = (guard: Guard): boolean => !(seen.get(guard)?.missed ?? false);
+    const scale = (guard: Guard): number => seen.get(guard)?.scale ?? 1;
+    const spit =
+      dodge &&
+      sim.guards.spits.find((one) => {
+        const { missed, scale: far } = notice(one);
+        return !missed && (at.x - one.x) * one.direction > 0 && Math.abs(at.x - one.x) < 1.5 * far;
+      });
     if (spit) jump();
     // 2. 달려오는 돌진
-    const charge = dodge && alive.find((guard) => guard.kind === 'charger' && guard.phase === 'attack' && dx(guard) * guard.facing < 0 && Math.abs(dx(guard)) < 2.1);
+    const charge =
+      dodge &&
+      alive.find((guard) => guard.kind === 'charger' && guard.phase === 'attack' && known(guard) && dx(guard) * guard.facing < 0 && Math.abs(dx(guard)) < 2.1 * scale(guard));
     if (charge) jump();
     // 3. 뛰어들기의 예고를 보면 멀어진다
     const leap = dodge && alive.find(
-      (guard) => guard.kind === 'leaper' && ((guard.phase === 'windup' && guard.elapsed >= reaction) || guard.phase === 'attack') && Math.abs(dx(guard)) < 4.5,
+      (guard) =>
+        guard.kind === 'leaper' && known(guard) && ((guard.phase === 'windup' && guard.elapsed >= reaction) || guard.phase === 'attack') && Math.abs(dx(guard)) < 4.5,
     );
     // 4. 방패와 제자리의 밀치기 예고를 보면 물러난다
     const shove = dodge && alive.find(
       (guard) =>
         (guard.kind === 'shield' || guard.kind === 'post') &&
         guard.phase === 'windup' &&
+        known(guard) &&
         guard.elapsed >= reaction &&
         (at.x - guard.front) * guard.facing < DEFAULTS.guard.shoveReach + 0.35,
     );
@@ -93,14 +140,16 @@ export function clearGroup(sim: Simulation, ids: readonly string[], options: Bot
       // 가장 가까운 몬스터. 돌진이 예고하는 동안에는 그 자리에서 기다렸다가 뛰어넘는다
       const target = alive.reduce((best, guard) => (Math.abs(dx(guard)) < Math.abs(dx(best)) ? guard : best));
       const reach = target.data.width / 2 + 0.8;
-      const waiting = dodge && alive.some((guard) => guard.kind === 'charger' && guard.phase === 'windup' && Math.abs(dx(guard)) > reach);
+      const waiting = dodge && alive.some((guard) => guard.kind === 'charger' && guard.phase === 'windup' && known(guard) && Math.abs(dx(guard)) > reach);
       // 몸이 겹치면 꼬리가 닿지 않으니 한 걸음 떨어진다
       const away = dx(target) > 0 ? -1 : 1;
       if (Math.abs(dx(target)) < target.data.width / 2 + 0.15) input.moveX = edge(away) ? -away : away;
       else if (Math.abs(dx(target)) > reach && !waiting) input.moveX = -away;
+      else if (Math.abs(dx(target)) <= reach + 0.15 && sim.tori.facing !== Math.sign(dx(target))) input.moveX = -away;
       else if (Math.abs(dx(target)) <= reach + 0.15 && attackWait === 0) {
         input.pressed.attack = true;
-        attackWait = ATTACK_EVERY;
+        result.presses += 1;
+        attackWait = Math.round((attackEvery + roll() * jitter) / FIXED_DT);
       }
     }
     sim.step(input);

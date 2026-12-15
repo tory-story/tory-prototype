@@ -233,6 +233,64 @@ describe('길의 경비 몬스터(2026-12-15 다시 짬)', () => {
       }
     });
 
+  /** 몬스터 하나만 세운 방. 토리는 그 무리의 들어서는 자리에 선다 */
+  const soloRun = (id: string, weapon: WeaponId | null, profile: Parameters<typeof clearGroup>[2] = {}) => {
+    const group = GROUPS.find(({ ids }) => ids.includes(id)) ?? GROUPS[0];
+    const sim = new Simulation(cloneConfig(DEFAULTS), NO_HAZARDS, 'B', { ...only(id), weapon, weaponsHeld: weapon ? [weapon] : [] });
+    sim.enterRoom(NO_HAZARDS, group.at);
+    return clearGroup(sim, [id], { ground: group.ground, seconds: 30, ...profile });
+  };
+  const KINDS = [
+    { id: 'scene-4-guard-1', big: false },
+    { id: 'scene-4-guard-2', big: false },
+    { id: 'scene-4-guard-3', big: false },
+    { id: 'scene-5-guard', big: true },
+  ];
+
+  it('몬스터 사이의 밸런스: 작은 몬스터는 어느 무기로든 2타에 5초 안, 방패는 5타 안에 6초 안에 쓰러지고, 예고를 보고 피하면 작은 몬스터에는 한 번, 방패에는 두 번 넘게 다치지 않는다(2026-12-15)', () => {
+    // 할로우 나이트의 길 몬스터는 역할(돌진, 원거리)과 상관없이 처음 못으로 2~3번에 쓰러진다. 큰 몬스터도 그 두 배 안팎이다
+    for (const { id, big } of KINDS)
+      for (const weapon of [null, 'hidden', 'heavy', 'cutter'] as const) {
+        const result = soloRun(id, weapon);
+        const strikes = result.hits + result.blocks;
+        expect({ id, weapon, seconds: result.seconds <= (big ? 6 : 5), strikes: strikes <= (big ? 5 : 2), hurts: result.hurts <= (big ? 2 : 1) }).toEqual({
+          id,
+          weapon,
+          seconds: true,
+          strikes: true,
+          hurts: true,
+        });
+      }
+  });
+
+  it('사람처럼 늦게 반응하고 예고를 넷에 하나 놓치는 입력도 몬스터 하나에 두 번 넘게 다치지 않고 10초 안에 끝낸다', () => {
+    const human = { reaction: 0.45, attackEvery: 0.35, jitter: 0.25, miss: 0.25, timing: 0.45 };
+    for (const { id } of KINDS)
+      for (const weapon of [null, 'heavy'] as const)
+        for (const seed of [1, 2, 3]) {
+          const result = soloRun(id, weapon, { ...human, seed });
+          expect({ id, weapon, seed, done: result.seconds <= 10, hurts: result.hurts <= 2 }).toEqual({ id, weapon, seed, done: true, hurts: true });
+        }
+  });
+
+  it('불(근접 강타 무기)은 키 0.5m인 돌진 몬스터도 불이 닿는 거리(꼬리 밖 1.6m)에서 맞힌다(weaponHeavy.flameReachDown)', () => {
+    for (const id of ['scene-4-guard-1', 'scene-4-guard-2', 'scene-4-guard-3']) {
+      const data = guardData(id);
+      const config = cloneConfig(DEFAULTS);
+      for (const values of [config.foeCharge, config.foeLeap, config.foeSpit]) Object.assign(values, { sight: 0, walkSpeed: 0 });
+      const sim = new Simulation(config, NO_HAZARDS, 'B', { ...only(id), weapon: 'heavy', weaponsHeld: ['heavy'] });
+      sim.enterRoom(NO_HAZARDS, { x: frontOf(data) + data.facing * 1.6, y: data.y - 0.5 });
+      hold(sim, 30, () => undefined);
+      hold(sim, 1, (input) => (input.moveX = -data.facing));
+      let hit = false;
+      hold(sim, Math.round(1.4 / FIXED_DT), (input, i) => {
+        input.pressed.attack = i === 0;
+        if (sim.drainEvents().includes('guard-hit')) hit = true;
+      });
+      expect({ id, hit }).toEqual({ id, hit: true });
+    }
+  });
+
   it('예고를 보지 않고 다가가 공격만 연타하면, 예고를 보고 피할 때보다 많이 다친다', () => {
     let careful = 0;
     let careless = 0;

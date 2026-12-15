@@ -651,7 +651,11 @@ export class Simulation {
       tori.knockback(facing, config.guard.blockPush, 0);
       this.controller.recoil?.();
     };
-    this.room.guards.strike(touches, swinging, power, this.state, config, guardMark, tori.weapon, tori.position);
+    // 경비 몬스터는 불의 아랫변을 더 내려 맞힌다(weaponHeavy.flameReachDown, 키 0.5m인 돌진 몬스터도 불이 닿는 거리에서 잡게)
+    const lowFlame = flame && { ...flame, bottom: flame.bottom + config.weaponHeavy.flameReachDown };
+    const touchesGuard = (box: Box): boolean =>
+      bite ? boxesOverlap(bite, box) : (lowFlame !== null && boxesOverlap(lowFlame, box)) || this.strikes.touches(tori, config, box, lashing);
+    this.room.guards.strike(touchesGuard, swinging, power, this.state, config, guardMark, tori.weapon, tori.position);
     this.strikeScarecrows(touches, swinging, mark);
     this.room.breakables.tick();
     // 가시덤불은 불이 닿아야 타고, 꼬리나 다른 무기로 치면 튕긴다(PLAN 2.10)

@@ -279,7 +279,11 @@ export class Guard {
         if (this.turning <= 0 && gap > values.keepGap) this.walk(this.x + this.facing * (gap - values.keepGap), values.chaseSpeed, at.x);
       } else this.wander(values.walkSpeed, values.pauseSeconds, at.x);
     }
-    const hit = this.shoveCycle(tori, config, emit, mercy, () => !tori.downed && this.turning <= 0 && this.ahead(at, config.guard.noticeRange));
+    const resting = this.phase === 'recover';
+    const ready = (): boolean => !tori.downed && this.cooldown <= 0 && this.turning <= 0 && this.ahead(at, config.guard.noticeRange);
+    const hit = this.shoveCycle(tori, config, emit, mercy, ready);
+    // 쉬기가 끝나도 foeShield.cooldownSeconds 동안은 예고하지 않는다(목도리를 칠 틈)
+    if (resting && this.phase === 'idle') this.cooldown = values.cooldownSeconds;
     this.moveWall();
     return hit;
   }
