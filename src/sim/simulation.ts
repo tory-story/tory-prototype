@@ -34,6 +34,7 @@ import { Hints } from './hints';
 import type { HintContext, HintMark } from './hints';
 import type { Keys, KeyEvent } from './keys';
 import type { Lifts } from './lifts';
+import { isBigGuard } from './guards';
 import type { Guards, GuardEvent } from './guards';
 import type { Breakables, BreakableEvent } from './breakables';
 import { MoveCues } from './moveCues';
@@ -569,7 +570,7 @@ export class Simulation {
       tori.knockback(facing, config.guard.blockPush, 0);
       this.controller.recoil?.();
     };
-    this.room.guards.strike(touches, swinging, power, this.state, config, guardMark, tori.weapon);
+    this.room.guards.strike(touches, swinging, power, this.state, config, guardMark, tori.weapon, tori.position);
     this.room.breakables.tick();
     // 가시덤불은 불이 닿아야 타고, 꼬리나 다른 무기로 치면 튕긴다(PLAN 2.10)
     const burns = (box: Box): boolean => flame !== null && boxesOverlap(flame, box);
@@ -945,7 +946,7 @@ export class Simulation {
   private chargeGauge(): void {
     const { tailGauge, tail } = this.config;
     let amount = 0;
-    for (const guard of this.room.guards.takeHits()) amount += guard.armor === false ? tailGauge.smallGuard : tailGauge.bigGuard;
+    for (const guard of this.room.guards.takeHits()) amount += isBigGuard(guard) ? tailGauge.bigGuard : tailGauge.smallGuard;
     for (const duel of this.room.duels) amount += duel.takeHits() * (duel.data.finale ? tailGauge.boss : tailGauge.firstFight);
     amount += this.room.breakables.takeBroken() * tailGauge.crate;
     // 다 차면 넘친 양은 버리고 빈 게이지에서 다시 시작한다(PLAN 6.2의 "게이지는 빈다")

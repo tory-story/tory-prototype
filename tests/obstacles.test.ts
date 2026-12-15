@@ -153,34 +153,37 @@ describe('#7의 덩굴 덫(10절 8단계에서 정리의 표시인 계단 둘째
   });
 
   it('몬스터와 싸우거나 몬스터에게 대시해 부딪는 동안에는 덫에 걸리지 않는다', () => {
-    const rush = Run.on(GI_SECTION, { x: front + 2.5, y: floor });
+    // 방패 몬스터만 보려고 그 앞의 돌진 몬스터는 쓰러뜨린 것으로 둔다
+    const solo: Partial<GameState> = { ...AFTER_CUT, guardsDown: ['scene-7-guard-2'] };
+    const rush = Run.on(GI_SECTION, { x: front + 2.5, y: floor }, solo);
     rush.wait(0.3);
     rush.input.moveX = -1;
     rush.input.pressed.dash = true;
     rush.wait(1.5);
     expect(rush.events).not.toContain('trap-caught');
 
-    const run = Run.on(GI_SECTION, { x: front + 2, y: floor });
-    let closest = Infinity;
-    // 경비 몬스터는 방어구를 둘러(guard.armor) 예고를 끌어내 피하고, 밀친 뒤 쉬는 틈에 다가가 친다
+    const run = Run.on(GI_SECTION, { x: front + 2, y: floor }, solo);
+    let leftmost = Infinity;
+    // 방패 몬스터는 목도리로 앞을 막아(guard.armor) 예고를 끌어내 피하고, 밀친 뒤 쉬는 틈에 다가가 친다. 몬스터는 움직이므로 지금 자리로 잰다
     const { noticeRange, shoveReach } = DEFAULTS.guard;
     for (let i = 0; i < Math.round(40 / FIXED_DT); i += 1) {
-      const distance = run.x - front;
+      const live = run.sim.guards.list.find(({ data }) => data.id === guard.id);
+      const distance = run.x - ((live?.x ?? guard.x) + guard.width / 2);
       const near = distance <= 0.75;
-      const phase = run.sim.guards.list.find(({ data }) => data.id === guard.id)?.phase;
+      const phase = live?.phase;
       if (phase === 'recover') run.input.moveX = near ? 0 : -1;
       else if (phase === 'windup') run.input.moveX = distance < shoveReach + 0.3 ? 1 : 0;
       else run.input.moveX = distance > noticeRange - 0.2 ? -1 : 0;
       run.input.pressed.attack = phase === 'recover' && near && i % 15 === 0;
       run.step();
-      closest = Math.min(closest, run.x - front);
+      leftmost = Math.min(leftmost, run.x);
       if (run.sim.state.guardsDown.includes(guard.id)) break;
     }
     expect(run.sim.state.guardsDown).toContain(guard.id);
     expect(run.events).not.toContain('trap-caught');
     // 줄기는 몬스터의 등 뒤, 뚜껑 너머의 턱 위에 있다
     expect(guard.x - guard.width / 2 - right).toBeGreaterThan(1.3);
-    expect(front + closest).toBeGreaterThan(right);
+    expect(leftmost).toBeGreaterThan(right);
   });
 
   it('걸리면 정한 시간(hazard.trapSeconds) 동안 묶였다가 풀리고, 꼬리는 그대로다', () => {

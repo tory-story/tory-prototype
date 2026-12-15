@@ -283,23 +283,39 @@ export interface WeaponData {
  * 몸 앞뒤로 높이 blockHeight의 벽이 서서 대시와 대시 점프로도 지나가지 못한다. 꼬리로 쳐서 체력을 다 깎으면 쓰러지고 벽이 사라진다.
  * 쓰러뜨린 것은 상태의 guardsDown(timeline)에 id로 적힌다. 행동의 값은 config의 guard에 있고, 여기 값은 모두 자리값이다.
  */
+/**
+ * 경비 몬스터의 종류(sim/guards.ts). 종류마다 하는 일이 하나다(2026-12-15). 없으면 제자리(post)다.
+ * post는 서서 밀쳐 내고, charger는 일직선으로 달려들고, leaper는 토리가 선 자리로 뛰어들고, spitter는 멀리서 침을 뱉고,
+ * shield는 펼친 목도리로 앞을 막고 밀쳐 낸다.
+ */
+export type GuardKind = 'post' | 'charger' | 'leaper' | 'spitter' | 'shield';
+
 export interface GuardData {
   id: string;
-  /** 몸의 가운데 x와 발밑(땅 윗면)의 y */
+  kind?: GuardKind;
+  /** 처음 선 몸의 가운데 x와 발밑(땅 윗면)의 y */
   x: number;
   y: number;
-  /** 몸의 폭과 키(m). 몸의 폭이 길을 막는 폭이다. */
+  /** 몸의 폭과 키(m). 꼬리가 닿는 네모다. 제자리와 방패는 몸의 폭이 길을 막는 폭이다. */
   width: number;
   height: number;
-  /** 발밑에서 위로 막는 높이(m). 그 자리의 가장 높은 발판에서 대시 점프로 뛰어도 넘지 못하는 값이다. */
-  blockHeight: number;
+  /**
+   * 발밑에서 위로 막는 높이(m). 길을 막는 몬스터(제자리, 방패)만 적는다. 그 자리의 가장 높은 발판에서 대시 점프로 뛰어도 넘지 못하는 값이다.
+   * 없으면 몸의 키만큼 막는다. 작은 몬스터(돌진, 뛰어들기, 침)는 막지 않는다.
+   */
+  blockHeight?: number;
   /** 체력. 맨꼬리의 한 번이 1이고, 무기를 달면 무기의 피해 배율만큼 깎인다(config/weapons.ts). */
   health: number;
-  /** 보는 쪽. 토리가 오는 쪽이다. */
+  /** 처음 보는 쪽. 토리가 오는 쪽이다. 움직이는 몬스터는 걷는 쪽과 토리 쪽으로 돈다. */
   facing: 1 | -1;
-  /** 밀치기에 맞으면 돌아갈 장면 번호(config의 guard.sendBack). 없으면 밀려나기만 한다. */
+  /**
+   * 오가는 구역(m). 몸의 양 끝이 이 x 범위 밖으로 나가지 않는다. 땅 한 토막의 왼쪽 끝과 오른쪽 끝 안쪽으로 잡는다.
+   * 없으면 제자리에서 움직이지 않는다.
+   */
+  zone?: readonly [number, number];
+  /** 공격에 맞으면 돌아갈 장면 번호(config의 guard.sendBack). 없으면 밀려나기만 한다. */
   scene?: number;
-  /** false면 설정(guard.armor)이 켜져 있어도 방어구를 두르지 않아 언제든 꼬리가 들어간다. #4의 작은 경비 몬스터가 그렇다. */
+  /** false면 설정(guard.armor)이 켜져 있어도 방어구를 두르지 않아 언제든 꼬리가 들어간다. #1의 작은 경비 몬스터가 그렇다. */
   armor?: boolean;
 }
 

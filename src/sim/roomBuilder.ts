@@ -104,7 +104,7 @@ export class Room {
       });
     this.keys = new Keys(physics, data.keys ?? [], data.keyDoors ?? [], emit);
     this.lifts = new Lifts(physics, data.lifts ?? [], this.duels);
-    this.guards = new Guards(physics, data.guards ?? [], state, emit);
+    this.guards = new Guards(physics, data.guards ?? [], state, emit, config.foeShield.armorPoints);
     this.hazards = new Hazards(data, config, state.rewinds, emit);
     this.breakables = new Breakables(physics, data, state, emit);
     this.applyMaterials(config);

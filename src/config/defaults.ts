@@ -314,6 +314,66 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     blockStrength: number;
     sendBack: boolean;
     healOnReturn: boolean;
+    mercySeconds: number;
+    recoilDistance: number;
+    recoilSeconds: number;
+    staggerSeconds: number;
+  };
+  foeShield: {
+    sight: number;
+    walkSpeed: number;
+    chaseSpeed: number;
+    pauseSeconds: number;
+    keepGap: number;
+    turnSeconds: number;
+    armorPoints: number;
+  };
+  foeCharge: {
+    sight: number;
+    walkSpeed: number;
+    pauseSeconds: number;
+    chargeRange: number;
+    minRange: number;
+    windupSeconds: number;
+    chargeSpeed: number;
+    chargeDistance: number;
+    recoverSeconds: number;
+    cooldownSeconds: number;
+    push: number;
+    lift: number;
+  };
+  foeLeap: {
+    sight: number;
+    walkSpeed: number;
+    pauseSeconds: number;
+    nearDistance: number;
+    farDistance: number;
+    windupSeconds: number;
+    airSeconds: number;
+    leapHeight: number;
+    maxLeap: number;
+    hurtFrom: number;
+    recoverSeconds: number;
+    cooldownSeconds: number;
+    push: number;
+    lift: number;
+  };
+  foeSpit: {
+    sight: number;
+    walkSpeed: number;
+    backSpeed: number;
+    pauseSeconds: number;
+    nearDistance: number;
+    farDistance: number;
+    windupSeconds: number;
+    spitSpeed: number;
+    spitRange: number;
+    spitHeight: number;
+    spitRadius: number;
+    recoverSeconds: number;
+    cooldownSeconds: number;
+    push: number;
+    lift: number;
   };
   launcher: {
     intervalSeconds: number;
@@ -879,6 +939,79 @@ export const DEFAULTS: GameConfig = {
     // 예고를 보고 물러났다가 쉬는 틈에 치면 1은 6.3~8.7초, 2는 3.7~4.1초라, 맞으면서 치는 쪽이 느리고 비싸다(83번).
     sendBack: false,
     healOnReturn: false, // 켜면 입구로 돌아갈 때 몬스터의 체력도 다시 꽉 찬다. 끄면 깎인 채 남는다
+    // 토리가 몬스터의 공격에 맞은 뒤 다시 맞을 수 있을 때까지(초). 여럿이 한꺼번에 쳐도 한 번만 다친다(할로우 나이트의 맞은 뒤 무적 시간)
+    mercySeconds: 0.8,
+    // 작은 몬스터(돌진, 뛰어들기, 침)는 맞으면 이만큼(m) 이 시간(초) 동안 뒤로 밀리고, 예고하던 중이면 예고가 끊겨 staggerSeconds 동안 쉰다.
+    // 먼저 치면 공격이 나가지 않는다. 할로우 나이트의 작은 적이 손톱에 맞아 뒤로 밀리는 것을 본떴다
+    recoilDistance: 0.35,
+    recoilSeconds: 0.12,
+    staggerSeconds: 0.35,
+  },
+  // 방패 몬스터(2026-12-15, #5의 경비 몬스터 1과 #7의 경비 몬스터 2). 큰 목도리도마뱀이 펼친 목도리로 앞을 막는다. 밀치기의 예고, 닿는 거리,
+  // 쉬는 시간은 guard의 값을 쓴다. 자리, 몸의 크기, 체력, 오가는 구역은 방 데이터(rooms.ts의 guards)에 있다. 모두 자리값이다.
+  foeShield: {
+    sight: 5, // m. 몸 가운데에서 이 안에 토리가 같은 높이로 오면 돌아서서 다가간다
+    walkSpeed: 0.6, // m/s. 토리를 보지 못하는 동안 구역을 오가는 빠르기
+    chaseSpeed: 1.0, // m/s. 토리에게 다가가는 빠르기. 토리가 걷는 빠르기보다 느려 물러나면 떨어진다
+    pauseSeconds: 1.2, // 구역 끝에서 멈춰 서 있다가 돌아서는 시간
+    keepGap: 1.0, // m. 앞면과 토리의 몸통 중심 사이가 이만큼이 될 때까지 다가간다. guard.noticeRange 안이라 다가가면 예고한다
+    turnSeconds: 0.6, // 토리가 등 뒤로 가면 이 시간 뒤에 돌아선다. 그 사이에 등을 치면 목도리에 막히지 않는다
+    // 목도리(갑옷)의 칸. 앞에서 친 꼬리가 튕길 때마다 한 칸 깎이고 다 깎이면 깨져 어디서든 맞는다. 하데스의 갑옷 막대를 본떴다.
+    // 체력(#5는 4, #7은 3)과 더해 맨꼬리로 앞에서만 쳐도 7번과 6번 안에 쓰러진다. 쉬는 틈에 치면 그보다 적다
+    armorPoints: 3,
+  },
+  // 돌진 몬스터(2026-12-15). 낮고 긴 도마뱀이 걸어 다니다 토리가 보이면 땅을 긁으며 예고하고 일직선으로 달려든다. 몸이 낮아 뛰어넘는다.
+  // 대시하는 동안에는 지나간다. 모두 자리값이다.
+  foeCharge: {
+    sight: 5.5, // m. 이 안에 토리가 같은 높이로 오면 돌아서서 다가간다
+    walkSpeed: 0.9, // m/s. 걸어 다니는 빠르기
+    pauseSeconds: 0.8, // 구역 끝에서 멈춰 서 있는 시간
+    chargeRange: 4, // m. 몸 가운데와 토리 사이가 이 안이면 예고한다
+    minRange: 1.5, // m. 토리가 이보다 가까우면 예고하지 않고 돌아서서 걸어 물러난다(등을 보인다)
+    windupSeconds: 0.55, // 땅을 긁는 예고. 주황으로 깜빡인다
+    chargeSpeed: 7, // m/s. 달려드는 빠르기
+    chargeDistance: 4.5, // m. 한 번에 달려드는 거리. 구역 끝에 닿으면 거기서 멈춘다
+    recoverSeconds: 1.0, // 달려든 뒤 멈춰 헐떡이는 시간. 이때 친다
+    cooldownSeconds: 0.6, // 헐떡인 뒤 다시 예고할 수 있을 때까지
+    push: 3, // m/s. 부딪힌 토리가 밀려나는 가로 속도
+    lift: 2, // m/s. 부딪힌 토리가 튀어 오르는 속도
+  },
+  // 뛰어들기 몬스터(2026-12-15). 뒷다리가 큰 도마뱀이 거리를 재다가 웅크려 예고하고, 예고가 끝날 때 토리가 선 자리로 뛰어든다.
+  // 예고를 보고 비켜서면 빈 땅에 내려 잠깐 굳는다. 모두 자리값이다.
+  foeLeap: {
+    sight: 5.5, // m
+    walkSpeed: 1.1, // m/s. 걷고 거리를 재는 빠르기
+    pauseSeconds: 0.8,
+    nearDistance: 1.6, // m. 토리가 이보다 가까우면 물러서며 거리를 잰다
+    farDistance: 3.4, // m. 이보다 멀면 다가간다. 그 사이에서 예고한다
+    windupSeconds: 0.6, // 웅크리는 예고. 주황으로 깜빡인다
+    airSeconds: 0.6, // 뛰어 내리기까지
+    leapHeight: 1.2, // m. 뛰는 높이
+    maxLeap: 3.6, // m. 한 번에 뛰는 가장 먼 거리
+    hurtFrom: 0.4, // 뛴 시간 가운데 이 비율이 지난 뒤(내려오는 동안)에만 몸에 닿으면 다친다
+    recoverSeconds: 0.9, // 내린 뒤 굳어 있는 시간. 이때 친다
+    cooldownSeconds: 0.8,
+    push: 2.5,
+    lift: 2,
+  },
+  // 침 몬스터(2026-12-15). 목주머니가 달린 작은 도마뱀(아놀도마뱀)이 다가가면 뒷걸음질하고, 멀리서 목주머니를 부풀려 예고한 뒤
+  // 낮게 침을 뱉는다. 침은 뛰어넘거나 꼬리로 쳐서 터뜨린다. 체력이 1이라 닿기만 하면 쓰러진다. 모두 자리값이다.
+  foeSpit: {
+    sight: 6, // m
+    walkSpeed: 0.8, // m/s. 걷는 빠르기
+    backSpeed: 1.4, // m/s. 뒷걸음질하는 빠르기. 토리가 걷는 빠르기보다 느려 따라잡힌다
+    pauseSeconds: 0.8,
+    nearDistance: 2.8, // m. 토리가 이보다 가까우면 뒷걸음질한다. 구역 끝에 몰리면 그 자리에서 뱉는다
+    farDistance: 5.5, // m. 이보다 멀면 다가간다
+    windupSeconds: 0.65, // 목주머니를 부풀리는 예고. 주황으로 깜빡인다
+    spitSpeed: 5, // m/s. 침이 날아가는 빠르기
+    spitRange: 6.5, // m. 침이 날아가다 사라지는 거리
+    spitHeight: 0.35, // m. 땅에서 침의 가운데까지. 토리의 몸통 높이라 서 있으면 맞고 뛰면 넘는다
+    spitRadius: 0.13, // m. 침의 반지름(맞는 범위)
+    recoverSeconds: 0.5, // 뱉은 뒤 서 있는 시간
+    cooldownSeconds: 1.6, // 다음 침까지
+    push: 2,
+    lift: 1.5,
   },
   // 저절로 덩굴을 쏘는 장치(PLAN 2.3, 10절 묶음 너). 장치마다의 자리, 쏘는 쪽, 날아가는 거리는 방 데이터(rooms.ts의 launchers)에 있다.
   // 덩굴은 보스의 덩굴(bossVine)과 같은 코드로 날아가고, 길에는 체력이 없어 맞으면 묶이기만 한다(PLAN 2.3). 모두 자리값이다.
@@ -1353,6 +1486,58 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'guard.blockStrength': { label: '꼬리 튕길 때 멈춤 세기', min: 0, max: 3, step: 0.05 },
   'guard.sendBack': { label: '밀치기에 맞으면 입구로' },
   'guard.healOnReturn': { label: '입구로 가면 몬스터 체력 회복' },
+  'guard.mercySeconds': { label: '맞은 뒤 다시 맞지 않는 시간 (초)', min: 0, max: 3, step: 0.05 },
+  'guard.recoilDistance': { label: '작은 몬스터가 맞고 밀리는 거리 (m)', min: 0, max: 2, step: 0.05 },
+  'guard.recoilSeconds': { label: '작은 몬스터가 밀리는 시간 (초)', min: 0.02, max: 1, step: 0.01 },
+  'guard.staggerSeconds': { label: '작은 몬스터 예고 끊김 쉬는 시간 (초)', min: 0, max: 2, step: 0.05 },
+  'foeShield.sight': { label: '토리를 알아보는 거리 (m)', min: 0.5, max: 12, step: 0.1 },
+  'foeShield.walkSpeed': { label: '오가는 빠르기 (m/s)', min: 0, max: 5, step: 0.05 },
+  'foeShield.chaseSpeed': { label: '다가오는 빠르기 (m/s)', min: 0, max: 5, step: 0.05 },
+  'foeShield.pauseSeconds': { label: '구역 끝에서 쉬는 시간 (초)', min: 0, max: 5, step: 0.1 },
+  'foeShield.keepGap': { label: '다가와 멈추는 거리 (m)', min: 0.3, max: 3, step: 0.05 },
+  'foeShield.turnSeconds': { label: '뒤로 돌아서는 데 걸리는 시간 (초)', min: 0, max: 3, step: 0.05 },
+  'foeShield.armorPoints': { label: '목도리 칸 (앞에서 튕기는 횟수)', min: 0, max: 10, step: 1, rebuild: true },
+  'foeCharge.sight': { label: '토리를 알아보는 거리 (m)', min: 0.5, max: 12, step: 0.1 },
+  'foeCharge.walkSpeed': { label: '걷는 빠르기 (m/s)', min: 0, max: 5, step: 0.05 },
+  'foeCharge.pauseSeconds': { label: '구역 끝에서 쉬는 시간 (초)', min: 0, max: 5, step: 0.1 },
+  'foeCharge.chargeRange': { label: '돌진 예고 시작 거리 (m)', min: 0.5, max: 10, step: 0.1 },
+  'foeCharge.minRange': { label: '이보다 가까우면 물러남 (m)', min: 0, max: 5, step: 0.1 },
+  'foeCharge.windupSeconds': { label: '돌진 예고 시간 (초)', min: 0.1, max: 3, step: 0.05 },
+  'foeCharge.chargeSpeed': { label: '돌진 빠르기 (m/s)', min: 1, max: 20, step: 0.5 },
+  'foeCharge.chargeDistance': { label: '한 번에 돌진하는 거리 (m)', min: 0.5, max: 12, step: 0.1 },
+  'foeCharge.recoverSeconds': { label: '돌진 뒤 헐떡이는 시간 (초)', min: 0, max: 4, step: 0.05 },
+  'foeCharge.cooldownSeconds': { label: '다음 돌진까지 (초)', min: 0, max: 5, step: 0.05 },
+  'foeCharge.push': { label: '부딪혀 밀려나는 속도 (m/s)', min: 0, max: 15, step: 0.5 },
+  'foeCharge.lift': { label: '부딪혀 튀는 속도 (m/s)', min: 0, max: 10, step: 0.5 },
+  'foeLeap.sight': { label: '토리를 알아보는 거리 (m)', min: 0.5, max: 12, step: 0.1 },
+  'foeLeap.walkSpeed': { label: '걷는 빠르기 (m/s)', min: 0, max: 5, step: 0.05 },
+  'foeLeap.pauseSeconds': { label: '구역 끝에서 쉬는 시간 (초)', min: 0, max: 5, step: 0.1 },
+  'foeLeap.nearDistance': { label: '이보다 가까우면 물러섬 (m)', min: 0, max: 6, step: 0.1 },
+  'foeLeap.farDistance': { label: '이보다 멀면 다가옴 (m)', min: 0.5, max: 10, step: 0.1 },
+  'foeLeap.windupSeconds': { label: '웅크리는 예고 시간 (초)', min: 0.1, max: 3, step: 0.05 },
+  'foeLeap.airSeconds': { label: '뛰어 내리기까지 (초)', min: 0.15, max: 2, step: 0.05 },
+  'foeLeap.leapHeight': { label: '뛰는 높이 (m)', min: 0.2, max: 4, step: 0.05 },
+  'foeLeap.maxLeap': { label: '한 번에 뛰는 거리 (m)', min: 0.5, max: 8, step: 0.1 },
+  'foeLeap.hurtFrom': { label: '뛴 뒤 몸이 닿으면 다치는 때 (비율)', min: 0, max: 1, step: 0.05 },
+  'foeLeap.recoverSeconds': { label: '내린 뒤 굳는 시간 (초)', min: 0, max: 4, step: 0.05 },
+  'foeLeap.cooldownSeconds': { label: '다음 뛰어들기까지 (초)', min: 0, max: 5, step: 0.05 },
+  'foeLeap.push': { label: '맞아 밀려나는 속도 (m/s)', min: 0, max: 15, step: 0.5 },
+  'foeLeap.lift': { label: '맞아 튀는 속도 (m/s)', min: 0, max: 10, step: 0.5 },
+  'foeSpit.sight': { label: '토리를 알아보는 거리 (m)', min: 0.5, max: 14, step: 0.1 },
+  'foeSpit.walkSpeed': { label: '걷는 빠르기 (m/s)', min: 0, max: 5, step: 0.05 },
+  'foeSpit.backSpeed': { label: '뒷걸음질 빠르기 (m/s)', min: 0, max: 5, step: 0.05 },
+  'foeSpit.pauseSeconds': { label: '구역 끝에서 쉬는 시간 (초)', min: 0, max: 5, step: 0.1 },
+  'foeSpit.nearDistance': { label: '이보다 가까우면 뒷걸음질 (m)', min: 0, max: 8, step: 0.1 },
+  'foeSpit.farDistance': { label: '이보다 멀면 다가옴 (m)', min: 0.5, max: 12, step: 0.1 },
+  'foeSpit.windupSeconds': { label: '목주머니 예고 시간 (초)', min: 0.1, max: 3, step: 0.05 },
+  'foeSpit.spitSpeed': { label: '침이 날아가는 빠르기 (m/s)', min: 0.5, max: 15, step: 0.5 },
+  'foeSpit.spitRange': { label: '침이 날아가는 거리 (m)', min: 1, max: 15, step: 0.5 },
+  'foeSpit.spitHeight': { label: '침이 나는 높이 (m)', min: 0.1, max: 1.5, step: 0.05 },
+  'foeSpit.spitRadius': { label: '침의 크기 (반지름 m)', min: 0.03, max: 0.5, step: 0.01 },
+  'foeSpit.recoverSeconds': { label: '뱉은 뒤 서 있는 시간 (초)', min: 0, max: 3, step: 0.05 },
+  'foeSpit.cooldownSeconds': { label: '다음 침까지 (초)', min: 0, max: 6, step: 0.1 },
+  'foeSpit.push': { label: '침에 맞아 밀려나는 속도 (m/s)', min: 0, max: 15, step: 0.5 },
+  'foeSpit.lift': { label: '침에 맞아 튀는 속도 (m/s)', min: 0, max: 10, step: 0.5 },
   'launcher.intervalSeconds': { label: '쏘는 간격 (초)', min: 0.5, max: 10, step: 0.1 },
   'launcher.windupSeconds': { label: '쏘기 전 예고 (초)', min: 0.1, max: 3, step: 0.05 },
   'launcher.speed': { label: '덩굴 날아가는 속도 (m/s)', min: 1, max: 20, step: 0.1 },
@@ -1524,6 +1709,10 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   key: '열쇠와 열쇠 문',
   lift: '리프트',
   guard: '경비 몬스터',
+  foeShield: '방패 몬스터 (목도리)',
+  foeCharge: '돌진 몬스터',
+  foeLeap: '뛰어들기 몬스터',
+  foeSpit: '침 몬스터',
   launcher: '덩굴을 쏘는 장치',
   breakable: '나무상자와 덩굴 벽',
   hint: '조작 안내 (키 그림)',

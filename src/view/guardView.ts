@@ -123,7 +123,8 @@ export class GuardView {
 
   /** 몬스터 하나. 단계가 지나간 정도와 번쩍임을 0~1로 바꿔 그림에 넘긴다. 쓰러지면 뒤로 넘어간 뒤 흐려져 사라진다. */
   private drawGuard(guard: Guard, index: number): void {
-    const { data, phase, elapsed } = guard;
+    const { data, elapsed } = guard;
+    const phase = guard.phase === 'attack' ? 'windup' : guard.phase;
     const { guard: values, look } = this.config;
     let surface = this.bodies.get(guard);
     if (!surface) {

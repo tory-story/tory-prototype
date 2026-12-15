@@ -47,6 +47,10 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'guard-windup': 'hiss',
   'guard-lunge': 'lunge',
   'guard-down': 'thud',
+  'guard-spit': 'shot',
+  'guard-land': 'land',
+  'guard-break': ['armor', 'crumble'],
+  'spit-pop': 'slice',
   // 첫 전투와 보스전
   'duel-start': 'whistle',
   'foe-windup': 'tell',

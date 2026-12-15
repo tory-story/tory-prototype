@@ -23,6 +23,10 @@ export const PANEL_TOP: readonly Group[] = [
   'duel',
   ...(Object.keys(OPPONENT_DEFAULTS) as Group[]),
   'guard',
+  'foeShield',
+  'foeCharge',
+  'foeLeap',
+  'foeSpit',
   ...(Object.keys(WEAPON_DEFAULTS) as Group[]),
   'launcher',
 ];

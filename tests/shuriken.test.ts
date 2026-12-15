@@ -199,7 +199,8 @@ describe('표창이 맞히는 것', () => {
       config.guard.armor = armor;
       // 예고하지 않게 해서 서 있는 몬스터를 잰다
       config.guard.noticeRange = 0.5;
-      const sim = new Simulation(config, room, 'B', { rewinds: 1, lights: DEFAULTS.tail.sections - 1, weapon: 'cutter' });
+      // 앞의 돌진 몬스터는 쓰러뜨린 것으로 두고 방패 몬스터만 본다
+      const sim = new Simulation(config, room, 'B', { rewinds: 1, lights: DEFAULTS.tail.sections - 1, weapon: 'cutter', guardsDown: ['scene-7-guard-2'] });
       const front = guard.x + (guard.facing * guard.width) / 2;
       sim.enterRoom(room, { x: front + guard.facing * 4, y: guard.y - 0.5 });
       const input = createInputState();

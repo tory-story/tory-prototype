@@ -606,47 +606,40 @@ const WEAPONS: readonly WeaponData[] = [
 ];
 
 /**
- * 큰 경비 몬스터 둘(PLAN 2.1, 2.8, 10절 묶음 거). 덩치가 커서 몸이 1.18m × 1.8m다. 체력은 맨꼬리로 1은 6번, 2는 3번 맞으면 쓰러지는 값이다(11.5의 5번).
- * 정수(6, 3)로 두면 근접 강타 무기(1.4배)로도 2를 3번 쳐야 해서(3 ÷ 1.4 = 2.1) 무기를 단 맛이 없다. 그래서 끝을 조금 깎아 맨꼬리로는
- * 6번째와 3번째에 쓰러지고, 근접 강타 무기로는 4번과 2번, 숨은 무기(1.6배)로도 4번과 2번, 빠른 무기(0.8배)로는 7번과 4번에 쓰러지게 했다.
- * - 1(#5): 정리의 표시는 긴 발판의 오른쪽, 사다리 앞(6750~6926)인데, 거기에 서면 사다리 첫 칸(바로 위 1.1m) 밑에 들고, 몬스터 왼쪽에서
- *   대시 점프로 사다리의 왼쪽 줄(6179~6539, 긴 발판에서 2.2m 위)에 올라 몬스터를 건너뛴다. 그래서 세로 통로의 왼쪽 벽(6002)이 긴 발판에
- *   닿는 자리에 세워, 몬스터의 벽이 통로 왼쪽 벽과 이어져 사다리 전체를 막게 했다. 몸의 오른쪽 끝이 사다리 왼쪽 줄의 왼쪽 끝(6179)보다 안쪽이다.
- *   막는 높이는 긴 발판에서 등이 달린 방 그림의 위 끝(-473)까지다. 몬스터 앞(긴 발판의 왼쪽 끝까지)은 2.1m라 밀치기를 세게 하면 떨어진다.
- * - 2(#7): 세로 통로 왼쪽 위 방의 아래층, 덫과 #7의 입구 사이(GUARD_7_X)다. 오른쪽에서 오는 토리를 본다. 막는 높이는 문과 같은 4.2m다.
+ * 길의 경비 몬스터(새 계획 5절과 8.2). 2026-12-15에 개발 담당이 "모두 한 패턴만 반복하고, 그 과정이 길어 지루하다, 한 몬스터의 체력을
+ * 키우는 대신 여러 몬스터가 나오게 하자, 제자리에 서서 모션만 반복하는 것도 이상하다"고 해서 다시 짰다(sim/guards.ts).
+ * 할로우 나이트의 길의 적처럼 몬스터마다 하는 일이 하나이고 체력이 낮으며, 역할이 다른 것을 섞어 놓는다. 모두 자기 구역(zone) 안에서 오간다.
+ * 구역은 땅 한 토막 안쪽으로 잡아 몬스터가 땅 끝에서 떨어지지 않는다. 모두 자리값이다.
+ * - #4 큰 방 고리의 긴 판(LOOP_DECK): 작은 몬스터 셋을 하나씩, 돌진, 뛰어들기, 침의 차례로 놓는다. 리프트에서 건너오는 토리(왼쪽)를 본다.
+ *   돌진의 구역은 판의 왼쪽 끝에서 1.4m 안쪽에서 끝나, 건너온 자리에 서 있으면 돌진이 코앞에서 멈춘다(예고와 헐떡임을 다치지 않고 본다).
+ *   숨은 무기로 가는 고르는 길이라 가야 하는 길은 막지 않는다.
+ * - #5 등이 달린 방(경비 몬스터 1): 방패 몬스터 하나. 긴 발판 위 세로 통로 입구(6002)에서 리프트 앞(6520)까지를 오가고, 토리를 보면 통로 입구에
+ *   선다. 몸의 벽이 통로 왼쪽 벽과 이어져 리프트를 막으므로, 쓰러뜨려야 세로 통로로 간다(8.2). 앞은 긴 발판 끝까지 2.1m라 더 나오지 않는다.
+ *   불 무기(근접 강타 무기)를 막 얻은 자리라, 불이 목도리를 뚫는 것을 익힌다.
+ * - #7 위층 왼쪽 방(경비 몬스터 2): 방패 몬스터와 그 앞(오른쪽)의 돌진 몬스터. 오른쪽에서 오는 토리를 본다. 방패는 뚜껑(LID)의 오른쪽부터
+ *   6050까지 오가고, 돌진은 그 오른쪽부터 바닥 끝(6672) 앞까지 오간다. 고리로 뚜껑에서 올라오면 방패의 등 뒤에 선다.
+ * - #1의 작은 경비 몬스터는 다른 세션이 허수아비로 바꾸므로 2026-12-14까지의 제자리 몬스터(post) 그대로 둔다.
  */
-const GUARD_SIZE = { width: 1.18, height: 1.8 };
-/**
- * 경비 몬스터 2의 자리. 묶음 레-3에서 뚜껑(LID)의 오른쪽으로 옮겼다. 뚜껑으로 들어오면 몬스터의 왼쪽에 선다(PLAN 2.10의 #7). 그 전에는 5120이었다.
- * 오른쪽에서 오는 토리는 몬스터, 뚜껑, 계단 순으로 지나고, 덫(TRAP_7_X)은 계단 둘째 칸의 왼쪽 끝에 있다.
- */
+const SHIELD = { kind: 'shield' as const, width: 1.18, height: 1.8 };
+/** 돌진 몬스터. 낮고 긴 몸이라 보통 점프로 넘는다. 맨꼬리 두 번에 쓰러진다. */
+const CHARGER = { kind: 'charger' as const, width: 0.95, height: 0.5, health: 2 };
+/** 뛰어들기 몬스터. 맨꼬리 두 번에 쓰러진다. */
+const LEAPER = { kind: 'leaper' as const, width: 0.62, height: 0.6, health: 2 };
+/** 침 몬스터. 맨꼬리 한 번에 쓰러진다. */
+const SPITTER = { kind: 'spitter' as const, width: 0.5, height: 0.78, health: 1 };
+/** 경비 몬스터 2의 처음 자리. 뚜껑(LID)의 오른쪽이다. 뚜껑으로 들어오면 몬스터의 왼쪽(등 뒤)에 선다. */
 const GUARD_7_X = 5330;
 /**
- * #4의 작은 경비 몬스터 셋(2026-12-08, PLAN 2.3과 11.7). 디자인 담당이 이쯤에 작은 몬스터 두세 마리가 나오면 좋겠다고 했고, 기획 담당이
- * 인물 위로 오르는 길에 경비 몬스터 3마리를 놓자고 했다. 정리의 작은 세모는 임시 발판(GIANT_ROOM_RUNGS)의 셋째, 여섯째, 아홉째 칸 위다.
- * 큰 것과 같은 그림을 0.61배로 그린다(키 1.1m, 폭 0.72m). 숨은 무기로 가는 길에만 있어서, 가야 하는 길은 막지 않는다.
- * - 칸의 먼 쪽 끝(토리가 올라오는 줄의 반대쪽)에서 0.1m 안쪽에 서서 올라오는 쪽을 본다. 세모는 칸의 가운데쯤(2682, 3233, 약 2752)인데,
- *   가운데에 세우면 올라서는 쪽에 0.84m만 남아 내려설 자리가 없다. 먼 쪽 끝에 세우면 1.58m가 남는다. 세모와 0.6~1.5m 다르다.
- * - 칸에 올라서면 예고를 시작하고(guard.noticeRange 1.6m), 밀치기에 맞으면 올라온 쪽으로 0.6m 밀려나 칸의 끝에 선다(2026-12-08에 잰 값).
- *   칸의 바깥쪽 끝 0.28m는 밀치기가 닿지 않는다. 길에 체력이 있으면(road.health) 맞을 때마다 한 칸 깎인다.
- * - 방어구가 없고(armor: false) 맨꼬리 한 번에 쓰러진다. 처음 만나는 적이라, 예고를 보고 치는 것만 익히면 되게 했다.
- * - 장면 번호를 적지 않아 밀치기에 맞아도 입구로 돌아가지 않는다.
- * - 막는 높이는 몸의 키라, 넘어가거나 머리 위에 설 수는 있다. 모두 자리값이다.
+ * 2026-12-14까지의 작은 경비 몬스터. 서서 밀쳐 내고, 맨꼬리 한 번에 쓰러진다. 큰 것과 같은 그림을 0.61배로 그린다(키 1.1m, 폭 0.72m).
+ * 막는 높이는 몸의 키라 넘어가거나 머리 위에 설 수 있다. #1에만 남았다.
  */
 const SMALL_GUARD = { width: 0.72, height: 1.1, blockHeight: 1.1, health: 1, armor: false };
-/**
- * 고리의 긴 판(LOOP_DECK) 위의 작은 경비 몬스터 셋(2026-12-08, 새 계획 7.4). 리프트에서 건너오는 토리 쪽(왼쪽)을 보고 차례로 선다.
- * 첫째는 판의 왼쪽 끝에서 1.5m 넘게 떨어져 건너온 토리가 설 자리를 남기고, 사이는 0.9m씩이다. 셋째는 뚜껑 밑의 겹친 판(4910부터)보다 왼쪽이다.
- * 2026-12-14 전에는 두 줄 발판의 셋째, 일곱째, 열한째 칸에 하나씩 섰다. 자리값이다.
- */
-const LOOP_GUARD_X = [4300, 4545, 4790];
-function loopGuard(x: number, i: number): GuardData {
-  return { id: `scene-4-guard-${i + 1}`, ...at(x, LOOP_DECK[2]), ...SMALL_GUARD, facing: -1 };
-}
 /** 땅 위(피그마 x, 바닥 높이 near 근처)에 선 작은 경비 몬스터. facing은 보는 쪽이다(오는 토리 쪽). 장면 번호를 적지 않아 밀려도 입구로 가지 않는다. */
 function smallGuardOn(id: string, x: number, near: number, facing: 1 | -1): GuardData {
   return { id, ...onGround(x, near), ...SMALL_GUARD, facing };
 }
+/** 피그마 x 둘로 적은 구역을 미터로 */
+const zone = (left: number, right: number): readonly [number, number] => [m(left), m(right)];
 /**
  * #1의 작은 경비 몬스터(PLAN 2.10, 묶음 레-2). 나무상자 다음, 마을 첫째 장의 오른쪽 끝 바닥에 서서 오는 토리를 본다. 맨꼬리 한 번에
  * 쓰러져, 친구 인물에게 배운 꼬리 공격을 상자 다음에 적에게 써 보게 한다. 자리값이다.
@@ -654,19 +647,24 @@ function smallGuardOn(id: string, x: number, near: number, facing: 1 | -1): Guar
 const VILLAGE_GUARD_X = -5350;
 const GUARDS: readonly GuardData[] = [
   smallGuardOn('scene-1-guard', VILLAGE_GUARD_X, VILLAGE_FLOOR, -1),
-  ...LOOP_GUARD_X.map(loopGuard),
+  // 고리의 긴 판(3940~5080). 리프트에서 건너온 토리가 설 자리를 판의 왼쪽 끝에 3.4m 남긴다
+  { id: 'scene-4-guard-1', ...at(4600, LOOP_DECK[2]), ...CHARGER, facing: -1, zone: zone(4150, 4900) },
+  { id: 'scene-4-guard-2', ...at(4800, LOOP_DECK[2]), ...LEAPER, facing: -1, zone: zone(4450, 4980) },
+  { id: 'scene-4-guard-3', ...at(5030, LOOP_DECK[2]), ...SPITTER, facing: -1, zone: zone(4880, 5078) },
   // 위층 왼쪽 방의 지붕에 묶음 레-5에서 세웠던 작은 경비 몬스터(scene-8-guard-roof)는 밀도 규칙을 채우려고 놓은 것이라
   // 새 계획 3.2와 10절 1단계에서 뺐다(known-issues 119번)
   {
     id: 'scene-5-guard',
-    ...at(6002 + (GUARD_SIZE.width * FIGMA_PER_M) / 2, LONG_PLATFORM.top),
-    ...GUARD_SIZE,
+    ...at(6002 + (SHIELD.width * FIGMA_PER_M) / 2, LONG_PLATFORM.top),
+    ...SHIELD,
     blockHeight: m(LONG_PLATFORM.top + 473),
-    health: 5.5,
+    health: 4,
     facing: -1,
+    zone: zone(6002, 6520),
     scene: 5,
   },
-  { id: 'scene-7-guard', ...onGround(GUARD_7_X, WEST_FLOOR), ...GUARD_SIZE, blockHeight: DOOR.height, health: 2.7, facing: 1, scene: 7 },
+  { id: 'scene-7-guard', ...onGround(GUARD_7_X, WEST_FLOOR), ...SHIELD, blockHeight: DOOR.height, health: 3, facing: 1, zone: zone(5115, 6050), scene: 7 },
+  { id: 'scene-7-guard-2', ...onGround(6300, WEST_FLOOR), ...CHARGER, facing: 1, zone: zone(6080, 6655), scene: 7 },
 ];
 
 /** #8의 첫 전투를 이기면 나오는 열쇠. 기획 담당이 짚은 gi-west-2의 73%(2050), 바닥 위다(PLAN 2.8). 자리값이다. */
@@ -941,7 +939,6 @@ export const GI_LOOP = {
   lift: { ...LOOP_LIFT, low: LOOP_LANDING[2], high: LOOP_TOP },
   deck: LOOP_DECK,
   chute: CHUTE_RUNGS,
-  guardX: LOOP_GUARD_X,
   lid: { ...LID, top: LID_TOP },
   fang: FANG_LEDGE,
   rungThickness: RUNG,

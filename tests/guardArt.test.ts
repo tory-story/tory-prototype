@@ -14,7 +14,8 @@ import { GUARD_CANVAS, GUARD_FALL, guardCanvasCenter } from '../src/view/guardVi
  */
 
 type Living = 'idle' | 'windup' | 'recover';
-const GUARDS: readonly GuardData[] = GI_SECTION.guards ?? [];
+/** 큰 도마뱀 그림(art/guard.ts)으로 그리는 몬스터: 제자리와 방패. 작은 몬스터는 art/critter.ts가 그린다 */
+const GUARDS: readonly GuardData[] = (GI_SECTION.guards ?? []).filter(({ kind }) => (kind ?? 'post') === 'post' || kind === 'shield');
 /**
  * 쓰러지기 바로 전의 순간들. 쉬는 틈의 가운데가 보통이고, 달려든 직후, 늘어지는 중, 일어서는 중이 있다.
  * 방어구를 끄거나 뚫으면 서 있을 때, 예고하는 중, 달려드는 중에도 쓰러진다.
