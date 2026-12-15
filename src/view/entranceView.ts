@@ -1,16 +1,18 @@
 import type Phaser from 'phaser';
-import { FRONT_SIZE, paintBeyond, paintCone, paintFar, paintFront, paintGlow, paintRim, paintShafts, paintVignette, paintWall, seeded, WALL_SPAN } from '../art/passage';
+import { FRONT_SIZE, paintCone, paintFront, paintGlow, paintRim, paintVignette, seeded } from '../art/passage';
+import type { FrontKind } from '../art/passage';
+import { CHAIN_PICTURE, GATE_PICTURE } from '../art/propPictures';
 import { isMuted } from '../audio/mute';
 import { PASSAGE, WHITE_OUT } from '../config/entranceLook';
 import { gainOf, userSettings } from '../config/userSettings';
-import { textureKey } from './backdrops';
 import { frameKeys } from './toriFrames';
 
 /**
- * 보스전 결투장에 들어서는 통로 연출(2026-12-15, 2026-12-16에 실루엣 장면으로 다시 만듦, sim/arenaEntrance.ts). 옆에서 본 어두운 통로를
- * 토리가 왼쪽에서 오른쪽으로 걷는다. 뒤로는 창 너머의 먼 겹과 벽의 붉은 등이, 앞으로는 크고 흐린 검은 기둥과 줄이 지나가고, 끝의 문 너머로
- * 결투장이 밝게 번져 보인다. 가까워질수록 빛이 커져 화면을 하얗게 덮고, 덮인 동안 장면이 바뀐 뒤 빛이 걷히며 결투장이 보인다.
- * 겹의 그림은 art/passage.ts, 자리와 빠르기는 config/entranceLook.ts에 있다. 그림은 처음 걸을 때 만들고 장면을 닫을 때 지운다.
+ * 보스전 결투장에 들어서는 통로 연출(2026-12-15, 2026-12-16에 그림으로 다시 만듦, sim/arenaEntrance.ts). 쇠창살 창과 붉은 등이 늘어선
+ * 통로를 토리가 왼쪽에서 오른쪽으로 걸어, 빛이 쏟아지는 문 앞에 검게 선다. 벽은 개발 담당이 제미나이로 뽑은 그림 한 장이고, 카메라가 옮겨 가면
+ * 그림의 원근대로 천장과 바닥이 벽보다 빨리 움직인다. 창밖의 빛이 창을 차례로 훑고, 붉은 등이 떨고, 화면 앞으로 사슬과 쇠기둥이 스쳐 간다.
+ * 끝에는 문의 빛이 커져 화면을 하얗게 덮고, 덮인 동안 장면이 바뀐 뒤 빛이 걷히며 결투장이 보인다.
+ * 얹는 빛은 art/passage.ts, 자리와 빠르기는 config/entranceLook.ts에 있다. 빛의 그림은 접수에 있는 동안 나눠 칠하고 장면을 닫을 때 지운다.
  * 관중 소리는 RoomScene이 되풀이하는 소리(crowd)로 내고, 발소리는 footfalls를 읽어 낸다.
  *
  * 연출 담당이 장면을 영상으로 만들어 오면 src/assets/arena-entrance/에 passage.mp4(또는 .webm)로 넣는다. 그러면 이 그림 대신
@@ -18,6 +20,7 @@ import { frameKeys } from './toriFrames';
  */
 const FILES = import.meta.glob<string>('../assets/arena-entrance/*.{mp4,webm}', { eager: true, query: '?url&no-inline', import: 'default' });
 const VIDEO = Object.values(FILES)[0] ?? null;
+const WALL = import.meta.glob<string>('../assets/arena-entrance/wall.jpg', { eager: true, query: '?url&no-inline', import: 'default' });
 /** 영상이 처음과 끝에 검은 화면에서 떠오르고 가라앉는 시간(통로 비율) */
 const VIDEO_EDGE = 0.12;
 
@@ -27,11 +30,8 @@ const KEY = 'passage-';
 const H = 720;
 const CONE = { width: 420, height: 400 };
 const GLOW = 256;
-const BEYOND = { width: 460, height: 620 };
-const SHAFTS = { width: 900, height: 520 };
-const FAR_WIDTH = 2600;
 /** 미리 칠해 둘 그림 */
-const WARM = ['dot', 'glow', 'vignette', 'cone', 'shafts', 'far', 'beyond', 'wall', 'front-pillar', 'front-cables', 'front-beam'];
+const WARM = ['dot', 'glow', 'vignette', 'cone', 'front-pillar', 'front-chains'];
 
 const clamp01 = (t: number): number => Math.min(1, Math.max(0, t));
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -44,10 +44,25 @@ interface Speck {
   phase: number;
 }
 
+/** 벽 그림을 불러오기 목록에 넣는다. 게임을 열 때 한 번 부른다(scenes/BootScene.ts). 영상이 있으면 쓰지 않는다 */
+export function queuePassageArt(scene: Phaser.Scene): void {
+  const url = Object.values(WALL)[0];
+  if (url && !VIDEO && !scene.textures.exists(PASSAGE.wall.key)) scene.load.image(PASSAGE.wall.key, url);
+}
+
+/** 카메라가 벽에 대해 1만큼 옮길 때 그 줄이 얼마나 더 움직이는지. 벽은 0이고, 천장과 바닥은 화면 쪽일수록 크다 */
+function nearness(y: number): number {
+  const { ceiling, floor, top, bottom } = PASSAGE.room;
+  if (y < ceiling) return ((top - 1) * (ceiling - y)) / ceiling;
+  return y > floor ? ((bottom - 1) * (y - floor)) / (H - floor) : 0;
+}
+
 /** 화면에 놓을 때의 기준. 통로의 자리(x, y)를 화면 px로 바꾼다 */
 interface Frame {
   scale: number;
+  /** 화면 왼쪽 끝과 가운데에 오는 벽의 x */
   camera: number;
+  center: number;
   width: number;
   height: number;
 }
@@ -70,6 +85,8 @@ export class EntranceView {
   footfalls = 0;
   private readonly scene: Phaser.Scene;
   private readonly images = new Map<string, Phaser.GameObjects.Image>();
+  /** 벽 그림을 입힌 그물. 줄 넷(위 끝, 천장 이음, 바닥 이음, 아래 끝)마다 옆으로 다르게 밀어 원근을 낸다 */
+  private wall: Phaser.GameObjects.Mesh2D | null = null;
   private readonly specks: Speck[];
   private video: HTMLVideoElement | null = null;
   private time = 0;
@@ -121,62 +138,102 @@ export class EntranceView {
 
   private drawPassage(passage: number, seconds: number, cut: number): void {
     const { width, height } = this.scene.scale;
-    const { walk, parallax, zoom, exit, lamps, floor } = PASSAGE;
-    const scale = (height / H) * lerp(zoom.from, zoom.to, passage * passage);
+    const { walk, zoom, exit, lamps, windows, room, wall, widest } = PASSAGE;
+    const scale = Math.max((height / H) * lerp(zoom.from, zoom.to, passage ** 2), width / widest);
     const viewWidth = width / scale;
     const toriX = lerp(walk.from, walk.to, passage);
-    const camera = toriX - lerp(walk.screenFrom, walk.screenTo, smooth(passage)) * viewWidth;
-    const frame: Frame = { scale, camera, width, height };
+    // 천장과 바닥이 벽보다 더 밀리므로, 화면 모서리에서도 그림이 남는 데까지만 카메라를 옮긴다
+    const lean = Math.max(room.top, room.bottom) - 1;
+    const slack = lean * (room.center - viewWidth / 2);
+    const goal = toriX - lerp(walk.screenFrom, walk.screenTo, passage) * viewWidth;
+    const camera = Math.max(slack / (1 + lean), Math.min(goal, (wall.width - viewWidth + slack) / (1 + lean)));
+    const frame: Frame = { scale, camera, center: camera + viewWidth / 2, width, height };
     const near = smooth((passage - 0.35) / 0.65);
-    // 검은 바탕. 겹 사이의 빈 곳으로 게임 화면이 비치지 않는다
+    // 검은 바탕. 벽 그림을 불러오지 못했어도 게임 화면이 비치지 않는다
     this.put('black', 'dot', { x: width / 2, y: height / 2, w: width, h: height, tint: 0x020505 });
-    // 창 너머의 먼 겹과 끝의 문 너머의 결투장
-    this.layer('far', frame, 260 + FAR_WIDTH / 2 - 500, H / 2, FAR_WIDTH, H, parallax.far);
-    const beyondX = exit.x + (1 - parallax.beyond) * (camera + viewWidth / 2 - exit.x);
-    this.place('beyond', 'beyond', frame, { x: beyondX, y: floor - BEYOND.height / 2 + 30, w: BEYOND.width, h: BEYOND.height });
-    this.place('wall', 'wall', frame, { x: (WALL_SPAN.left + WALL_SPAN.right) / 2, y: H / 2, w: WALL_SPAN.right - WALL_SPAN.left, h: H });
+    this.drawWall(frame);
     // 어두운 둘레는 빛보다 먼저 깔아, 등과 문의 빛을 흐리지 않는다
-    this.put('vignette', 'vignette', { x: width / 2, y: height / 2, w: width, h: height, alpha: 0.9 });
-    // 창으로 새어 드는 빛
-    for (const [i, x] of PASSAGE.arches.entries()) this.place(`haze${i}`, 'glow', frame, { x, y: 380, w: 620, h: 520, tint: 0x3f9a92, alpha: 0.26, add: true });
-    // 붉은 등과 빛줄기, 바닥에 번진 빛. 하나가 가끔 꺼질 듯 떤다
+    this.put('vignette', 'vignette', { x: width / 2, y: height / 2, w: width, h: height, alpha: 0.85 });
+    // 창밖의 빛이 창을 차례로 훑고 지나가며 창과 바닥을 밝힌다
+    windows.x.forEach((x, i) => {
+      const sweep = Math.exp(-(((passage - windows.at[i]) / windows.width) ** 2));
+      const breath = 0.1 + 0.03 * Math.sin(this.time * 1.9 + i * 2.1);
+      this.place(`haze${i}`, 'glow', frame, { x, y: windows.y, w: 430, h: 470, tint: 0x8fe8cf, alpha: breath + 0.55 * sweep, add: true });
+      this.place(`patch${i}`, 'glow', frame, { x: this.onFloor(frame, x - 40, 646), y: 646, w: 400, h: 74, tint: PASSAGE.light, alpha: 0.42 * sweep, add: true });
+    });
+    // 붉은 등. 그려진 빛줄기 위에 같은 모양의 빛을 얹고, 꺼질 듯 떨 때는 같은 모양의 어둠을 얹는다. 가운데 등이 가장 낡았다
     let red = 0;
-    for (const [i, x] of lamps.entries()) {
-      const flicker = i === 1 && Math.sin(this.time * 31) + Math.sin(this.time * 47) > 1.15 ? 0.45 : 0.92 + 0.08 * Math.sin(this.time * 9 + i * 2);
-      const away = Math.abs(toriX + 40 - x);
-      red = Math.max(red, smooth(1 - away / 190) * flicker);
-      this.place(`cone${i}`, 'cone', frame, { x, y: 200 + CONE.height / 2, w: CONE.width, h: CONE.height, tint: PASSAGE.red, alpha: 0.62 * flicker, add: true });
-      this.place(`bulb${i}`, 'glow', frame, { x, y: 208, w: 190, h: 150, tint: 0xff8a70, alpha: 0.85 * flicker, add: true });
-      this.place(`pool${i}`, 'glow', frame, { x, y: floor + 14, w: 420, h: 74, tint: PASSAGE.red, alpha: 0.5 * flicker, add: true });
-    }
-    // 끝의 문에서 쏟아지는 빛: 둘레의 번짐, 통로로 뻗는 줄기, 바닥의 긴 빛
+    lamps.x.forEach((x, i) => {
+      const fails = Math.sin(this.time * 31 + i) + Math.sin(this.time * 47) > (i === 1 ? 1.1 : 1.8);
+      const level = fails ? 0.35 : 0.92 + 0.08 * Math.sin(this.time * 9 + i * 2);
+      const pool = this.onFloor(frame, x, lamps.pool);
+      red = Math.max(red, smooth(1 - Math.abs(toriX + 50 - x) / 150) * level);
+      const cone = { x, y: lamps.y + 236, w: 250, h: 490 };
+      if (fails) {
+        this.place(`dark${i}`, 'cone', frame, { ...cone, w: 330, tint: 0x081012, alpha: 0.85 });
+        this.place(`dim${i}`, 'glow', frame, { x: pool, y: lamps.pool, w: 420, h: 100, tint: 0x081012, alpha: 0.7 });
+      }
+      this.place(`cone${i}`, 'cone', frame, { ...cone, tint: PASSAGE.red, alpha: 0.18 * level, add: true });
+      this.place(`bulb${i}`, 'glow', frame, { x, y: lamps.y, w: 150, h: 110, tint: 0xff8a70, alpha: 0.75 * level, add: true });
+      this.place(`pool${i}`, 'glow', frame, { x: pool, y: lamps.pool, w: 250, h: 50, tint: PASSAGE.red, alpha: 0.28 * level, add: true });
+    });
+    // 문에서 쏟아지는 빛: 둘레의 번짐과 바닥의 긴 빛
     const pulse = 1 + 0.02 * Math.sin(this.time * 2.3);
-    this.place('shafts', 'shafts', frame, { x: exit.x - exit.width / 2 - SHAFTS.width / 2 + 90, y: exit.top + SHAFTS.height / 2 + 6, w: SHAFTS.width, h: SHAFTS.height, tint: PASSAGE.light, alpha: lerp(0.35, 0.95, near), add: true });
-    this.place('street', 'glow', frame, { x: exit.x - 260, y: floor + 22, w: lerp(900, 1700, near), h: 96, tint: PASSAGE.light, alpha: lerp(0.45, 0.9, near), add: true });
-    const bloom = lerp(760, 1500, near) * pulse;
-    this.place('bloom', 'glow', frame, { x: exit.x, y: 340, w: bloom, h: bloom * 0.94, tint: PASSAGE.light, alpha: lerp(0.28, 0.85, near ** 2), add: true });
+    const bloom = lerp(560, 1250, near) * pulse;
+    this.place('street', 'glow', frame, { x: this.onFloor(frame, exit.x, 648), y: 648, w: lerp(520, 1150, near), h: 110, tint: PASSAGE.light, alpha: lerp(0.3, 0.75, near), add: true });
+    this.place('bloom', 'glow', frame, { x: exit.x, y: exit.y, w: bloom, h: bloom * 0.96, tint: PASSAGE.light, alpha: lerp(0.3, 0.85, near ** 2), add: true });
     this.drawDust(frame, near);
-    this.drawTori(frame, toriX, passage, seconds, cut, red, near);
-    // 화면 앞을 스쳐 가는 실루엣. 카메라가 at에 왔을 때 화면 가운데를 지난다
-    for (const [i, { kind, at }] of PASSAGE.front.entries()) {
-      const w = FRONT_SIZE[kind].width;
-      const x = camera + viewWidth / 2 + (at - camera) * parallax.front;
-      this.place(`front${i}`, `front-${kind}`, frame, { x, y: H / 2, w, h: H + 80 });
-    }
-    // 빛이 커져 화면을 덮는다. 그 순간 결투장으로 바뀐다
+    // 끝으로 갈수록 커지는 빛. 토리 뒤에 깔아 토리가 빛 앞에 검게 선다
     const white = clamp01((passage - PASSAGE.whiteFrom) / (1 - PASSAGE.whiteFrom));
     if (white > 0) {
-      const grow = lerp(600, 4200, white ** 1.6);
-      this.place('burst', 'glow', frame, { x: exit.x, y: 350, w: grow, h: grow, tint: 0xf4fff9, alpha: clamp01(white * 1.4), add: true });
-      this.drawWhite(smooth((white - 0.45) / 0.55));
+      const grow = lerp(420, 4200, white ** 1.8);
+      this.place('burst', 'glow', frame, { x: exit.x, y: exit.y, w: grow, h: grow, tint: 0xf4fff9, alpha: clamp01(white * 1.3), add: true });
     }
+    this.drawTori(frame, toriX, passage, seconds, cut, red, near);
+    PASSAGE.front.forEach(({ kind, at, speed }, i) => {
+      const { width: w, height: h, grow } = FRONT_SIZE[kind];
+      this.place(`front${i}`, `front-${kind}`, frame, { x: frame.center + (at - passage) * speed, y: h * grow * 0.5 - 60, w: w * grow, h: h * grow });
+    });
+    // 빛이 화면을 다 덮는 순간 결투장으로 바뀐다
+    this.drawWhite(smooth((white - 0.5) / 0.5));
     const dark = 1 - smooth(passage / PASSAGE.riseBy);
     if (dark > 0) this.put('rise', 'dot', { x: width / 2, y: height / 2, w: width, h: height, tint: 0x000000, alpha: dark });
   }
 
+  /** 벽에서 잰 x에 있던 바닥(또는 천장)의 점이 지금 보이는 자리 */
+  private onFloor(frame: Frame, x: number, y: number): number {
+    return x - nearness(y) * (frame.center - PASSAGE.room.center);
+  }
+
+  /** 벽 그림을 카메라에 맞춰 놓는다 */
+  private drawWall(frame: Frame): void {
+    const { wall, room } = PASSAGE;
+    if (!this.scene.textures.exists(wall.key)) return;
+    const rows = [0, room.ceiling, room.floor, H];
+    if (!this.wall) {
+      // 점마다 x, y, 그림의 가로와 세로 비율이다. Mesh2D는 그림의 세로를 아래에서 위로 읽는다(known-issues 157번)
+      const vertices = rows.flatMap((y) => [0, 1].flatMap((u) => [0, 0, u, 1 - y / H]));
+      const indices = [0, 1, 2].flatMap((r) => [r * 2, r * 2 + 1, r * 2 + 2, 0, r * 2 + 1, r * 2 + 2, r * 2 + 3, 0]);
+      this.wall = this.scene.add.mesh2d(0, 0, wall.key, vertices, indices).setScrollFactor(0);
+      this.wall.indicesOrdered = indices;
+      this.wall.useOrderedIndices = true;
+    }
+    rows.forEach((y, r) => {
+      for (const u of [0, 1]) {
+        const at = this.toScreen(frame, this.onFloor(frame, u * wall.width, y), y);
+        const i = (r * 2 + u) * 4;
+        this.wall!.vertices[i] = at.x;
+        this.wall!.vertices[i + 1] = at.y;
+      }
+    });
+    this.order += 1;
+    this.wall.setDepth(DEPTH + this.order * 1e-3).setVisible(true);
+  }
+
   /** 걷는 토리. 역광이라 몸은 어둡고, 문 쪽 가장자리에 밝은 테가, 붉은 등 밑을 지날 때는 위쪽에 붉은 테가 선다 */
   private drawTori(frame: Frame, x: number, passage: number, seconds: number, cut: number, red: number, near: number): void {
-    const { tori, floor } = PASSAGE;
+    const { tori, ground } = PASSAGE;
+    const foot = this.onFloor(frame, x, ground);
     const keys = frameKeys('walk').filter((key) => this.scene.textures.exists(key));
     if (keys.length === 0) return;
     this.makeRims(keys, cut);
@@ -190,10 +247,9 @@ export class EntranceView {
     const key = keys[index % keys.length];
     const source = this.scene.textures.get(key).getSourceImage() as { width: number; height: number };
     const h = (tori.width * source.height) / source.width;
-    const bob = Math.abs(Math.sin((count / keys.length) * Math.PI * 2)) * 3;
-    const at = { x, y: floor - h / 2 + h * 0.085 - bob, w: tori.width, h, turn: 0.1, crop: (cut / source.width) };
-    this.place('shadow', 'glow', frame, { x: x - lerp(20, 190, near), y: floor + 12, w: lerp(330, 760, near), h: 46, tint: 0x000000, alpha: 0.85 });
-    this.place('tori', key, frame, { ...at, raw: true, tint: mix(mix(0x31494a, 0x9c4a40, red * 0.7), 0x1c302c, near * 0.75) });
+    const at = { x: foot, y: ground - (tori.feet[index % tori.feet.length] - 0.5) * h, w: tori.width, h, turn: 0.1, crop: cut / source.width };
+    this.place('shadow', 'glow', frame, { x: foot - lerp(16, 60, near), y: ground + 3, w: lerp(290, 440, near), h: 40, tint: 0x000000, alpha: 0.95 });
+    this.place('tori', key, frame, { ...at, raw: true, tint: mix(mix(0x31494a, 0x9c4a40, red * 0.7), 0x0b1513, near * 0.9) });
     const part = index % keys.length;
     this.place('rim-red', `rim-top-${part}`, frame, { ...at, tint: 0xff7a62, alpha: red * 0.9, add: true });
     this.place('rim-light', `rim-side-${part}`, frame, { ...at, tint: PASSAGE.light, alpha: lerp(0.35, 1, near), add: true });
@@ -201,7 +257,7 @@ export class EntranceView {
 
   /** 빛 속에 떠다니는 먼지. 가까운 것은 크고 빠르게 지나가고, 문과 등에 가까울수록 밝다 */
   private drawDust(frame: Frame, near: number): void {
-    const { dust, exit, lamps } = PASSAGE;
+    const { dust, exit, lamps, windows } = PASSAGE;
     const viewWidth = frame.width / frame.scale;
     this.specks.forEach((speck, i) => {
       const speed = lerp(0.6, 2.2, speck.depth);
@@ -210,8 +266,10 @@ export class EntranceView {
       const local = ((((speck.x * span - frame.camera * speed - drift) % span) + span) % span) - 40;
       const y = 120 + speck.y * 470 + Math.sin(this.time * 0.9 + speck.phase) * 14;
       const x = frame.camera + local;
-      const lamp = Math.max(...lamps.map((each) => smooth(1 - Math.abs(x - each) / (40 + (y - 200) * 0.45)) * smooth((y - 190) / 60)));
-      const door = smooth(1 - Math.abs(x - exit.x + 160) / 760) * lerp(0.5, 1, near);
+      const lamp = Math.max(...lamps.x.map((each) => smooth(1 - Math.abs(x - each) / (26 + (y - lamps.y) * 0.24)) * smooth((y - lamps.y) / 60)));
+      // 창에서 왼쪽 아래로 비껴드는 빛과 문의 빛
+      const beam = Math.max(...windows.x.map((each) => smooth(1 - Math.abs(x - each + (y - windows.y) * 0.4) / 110)));
+      const door = Math.max(0.35 * beam, smooth(1 - Math.abs(x - exit.x) / 420) * lerp(0.5, 1, near));
       const size = lerp(dust.size[0], dust.size[1], speck.depth ** 2) * 2.4;
       const alpha = clamp01(0.06 + lamp * 0.75 + door * 0.8) * (0.6 + 0.4 * Math.sin(this.time * 1.7 + speck.phase));
       this.place(`dust${i}`, 'glow', frame, { x, y, w: size, h: size, tint: lamp > door ? 0xffb09a : PASSAGE.light, alpha, add: true });
@@ -240,28 +298,22 @@ export class EntranceView {
   private begin(): void {
     this.shown.clear();
     this.order = 0;
+    this.wall?.setVisible(false);
   }
 
   private end(): void {
     for (const [name, image] of this.images) if (!this.shown.has(name)) image.setVisible(false);
   }
 
-  /** 카메라에 대한 빠르기가 speed인 겹. x는 카메라가 0일 때 화면 왼쪽에서 잰 자리다 */
-  private layer(name: string, frame: Frame, x: number, y: number, w: number, h: number, speed: number): void {
-    this.place(name, name, frame, { x: x + frame.camera * (1 - speed), y, w, h });
+  /** 통로의 자리(높이 720px 기준)를 화면 px로 바꾼다. 다가가는 동안 토리가 디디는 줄이 화면에서 움직이지 않게 그 줄을 축으로 키운다 */
+  private toScreen(frame: Frame, x: number, y: number): { x: number; y: number } {
+    const { ground } = PASSAGE;
+    return { x: (x - frame.camera) * frame.scale, y: (ground * frame.height) / H + (y - ground) * frame.scale };
   }
 
-  /** 통로의 자리(높이 720px 기준)에 놓는다. 다가가는 동안 바닥 선이 화면에서 움직이지 않게 바닥을 축으로 키운다 */
+  /** 통로의 자리에 놓는다 */
   private place(name: string, texture: string, frame: Frame, spot: Spot): void {
-    const base = frame.height / H;
-    const pivot = PASSAGE.floor;
-    this.put(name, texture, {
-      ...spot,
-      x: (spot.x - frame.camera) * frame.scale,
-      y: pivot * base + (spot.y - pivot) * frame.scale,
-      w: spot.w * frame.scale,
-      h: spot.h * frame.scale,
-    });
+    this.put(name, texture, { ...spot, ...this.toScreen(frame, spot.x, spot.y), w: spot.w * frame.scale, h: spot.h * frame.scale });
   }
 
   private put(name: string, texture: string, { x, y, w, h, tint = 0xffffff, alpha = 1, add = false, turn = 0, crop = 0, raw = false }: Spot): void {
@@ -301,34 +353,24 @@ export class EntranceView {
       }
       return key;
     };
-    const arenaKey = textureKey('gi-arena');
-    const arena = this.scene.textures.exists(arenaKey) ? (this.scene.textures.get(arenaKey).getSourceImage() as HTMLImageElement) : null;
     switch (name) {
       case 'dot':
         return paint(4, 4, (g) => {
           g.fillStyle = '#ffffff';
           g.fillRect(0, 0, 4, 4);
         });
-      case 'far':
-        return paint(FAR_WIDTH / 2, H / 2, (g) => {
-          g.scale(0.5, 0.5);
-          paintFar(g, FAR_WIDTH, arena);
-        });
-      case 'beyond':
-        return paint(BEYOND.width, BEYOND.height, (g) => paintBeyond(g, BEYOND.width, BEYOND.height, arena));
-      case 'wall':
-        return paint(WALL_SPAN.right - WALL_SPAN.left, H, paintWall);
       case 'cone':
         return paint(CONE.width, CONE.height, (g) => paintCone(g, CONE.width, CONE.height));
-      case 'shafts':
-        return paint(SHAFTS.width, SHAFTS.height, (g) => paintShafts(g, SHAFTS.width, SHAFTS.height));
       case 'vignette':
         return paint(320, 180, (g) => paintVignette(g, 320, 180));
       case 'front-pillar':
-      case 'front-cables':
-      case 'front-beam': {
-        const kind = name.slice('front-'.length) as keyof typeof FRONT_SIZE;
-        return paint(FRONT_SIZE[kind].width, H + 80, (g) => paintFront(g, kind));
+      case 'front-chains': {
+        const kind = name.slice('front-'.length) as FrontKind;
+        const picture = kind === 'pillar' ? GATE_PICTURE : CHAIN_PICTURE;
+        const { width, height } = FRONT_SIZE[kind];
+        return paint(width, height, (g) => {
+          if (this.scene.textures.exists(picture.key)) paintFront(g, kind, this.scene.textures.get(picture.key).getSourceImage() as HTMLImageElement);
+        });
       }
       default:
         return name.startsWith('rim-') ? key : paint(GLOW, GLOW, (g) => paintGlow(g, GLOW));
@@ -368,6 +410,7 @@ export class EntranceView {
 
   private hideAll(): void {
     for (const image of this.images.values()) image.setVisible(false);
+    this.wall?.setVisible(false);
   }
 
   // ---- 영상 ----
@@ -396,6 +439,8 @@ export class EntranceView {
   destroy(): void {
     this.stopVideo();
     for (const name of [...this.images.keys()]) this.drop(name);
+    this.wall?.destroy();
+    this.wall = null;
     for (const key of this.scene.textures.getTextureKeys()) if (key.startsWith(KEY)) this.scene.textures.remove(key);
   }
 }
