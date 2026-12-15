@@ -183,10 +183,12 @@ kbd {
   min-height: 96px;
   padding-block: 22px;
   padding-inline: calc(var(--dialogue-edge) + 12px);
-  color: #5a1424;
+  color: #fff;
   font-family: ToryStory, serif;
   text-align: center;
-  background: url('../assets/hud/dialogue-panel.png') center / 100% 100% no-repeat;
+  /* 2026-12-15 밤 연출 담당: 양피지 그림 대신 다시 반투명한 검은 창에 흰 글자로 둔다. 크기와 자리는 그대로다 */
+  background: rgb(0 0 0 / 60%);
+  mask-image: linear-gradient(to right, transparent, #000 var(--dialogue-edge), #000 calc(100% - var(--dialogue-edge)), transparent);
   transform: translateX(-50%);
   pointer-events: none;
 }
@@ -217,7 +219,7 @@ kbd {
 /* 이름 칸. 오프닝의 창문 불빛처럼 따뜻한 빛을 옅게 띤다 */
 .dialogue-speaker {
   margin: 0 0 4px;
-  color: #7a2a35;
+  color: #fff;
   /* 2026-12-15 밤 연출 담당의 말대로 8px에서 키웠다 */
   font-size: 12px;
   letter-spacing: 0.18em;
@@ -245,7 +247,7 @@ kbd {
 /* 줄 끝에 작게 붙는 속마음(config/dialogue.ts의 aside). 본문보다 작고 흐리다 */
 .dialogue-aside {
   margin: 5px 0 0;
-  color: rgb(90 20 36 / 60%);
+  color: rgb(255 255 255 / 60%);
   font-size: 8px;
   line-height: 1.5;
   word-break: keep-all;
@@ -259,7 +261,7 @@ kbd {
   position: absolute;
   right: var(--dialogue-edge);
   bottom: 8px;
-  color: rgb(90 20 36 / 80%);
+  color: rgb(255 255 255 / 80%);
   font-size: 8px;
   opacity: 0.7;
   animation: dialogue-next 1s ease-in-out infinite alternate;
