@@ -68,14 +68,15 @@ export function handing(room: RoomData, state: GameState, config: GameConfig): b
 
 /**
  * 거치대는 진행자에게서 토리가 오는 쪽(왼쪽)으로 이만큼 떨어져 선다(m, 음수가 왼쪽). 진행자 오른쪽 1.2m에 문이 있어 그쪽은 비운다.
- * 칸 사이는 gap이다. 자리값이다
+ * 칸 사이는 gap이고, height는 쇠갈고리가 달린 높이다. gap과 height는 거치대 그림(art/propPictures.ts의 RACK_PICTURE)에서 잰 값이다
  */
-export const RACK = { ahead: -0.95, gap: 0.36, height: 1.05 };
+export const RACK = { ahead: -1.2, gap: 0.504, height: 1.208 };
 /**
- * 보관 걸이. 거치대보다 더 왼쪽 벽에 높이 박은 나무 판에 고리가 pegs개 달렸다(길의 무기 셋에서 결투장 칸 수를 뺀 것, 적어도 하나).
+ * 보관 걸이. 거치대보다 더 왼쪽에 천장에서 사슬로 내려온 나무 판이고, 판 하나에 쇠갈고리가 하나 달렸다. 판의 수는 길의 무기 셋에서 결투장 칸 수를
+ * 뺀 것이다(적어도 하나). height는 쇠갈고리가 달린 높이다.
  * hand는 진행자가 무기를 받아 드는 손의 자리(진행자 발밑에서 m)다. 자리값이다.
  */
-export const STORE = { ahead: -1.8, gap: 0.36, height: 1.55, roadWeapons: 3, hand: { x: -0.25, y: 0.95 } };
+export const STORE = { ahead: -2.5, gap: 0.68, height: 1.62, roadWeapons: 3, hand: { x: -0.25, y: 0.95 } };
 
 /** 보관 걸이의 고리마다 자리(고리 가운데 아래의 x와 걸리는 높이의 y)와 걸린 무기. 진행자가 없으면 빈 목록이다. */
 export function storeSlots(room: RoomData, state: GameState, config: GameConfig, hide: readonly string[] = []): { kind: string | null; x: number; y: number }[] {

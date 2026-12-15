@@ -6,6 +6,7 @@ import { mix } from '../tori/paint';
  * 그린다(src/assets/props/README.md). 여기는 Phaser를 쓰지 않고 그림의 치수와 놓는 자리, 색을 바꾸는 셈만 둔다. 게임은
  * view/propPictures.ts가 이 셈대로 그림을 놓고, npm run props(tools/propSheet.ts의 art 장)는 같은 셈으로 배경 그림 위에 찍는다.
  * 그림을 아직 불러오지 못했으면 게임은 예전처럼 코드로 그린다(art/scarecrow.ts, view/breakableView.ts).
+ * 보스전 접수의 물건(2026-12-16)은 view/receptionView.ts가 놓고, 코드로 그린 예비가 없다.
  * 맞으면 번쩍이고 흔들리는 것, 줄기 벽이 시들며 주저앉는 것, 밧줄 발이 매듭에서 갈라지는 것은 예전 코드 그림의 움직임과 수를 그대로 옮겼다.
  */
 
@@ -47,7 +48,50 @@ export const ROPE_CURTAIN_PICTURE: PropPicture & { band: readonly [number, numbe
   band: [1669, 1696],
 };
 
-export const PROP_PICTURES: readonly PropPicture[] = [SCARECROW_PICTURE, STEM_WALL_PICTURE, ROPE_CURTAIN_PICTURE];
+/**
+ * 보스전 접수와 결투장 문의 그림(2026-12-16, tools/reception-art.py). 놓는 자리와 어둡기는 config/receptionLook.ts에 있다.
+ * 거치대의 slotY는 쇠갈고리가 달리는 줄이고, 두 칸 사이는 0.504m다(sim/weapons.ts의 RACK). 쇠갈고리는 거치대와 벽걸이에서 떼어 내 한 장으로
+ * 함께 쓰고, loop가 매달린 점, hang이 무기가 걸리는 안쪽 바닥이다. 벽걸이의 bolts는 사슬을 거는 볼트, 문의 feet는 사슬을 거는 위쪽 쇠발이다.
+ * 사슬은 repeat px마다 위로 이어 붙인다. 등의 neck은 줄에 매달린 위 끝, bulb는 전구의 가운데다.
+ */
+export const RACK_PICTURE: PropPicture & { slotY: number } = { key: 'props/weapon-rack.png', width: 305, height: 278, foot: { x: 152.4, y: 278 }, slotY: 36.4 };
+export const HOOK_PICTURE: PropPicture & { loop: Point; hang: Point } = {
+  key: 'props/weapon-hook.png',
+  width: 21,
+  height: 40,
+  foot: { x: 10, y: 40 },
+  loop: { x: 9.5, y: 0 },
+  hang: { x: 10, y: 35 },
+};
+export const HANGER_PICTURE: PropPicture & { bolts: readonly Point[] } = {
+  key: 'props/weapon-hanger.png',
+  width: 125,
+  height: 46,
+  foot: { x: 62.2, y: 46 },
+  bolts: [{ x: 15.3, y: 22 }, { x: 108.7, y: 22 }],
+};
+export const GATE_PICTURE: PropPicture & { feet: readonly number[] } = { key: 'props/arena-gate.png', width: 103, height: 840, foot: { x: 51.5, y: 840 }, feet: [14.5, 88.5] };
+export const CHAIN_PICTURE: PropPicture & { repeat: number } = { key: 'props/chain.png', width: 21, height: 540, foot: { x: 10.5, y: 540 }, repeat: 530.5 };
+export const HALL_LAMP_PICTURE: PropPicture & { neck: Point; bulb: Point } = {
+  key: 'props/hall-lamp.png',
+  width: 87,
+  height: 77,
+  foot: { x: 43.5, y: 77 },
+  neck: { x: 43.5, y: 1 },
+  bulb: { x: 43.5, y: 65 },
+};
+
+export const PROP_PICTURES: readonly PropPicture[] = [
+  SCARECROW_PICTURE,
+  STEM_WALL_PICTURE,
+  ROPE_CURTAIN_PICTURE,
+  RACK_PICTURE,
+  HOOK_PICTURE,
+  HANGER_PICTURE,
+  GATE_PICTURE,
+  CHAIN_PICTURE,
+  HALL_LAMP_PICTURE,
+];
 
 /**
  * 그림의 색 c를 mix(mix(c, dead, wither), 흰색, flash)로 바꾸는 두 색. 바뀐 색은 c × multiply + (1 - c) × lift다

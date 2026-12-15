@@ -26,11 +26,15 @@ const LOOK_COLORS: Record<NonNullable<BoxData['look']>, number> = { fruit: 0xd86
  */
 const NPC_COLORS = { body: 0xe0957a, head: 0xeeb096, eye: 0x20262d };
 /** 대화하는 인물의 역할마다의 색. 보스와 같은 인물은 하늘색, 경기 진행자는 모래색이다. */
-const TALKER_COLORS: Record<TalkerRole, { body: number; head: number }> = {
-  boss: { body: 0x7fa8d8, head: 0xa3c2e6 },
-  host: { body: 0xd8b07a, head: 0xe6c592 },
-};
 const EYE_COLOR = 0x20262d;
+/**
+ * 대화하는 인물의 자리표시 색. 진행자는 어두운 접수에 서 있어 그늘진 색으로 칠한다(2026-12-16). 밝은 베이지색 인형은 그림으로 바꾼 거치대와 문 사이에서
+ * 혼자 튀었다. 생김새는 아직 정해지지 않아 모양은 그대로다.
+ */
+const TALKER_COLORS: Record<TalkerRole, { body: number; head: number; eye: number }> = {
+  boss: { body: 0x7fa8d8, head: 0xa3c2e6, eye: EYE_COLOR },
+  host: { body: 0x3a3029, head: 0x4a3d33, eye: 0xf2cf9c },
+};
 /** 인물 둘레의 어두운 테(색과 두께 m) */
 const FIGURE_EDGE = { color: 0x14110f, width: 0.03 };
 const TREE_COLORS = { trunk: 0x6b5240, leaves: 0x3f6b4a };
@@ -216,6 +220,9 @@ export class RoomView {
     // 말을 걸 수 있으면 인물의 머리 위에 빈 말풍선을 띄운다. 글은 쓰지 않는다(PLAN 2.5).
     this.bubble.clear();
     const near = this.sim.nearTalker;
+    // 비켜선 진행자에게 말을 걸 때는 말풍선도 따라 옮긴다
+    const aside = near !== null && near === this.host ? this.hostFigure : null;
+    this.bubble.setPosition(aside?.x ?? 0, aside?.y ?? 0);
     if (near) drawBubble(this.bubble, near);
   }
 
@@ -436,7 +443,7 @@ function drawTalkers(scene: Phaser.Scene, talkers: readonly TalkerData[]): Phase
     drawFigureEdge(g, x, y, width, height, headY, head);
     g.fillStyle(colors.body).fillRoundedRect(left, top, toPx(width), toPx(height), toPx(width) / 3);
     g.fillStyle(colors.head).fillCircle(toPx(x), toPx(headY), toPx(head));
-    g.fillStyle(EYE_COLOR).fillCircle(toPx(x - head * 0.45), toPx(headY - head * 0.1), toPx(head * 0.14));
+    g.fillStyle(colors.eye).fillCircle(toPx(x - head * 0.45), toPx(headY - head * 0.1), toPx(head * 0.14));
   }
   return g;
 }
