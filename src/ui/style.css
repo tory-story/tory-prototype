@@ -485,7 +485,7 @@ kbd {
   background-repeat: no-repeat;
 }
 
-/* 켜진 회귀 불빛(가시 보석). 형광빛으로 또렷하게 빛나고 천천히 숨 쉬듯 밝아진다(2026-12-15 밤 연출 담당) */
+/* 켜진 회귀 불빛(가시 보석). 그림의 밝기와 색은 그대로 두고, 둘레에만 푸른 빛이 천천히 반짝인다(2026-12-15 밤 연출 담당) */
 .tail-lit {
   animation: tail-lit-glow 1.8s ease-in-out infinite;
 }
@@ -493,17 +493,17 @@ kbd {
 @keyframes tail-lit-glow {
   0%,
   100% {
-    filter: brightness(1.35) saturate(1.8) drop-shadow(0 0 2px #b6fff2) drop-shadow(0 0 6px #3dffd0) drop-shadow(0 0 12px #00e5b0);
+    filter: drop-shadow(0 0 3px rgb(90 170 255 / 45%));
   }
   50% {
-    filter: brightness(1.6) saturate(2) drop-shadow(0 0 3px #e0fffa) drop-shadow(0 0 9px #5affdc) drop-shadow(0 0 18px #00f0b8);
+    filter: drop-shadow(0 0 4px rgb(120 190 255 / 90%)) drop-shadow(0 0 10px rgb(70 150 255 / 60%));
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .tail-lit {
     animation: none;
-    filter: brightness(1.45) saturate(1.9) drop-shadow(0 0 3px #c8fff6) drop-shadow(0 0 8px #3dffd0);
+    filter: drop-shadow(0 0 4px rgb(100 180 255 / 70%));
   }
 }
 

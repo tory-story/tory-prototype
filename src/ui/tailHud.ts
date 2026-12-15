@@ -252,8 +252,7 @@ export class TailHud {
     const edge = TAIL_SPAN.from + (TAIL_SPAN.to - TAIL_SPAN.from) * level;
     const right = level >= 1 ? 0 : Math.max(0, ((SOURCE.width - edge) / SOURCE.width) * 100);
     this.soulFill.style.clipPath = level <= 0 ? 'inset(0 100% 0 0)' : `inset(0 ${right}% 0 ${(left / SOURCE.width) * 100}%)`;
-    // 차오른 끝의 반짝이는 띠는 2026-12-15 밤 연출 담당의 말대로 띄우지 않는다
-    this.front.style.display = 'none';
+    this.front.style.display = level > 0.001 && level < 0.999 ? '' : 'none';
     this.front.style.backgroundSize = `${pct(FRONT_WIDTH, SOURCE.width)} 100%`;
     this.front.style.backgroundPosition = `${(((edge - FRONT_WIDTH / 2) / (SOURCE.width - FRONT_WIDTH)) * 100).toFixed(2)}% 0`;
     this.front.style.opacity = String(0.55 + 0.45 * gulp);
