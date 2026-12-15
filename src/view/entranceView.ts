@@ -54,6 +54,8 @@ export interface EntranceLook {
   passage: number | null;
   /** 빛이 덮은 화면이 걷힌 비율(0~1). 걷히는 때가 아니면 null이다 */
   clearing: number | null;
+  /** 한 번 본 뒤의 짧은 들어서기인지 */
+  quick: boolean;
   /** 통로가 실제로 걸리는 시간(초). 걸음 수를 이만큼으로 맞춘다 */
   seconds: number;
   /** 꼬리를 자른 자리(걷기 그림 px, toriFrames.ts의 cutLine). 자르지 않았으면 0이다 */
@@ -78,7 +80,7 @@ export class EntranceView {
     this.specks = Array.from({ length: PASSAGE.dust.count }, () => ({ x: rnd(), y: rnd(), depth: rnd(), phase: rnd() * Math.PI * 2 })).sort((a, b) => a.depth - b.depth);
   }
 
-  update({ passage, clearing, seconds, cut }: EntranceLook, dt: number): void {
+  update({ passage, clearing, quick, seconds, cut }: EntranceLook, dt: number): void {
     this.time += dt;
     this.footfalls = 0;
     if (passage === null && clearing === null) {
@@ -93,7 +95,7 @@ export class EntranceView {
     this.stopVideo();
     this.begin();
     if (passage !== null) this.drawPassage(passage, seconds, cut);
-    if (clearing !== null) this.drawWhite(1 - smooth(clearing / WHITE_OUT.clearBy));
+    if (clearing !== null) this.drawAfterglow(1 - clamp01(clearing / (quick ? WHITE_OUT.quickClearBy : WHITE_OUT.clearBy)));
     this.end();
   }
 
@@ -202,6 +204,14 @@ export class EntranceView {
     if (alpha <= 0) return;
     const { width, height } = this.scene.scale;
     this.put('white', 'dot', { x: width / 2, y: height / 2, w: width, h: height, tint: 0xf6fffa, alpha: Math.min(1, alpha) });
+  }
+
+  /** 빛이 걷힌다. 하얀 판을 옅게 하면 뿌연 회색이 되므로, 빛으로 더해 두고 붉은 기부터 빠지며 초록 잔광으로 꺼지게 한다 */
+  private drawAfterglow(left: number): void {
+    if (left <= 0) return;
+    const { width, height } = this.scene.scale;
+    const at = (power: number): number => Math.round(255 * left ** power);
+    this.put('after', 'dot', { x: width / 2, y: height / 2, w: width, h: height, tint: (at(2.4) << 16) | (at(1.6) << 8) | at(1.8), add: true });
   }
 
   // ---- 그림 놓기 ----

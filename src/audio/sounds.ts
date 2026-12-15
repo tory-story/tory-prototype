@@ -726,6 +726,20 @@ const SOUND_DEFS = {
       ],
     },
   },
+  /** 결투장의 큰 등이 켜지는 "텅". 무거운 스위치가 걸리는 낮은 울림에 전기가 웅 하고 도는 소리가 이어진다(view/arenaRevealView.ts) */
+  'lamp-on': {
+    group: 'world',
+    volume: 0.8,
+    jitter: true,
+    synth: {
+      layers: [
+        { wave: 'sine', freq: 105, to: 46, attack: 0.002, decay: 0.42, gain: 1 },
+        { wave: 'noise', attack: 0.002, decay: 0.09, gain: 0.8, filter: { type: 'low', freq: 750 } },
+        { wave: 'noise', attack: 0.012, decay: 0.55, gain: 0.22, delay: 0.05, filter: { type: 'low', freq: 360 } },
+        { wave: 'triangle', freq: 60, attack: 0.08, hold: 0.12, decay: 0.45, gain: 0.2, delay: 0.06, tremolo: { rate: 24, depth: 0.4 } },
+      ],
+    },
+  },
   /**
    * 결투장의 관중(되풀이, 2026-12-15). 결투장에 들어서는 통로에서 점점 커지고 보스전 동안 낮게 이어진다(sim/arenaEntrance.ts).
    * 웅성거림(가운데 높이의 잡음이 느리게 출렁임)과 낮은 울림, 흩뿌린 박수와 함성 조각이다. 4초 한 바퀴에 출렁임이 정수 번 들어가야

@@ -46,6 +46,7 @@ import { SoundPlayer } from '../view/soundPlayer';
 import { TailOverlay } from '../view/tailOverlay';
 import { ToriView } from '../view/toriView';
 import { WakeView } from '../view/wakeView';
+import { ArenaRevealView } from '../view/arenaRevealView';
 import { EntranceView } from '../view/entranceView';
 import { cutLine } from '../view/toriFrames';
 import type { MapSceneData } from './MapScene';
@@ -67,6 +68,8 @@ const FINALE_DELAY_MS = 1200;
 const DROP_SHAKE = { ms: 250, intensity: 0.012 };
 /** 땅이 울리는 동안 이어 붙이는 화면 흔들림 한 번의 길이(ms). 세기는 설정의 hazard 값이다(groundRumble). */
 const RUMBLE_SHAKE_MS = 120;
+/** 결투장의 등이 하나씩 켜질 때(view/arenaRevealView.ts) */
+const LAMP_SHAKE = { ms: 110, intensity: 0.0025 };
 /** 장면 전환에서 화면을 덮는 검은 판. 디버그 그림(1000)보다도 앞이다. */
 const DARKNESS_DEPTH = 2000;
 
@@ -93,6 +96,8 @@ export class RoomScene extends Phaser.Scene {
   private wake!: WakeView;
   /** 보스전 결투장에 들어서는 통로(view/entranceView.ts) */
   private entranceView!: EntranceView;
+  /** 통로가 끝나고 결투장이 드러나는 순간(view/arenaRevealView.ts) */
+  private revealView!: ArenaRevealView;
   private roomView?: RoomView;
   private toriView?: ToriView;
   private duelView?: DuelView;
@@ -170,6 +175,7 @@ export class RoomScene extends Phaser.Scene {
       .setAlpha(0);
     this.wake = new WakeView(this);
     this.entranceView = new EntranceView(this);
+    this.revealView = new ArenaRevealView(this);
     this.debugDraw = new DebugDraw(this);
 
     const commands: SystemCommands = {
@@ -284,6 +290,7 @@ export class RoomScene extends Phaser.Scene {
     const anchor = { x: torso.x, y: this.standY };
     // 끊긴 다리에 빠지면 카메라는 빠진 자리에 멈추고, 토리는 화면 아래로 떨어져 사라진다(sim/bridgeFall.ts). 회귀하면 방을 다시 그리며 풀린다
     if (this.sim.bridgeFall.active && !this.fallView) this.fallView = { ...this.sim.bridgeFall.at };
+    this.cameras.main.setZoom(1);
     this.follow.update(dt, this.fallView ?? torso, tori.facing, config, {
       grounded: tori.grounded,
       clampX: (x, half) => clampViewX(cuts, shown, torso.y, x, half),
@@ -303,13 +310,32 @@ export class RoomScene extends Phaser.Scene {
 
   /** 결투장에 들어서는 통로와, 빛이 걷히며 드러나는 결투장. 통로를 걷는 발소리도 여기서 낸다(view/entranceView.ts) */
   private showEntrance(dt: number): void {
-    const { reveal, seconds } = this.sim.entranceReveal;
+    const { reveal, walked, seconds, quick } = this.sim.entranceReveal;
     const { config } = this.session;
     const { links } = this.sim.tori.tail;
     const cuts = links.length > 0 ? Math.max(0, config.tail.sections - links[links.length - 1].section) : 0;
-    this.entranceView.update({ passage: this.sim.entrancePassage, clearing: reveal, seconds, cut: cutLine(config.frames, cuts) ?? 0 }, dt);
+    this.entranceView.update({ passage: this.sim.entrancePassage, clearing: reveal, quick, seconds, cut: cutLine(config.frames, cuts) ?? 0 }, dt);
     if (this.entranceView.footfalls > 0) this.soundPlayer.play('step-echo');
     this.hud.setCinema(this.sim.entering);
+    const boss = this.sim.bossDuel;
+    const picture = config.view.backdrop ? (this.sim.roomData.backdrops?.find(({ file }) => file === 'gi-arena') ?? null) : null;
+    this.revealView.update(
+      {
+        reveal,
+        walked,
+        quick,
+        over: !boss || boss.phase === 'fighting' || boss.phase === 'downed' || boss.phase === 'won' || boss.phase === 'lost',
+        generation: this.sim.generation,
+        tori: this.sim.tori.position,
+        boss: boss ? { x: boss.opponent.x, floorY: boss.data.floorY } : null,
+        picture,
+      },
+      dt,
+    );
+    if (this.revealView.thumps > 0) {
+      this.soundPlayer.play('lamp-on');
+      this.cameras.main.shake(LAMP_SHAKE.ms, LAMP_SHAKE.intensity);
+    }
   }
 
   /**
@@ -659,6 +685,7 @@ export class RoomScene extends Phaser.Scene {
     this.soundPlayer.destroy();
     this.musicPlayer.destroy();
     this.entranceView.destroy();
+    this.revealView.destroy();
     this.panel.destroy();
     this.hud.destroy();
     this.sim.free();

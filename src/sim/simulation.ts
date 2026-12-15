@@ -1080,9 +1080,18 @@ export class Simulation {
     return this.entrance.passage(this.config);
   }
 
-  /** 통로가 끝나고 결투장이 드러난 비율(0~1)과, 통로가 걸리는 시간(초). 들어서는 중이 아니면 reveal은 null이다 */
-  get entranceReveal(): { reveal: number | null; seconds: number } {
-    return { reveal: this.entrance.reveal(this.config), seconds: this.entrance.seconds('passage', this.config) };
+  /**
+   * 통로가 끝나고 결투장이 드러난 비율(0~1), 옆문에서 걸어 나온 시간(초), 통로가 걸리는 시간(초), 한 번 본 뒤의 짧은 들어서기인지.
+   * 그때가 아니면 reveal과 walked는 null이다
+   */
+  get entranceReveal(): { reveal: number | null; walked: number | null; seconds: number; quick: boolean } {
+    const { entrance } = this;
+    return {
+      reveal: entrance.reveal(this.config),
+      walked: entrance.phase === 'walk' ? entrance.elapsed : null,
+      seconds: entrance.seconds('passage', this.config),
+      quick: entrance.quick,
+    };
   }
 
   /** 결투장에 들어서는 중인지(옆문에서 걸어 나오는 동안까지). 그동안 화면의 표시를 감춘다 */
@@ -1287,7 +1296,7 @@ export class Simulation {
       return this.boundInput;
     }
     if (control === 'free' && this.entrance.phase === 'walk') {
-      this.walkInput.moveX = 1;
+      this.walkInput.moveX = this.config.entrance.walkPace;
       return this.walkInput;
     }
     if (control === 'free') return this.hints.halting ? { ...input, moveX: 0 } : input;

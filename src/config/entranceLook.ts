@@ -42,4 +42,32 @@ export const PASSAGE = {
 } as const;
 
 /** 빛이 덮은 화면이 걷히는 모습. 밝아지는 동안(entrance.fadeInSeconds)의 비율로 잰다 */
-export const WHITE_OUT = { clearBy: 0.75 } as const;
+export const WHITE_OUT = { clearBy: 0.2, quickClearBy: 0.8 } as const;
+
+/**
+ * 결투장이 드러나는 순간(view/arenaRevealView.ts, 2026-12-16). 빛이 걷히면 불이 꺼진 결투장의 거대한 기계가 보이고, 배경의 등이
+ * 하나씩 켜지는 동안 카메라가 옆문 앞의 토리에게 내려온다. 때(at)는 드러나는 시간(entrance.fadeInSeconds)의 비율이고,
+ * 자리와 반지름은 결투장 그림(gi-arena.jpg, 2248×963px)에서 잰 그림 px이다.
+ */
+export const REVEAL = {
+  /** 카메라가 시작하는 자리와 배율, 그 자리에 머무는 때와 토리에게 다 내려오는 때 */
+  camera: { x: 1390, y: 262, zoom: 1.42, holdUntil: 0.3, arriveAt: 0.94 },
+  /** 불이 꺼진 결투장의 어둠(0~1)과, 등이 다 켜진 뒤 걷히기 시작하는 때 */
+  dark: { alpha: 0.93, color: 0x010808, liftFrom: 0.72 },
+  /** 켜지는 차례. holes는 등이 밝히는 자리(x, y, 가로와 세로 반지름), lens는 번쩍이는 자리다 */
+  lamps: [
+    { at: 0.2, color: 0xffe2b0, holes: [[1390, 190, 250, 300]], lens: [[1390, 175, 1], [1388, 265, 0.8]] },
+    { at: 0.36, color: 0xffd9a0, holes: [[1105, 370, 300, 280], [1680, 370, 300, 280]], lens: [[1100, 365, 1.35], [1684, 365, 1.35]] },
+    { at: 0.51, color: 0x9fdcff, holes: [[1725, 190, 240, 330], [2080, 260, 200, 260], [1390, 620, 620, 260]], lens: [[1727, 72, 0.6], [2080, 150, 0.5]] },
+    { at: 0.64, color: 0xff6a58, holes: [[300, 450, 210, 240], [672, 450, 230, 260], [385, 90, 190, 170]], lens: [[300, 376, 0.8], [670, 376, 0.8], [385, 80, 1]] },
+    { at: 0.78, color: 0xff5a48, holes: [[700, 810, 420, 190], [1300, 800, 330, 170], [118, 780, 160, 200]], lens: [[630, 785, 0.7], [1300, 780, 0.6], [118, 705, 0.7]] },
+  ] as const,
+  /** 토리가 걸어 나온 뒤 이만큼(초) 지나면 보스에게 조명이 떨어진다. 그동안과 대사 동안 둘레는 dim만큼 어둡다 */
+  spot: { delay: 0.5, dim: 0.5, color: 0xd6f6ff, width: 3.4, fade: 0.8 },
+  /** 흩날리는 종이 조각. 먼 것부터 가까운 것까지 세 겹의 수, 크기(m), 떨어지는 빠르기(m/s), 카메라에 대한 빠르기 */
+  scraps: [
+    { count: 34, size: 0.05, fall: 0.35, parallax: 0.8, alpha: 0.5, tint: 0x9fc9c0 },
+    { count: 30, size: 0.13, fall: 0.62, parallax: 1, alpha: 0.75, tint: 0xd9e6d2 },
+    { count: 5, size: 0.95, fall: 2.1, parallax: 1.6, alpha: 0.85, tint: 0x020606 },
+  ] as const,
+} as const;

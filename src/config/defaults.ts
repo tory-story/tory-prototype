@@ -476,6 +476,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     passageSeconds: number;
     fadeInSeconds: number;
     walkSeconds: number;
+    walkPace: number;
     quickOutSeconds: number;
     quickPassageSeconds: number;
     quickInSeconds: number;
@@ -1253,8 +1254,9 @@ export const DEFAULTS: GameConfig = {
   entrance: {
     fadeOutSeconds: 0.45, // 진행자의 문을 지나면 이 시간 동안 어두워진다
     passageSeconds: 3.2, // 어두운 통로를 걷는 시간. 끝의 밝은 문이 다가오고 관중 소리가 커지다가, 빛이 화면을 하얗게 덮는다
-    fadeInSeconds: 0.9, // 빛이 걷히며 결투장이 드러나는 시간
-    walkSeconds: 1.6, // 드러난 뒤 옆문에서 걸어 나오는 시간. 싸움이 시작되는 자리를 넘으면 일찍 끝난다
+    fadeInSeconds: 3.2, // 빛이 걷히고 결투장의 등이 하나씩 켜지며 카메라가 토리에게 내려오는 시간
+    walkPace: 0.42, // 옆문에서 걸어 나오는 빠르기(걷는 속도에 곱한다). 걷는 동안 보스에게 조명이 떨어진다
+    walkSeconds: 2.2, // 드러난 뒤 옆문에서 걸어 나오는 시간. 싸움이 시작되는 자리를 넘으면 일찍 끝난다
     // 한 번 본 뒤(회귀해서 다시 들어설 때)의 짧은 들어서기. 셋을 더해 1.5초 안팎이다(2026-12-16)
     quickOutSeconds: 0.25,
     quickPassageSeconds: 0.75,
@@ -1824,6 +1826,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'entrance.passageSeconds': { label: '통로를 걷는 시간 (초)', min: 0, max: 8, step: 0.1 },
   'entrance.fadeInSeconds': { label: '결투장이 드러나는 시간 (초)', min: 0, max: 3, step: 0.05 },
   'entrance.walkSeconds': { label: '옆문에서 걸어 나오는 시간 (초)', min: 0, max: 5, step: 0.1 },
+  'entrance.walkPace': { label: '옆문에서 걸어 나오는 빠르기 (배)', min: 0.1, max: 1, step: 0.02 },
   'entrance.quickOutSeconds': { label: '다시 볼 때 어두워지는 시간 (초)', min: 0, max: 2, step: 0.05 },
   'entrance.quickPassageSeconds': { label: '다시 볼 때 통로 시간 (초)', min: 0, max: 4, step: 0.05 },
   'entrance.quickInSeconds': { label: '다시 볼 때 드러나는 시간 (초)', min: 0, max: 4, step: 0.05 },
