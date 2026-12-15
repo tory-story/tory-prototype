@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT, VIEW_FIT, VIEW_HEIGHT } from '../src/config/defaults';
+import { DIALOGUES } from '../src/config/dialogue';
 import { initPhysics, toMeters } from '../src/physics/world';
 import { GI_ARENA, GI_LOOP, GI_SECTION, THORN_4 } from '../src/rooms/giSection';
 import type { Point, RoomData } from '../src/rooms/rooms';
@@ -72,6 +73,11 @@ class Walker {
   closeIntro(): void {
     this.walk(0, 1, () => this.sim.dialogue !== null);
     expect(this.sim.dialogue).not.toBeNull();
+    this.closeLines();
+  }
+
+  /** 대사가 닫힐 때까지 한 줄씩 넘긴다 */
+  closeLines(): void {
     for (let i = 0; i < 10 && this.sim.dialogue; i += 1) this.nextLine();
   }
 
@@ -655,9 +661,10 @@ describe('기 구간(방 5)', () => {
     expect(run.sim.dialogue).toMatchObject({ talker: boss.id, speaker: '나루' });
     expect(run.sim.savedScene).toBe(2);
     expect(run.sim.checkpoint.timeline.talkedTo).toEqual([]);
-    // 폐품 더미의 힌트 다음 줄이 작별 인사이고, 끝에 속마음이 작게 붙는다(2026-12-15, config/dialogue.ts)
+    // 마지막 줄이 작별 인사이고, 끝에 속마음이 작게 붙는다(config/dialogue.ts)
     run.nextLine();
-    expect(run.sim.dialogue).toMatchObject({ talker: boss.id, speaker: '나루', aside: '(...미안, 토리)' });
+    run.nextLine();
+    expect(run.sim.dialogue).toMatchObject({ talker: boss.id, speaker: '나루', aside: '...미안.' });
     run.nextLine();
     expect(run.sim.dialogue).toBeNull();
     // 둘째 칸의 오른쪽 끝은 가시덤불이 막아, 왼쪽으로 걸어 바닥에 내려선다. 큰 기계가 있는 복도의 끝까지 걷고, 임시 계단과 긴 발판, 세로 통로를 올라 위층 복도 입구에 선다
@@ -673,15 +680,13 @@ describe('기 구간(방 5)', () => {
     // 말을 걸면 문이 열리고 대사가 뜬다. Space나 Enter를 누르면 대사가 닫힌다.
     run.input.moveX = 0;
     run.talk();
-    expect(run.sim.dialogue).toMatchObject({ talker: host.id, speaker: '경기 staff' });
+    expect(run.sim.dialogue).toMatchObject({ talker: host.id, speaker: '경기 진행자' });
     // 열쇠를 지닌 채 시작해 #7을 들르지 않고 #9의 입구를 지났다
     expect(run.sim.keys.doors[0].closed).toBe(false);
     expect(run.sim.state).toMatchObject({ room: 5, checkpoints: [2, 9], talkedTo: [boss.id, host.id] });
     expect(run.sim.checkpoint.timeline).toMatchObject({ checkpoints: [2, 9], talkedTo: [boss.id] });
-    // 둘째 줄과 셋째 줄은 결승이라는 것과 무기를 둘만 맡긴다는 자리표시다(2026-12-15). 지닌 무기가 없어 맡기지 않고 문이 열린다
-    run.nextLine();
-    run.nextLine();
-    run.nextLine();
+    // 지닌 무기가 없어 맡길 것이 없으니, 인사에 이어 문을 열기 전의 말까지 하고 닫으면 문이 열린다
+    run.closeLines();
     expect(run.sim.dialogue).toBeNull();
     // 문을 지나면 화면이 어두워지고 통로를 걸은 뒤 결투장 옆문에서 걸어 나와 보스의 대사가 뜬다(2026-12-15, sim/arenaEntrance.ts).
     // 대사를 닫으면 벽이 서고 보스전이 시작된다(묶음 하). 옆문으로 옮길 때 방을 다시 만들므로 결투는 그 뒤에 찾는다
@@ -691,7 +696,7 @@ describe('기 구간(방 5)', () => {
     expect(run.center.x).toBeGreaterThan(STEP_EDGE);
     expect(fight.phase).toBe('waiting');
     run.input.moveX = 0;
-    run.nextLine();
+    run.closeLines();
     expect(run.sim.dialogue).toBeNull();
     run.walk(0, 0.1, () => false);
     expect(fight.phase).toBe('starting');
@@ -766,7 +771,7 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
     expect(fight.phase).toBe('waiting');
     // 상대 쪽으로 걸어 시작 자리를 지나면 첫 전투 상대의 한 줄이 뜬다(2026-12-15). 이름 칸은 비어 있다
     expect(run.walk(1, 5, () => run.sim.dialogue !== null)).toBe(true);
-    expect(run.sim.dialogue).toMatchObject({ talker: 'scene-8-duel', speaker: '', text: '날개는 단 하나뿐이야. 비켜!' });
+    expect(run.sim.dialogue).toMatchObject({ talker: 'scene-8-duel', speaker: '', text: DIALOGUES['scene-8-opponent-before'][0].text });
     expect(fight.phase).toBe('waiting');
     // 대사를 닫으면 싸움이 시작되고, 리프트가 위로 올라가 붙들린다
     run.input.moveX = 0;

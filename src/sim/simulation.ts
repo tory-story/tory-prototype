@@ -45,13 +45,13 @@ import { MoveCues } from './moveCues';
 import type { MoveEvent } from './moveCues';
 import { cycleWeapon, handOver, hostOf, picksDone, reachableWeapon, received, STORE, storedWeapons, storeSlots, swappable, takeWeapon } from './weapons';
 import { ArenaEntrance } from './arenaEntrance';
-import { LEARNED, SEEN_ENTRANCE } from '../state/memory';
+import { HEARD, LEARNED, SEEN_ENTRANCE } from '../state/memory';
 import type { GroundWeapon } from './weapons';
 import { weaponStats } from '../config/weapons';
 import type { WeaponStats } from '../config/weapons';
 import { spokenLines } from './talker';
 import type { Dialogue, Talker } from './talker';
-import type { EarlyEndingKind, EndingSide } from '../config/dialogue';
+import type { DialogueKey, EarlyEndingKind, EndingSide } from '../config/dialogue';
 import { Room } from './roomBuilder';
 import type { SimObject } from './roomBuilder';
 import type { ScriptedEvent } from './scripted';
@@ -156,6 +156,8 @@ export class Simulation {
    * elapsed는 지난 시간이다. 다 걸면 문이 열리고 null이 된다.
    */
   private stow: { kinds: string[]; from: Point; elapsed: number } | null = null;
+  /** 문을 열기 전에 할 말(TalkerData.doorLines)을 하고 있는 진행자. 그 말을 닫으면 문이 열린다(handleTalk) */
+  private opening: Talker | null = null;
   /** 진행자의 문이 열린 정도(0~1). 문 너머의 관중 소리가 이만큼 새어 나온다. 모습은 view/receptionView.ts가 따로 그린다 */
   private gateOpen = 0;
   /** 결투장에 들어서는 연출(sim/arenaEntrance.ts). 토리를 옆문으로 옮기며 방을 다시 만들 때는 그치지 않는다(arriving). */
@@ -892,6 +894,11 @@ export class Simulation {
       this.lineAge = 0;
       return;
     }
+    // 진행자가 문을 열기 전에 하는 말을 다 들었다(Esc로 닫은 것도 같다)
+    if (this.opening) {
+      this.opening.openDoor();
+      this.opening = null;
+    }
     if (!input.pressed.interact) return;
     if (this.room.hazards.bound || this.room.hazards.holdsTori || this.room.duels.some((duel) => duel.bound || duel.holdsTori)) return;
     if (this.entrance.active || this.stow) return;
@@ -956,14 +963,14 @@ export class Simulation {
   }
 
   /**
-   * 결투장 칸을 다 채웠을 때. 남은 무기가 있으면 토리에게서 빼 진행자가 받아 보관 걸이에 걸게 하고(stepStow), 다 걸면 문이 열린다.
-   * 남은 무기가 없으면 바로 문이 열린다. 토리는 맨꼬리가 된다.
+   * 결투장 칸을 다 채웠을 때. 남은 무기가 있으면 토리에게서 빼 진행자가 받아 보관 걸이에 걸게 하고(stepStow), 다 걸면 문을 연다(seeOff).
+   * 남은 무기가 없으면 바로 문을 연다. 토리는 맨꼬리가 된다.
    */
   private startStow(host: Talker): void {
     const kinds = storedWeapons(this.state, this.config);
     this.state.weapon = null;
     if (kinds.length === 0) {
-      host.openDoor();
+      this.seeOff(host);
       return;
     }
     const { x, y } = this.tori.position;
@@ -979,8 +986,20 @@ export class Simulation {
     stow.elapsed += FIXED_DT;
     if (stow.elapsed + 1e-9 < this.config.weapon.stowSeconds) return;
     this.stow = null;
-    this.room.talkers.find(({ data }) => data.role === 'host')?.openDoor();
     this.events.push('weapon-handed');
+    const host = this.room.talkers.find(({ data }) => data.role === 'host');
+    if (host) this.seeOff(host);
+  }
+
+  /** 무기를 다 맡은 진행자가 토리를 들여보낸다. 문을 열기 전에 할 말이 있으면 띄우고 닫을 때 연다(handleTalk). 들은 말이면 바로 연다 */
+  private seeOff(host: Talker): void {
+    const { doorLines, role, id } = host.data;
+    if (!doorLines || !this.fresh(doorLines)) {
+      host.openDoor();
+      return;
+    }
+    this.opening = host;
+    this.showLines(spokenLines(doorLines, role, id));
   }
 
   /** 진행자가 보관 걸이에 거는 중인지. 다 걸어야 문이 열린다. */
@@ -1154,11 +1173,30 @@ export class Simulation {
   /** 말을 건다. 문이 있으면 열고 첫 줄을 띄운다. 저장하지 않는다(저장은 passSavePoints가 맡는다). */
   private talk(talker: Talker, input: InputState): void {
     const { state } = this;
-    if (!state.talkedTo.includes(talker.id)) state.talkedTo.push(talker.id);
-    // 경기 진행자의 문은 무기를 다 맡기고 남은 것을 보관 걸이에 건 뒤에 열린다(handleTalk). 지닌 무기가 없으면 말을 건 것으로 열린다
-    if (talker.data.role !== 'host' || (picksDone(state, this.config) && !this.stow)) talker.openDoor();
-    this.showLines(talker.dialogue());
+    const { lines, again, doorLines, openLines, role, id } = talker.data;
+    if (!state.talkedTo.includes(id)) state.talkedTo.push(id);
+    const host = role === 'host';
+    const key = host && openLines && !talker.doorClosed ? openLines : this.fresh(lines) ? lines : (again ?? lines);
+    const said = spokenLines(key, role, id);
+    if (!host) talker.openDoor();
+    else if (talker.doorClosed && picksDone(state, this.config)) {
+      // 진행자의 문은 무기를 다 맡아야 열린다(handleTalk). 지닌 무기가 없으면 맡길 것이 없으니, 인사에 이어 남은 말까지 하고 연다
+      if (doorLines && this.fresh(doorLines)) said.push(...spokenLines(doorLines, role, id));
+      this.opening = talker;
+    }
+    this.showLines(said);
     this.keptGrab = { grab: input.held.grab, pointerGrab: input.held.pointerGrab };
+  }
+
+  /**
+   * 이 대화를 처음부터 띄울지 정하고 들은 것으로 적는다. 들은 것은 memory라 회귀해도 남는다. 회귀할 때마다 같은 말을 처음부터 다시 듣지 않게
+   * 하려는 것이다(2026-12-16). talk.repeatLines를 켜면 늘 처음부터 띄운다.
+   */
+  private fresh(key: DialogueKey): boolean {
+    const { memory } = this.state;
+    const first = memory[HEARD + key] !== true;
+    memory[HEARD + key] = true;
+    return first || this.config.talk.repeatLines;
   }
 
   /** 대사의 첫 줄을 띄우고 나머지는 넘길 때마다 하나씩 띄운다. 빈 목록이면 대사를 닫는다. */
@@ -1280,16 +1318,16 @@ export class Simulation {
   /** 결투를 한 스텝 진행한다. 쓰러져 버둥거린 게이지가 다 차면 꼬리를 자른다(PLAN 7.6의 자르기 계기). */
   private stepDuels(input: InputState): void {
     for (const duel of this.room.duels) {
-      // 싸움 전 대사가 있는 결투는 토리가 시작 자리를 넘으면 대사부터 띄운다. 대사를 닫으면 결투가 시작된다.
+      // 싸움 전 대사가 있는 결투는 토리가 시작 자리를 넘으면 대사부터 띄운다. 대사를 닫으면 결투가 시작된다. 회귀해서 다시 왔으면 바로 시작된다.
       const { intro, rally } = duel.data;
       if (intro && duel.phase === 'waiting' && !duel.introShown && !this.dialogue && duel.reached(this.tori)) {
         duel.introShown = true;
-        this.say(intro, duel, input);
+        if (this.fresh(intro)) this.say(intro, duel, input);
       }
       // 싸우다가 상대가 2페이즈로 넘어가 서면 그 대사를 띄운다. 닫을 때까지 상대는 올라가지 않는다(sim/duel.ts의 stepSecond).
       if (rally && duel.rallyDue && !this.dialogue) {
         duel.rallyShown = true;
-        this.say(rally, duel, input);
+        if (this.fresh(rally)) this.say(rally, duel, input);
       }
       if (duel.beforeStep(this.tori, input, canCut(this.state), this.dialogue !== null)) this.cutTail();
     }
@@ -1610,6 +1648,7 @@ export class Simulation {
     this.bossCollected = [];
     this.bossDropped = false;
     this.stow = null;
+    this.opening = null;
     if (!this.arriving) this.entrance.stop();
     this.controller = createController(this.scheme);
     this.dialogue = null;

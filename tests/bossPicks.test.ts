@@ -1,6 +1,7 @@
 import { ArenaEntrance } from '../src/sim/arenaEntrance';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULTS, FIXED_DT } from '../src/config/defaults';
+import { DIALOGUES } from '../src/config/dialogue';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
 import { findScene } from '../src/rooms/scenes';
@@ -15,7 +16,8 @@ beforeAll(() => initPhysics());
  * 보스전 접수와 들어서기(2026-12-15 개발 담당, 새 계획 8.2의 #10). 경기 진행자에게 말을 건 뒤 든 무기를 E로 건네면 옆 거치대에 걸린다.
  * 다 맡기면 문이 열리고, 문을 지나면 화면이 어두워져 통로를 걷고 결투장의 옆문에서 걸어 나온다. 싸움이 시작되면 맡긴 무기가
  * 위에서 토리 앞 바닥에 떨어지고, 토리가 닿으면 집는다. 바꾸기 키는 집은 것 사이를 바꾼다.
- * 결투장 칸이 다 차면 진행자가 남은 무기를 토리에게서 받아 보관 걸이에 걸고(weapon.stowSeconds), 그 뒤에 문이 열린다. 토리는 맨꼬리가 된다.
+ * 결투장 칸이 다 차면 진행자가 남은 무기를 토리에게서 받아 보관 걸이에 걸고(weapon.stowSeconds), 남은 말을 마친 뒤에 문이 열린다. 토리는 맨꼬리가 된다.
+ * 한 번 들은 대사는 회귀해서 다시 왔을 때 띄우지 않는다(2026-12-16).
  */
 const HOST = hostOf(GI_SECTION)!;
 const ALL = ['hidden', 'heavy', 'cutter'];
@@ -78,6 +80,10 @@ describe('보스전 접수: 진행자에게 무기 맡기기', () => {
     run.seconds(DEFAULTS.weapon.stowSeconds);
     expect(run.sim.stowing).toBe(false);
     expect(stored(run)).toEqual(['hidden']);
+    // 다 걸고 나서 남은 말을 하고, 그 말을 닫으면 문이 열린다
+    expect(run.sim.dialogue).toMatchObject({ talker: HOST.id, text: DIALOGUES['scene-10-host-door'][0].text });
+    expect(doorClosed(run)).toBe(true);
+    run.closeLines().seconds(FIXED_DT);
     expect(doorClosed(run)).toBe(false);
     // 보관한 무기는 바꾸기 키로 다시 들지 못한다
     expect(run.sim.canSwap).toBe(false);
@@ -86,7 +92,7 @@ describe('보스전 접수: 진행자에게 무기 맡기기', () => {
     expect(run.sim.state.weapon).toBeNull();
     // 다 맡긴 뒤의 E는 다시 말을 건다
     run.pressE();
-    expect(run.sim.dialogue).not.toBeNull();
+    expect(run.sim.dialogue?.text).toBe(DIALOGUES['scene-10-host-open'][0].text);
     expect(hung(run)).toEqual(['cutter', 'heavy']);
   });
 
@@ -96,12 +102,22 @@ describe('보스전 접수: 진행자에게 무기 맡기기', () => {
     one.pressE();
     expect(hung(one)).toEqual(['hidden', null]);
     expect(one.sim.state.weapon).toBeNull();
-    // 남은 무기가 없으면 보관 걸이는 비어 있고 문이 바로 열린다
+    // 남은 무기가 없으면 보관 걸이는 비어 있고 바로 남은 말을 한다
     expect(one.sim.stowing).toBe(false);
     expect(stored(one)).toEqual([null]);
+    one.closeLines().seconds(FIXED_DT);
     expect(doorClosed(one)).toBe(false);
-    const none = greet(atHost([]));
+    const none = greet(atHost([])).seconds(FIXED_DT);
     expect(doorClosed(none)).toBe(false);
+  });
+
+  it('문을 열기 전의 말을 Esc로 닫아도 문이 열린다', () => {
+    const run = greet(atHost(['hidden']));
+    run.pressE();
+    expect(doorClosed(run)).toBe(true);
+    expect(run.sim.closeDialogue()).toBe(true);
+    run.seconds(FIXED_DT);
+    expect(doorClosed(run)).toBe(false);
   });
 
   it('말을 걸기 전에는 E가 무기를 건네지 않고 말을 건다', () => {
@@ -120,6 +136,7 @@ function pastDoor(): Duelist {
   run.seconds(0.05);
   run.pressE();
   run.seconds(DEFAULTS.weapon.stowSeconds);
+  run.closeLines().seconds(FIXED_DT);
   expect(doorClosed(run)).toBe(false);
   run.input.moveX = 1;
   run.until(() => run.sim.blackout.darkness > 0, 4);
@@ -252,6 +269,26 @@ describe('보스전 들어서기', () => {
     expect(ALL).toContain(run.sim.state.weapon);
     expect(run.sim.tori.weapon.id).toBe(run.sim.state.weapon);
     expect(run.sim.canSwap).toBe(true);
+  });
+
+  it('한 번 들은 대사는 회귀해서 다시 왔을 때 띄우지 않는다. 진행자는 맡기는 법만 짧게 말하고, 다 맡기면 바로 문이 열리고, 보스전은 대사 없이 시작된다', () => {
+    const run = pastDoor();
+    run.until(() => run.sim.dialogue !== null, 10);
+    expect(run.sim.dialogue?.text).toBe(DIALOGUES['scene-10-boss-before'][0].text);
+    run.closeLines();
+    // 들은 것은 회귀해도 남는다(state/memory.ts의 HEARD)
+    const { memory } = run.sim.state;
+    const again = new Duelist('B', { ...GI_SECTION, spawn: { x: HOST.x - 0.6, y: HOST.y - 0.5 } }, {}, { ...BEFORE_HOST, weaponsHeld: ['hidden'], weapon: 'hidden', memory: { ...memory } });
+    again.seconds(0.3).pressE();
+    expect(again.sim.dialogue?.text).toBe(DIALOGUES['scene-10-host-again'][0].text);
+    again.closeLines().pressE();
+    expect(again.sim.dialogue).toBeNull();
+    expect(doorClosed(again)).toBe(false);
+    const fight = (settings: Record<string, boolean>): Duelist => new Duelist('B', AT_10, settings, { ...ARRIVED, memory: { ...memory } }).seconds(0.1);
+    expect(fight({}).sim.dialogue).toBeNull();
+    expect(fight({}).duel.phase).toBe('starting');
+    // 튜닝 패널에서 켜면 다시 띄운다
+    expect(fight({ 'talk.repeatLines': true }).sim.dialogue).not.toBeNull();
   });
 });
 

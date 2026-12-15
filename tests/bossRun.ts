@@ -46,7 +46,7 @@ export function collect(run: Duelist): Duelist {
 /** 보스의 대사를 닫고 싸움이 시작될 때까지 돌린다 */
 export function fighting(run: Duelist): Duelist {
   run.seconds(FIXED_DT);
-  run.nextLine();
+  run.closeLines();
   run.until(() => run.duel.phase === 'fighting', DEFAULTS.duel.startSeconds + 1);
   expect(run.duel.phase).toBe('fighting');
   return run;
@@ -80,7 +80,7 @@ export function rallied(run: Duelist): Duelist {
 /** 2페이즈로 넘겨 대사를 닫고, 보스가 올라가 매달릴 때까지 돌린다. 보스는 토리에게서 먼 쪽 자리에 매달린다. */
 export function hanging(run: Duelist): Duelist {
   rallied(run);
-  if (run.sim.dialogue) run.nextLine();
+  run.closeLines();
   run.until(() => run.foe.phase === 'hang', DEFAULTS.boss2.tauntSeconds + DEFAULTS.boss2.climbSeconds + 1);
   expect(run.foe.phase).toBe('hang');
   return run;

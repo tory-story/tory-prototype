@@ -134,10 +134,16 @@ export interface TalkerData extends Appearance {
   /** 발밑 가운데 */
   x: number;
   y: number;
-  /** 대사 목록의 이름(config/dialogue.ts의 DIALOGUES) */
+  /** 처음 말을 걸었을 때의 대사(config/dialogue.ts의 DIALOGUES) */
   lines: DialogueKey;
+  /** lines를 한 번 들은 뒤에 다시 말을 걸면 하는 짧은 말. 들은 것은 회귀해도 남는다. 없으면 늘 lines다 */
+  again?: DialogueKey;
   /** 말을 걸어야 지나갈 수 있는 인물이면 앞길을 막는 문 */
   door: DoorData | null;
+  /** 경기 진행자만. 무기를 다 맡은 뒤 문을 열기 전에 하는 말이다. 닫으면 문이 열리고, 한 번 들었으면 하지 않고 바로 연다 */
+  doorLines?: DialogueKey;
+  /** 경기 진행자만. 문이 열린 뒤에 말을 걸면 하는 말 */
+  openLines?: DialogueKey;
 }
 
 /**

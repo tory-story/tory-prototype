@@ -183,11 +183,13 @@ describe('체험판의 흐름', () => {
         run.input.pressed.nextLine = true;
         run.seconds(FIXED_DT);
       };
+      const closeLines = (): void => {
+        for (let i = 0; i < 10 && run.sim.dialogue; i += 1) nextLine();
+        run.seconds(FIXED_DT);
+      };
       const door = () => run.sim.talkers.find(({ id }) => id === host.id)!;
       talk();
-      nextLine();
-      nextLine();
-      nextLine();
+      closeLines();
       expect(run.sim.dialogue).toBeNull();
       expect(door().doorClosed).toBe(false);
       run.input.moveX = 1;
@@ -212,9 +214,7 @@ describe('체험판의 흐름', () => {
       expect(door().doorClosed).toBe(true);
       talk();
       expect(run.sim.dialogue?.talker).toBe(host.id);
-      nextLine();
-      nextLine();
-      nextLine();
+      closeLines();
       run.input.moveX = 1;
       run.seconds(3);
       expect(run.sim.duels[0].phase).not.toBe('waiting');

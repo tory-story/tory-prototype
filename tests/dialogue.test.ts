@@ -1,7 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULTS, FIXED_DT } from '../src/config/defaults';
-import { DIALOGUES, dialogueLines, TALKER_NAMES } from '../src/config/dialogue';
+import { DIALOGUES, dialogueLines, EARLY_ENDINGS, ENDINGS, TALKER_NAMES } from '../src/config/dialogue';
+import type { DialogueKey, DialogueLine } from '../src/config/dialogue';
+import { OPENING } from '../src/config/opening';
 import { initPhysics } from '../src/physics/world';
+import { ROOMS } from '../src/rooms/rooms';
 import { ARRIVED, AT_10, fighting, NO_ROCKS, QUIET, rallied } from './bossRun';
 import { phrasesOf, sentencesOf } from '../src/ui/sentences';
 import { Duelist, duelRoom, TALKER } from './duelist';
@@ -11,11 +14,13 @@ beforeAll(() => initPhysics());
 /**
  * 대사를 넘기고 닫는 키(2026-12-14 팀 회의). Space와 Enter로 넘기고 E로는 말만 건다. Esc(Simulation.closeDialogue)는 남은 줄을
  * 끝까지 넘긴 것과 같게 닫는다. 줄이 뜨고 talk.lineHoldSeconds 안에 누른 것은 받지 않는다.
- * 줄이 둘인 #4 보스의 대사로 잰다(#2는 2026-12-15에 한 줄이 되었다). 결투 시험 방의 인물(x 3m)은 처음 자리(x 1.9m)에서 말을 걸 수 있다.
+ * 줄이 둘인 대화 아무것으로나 잰다. 결투 시험 방의 인물(x 3m)은 처음 자리(x 1.9m)에서 말을 걸 수 있다.
  */
-const LINES = dialogueLines('scene-4-boss');
+const CONVERSATIONS = Object.entries(DIALOGUES) as [DialogueKey, readonly DialogueLine[]][];
+const TWO_LINES = CONVERSATIONS.find(([, lines]) => lines.length === 2)![0];
+const LINES = dialogueLines(TWO_LINES);
 const HOLD = DEFAULTS.talk.lineHoldSeconds;
-const talkRoom = () => ({ ...duelRoom(), talkers: [{ ...TALKER, lines: 'scene-4-boss' as const }] });
+const talkRoom = () => ({ ...duelRoom(), talkers: [{ ...TALKER, lines: TWO_LINES }] });
 
 /** 땅에 서서 말을 건다. 첫 줄이 뜬 채로 준다 */
 function talking(): Duelist {
@@ -137,19 +142,77 @@ describe('Esc로 대사 닫기(Simulation.closeDialogue)', () => {
   });
 });
 
+/** 오프닝의 대사. 덩이로 나오는 마지막 대사는 이어 붙여 한 줄로 본다 */
+const OPENING_LINES = [OPENING.lines.start, OPENING.lines.leaf, OPENING.lines.fan, OPENING.lines.toll.join(' ')];
+
+/** 글의 길이. 한글 한 글자를 1, 빈칸과 문장부호를 0.5로 센다 */
+const units = (text: string): number => [...text].reduce((sum, char) => sum + (char.codePointAt(0)! > 0x7f ? 1 : 0.5), 0);
+
+/**
+ * 이야기 글의 분량과 말투(2026-12-16 개발 담당의 "너무 한 번에 다 담으려고 하지 마"). 규칙은 config/dialogue.ts의 머리말에 있다.
+ * 넷플릭스의 한국어 자막 규칙(한 줄 16자, 두 줄까지)을 대화 상자 하나에 맞췄다.
+ */
+describe('대사의 분량과 말투', () => {
+  const BOX = 32;
+  /** 상자 하나에 들어가지 않는 글. 어느 글이 얼마나 긴지 함께 보인다 */
+  const tooLong = (texts: readonly string[], limit = BOX): string[] =>
+    texts.filter((text) => units(text) > limit || sentencesOf(text).length > 2).map((text) => `${units(text)}: ${text}`);
+
+  it('한 상자에 두 문장, 32자까지이고, 한 번의 대화는 네 상자, 싸우는 도중에는 한 상자까지다', () => {
+    expect(tooLong(CONVERSATIONS.flatMap(([, lines]) => lines.flatMap(({ text, aside }) => [text, aside ?? ''])))).toEqual([]);
+    expect(CONVERSATIONS.filter(([, lines]) => lines.length > 4).map(([key]) => key)).toEqual([]);
+    const rallies = ROOMS.flatMap(({ duels }) => duels.flatMap(({ rally }) => (rally ? [rally] : [])));
+    expect(rallies.filter((key) => dialogueLines(key).length > 1)).toEqual([]);
+  });
+
+  it('오프닝의 대사는 한 줄(16자)이고, 엔딩의 선택지는 한 줄 반, 대답은 한 상자, 그 뒤의 글은 한 문장씩 세 줄까지다', () => {
+    expect(tooLong(OPENING_LINES, 16)).toEqual([]);
+    expect(tooLong(ENDINGS.map(({ choice }) => choice), 24)).toEqual([]);
+    expect(tooLong(ENDINGS.flatMap(({ reply, scene }) => [reply, ...scene]))).toEqual([]);
+    expect(ENDINGS.filter(({ scene }) => scene.length > 3 || scene.some((line) => sentencesOf(line).length > 1)).map(({ id }) => id)).toEqual([]);
+  });
+
+  it('빠른 엔딩의 글은 두 문장까지이고, 묶음 하나는 폭 320px 화면의 한 줄(18px 글자 15자)에 들어간다', () => {
+    for (const { story, note } of Object.values(EARLY_ENDINGS)) {
+      for (const text of [story, note]) expect(sentencesOf(text.join(' ')).length).toBeLessThanOrEqual(2);
+      expect([...story, ...note].filter((phrase) => units(phrase) > 15)).toEqual([]);
+    }
+  });
+
+  it('기계가 쓴 티가 나는 말버릇이 없다', () => {
+    const texts = [
+      ...OPENING_LINES,
+      ...CONVERSATIONS.flatMap(([, lines]) => lines.flatMap(({ text, aside }) => [text, aside ?? ''])),
+      ...ENDINGS.flatMap(({ title, choice, reply, scene }) => [title, choice, reply, ...scene]),
+      ...Object.values(EARLY_ENDINGS).flatMap(({ story, note }) => [story.join(' '), note.join(' ')]),
+    ];
+    const habits = [
+      /[\u2014·~]/, // 줄표, 가운데 점, 물결
+      /!!|\?!|!\?|\.{4,}/, // 느낌표와 물음표 겹치기, 긴 말줄임표
+      /, (토리|나루)[.!?]/, // 말끝에 붙인 이름(번역투)
+      /비록|존중할게|단 하나|단 한|라는 이름|무의미|후후|쿨럭/, // 글에서만 쓰는 말, 웃음이나 기침을 적은 글
+      /자리표시|인물 대사|엔딩 글/, // 채우지 않은 자리
+    ];
+    expect(texts.filter((text) => habits.some((habit) => habit.test(text)))).toEqual([]);
+    // 말줄임표는 한 대화에 한 번까지다
+    const pauses = CONVERSATIONS.filter(([, lines]) => lines.flatMap(({ text, aside }) => `${text} ${aside ?? ''}`.match(/\.{2,}/g) ?? []).length > 1);
+    expect(pauses.map(([key]) => key)).toEqual([]);
+  });
+});
+
 /**
  * 대사는 오프닝과 같은 송명 글꼴로 띄운다(2026-12-15, ui/style.css의 ToryStory). 글꼴 파일에는 KS X 1001 한글 2350자와 영문, 문장부호만 들어 있어서
  * 그 밖의 글자는 다른 글꼴로 섞여 나온다. 대사를 더하거나 바꾸면 이 테스트가 빠진 글자를 알려 준다.
  */
 describe('대사 글꼴', () => {
-  it('인물의 이름, 대사, 속마음의 글자가 모두 송명 글꼴에 들어 있다', () => {
+  it('오프닝의 대사와 인물의 이름, 대사, 속마음의 글자가 모두 송명 글꼴에 들어 있다', () => {
     const decoder = new TextDecoder('euc-kr');
     const hangul = new Set<string>();
     for (let lead = 0xb0; lead <= 0xc8; lead += 1) {
       for (let trail = 0xa1; trail <= 0xfe; trail += 1) hangul.add(decoder.decode(new Uint8Array([lead, trail])));
     }
     expect(hangul.size).toBe(2350);
-    const texts = [...Object.values(TALKER_NAMES), ...Object.values(DIALOGUES).flatMap((lines) => lines.flatMap((line) => [line.text, 'aside' in line ? line.aside : '']))];
+    const texts = [...OPENING_LINES, ...Object.values(TALKER_NAMES), ...CONVERSATIONS.flatMap(([, lines]) => lines.flatMap((line) => [line.text, line.aside ?? '']))];
     const missing = [...new Set(texts.join(''))].filter((char) => {
       const code = char.codePointAt(0)!;
       if (code >= 0xac00 && code <= 0xd7a3) return !hangul.has(char);
@@ -168,10 +231,17 @@ describe('대사 줄바꿈', () => {
     for (const lines of Object.values(DIALOGUES)) for (const { text } of lines) expect(sentencesOf(text).join(' ')).toBe(text);
   });
 
-  it('한 글자 낱말은 뒤 낱말과 묶여 줄 끝에 홀로 남지 않고, 묶음을 빈칸으로 이으면 문장과 같다', () => {
-    expect(phrasesOf('토리는 꼬리가 길어서 잘 뛸 수 있잖아?')).toEqual(['토리는', '꼬리가', '길어서', '잘 뛸 수 있잖아?']);
-    expect(phrasesOf('저 언덕만 넘으면 드라코 게임 시작이야!')).toEqual(['저 언덕만', '넘으면', '드라코', '게임', '시작이야!']);
-    for (const lines of Object.values(DIALOGUES))
-      for (const { text } of lines) for (const sentence of sentencesOf(text)) expect(phrasesOf(sentence).join(' ')).toBe(sentence);
+  it('꾸미는 말은 뒤 낱말과, 매인 말과 문장 끝의 서술어는 앞 낱말과 묶이고, 묶음을 빈칸으로 이으면 문장과 같다', () => {
+    const split = (sentence: string): string => phrasesOf(sentence).join(' | ');
+    expect(split('토리는 꼬리가 길어서 잘 뛸 수 있잖아?')).toBe('토리는 | 꼬리가 | 길어서 | 잘 뛸 수 있잖아?');
+    expect(split('저 언덕만 넘으면 드라코 게임이야.')).toBe('저 언덕만 | 넘으면 | 드라코 게임이야.');
+    expect(split('저 위에 쓸 만한 게 있을 것 같은데, 덤불이 막고 있네.')).toBe('저 위에 | 쓸 만한 게 있을 것 같은데, | 덤불이 | 막고 있네.');
+    expect(split('토리는 날개를 달고 드라코의 도시로 올라갔다.')).toBe('토리는 | 날개를 | 달고 | 드라코의 도시로 올라갔다.');
+    expect(split('바닥에 누운 토리 위로 깃털 하나가 내려앉았다.')).toBe('바닥에 | 누운 | 토리 | 위로 | 깃털 하나가 내려앉았다.');
+    // 화면이 묶음 사이에서만 줄을 바꾸는 글. 묶음이 너무 길면 폭 320px에서 글 상자를 넘친다
+    const texts = [...CONVERSATIONS.flatMap(([, lines]) => lines.map(({ text }) => text)), ...ENDINGS.flatMap(({ scene }) => scene)];
+    const written = texts.flatMap(sentencesOf);
+    for (const sentence of written) expect(phrasesOf(sentence).join(' ')).toBe(sentence);
+    expect(written.flatMap(phrasesOf).filter((phrase) => units(phrase) > 13)).toEqual([]);
   });
 });

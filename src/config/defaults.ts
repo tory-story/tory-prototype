@@ -223,6 +223,8 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     talkHeight: number;
     talkBelow: number;
     lineHoldSeconds: number;
+    /** 한 번 들은 대화를 회귀한 뒤에도 처음부터 다시 띄울지 */
+    repeatLines: boolean;
   };
   duel: {
     toriHealth: number;
@@ -898,6 +900,8 @@ export const DEFAULTS: GameConfig = {
     // 막 뜬 줄을 읽기도 전에 넘기지 않게 하려는 것이다(2026-12-14, 대사를 Space로 넘기게 바꾸며 더함). 자리값이고 팀이 정한 값이 아니다.
     // 대사 상자의 넘김 표시(▼)는 이 시간이 지난 뒤에 뜬다. 0이면 뜨자마자 넘길 수 있다
     lineHoldSeconds: 0.4,
+    // 끄면 회귀해서 다시 싸울 때 싸움 전 대사와 2페이즈 대사를 건너뛰고, 인물에게 다시 말을 걸면 짧게 말한다(2026-12-16)
+    repeatLines: false,
   },
   duel: {
     toriHealth: 100, // 토리의 체력 상한. 능력표의 maxHealth를 곱한다(PLAN 7.6)
@@ -1688,6 +1692,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'talk.talkHeight': { label: '말 거는 위쪽 거리 (m)', min: 0.3, max: 4, step: 0.05 },
   'talk.talkBelow': { label: '말 거는 아래쪽 거리 (m)', min: 0, max: 2, step: 0.05 },
   'talk.lineHoldSeconds': { label: '대사를 넘길 수 있을 때까지 (초)', min: 0, max: 2, step: 0.05 },
+  'talk.repeatLines': { label: '들은 대사도 다시 띄우기' },
   'duel.toriHealth': { label: '토리 체력', min: 1, max: 500, step: 1, rebuild: true },
   'duel.regenPerSecond': { label: '1초에 차는 토리 체력', min: 0, max: 20, step: 0.5 },
   'duel.startSeconds': { label: '벽 닫히고 싸움 시작까지 (초)', min: 0, max: 5, step: 0.1 },
