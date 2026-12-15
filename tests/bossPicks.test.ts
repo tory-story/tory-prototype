@@ -48,6 +48,11 @@ describe('보스전에 가져갈 무기 고르기', () => {
     expect(laidOutWeapons(run.sim.roomData, run.sim.state, DEFAULTS).map(({ kind }) => kind)).toEqual(ALL);
     const door = run.sim.talkers.find(({ id }) => id === HOST.id)!;
     expect(door.doorClosed).toBe(true);
+    // 내려놓은 동안에는 바꾸기 키가 듣지 않고 키 그림도 뜨지 않는다
+    expect(run.sim.canSwap).toBe(false);
+    run.input.pressed.swap = true;
+    run.seconds(0.1);
+    expect(run.sim.state.weapon).toBeNull();
     pick(run, 'heavy');
     expect(run.sim.state.bossPicks).toEqual(['heavy']);
     expect(run.sim.talkers.find(({ id }) => id === HOST.id)!.doorClosed).toBe(true);

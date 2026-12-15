@@ -41,7 +41,7 @@ import type { Guards, GuardEvent } from './guards';
 import type { Breakables, BreakableEvent } from './breakables';
 import { MoveCues } from './moveCues';
 import type { MoveEvent } from './moveCues';
-import { cycleWeapon, greetHost, pickForBoss, picksDone, reachableWeapon, swappable, takeWeapon } from './weapons';
+import { choosingPicks, cycleWeapon, greetHost, pickForBoss, picksDone, reachableWeapon, swappable, takeWeapon } from './weapons';
 import { LEARNED } from '../state/memory';
 import type { GroundWeapon } from './weapons';
 import { weaponStats } from '../config/weapons';
@@ -786,9 +786,7 @@ export class Simulation {
   private handleSwap(input: InputState): void {
     if (!input.pressed.swap) return;
     if (this.dialogue || this.sequence.active || this.waking || this.control() !== 'free') return;
-    const boss = this.bossDuel;
-    const order = swappable(this.state, boss !== null && boss.active, this.bossArmed);
-    if (!cycleWeapon(this.state, order)) return;
+    if (!cycleWeapon(this.state, this.swapOrder)) return;
     this.state.memory[LEARNED.swap] = true;
     this.tori.weapon = weaponStats(this.config, this.state.weapon);
     this.events.push('weapon-swapped');
@@ -796,8 +794,14 @@ export class Simulation {
 
   /** 바꾸기 키로 바꿔 들 무기가 둘 이상인지. 보스전에서는 고른 무기가 떨어져 붙은 뒤다. */
   get canSwap(): boolean {
+    return this.swapOrder.length >= 2;
+  }
+
+  /** 바꾸기 키로 도는 무기의 차례. 진행자 앞에 무기를 내려놓고 고르는 동안에는 지닌 것이 없어 비어 있다. */
+  private get swapOrder(): string[] {
+    if (choosingPicks(this.roomData, this.state, this.config)) return [];
     const boss = this.bossDuel;
-    return swappable(this.state, boss !== null && boss.active, this.bossArmed).length >= 2;
+    return swappable(this.state, boss !== null && boss.active, this.bossArmed);
   }
 
   /** 보스전(엔딩이 갈리는 결투). 이 방에 없거나 이미 이겼으면 null이다. */
