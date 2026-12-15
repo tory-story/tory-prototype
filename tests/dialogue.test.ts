@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULTS, FIXED_DT } from '../src/config/defaults';
-import { DIALOGUES, dialogueLines, EARLY_ENDINGS, ENDINGS, TALKER_NAMES } from '../src/config/dialogue';
+import { DIALOGUES, dialogueLines, EARLY_ENDINGS, ENDINGS, INTRO_MONOLOGUE, TALKER_NAMES } from '../src/config/dialogue';
 import type { DialogueKey, DialogueLine } from '../src/config/dialogue';
 import { OPENING } from '../src/config/opening';
 import { initPhysics } from '../src/physics/world';
@@ -159,7 +159,7 @@ describe('대사의 분량과 말투', () => {
     texts.filter((text) => units(text) > limit || sentencesOf(text).length > 2).map((text) => `${units(text)}: ${text}`);
 
   it('한 상자에 두 문장, 32자까지이고, 한 번의 대화는 네 상자, 싸우는 도중에는 한 상자까지다', () => {
-    expect(tooLong(CONVERSATIONS.flatMap(([, lines]) => lines.flatMap(({ text, aside }) => [text, aside ?? ''])))).toEqual([]);
+    expect(tooLong([INTRO_MONOLOGUE, ...CONVERSATIONS.flatMap(([, lines]) => lines.flatMap(({ text, aside }) => [text, aside ?? '']))])).toEqual([]);
     expect(CONVERSATIONS.filter(([, lines]) => lines.length > 4).map(([key]) => key)).toEqual([]);
     const rallies = ROOMS.flatMap(({ duels }) => duels.flatMap(({ rally }) => (rally ? [rally] : [])));
     expect(rallies.filter((key) => dialogueLines(key).length > 1)).toEqual([]);
@@ -182,6 +182,7 @@ describe('대사의 분량과 말투', () => {
   it('기계가 쓴 티가 나는 말버릇이 없다', () => {
     const texts = [
       ...OPENING_LINES,
+      INTRO_MONOLOGUE,
       ...CONVERSATIONS.flatMap(([, lines]) => lines.flatMap(({ text, aside }) => [text, aside ?? ''])),
       ...ENDINGS.flatMap(({ title, choice, reply, scene }) => [title, choice, reply, ...scene]),
       ...Object.values(EARLY_ENDINGS).flatMap(({ story, note }) => [story.join(' '), note.join(' ')]),
@@ -212,7 +213,7 @@ describe('대사 글꼴', () => {
       for (let trail = 0xa1; trail <= 0xfe; trail += 1) hangul.add(decoder.decode(new Uint8Array([lead, trail])));
     }
     expect(hangul.size).toBe(2350);
-    const texts = [...OPENING_LINES, ...Object.values(TALKER_NAMES), ...CONVERSATIONS.flatMap(([, lines]) => lines.flatMap((line) => [line.text, line.aside ?? '']))];
+    const texts = [...OPENING_LINES, INTRO_MONOLOGUE, ...Object.values(TALKER_NAMES), ...CONVERSATIONS.flatMap(([, lines]) => lines.flatMap((line) => [line.text, line.aside ?? '']))];
     const missing = [...new Set(texts.join(''))].filter((char) => {
       const code = char.codePointAt(0)!;
       if (code >= 0xac00 && code <= 0xd7a3) return !hangul.has(char);
