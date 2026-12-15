@@ -14,6 +14,7 @@ import { HealthBars } from './healthBar';
 import { mix, px, strokeLine, VINE, vine } from './hazardView';
 import { drawMashMark, PULSE_SECONDS } from './mashMark';
 import { MidBossFigure } from './midBossArt';
+import { PlatformPool, platformArtReady } from './platformArt';
 import { NARU_IDLE_KEY } from './naruArt';
 import { FALL_SECONDS } from './naruPose';
 import { NaruPuppet } from './naruView';
@@ -181,6 +182,8 @@ export class DuelView {
   private readonly scene: Phaser.Scene;
   /** 결투마다 나루의 그림(view/naruView.ts). 보스가 아니거나 그림이 없으면 만들지 않는다 */
   private readonly naru = new Map<Duel, NaruPuppet>();
+  /** 위쪽 발판의 쇠 발판 그림 */
+  private readonly slabs: PlatformPool;
   /** 첫 전투 상대(중간보스)의 그림과 지난 프레임의 자리(x, m). 움직이는지 보려고 둔다(2026-12-16 연출 담당) */
   private readonly midBoss = new Map<Duel, { figure: MidBossFigure; lastX: number }>();
   /** 불에 타는 상대의 1초마다의 붉은 번쩍임과 떠오르는 숫자(view/burnMarks.ts). 이번 프레임에 번쩍일 상대 */
@@ -194,6 +197,7 @@ export class DuelView {
     this.scene = scene;
     this.wallColors = silhouette ? SILHOUETTE_WALL : WALL_COLORS;
     this.walls = scene.add.graphics().setDepth(DEPTH.wall);
+    this.slabs = new PlatformPool(scene, DEPTH.wall + 0.1);
     this.foes = scene.add.graphics().setDepth(DEPTH.foe);
     this.gauge = scene.add.graphics().setDepth(DEPTH.gauge);
     this.bars = new HealthBars(scene);
@@ -238,6 +242,7 @@ export class DuelView {
   destroy(): void {
     for (const object of [this.walls, this.foes, this.gauge, ...this.naru.values()]) object.destroy();
     for (const { figure } of this.midBoss.values()) figure.destroy();
+    this.slabs.destroy();
     this.burnMarks?.destroy();
     this.bars.destroy();
   }
@@ -246,8 +251,10 @@ export class DuelView {
 
   /** 위쪽 발판을 임시 땅의 무늬로 그린다. 처음 나타날 때는 위에서 내려온다. 벽과 같은 깊이라 토리와 보스 뒤에 온다. */
   private drawPerches(duel: Duel, dt: number): void {
+    this.slabs.begin();
     if (duel.perches.length === 0) {
       this.lowered.delete(duel);
+      this.slabs.end();
       return;
     }
     const seconds = (this.lowered.get(duel) ?? 0) + dt;
@@ -262,12 +269,18 @@ export class DuelView {
     };
     for (const { box } of duel.perches) this.drawPerch(g, box, lift, () => ceiling);
     for (const { box } of duel.steps) this.drawPerch(g, box, lift, hangFrom);
+    this.slabs.end();
   }
 
   /** 덩굴에 매달린 임시 발판 하나를 lift만큼 올려 그린다. 덩굴은 hangFrom(x)의 높이에서 내려온다. */
   private drawPerch(g: Phaser.GameObjects.Graphics, box: Box, lift: number, hangFrom: (x: number) => number): void {
     const [top, bottom] = [box.top - lift, box.bottom - lift];
     for (const x of [box.left + PERCH.inset, box.right - PERCH.inset]) vine(g, [{ x, y: hangFrom(x) }, { x, y: top }], 1);
+    // 임시 발판의 빗금 대신 쇠 발판 그림(view/platformArt.ts, 2026-12-16 연출 담당)
+    if (platformArtReady(this.scene, this.config)) {
+      this.slabs.place({ x: (box.left + box.right) / 2, y: top }, box.right - box.left, this.config);
+      return;
+    }
     drawTemporary(g, [
       { x: box.left, y: top },
       { x: box.right, y: top },

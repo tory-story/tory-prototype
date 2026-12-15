@@ -658,6 +658,7 @@ export class Simulation {
         if (shove.back !== null) this.room.hazards.sendBack(shove.back);
       }
     }
+    this.room.hazards.activeDuels = new Set(this.room.duels.filter((duel) => duel.active).map((duel) => duel.data.id));
     if (this.room.hazards.beforeStep(this.tori, input, canCut(this.state))) this.cutTail();
     this.room.releaseHanging(this.tori.position.x);
     this.hints.step(this.hintContext(), input, this.control() === 'free');

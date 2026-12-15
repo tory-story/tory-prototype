@@ -628,6 +628,8 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     weaponArt: boolean;
     bushArt: boolean;
     wallBushArt: boolean;
+    platformArt: boolean;
+    platformArtHeight: number;
     trapBushArt: boolean;
     walkSpeed: number;
     width: number;
@@ -1514,6 +1516,9 @@ export const DEFAULTS: GameConfig = {
     bushArt: true,
     // #4의 가시덤불을 갈색 덤불 그림으로 겹쳐 쌓아 그린다(view/bushWall.ts). 2026-12-12에 #3의 덩굴 벽을 그리려고 만들었고, #3은 2026-12-14에 나무상자 더미로 바꿨다(PLAN 8.2). 끄면 예전처럼 코드로 그린 줄기다
     wallBushArt: true,
+    // 2026-12-16 연출 담당: 주황과 흰 빗금의 임시 발판을 쇠 발판 그림으로 그린다. 길이는 발판 그대로이고 그림의 높이(m)는 자리값이다
+    platformArt: true,
+    platformArtHeight: 0.3,
     // 길의 덩굴 덫(#2, #7)을 초록 덤불 그림만 덫의 키만큼 겹쳐 쌓아 그린다(2026-12-14 사용자 지적. 기획 담당이 12-12에 물었던 것, PLAN 11.11).
     // 끄면 예전처럼 코드로 그린 식물 한 줄기다
     trapBushArt: true,
@@ -2076,6 +2081,8 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'frames.weaponArt': { label: '무기 그림 사용' },
   'frames.bushArt': { label: '보스 덫 덤불 그림 사용' },
   'frames.wallBushArt': { label: '가시덤불 덤불 그림 사용' },
+  'frames.platformArt': { label: '임시 발판을 쇠 발판 그림으로' },
+  'frames.platformArtHeight': { label: '쇠 발판 그림 높이 (m)', min: 0.1, max: 1, step: 0.02 },
   'frames.trapBushArt': { label: '길의 덫 덤불 그림 사용' },
   'frames.walkSpeed': { label: '걷기로 보는 빠르기 (m/s)', min: 0, max: 2, step: 0.05 },
   'frames.width': { label: '그림 가로 (m)', min: 0.5, max: 4, step: 0.01 },

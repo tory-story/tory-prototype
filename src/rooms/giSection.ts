@@ -794,6 +794,12 @@ const TRAPS: readonly TrapData[] = [
   { id: 'scene-9-trap', ...onGround(TRAP_9_X, UPPER_FLOOR), ...TRAP_PLANT },
   // 묶음 레-5에서 세로 통로 왼쪽의 아래층 바닥, 위층 왼쪽 방의 지붕, 위층 왼쪽 끝 방의 받침대에 더 놓았던 덫 셋은 밀도 규칙을 채우려고
   // 놓은 것이라 새 계획 3.2와 10절 1단계에서 뺐다(known-issues 119번)
+  // 2026-12-16 연출 담당의 배치도: #8 방의 왼쪽 바닥에 가로로 넓은 덩굴, 중간보스가 나타나면 받침대 아래로 늘어지는 덩굴 둘.
+  // 늘어진 덩굴은 받침대 밑(위 끝)에서 그림이 늘어지고, 바닥에서 2.2m(330) 위까지 걸린다. 그 아래 가닥은 그림뿐이다. 보통 점프로는 닿지 않는다.
+  // 자리와 폭은 배치도에서 잰 자리값이다
+  { id: 'scene-8-vine-ground', ...onGround(137, FAR_WEST_FLOOR), width: m(1050), artWidth: m(1160), art: 'ground-wide' },
+  { id: 'scene-8-vine-hang-1', ...at(1918, FAR_WEST_FLOOR - 330), width: m(1050), hangTop: m(FAR_WEST_DECK.bottom), duel: DUEL_8, art: 'hang-wide', artWidth: m(1177) },
+  { id: 'scene-8-vine-hang-2', ...at(2540, FAR_WEST_FLOOR - 330), width: m(450), hangTop: m(-3170), duel: DUEL_8, art: 'hang-corner', artWidth: m(597) },
 ];
 
 /**

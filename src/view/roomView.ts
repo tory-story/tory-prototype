@@ -14,6 +14,8 @@ import { drawBackdrops, hasBackdrops, shadeColor, SILHOUETTE } from './backdrops
 import { NaruTalkView, drawsNaruTalk } from './naruTalk';
 import { ParallaxView } from './parallax';
 import { PropSurface } from './propSurface';
+import { PLATFORM_PICTURE } from '../art/propPictures';
+import { placePlatform, platformArtReady, topEdgeOf } from './platformArt';
 import { ART_PX_PER_M, ROCK_ART, ROCK_FRONT_ART, ROCK_FRONT_AT, ROCK_SINK, ROCK_TINT } from './weaponArt';
 
 /** 도형 색(자리값) */
@@ -119,6 +121,8 @@ export class RoomView {
   private readonly bubble: Phaser.GameObjects.Graphics;
   /** 결투가 시작되면 사라지는 땅(TerrainData.vanishWith). 결투 중에는 숨긴다. */
   private readonly vanishing: Phaser.GameObjects.Graphics;
+  /** 쇠 발판 그림으로 그린 임시 발판. vanishing이면 결투에서 발판이 사라질 때 함께 숨긴다 */
+  private readonly platforms: { image: Phaser.GameObjects.Image; vanishing: boolean }[];
   /** 열쇠 문마다의 그림 */
   private readonly keyDoors: Phaser.GameObjects.Graphics[];
   /** 놓인 열쇠. 프레임마다 다시 그린다. */
@@ -143,7 +147,7 @@ export class RoomView {
   readonly silhouette: boolean;
 
   /** backdrop이 거짓이면(튜닝 패널에서 끄면) 배경 그림 없이 도형만 그린다. detail은 코드로 그린 그림의 해상도(설정의 look.detail)다 */
-  constructor(scene: Phaser.Scene, sim: Simulation, backdrop: boolean, detail = 2) {
+  constructor(scene: Phaser.Scene, sim: Simulation, backdrop: boolean, detail = 2, config?: GameConfig) {
     this.sim = sim;
     this.detail = detail;
     const { roomData } = sim;
@@ -152,10 +156,25 @@ export class RoomView {
     // 그림을 방에 들어갈 때 불러오므로, 불러오는 동안에도 그림이 있는 방의 모습(검은 배경과 실루엣)으로 그린다
     this.silhouette = backdrop && hasBackdrops(roomData);
     const look = this.silhouette;
+    // 임시 발판을 쇠 발판 그림으로 그리면(view/platformArt.ts) 빗금으로 칠하지 않는다
+    const slab = config !== undefined && platformArtReady(scene, config);
+    // 얇은 발판(두께 PLATFORM_MAX_THICK m 이하)만 바꾸고, 두꺼운 임시 땅(벽, 덩어리)은 그대로 빗금으로 칠한다
+    // 두께는 윗변에 수직으로 잰다. 비탈진 발판도 얇으면 윗변을 따라 기울여 그린다
+    const thin = ({ points }: TerrainData): boolean => topEdgeOf(points).thick <= PLATFORM_MAX_THICK;
+    const plainTemporary = (terrain: TerrainData): boolean => !(slab && terrain.look === 'temporary' && thin(terrain));
+    this.platforms = slab
+      ? roomData.terrain
+          .filter((terrain) => terrain.look === 'temporary' && thin(terrain))
+          .map(({ points, vanishWith }) => {
+            const { center, length, angle } = topEdgeOf(points);
+            const image = placePlatform(scene.add.image(0, 0, PLATFORM_PICTURE.key).setDepth(DEPTH.terrain + 0.1), center, length, config, angle);
+            return { image, vanishing: vanishWith !== undefined };
+          })
+      : [];
     this.still = [
       // 배경 그림이 있으면 눈금 대신 그림이 움직임을 가늠하게 한다
       ...(look ? [] : [drawGrid(scene, roomData)]),
-      drawTerrain(scene, roomData.terrain.filter(({ vanishWith }) => !vanishWith), look ? SILHOUETTE_SURFACE : SURFACE_COLORS, look),
+      drawTerrain(scene, roomData.terrain.filter((terrain) => !terrain.vanishWith && plainTemporary(terrain)), look ? SILHOUETTE_SURFACE : SURFACE_COLORS, look),
       drawBranches(scene, roomData),
       // 경기 진행자는 비켜서므로, 그림이 있는 나루는 그림으로 바꿔 그리므로 아래에서 따로 그린다
       drawTalkers(scene, sim.talkers.filter(({ data }) => data.role !== 'host' && !drawsNaruTalk(scene, data)).map(({ data }) => data)),
@@ -182,7 +201,7 @@ export class RoomView {
     this.naruTalk = new NaruTalkView(scene, sim, naru, DEPTH.talker);
     this.naruStandIn = drawTalkers(scene, naru).setVisible(false);
     this.bubble = scene.add.graphics().setDepth(DEPTH.bubble);
-    this.vanishing = drawTerrain(scene, roomData.terrain.filter(({ vanishWith }) => vanishWith), look ? SILHOUETTE_SURFACE : SURFACE_COLORS, look);
+    this.vanishing = drawTerrain(scene, roomData.terrain.filter((terrain) => terrain.vanishWith && plainTemporary(terrain)), look ? SILHOUETTE_SURFACE : SURFACE_COLORS, look);
     this.keyDoors = sim.keys.doors.map(({ data }) => drawKeyDoor(scene, data));
     this.keyItems = scene.add.graphics().setDepth(DEPTH.box);
     this.liftRopes = scene.add.graphics().setDepth(DEPTH.lift);
@@ -248,7 +267,9 @@ export class RoomView {
       const t = this.hostAside * this.hostAside * (3 - 2 * this.hostAside);
       this.hostFigure.setPosition(toPx(HOST_ASIDE.x * t), toPx(-HOST_ASIDE.up * t)).setAlpha(1 - HOST_ASIDE.fade * t);
     }
-    this.vanishing.setVisible(!this.sim.duels.some(({ platformsGone }) => platformsGone));
+    const gone = this.sim.duels.some(({ platformsGone }) => platformsGone);
+    this.vanishing.setVisible(!gone);
+    for (const { image, vanishing } of this.platforms) if (vanishing) image.setVisible(!gone);
     this.sim.keys.doors.forEach(({ closed }, i) => this.keyDoors[i].setVisible(closed));
     this.keyItems.clear();
     for (const item of this.sim.keys.shown(this.sim.state)) drawKey(this.keyItems, item, this.time);
@@ -284,6 +305,7 @@ export class RoomView {
     this.naruStandIn.destroy();
     for (const { surface } of this.grates) surface.destroy();
     for (const image of this.rocks) image.destroy();
+    for (const { image } of this.platforms) image.destroy();
   }
 }
 
@@ -386,6 +408,9 @@ function drawBranches(scene: Phaser.Scene, { branches }: RoomData): Phaser.GameO
  * 실루엣 색(SILHOUETTE.ground, 0x0a0d0b)은 그림의 검정(#5 바닥에서 잰 값 0x000000) 옆에서 조금 밝게 보인다(2026-12-12).
  */
 const PICTURE_BLACK = 0x000000;
+
+/** 쇠 발판 그림으로 바꾸는 임시 땅의 두께 상한(m). 더 두꺼운 임시 땅은 벽이나 덩어리라 빗금으로 둔다(2026-12-16) */
+const PLATFORM_MAX_THICK = 0.6;
 
 /** pictureDrawn이면 배경 그림에 그려진 땅(look 'picture')은 칠하지 않고 그림이 보이게 둔다 */
 function drawTerrain(

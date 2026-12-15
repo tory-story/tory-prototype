@@ -54,6 +54,9 @@ const TRAP_SAMPLES = 9;
 /** 풀린 식물은 토리가 걸리는 범위에서 이만큼(m) 더 떨어져야 다시 걸리기를 기다린다. 풀리자마자 한 걸음에 다시 묶이지 않게 한다. */
 const PLANT_REARM = 0.25;
 
+/** 늘어진 덩굴에 닿았다고 보는 토리 몸의 높이(m, 발에서 위로). 자리값이다(2026-12-16) */
+const HANG_BODY = 0.45;
+
 export class Trap {
   readonly data: TrapData;
   phase: TrapPhase = 'armed';
@@ -85,9 +88,9 @@ export class Trap {
     return Math.abs(x - this.data.x) <= this.data.width / 2;
   }
 
-  /** 한 자리에 서 있는 식물인지(TrapData.height). 아니면 땅에 깔린 띠다. */
+  /** 한 자리에 서 있는 식물인지(TrapData.height). 위에서 늘어진 덩굴(hangTop)도 몸이 닿으면 걸리므로 여기에 든다. 아니면 땅에 깔린 띠다. */
   get standing(): boolean {
-    return this.data.height !== undefined;
+    return this.data.height !== undefined || this.data.hangTop !== undefined;
   }
 
   /** x에서의 땅 윗면. 덮은 땅의 점(ground) 사이를 곧게 잇는다. 폭 밖이면 가까운 끝이다. */
@@ -111,7 +114,13 @@ export class Trap {
    * 판정을 좁게 잡아 1.6m 앞에서 뛰어도 넘게 한다(2026-12-07 측정). margin만큼 폭을 양쪽으로 넓혀 잴 수 있다.
    */
   reaches(fromX: number, x: number, foot: number, reach: number, margin = 0): boolean {
-    const { width, height = 0 } = this.data;
+    const { width, height = 0, hangTop } = this.data;
+    if (hangTop !== undefined) {
+      // 늘어진 덩굴은 몸(발에서 HANG_BODY 위까지)이 덩굴의 위 끝과 아래 끝 사이에 겹치면 걸린다
+      if (foot - HANG_BODY > this.data.y || foot < hangTop) return false;
+      const half = width / 2 + margin;
+      return Math.max(fromX, x) >= this.data.x - half && Math.min(fromX, x) <= this.data.x + half;
+    }
     const { y } = this.root;
     if (foot <= y - height || foot > y + reach) return false;
     const half = width / 2 + margin;
@@ -398,6 +407,9 @@ export class Hazards {
     this.emit('down');
   }
 
+  /** 지금 벌어지는 결투의 이름(DuelData.id). 결투 동안에만 나타나는 덩굴(TrapData.duel)이 본다. Simulation이 스텝마다 채운다 */
+  activeDuels: ReadonlySet<string> = new Set();
+
   /**
    * 물리 스텝 직전. input은 막기 전의 입력이다(묶였거나 쓰러져 있어도 연타는 읽는다). canCut은 자를 구간이 남았는지다.
    * 버둥거림 게이지가 다 찬 스텝에 true를 준다. 그때 자르는 것은 Simulation이 한다.
@@ -490,6 +502,11 @@ export class Hazards {
     const from = this.lastX ?? x;
     this.lastX = x;
     for (const trap of this.traps) {
+      // 결투가 벌어지는 동안에만 나타나는 덩굴은 그 밖에서는 걸지 않는다
+      if (trap.data.duel !== undefined && !this.activeDuels.has(trap.data.duel)) {
+        if (trap.phase === 'holding') this.release(trap);
+        continue;
+      }
       switch (trap.phase) {
         case 'armed':
           if (!trap.revealed) this.stir(trap, x, foot);

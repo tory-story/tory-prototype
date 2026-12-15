@@ -80,6 +80,17 @@ const BUSH = { sink: 0.03, from: 0.85, sag: 0.18, fade: 0.55 };
  * shiver는 묶은 동안 떠는 폭(m), from은 솟기 시작할 때 덤불 한 장의 크기다(다 솟으면 1). 덤불마다 기울어 있어
  * 높이만 줄이면 가는 막대처럼 눌려 보여서, 솟는 동안에는 가로세로를 같은 비율로 키운다.
  */
+/**
+ * 덫에 쓰는 연출 담당의 덩굴 그림(2026-12-16, TrapData.art). width는 그림 px, feet는 땅에 닿는 아래 끝의 높이 비율이다.
+ * 늘어진 덩굴은 위 끝을 받침대 밑에 붙인다
+ */
+const VINE_ART = {
+  'ground-wide': { key: 'traps/vine-ground-wide.png', width: 1300, feet: 0.92 },
+  'hang-wide': { key: 'traps/vine-hang-wide.png', width: 1100, feet: 1 },
+  'hang-corner': { key: 'traps/vine-hang-corner.png', width: 700, feet: 1 },
+} as const;
+/** 결투가 시작되면 늘어진 덩굴이 자라 내려오는 시간(초) */
+const VINE_APPEAR_SECONDS = 0.8;
 const ROAD_BUSH = { backShade: 0xb3b3b3, lean: 0.12, shiver: 0.015, from: 0.3 };
 /**
  * 숨은 덫이 들썩일 때(Trap.stirring, 2026-12-14 팀 회의). 덤불 끝이 키의 peek만큼 땅 위로 나와 jitter(m) 폭으로 hz번 떨고,
@@ -126,6 +137,8 @@ interface PlantLook {
   /** 지난 프레임의 남은 묶임 시간과 묶고 있었는지 */
   remaining: number;
   holding: boolean;
+  /** 결투 동안에만 나타나는 덩굴 그림이 나타난 정도(0~1, drawArtVine) */
+  appear?: number;
   /** 말리는 쪽. 처음 보일 때 토리가 있는 쪽으로 정한다(0은 아직 정하지 않음). */
   curl: 1 | -1 | 0;
   /** 이번 프레임에 그렸는지. 보스가 깐 덫은 사라지므로, 그리지 않은 것은 치운다. */
@@ -497,6 +510,15 @@ export class HazardView {
     look.held = holding ? look.held + dt : 0;
     look.remaining = trap.remaining;
     look.holding = holding;
+    // 연출 담당의 덩굴 그림(TrapData.art, 2026-12-16)으로 그리는 덫
+    if (trap.data.art && this.drawArtVine(look, trap, dt)) {
+      look.stand.hide();
+      for (const image of look.clump?.images ?? []) image.setVisible(false);
+      const hangTop = trap.data.hangTop;
+      if (holding) this.showWrap(look, hangTop !== undefined ? { x: tori.position.x, y: tori.position.y + 0.3 } : { x: tori.position.x - tori.facing * 0.2, y: trap.root.y }, false, 0.6);
+      else for (const surface of [look.back, look.front]) surface.hide();
+      return;
+    }
     const root = trap.root;
     const away = tori.position.x - root.x;
     if (look.curl === 0) look.curl = away <= 0 ? -1 : 1;
@@ -583,6 +605,46 @@ export class HazardView {
         .setAlpha(1 - BUSH.fade * look.droop)
         .setVisible(true);
       left += width;
+    }
+    return true;
+  }
+
+  /**
+   * 덩굴 그림(TrapData.art) 한 장으로 덫을 그린다(2026-12-16 연출 담당). 바닥의 넓은 덩굴은 땅 위에 깔고, 늘어진 덩굴은 hangTop에 위 끝을 맞춰
+   * 아래로 늘어뜨린다. 결투 동안에만 나타나는 덩굴(TrapData.duel)은 결투가 시작되면 위에서부터 자라 내려오고, 끝나면 사라진다.
+   * 묶는 동안에는 덩굴이 꿈틀대며 조인다. 그림을 아직 불러오지 못했으면 false를 낸다
+   */
+  private drawArtVine(look: PlantLook, trap: Trap, dt: number): boolean {
+    const art = trap.data.art ? VINE_ART[trap.data.art] : null;
+    if (!art || !this.scene.textures.exists(art.key)) return false;
+    const { data } = trap;
+    const shown = data.duel === undefined || this.sim.hazards.activeDuels.has(data.duel);
+    look.appear = approach(look.appear ?? 0, shown ? 1 : 0, dt / VINE_APPEAR_SECONDS);
+    if (!look.bushes?.length) look.bushes = [this.scene.add.image(0, 0, art.key).setDepth(DEPTH.plant)];
+    const image = look.bushes[0];
+    if (look.appear <= 0.001) {
+      image.setVisible(false);
+      return true;
+    }
+    const width = data.artWidth ?? data.width;
+    const scale = toPx(width) / art.width;
+    const grow = 1 - (1 - look.appear) ** 3;
+    const holding = trap.phase === 'holding';
+    // 묶는 동안 꿈틀대고, 막 묶었을 때 한 번 조인다
+    const wriggle = holding ? 0.035 * Math.sin(this.time * 9) + 0.06 * look.squeeze : 0;
+    const droop = 1 - BUSH.sag * look.droop;
+    image.setTexture(art.key).setAlpha((1 - BUSH.fade * look.droop) * Math.min(1, look.appear * 1.5)).setVisible(true);
+    if (data.hangTop !== undefined) {
+      // 위 끝을 받침대 밑에 붙이고 아래로 자라 내려온다
+      image
+        .setOrigin(0.5, 0)
+        .setPosition(toPx(data.x), toPx(data.hangTop))
+        .setScale(scale * (1 + wriggle), scale * grow * droop * (1 - wriggle * 0.5));
+    } else {
+      image
+        .setOrigin(0.5, art.feet)
+        .setPosition(toPx(data.x), toPx(trap.root.y + BUSH.sink))
+        .setScale(scale * (1 + wriggle * 0.5), scale * grow * droop * (1 + wriggle));
     }
     return true;
   }

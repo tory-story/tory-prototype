@@ -390,6 +390,17 @@ export interface TrapData extends Appearance {
    * 다시 지적받았다(2026-12-07, known-issues 90번).
    */
   height?: number;
+  /**
+   * 위에서 늘어진 덩굴(2026-12-16 연출 담당). 있으면 y는 늘어진 아래 끝이고, 이 y(m)부터 아래 끝까지 덩굴이 걸린다. 토리의 몸이
+   * 이 사이에 들어오면(뛰어오르다 닿으면) 걸린다. height는 쓰지 않는다
+   */
+  hangTop?: number;
+  /** 이 결투(DuelData.id)가 벌어지는 동안에만 나타나고 걸린다(2026-12-16 연출 담당, 중간보스가 나타날 때 깔리는 덩굴) */
+  duel?: string;
+  /** 덩굴 그림(view/hazardView.ts). 없으면 예전 덩굴 그림이다 */
+  art?: 'ground-wide' | 'hang-wide' | 'hang-corner';
+  /** 덩굴 그림의 폭(m). 걸리는 폭(width)보다 넓게 그려 끝의 가는 덩굴이 걸리지 않게 한다. 없으면 width다 */
+  artWidth?: number;
   /** 회귀를 이만큼 한 뒤부터 밟기 전에도 보인다. 그 전에는 숨어 있다가 걸리면 보인다(#2의 덫은 1). 없으면 늘 보인다. */
   visibleFrom?: number;
 }

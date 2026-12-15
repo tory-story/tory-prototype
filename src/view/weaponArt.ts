@@ -106,11 +106,18 @@ export const ROCK_SINK = 0.03;
  */
 export const VINE_COLUMN_ART: ArtPiece = { key: 'traps/vine-column.png', width: 236, height: 840, hold: { x: 118, y: 840 } };
 
+/** #8의 덩굴 덫 그림(2026-12-16 연출 담당). 놓는 것은 view/hazardView.ts의 VINE_ART가 한다 */
+export const VINE_TRAP_ART: readonly ArtPiece[] = [
+  { key: 'traps/vine-ground-wide.png', width: 1300, height: 254, hold: { x: 650, y: 254 } },
+  { key: 'traps/vine-hang-wide.png', width: 1100, height: 551, hold: { x: 550, y: 0 } },
+  { key: 'traps/vine-hang-corner.png', width: 700, height: 694, hold: { x: 350, y: 0 } },
+];
+
 /** 바위 그림에 곱하는 색. 배경의 안개 낀 어두운 초록에 섞이게 조금 어둡고 푸르게 누른다(2026-12-16) */
 export const ROCK_TINT = 0x8a9484;
 
 /** 게임에서 쓰는 그림 전부 */
-export const ART_PIECES: readonly ArtPiece[] = [...Object.values(WEAPON_ART), ...FLAME_ART, ...BUSH_ART, ...VINE_MOVE, ROCK_ART, ROCK_FRONT_ART, VINE_COLUMN_ART];
+export const ART_PIECES: readonly ArtPiece[] = [...Object.values(WEAPON_ART), ...FLAME_ART, ...BUSH_ART, ...VINE_MOVE, ROCK_ART, ROCK_FRONT_ART, VINE_COLUMN_ART, ...VINE_TRAP_ART];
 
 /** 그림의 파일 주소. 없으면 null이다. */
 export function artUrl(piece: ArtPiece): string | null {

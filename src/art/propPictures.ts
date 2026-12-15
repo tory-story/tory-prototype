@@ -84,7 +84,14 @@ export const HALL_LAMP_PICTURE: PropPicture & { neck: Point; bulb: Point } = {
 /** 결투장의 옆문. 통로 벽에 그려진 문과 같은 쇠 문틀이고, 문 안으로 붉은 등이 켜진 통로가 보인다. 둘레에 벽에 드리우는 그늘이 있다 */
 export const DOORWAY_PICTURE: PropPicture = { key: 'props/arena-doorway.png', width: 247, height: 321, foot: { x: 123.5, y: 321 } };
 
+/**
+ * 임시 발판(주황과 흰 빗금)을 대신하는 쇠 발판 그림(2026-12-16 연출 담당). 발판의 길이는 설정 그대로 두고 그림을 가로로만 늘이고 줄인다.
+ * 그림의 위 끝이 발판 윗면이다. 높이는 설정의 frames.platformArtHeight(m)다(view/platformArt.ts)
+ */
+export const PLATFORM_PICTURE: PropPicture = { key: 'props/platform-slab.png', width: 1200, height: 77, foot: { x: 600, y: 0 } };
+
 export const PROP_PICTURES: readonly PropPicture[] = [
+  PLATFORM_PICTURE,
   SCARECROW_PICTURE,
   STEM_WALL_PICTURE,
   ROPE_CURTAIN_PICTURE,

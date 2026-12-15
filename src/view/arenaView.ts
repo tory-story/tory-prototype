@@ -9,6 +9,7 @@ import type { Duel } from '../sim/duel';
 import type { Box } from '../sim/opponent';
 import type { Simulation } from '../sim/simulation';
 import { BACKDROP_DEPTH } from './backdrops';
+import { PlatformPool, platformArtReady } from './platformArt';
 import { drawTemporary } from './roomView';
 
 /**
@@ -156,6 +157,10 @@ export class ArenaView {
   private fallen = 0;
   private known: Box[] = [];
 
+  private readonly scene: Phaser.Scene;
+  /** 떨어지는 위쪽 발판의 쇠 발판 그림 */
+  private readonly slabs: PlatformPool;
+
   constructor(
     scene: Phaser.Scene,
     private readonly sim: Simulation,
@@ -178,12 +183,14 @@ export class ArenaView {
     this.thorns = new Pool(scene, DEPTH.thorn, 'NORMAL');
     this.glows = new Pool(scene, DEPTH.mote, 'ADD');
     this.perches = scene.add.graphics().setDepth(DEPTH.floor);
+    this.scene = scene;
+    this.slabs = new PlatformPool(scene, DEPTH.floor + 0.1);
     this.floor = scene.add.graphics().setDepth(DEPTH.floor);
     this.sparks = scene.add.graphics().setDepth(DEPTH.spark).setBlendMode('ADD');
   }
 
   destroy(): void {
-    for (const object of [this.shade, this.lamps, this.beams, this.thorns, this.glows, this.perches, this.floor, this.sparks]) object?.destroy();
+    for (const object of [this.shade, this.lamps, this.beams, this.thorns, this.glows, this.perches, this.floor, this.sparks, this.slabs]) object?.destroy();
   }
 
   update(realDt: number): void {
@@ -428,12 +435,18 @@ export class ArenaView {
       this.fallen = 0;
     }
     this.known = now;
-    if (this.falling.length === 0) return;
+    this.slabs.begin();
+    if (this.falling.length === 0) {
+      this.slabs.end();
+      return;
+    }
     this.fallen += dt;
     if (this.fallen > FALL.seconds) {
       this.falling = [];
+      this.slabs.end();
       return;
     }
+    const slab = platformArtReady(this.scene, this.config);
     const g = this.perches;
     for (const { box, spin } of this.falling) {
       const drop = 0.5 * FALL.gravity * this.fallen ** 2;
@@ -449,7 +462,9 @@ export class ArenaView {
       const [hw, hh] = [(box.right - box.left) / 2, (box.bottom - box.top) / 2];
       const corner = (x: number, y: number): Point => ({ x: center.x + x * cos - y * sin, y: center.y + x * sin + y * cos });
       g.setAlpha(alpha);
-      drawTemporary(g, [corner(-hw, -hh), corner(hw, -hh), corner(hw, hh), corner(-hw, hh)]);
+      // 쇠 발판 그림으로 그리면(view/platformArt.ts, 2026-12-16) 윗면 가운데를 축으로 같이 돈다
+      if (slab) this.slabs.place(corner(0, -hh), hw * 2, this.config, turn, alpha);
+      else drawTemporary(g, [corner(-hw, -hh), corner(hw, -hh), corner(hw, hh), corner(-hw, hh)]);
       if (landed) {
         for (let i = 0; i < 6; i += 1) {
           const out = (i / 5 - 0.5) * (hw * 2 + since * 4);
@@ -457,6 +472,7 @@ export class ArenaView {
         }
       }
     }
+    this.slabs.end();
   }
 
   /** 싸움이 깊어지면 바람을 타고 흐르는 빛 알갱이. 끝 부분에서는 더 많고 빠르다 */
