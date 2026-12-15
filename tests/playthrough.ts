@@ -8,6 +8,8 @@ import { pilot, wantWeapon } from './bossRun';
 import type { Duelist } from './duelist';
 import { skilled } from './firstFightBot';
 import { groupPolicy } from './foeBot';
+import { humanBoss, humanFirstFight } from './humanPlayer';
+import type { Human } from './humanPlayer';
 
 /**
  * #1의 처음 자리부터 엔딩까지 한 판을 잇는 봇(새 계획 10절 9단계). 문, 덫, 몬스터, 싸움을 하나도 빼지 않은 방을 상태만 보고 걷는다.
@@ -29,6 +31,10 @@ export interface PlayOptions {
   picks?: readonly string[];
   /** 몬스터의 예고를 놓칠 확률과 반응하는 데 걸리는 시간(tests/foeBot.ts) */
   foes?: { miss?: number; reaction?: number; attackEvery?: number; jitter?: number; timing?: number; seed?: number };
+  /** 사람처럼 늦고 틀리는 플레이어. 주면 몬스터, 첫 전투, 보스전, 다리와 바위에서 이 사람의 실수를 섞는다(tools/balance.ts) */
+  human?: Human;
+  /** 첫 전투에서 들 무기. 없거나 잃었으면 지닌 것 가운데 처음 것을 든다 */
+  duelWeapon?: string;
 }
 
 export interface PlayLog {
@@ -377,7 +383,7 @@ export class Playthrough {
   *clear(ids: readonly string[], ground: readonly [number, number], fallY: number, weapon?: string): Walk<boolean> {
     if (weapon) yield* this.equip(weapon);
     // 사람처럼 반응이 조금씩 흔들리게 한다. 똑같은 박자로 되풀이하면 두 몬스터 사이에서 같은 자리를 맴돌다 쓰러지기도 했다
-    const policy = groupPolicy(ids, { jitter: 0.2, timing: 0.1, ...this.options.foes, ground, fallY });
+    const policy = groupPolicy(ids, { jitter: 0.2, timing: 0.1, ...this.options.foes, human: this.options.human, ground, fallY });
     const end = this.time + 90;
     while (this.time < end) {
       const now = policy(this.sim, this.out);
@@ -521,7 +527,11 @@ const GOALS: readonly Goal[] = [
       if (play.center.x < left) yield* play.dashJump(left - 1.5, left - 0.8);
       const [boulder] = play.sim.hazards.boulders;
       yield* play.until(() => boulder.phase === 'rolling' || boulder.phase === 'gone', 4);
-      if (boulder.phase === 'rolling') {
+      if (boulder.phase === 'rolling' && play.options.human?.fumbles('boulder', 0.6, 0.15)) {
+        // 바위를 보고도 넘지 못하고 맞는다
+        yield* play.until(() => boulder.phase !== 'rolling' || boulder.x < play.center.x - 1, 4);
+        yield* play.rest(0.6);
+      } else if (boulder.phase === 'rolling') {
         yield* play.until(() => boulder.x - play.center.x < 3.2, 5);
         yield* play.dashJump(-Infinity, play.center.x + 0.12);
       }
@@ -533,7 +543,9 @@ const GOALS: readonly Goal[] = [
     done: past(m(GI_BRIDGE_GAP.right)),
     *go(play) {
       const left = m(GI_BRIDGE_GAP.left);
-      yield* play.dashJump(left - 2, left - 1.2);
+      // 실수하면 끝에서 보통 점프만 하거나 늦게 뛰어 빠진다
+      if (play.options.human?.fumbles('bridge', 0.5, 0.08)) yield* play.walk(1, 10, () => play.sim.bridgeFall.active || play.center.x > m(GI_BRIDGE_GAP.right));
+      else yield* play.dashJump(left - 2, left - 1.2);
     },
   },
   {
@@ -641,13 +653,17 @@ const GOALS: readonly Goal[] = [
         if (!(yield* play.ride('scene-8-lift'))) throw play.stuck('#8의 리프트가 내려가지 않는다');
       }
       const duel = play.sim.duels.find(({ data }) => data.id === DUEL_8.id)!;
-      yield* play.equip('hidden');
+      const { weaponsHeld } = play.sim.state;
+      yield* play.equip([play.options.duelWeapon, 'hidden', ...weaponsHeld].find((kind) => kind !== undefined && weaponsHeld.includes(kind)) ?? 'hidden');
       yield* play.until(() => duel.phase === 'fighting', 12, () => (play.out.moveX = duel.phase === 'waiting' ? 1 : 0));
-      const policy = skilled(true);
+      const { human } = play.options;
+      const run = play as unknown as Duelist;
+      const bot = skilled(true);
+      const fight = human ? humanFirstFight(run, human) : (time: number) => bot(run, time);
       const end = play.time + 180;
       const start = play.time;
       while (duel.phase === 'fighting' && play.time < end) {
-        policy(play as unknown as Duelist, play.time - start);
+        fight(play.time - start);
         yield* play.step();
       }
       if (duel.phase !== 'won') throw play.stuck(`첫 전투가 ${duel.phase}로 남았다`);
@@ -727,11 +743,13 @@ const GOALS: readonly Goal[] = [
         yield* play.rest(DEFAULTS.weapon.dropSeconds + 0.05);
         yield* play.until(() => play.sim.droppingWeapons.length === 0, 4, () => (play.out.moveX = 1));
       }
-      const fly = pilot(play as unknown as Duelist);
+      const { human } = play.options;
+      const person = human ? humanBoss(play as unknown as Duelist, human) : null;
+      const fly = person?.fly ?? pilot(play as unknown as Duelist);
       const start = play.time;
       let swapped = 0;
       while (duel().phase === 'fighting' && play.time - start < 240) {
-        const want = wantWeapon(play as unknown as Duelist, picks);
+        const want = wantWeapon((person ? { foe: { weakness: person.weakness() } } : play) as unknown as Duelist, picks);
         if (want && play.sim.state.weapon !== want && play.sim.canSwap && play.time - swapped > 0.17) {
           play.out.pressed.swap = true;
           swapped = play.time;

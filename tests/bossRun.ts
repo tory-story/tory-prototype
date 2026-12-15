@@ -24,14 +24,14 @@ export const ARRIVED: Partial<GameState> = {
 };
 
 /**
- * 정해 둔 입력이 들 무기. 보스의 패턴에 맞는 무기(무기 상성)를 집었으면 그것을, 매달린 보스에는 표창을, 그 밖에는 독니, 불, 표창 차례로
- * 집은 것 가운데 앞의 것을 든다. collected는 보스전에서 바닥에서 집은 무기다.
+ * 정해 둔 입력이 들 무기. 보스의 패턴에 맞는 무기(무기 상성)를 집었으면 그것을, 매달린 보스에는 표창을, 그 밖에는 독니, 표창, 불 차례로
+ * 집은 것 가운데 앞의 것을 든다. 불은 가시덤불 갑옷을 벗길 때가 아니면 가장 느리게 깎는다. collected는 보스전에서 바닥에서 집은 무기다.
  */
 export function wantWeapon(run: Duelist, collected: readonly string[]): string | null {
   const weak = run.foe.weakness;
   const match = weak === 'fire' ? 'heavy' : weak === 'fang' ? 'hidden' : weak === 'star' ? 'cutter' : null;
   if (match && collected.includes(match)) return match;
-  return ['hidden', 'heavy', 'cutter'].find((kind) => collected.includes(kind)) ?? null;
+  return ['hidden', 'cutter', 'heavy'].find((kind) => collected.includes(kind)) ?? null;
 }
 
 /** 카운트가 끝나 떨어진 무기가 바닥에 놓이면 걸어가 모두 집는다 */
@@ -148,6 +148,8 @@ function nearestVine(run: Duelist): number {
 
 /** 떨어질 바위 조각이 몸 가운데에서 이만큼(m) 안이면 비킨다 */
 const ROCK_NEAR = 1;
+/** 발판에서 바위 조각을 비켜 서는 거리(m). 조각과 몸통의 반폭을 더한 0.55보다 조금 크다 */
+const ROCK_CLEAR = 0.72;
 
 /**
  * 보스전을 끝까지 치르는 정해 둔 입력. run.seconds의 스텝마다 부른다.
@@ -159,6 +161,9 @@ export function pilot(run: Duelist): (time: number) => void {
   let lastAttack = -1;
   let dodge = 0;
   let jumpAt = -1;
+  // 발판에서 바위 조각을 비키는 쪽. 한 번 정하면 그 조각이 떨어질 때까지 바꾸지 않는다. 자리마다 다시 정하던 때는 바깥쪽 끝 가까이에서
+  // 안쪽과 바깥쪽을 번갈아 눌러 제자리에 서 있다가 맞았다(2026-12-15)
+  let flee: { at: number; dir: number } | null = null;
   return (time) => {
     const { input } = run;
     input.moveX = 0;
@@ -233,11 +238,13 @@ export function pilot(run: Duelist): (time: number) => void {
     const inward = i === 0 ? 1 : -1;
     const [outer, inner] = i === 0 ? [box.left, box.right] : [box.right, box.left];
     if (on(i)) {
-      // 발판의 바깥 끝에 서서 매달린 보스를 친다. 바위 조각이 오면 그 반대쪽으로 비킨다. 디딤판에서 막 올라와 안쪽 끝 가까이에
-      // 있을 때 조각이 발밑에 오면 바깥쪽으로 비킨다(안쪽으로 비키면 발판에서 떨어진다).
+      // 발판의 바깥 끝에 서서 매달린 보스를 친다. 바위 조각이 오면 조각과 바깥 끝 사이에 설 자리가 있을 때만 바깥쪽으로, 아니면 안쪽으로
+      // ROCK_CLEAR만큼 비켜서 기다린다. 더 멀리 가면 발판에서 떨어져 다시 올라오느라 줄을 칠 틈이 없다
       const dx = outer + inward * 0.25 - x;
-      const outward = threat !== undefined && (threat - x) * -inward < 0.05 && (outer - x) * -inward > 0.4;
-      input.moveX = threat !== undefined ? (outward ? -inward : inward) : Math.abs(dx) > 0.12 ? Math.sign(dx) : 0;
+      if (threat === undefined) flee = null;
+      else if (flee?.at !== threat) flee = { at: threat, dir: (outer - threat) * -inward > ROCK_CLEAR ? -inward : inward };
+      const away = flee ? flee.at + flee.dir * ROCK_CLEAR - x : dx;
+      input.moveX = Math.abs(away) > 0.12 ? Math.sign(away) : 0;
       if (threat === undefined && foe.phase === 'hang' && Math.abs(dx) < 0.5) swing();
       return;
     }

@@ -3,6 +3,7 @@ import type { Guard } from '../src/sim/guards';
 import { createInputState } from '../src/sim/inputState';
 import type { InputState } from '../src/sim/inputState';
 import type { Simulation } from '../src/sim/simulation';
+import type { Human } from './humanPlayer';
 
 /**
  * 경비 몬스터 무리를 보통 실력으로 상대하는 흉내(2026-12-15). 화면 없이 "한 무리를 15~30초에 끝내는가"를 잰다.
@@ -48,6 +49,8 @@ export interface BotOptions {
   timing?: number;
   /** 놓침과 흔들림의 난수 씨앗 */
   seed?: number;
+  /** 사람처럼 늦고 틀리는 플레이어(tests/humanPlayer.ts). 주면 reaction, attackEvery, jitter, miss, timing 대신 이 사람의 값을 쓴다 */
+  human?: Human;
 }
 
 /** 같은 씨앗이면 같은 수열을 내는 난수(mulberry32) */
@@ -68,14 +71,17 @@ function random(seed: number): () => number {
  */
 export function groupPolicy(ids: readonly string[], options: BotOptions = {}, onPress: () => void = () => {}): (sim: Simulation, input: InputState) => 'go' | 'clear' | 'fell' {
   const { reaction = 0.25, fallY = Infinity, ground = [-Infinity, Infinity], dodge = true } = options;
-  const { attackEvery = 0.25, jitter = 0, miss = 0, timing = 0, seed = 1 } = options;
+  const { attackEvery = 0.25, jitter = 0, miss = 0, timing = 0, seed = 1, human } = options;
   const roll = random(seed);
-  /** 공격 하나(예고에서 쉬기까지)마다 정한 것: 놓쳤는지와 뛰는 거리의 배율. 침은 침마다, 몬스터는 예고를 시작할 때마다 새로 정한다 */
-  const seen = new Map<object, { missed: boolean; scale: number; phase?: string }>();
-  const notice = (threat: object, phase?: string): { missed: boolean; scale: number } => {
+  /** 공격 하나(예고에서 쉬기까지)마다 정한 것: 놓쳤는지, 뛰는 거리의 배율, 알아보는 데 걸리는 시간. 침은 침마다, 몬스터는 예고를 시작할 때마다 새로 정한다 */
+  const seen = new Map<object, { missed: boolean; scale: number; late: number; phase?: string }>();
+  /** kind는 무엇이 오는지, pace는 다가오는 빠르기를 뛰는 거리로 나눈 값(1/s)이다. 때가 0.1초 어긋나면 거리의 배율이 pace의 0.1배만큼 바뀐다 */
+  const notice = (threat: object, kind: string, pace: number, phase?: string): { missed: boolean; scale: number; late: number } => {
     let entry = seen.get(threat);
     if (!entry || (phase !== undefined && entry.phase !== phase && phase === 'windup')) {
-      entry = { missed: roll() < miss, scale: 1 + (roll() * 2 - 1) * timing, phase };
+      entry = human
+        ? { missed: !human.answers(kind), scale: 1 - human.slip() * pace, late: human.react(), phase }
+        : { missed: roll() < miss, scale: 1 + (roll() * 2 - 1) * timing, late: reaction, phase };
       seen.set(threat, entry);
     }
     if (phase !== undefined) entry.phase = phase;
@@ -101,13 +107,14 @@ export function groupPolicy(ids: readonly string[], options: BotOptions = {}, on
     };
     const dx = (guard: Guard): number => guard.x - at.x;
     // 1. 날아오는 침
-    for (const guard of alive) if (guard.phase === 'windup' || guard.phase === 'attack') notice(guard, guard.phase);
+    for (const guard of alive) if (guard.phase === 'windup' || guard.phase === 'attack') notice(guard, guard.kind, DEFAULTS.foeCharge.chargeSpeed / 2.1, guard.phase);
     const known = (guard: Guard): boolean => !(seen.get(guard)?.missed ?? false);
     const scale = (guard: Guard): number => seen.get(guard)?.scale ?? 1;
+    const late = (guard: Guard): number => seen.get(guard)?.late ?? reaction;
     const spit =
       dodge &&
       sim.guards.spits.find((one) => {
-        const { missed, scale: far } = notice(one);
+        const { missed, scale: far } = notice(one, 'spit', DEFAULTS.foeSpit.spitSpeed / 1.5);
         return !missed && (at.x - one.x) * one.direction > 0 && Math.abs(at.x - one.x) < 1.5 * far;
       });
     if (spit) jump();
@@ -119,7 +126,7 @@ export function groupPolicy(ids: readonly string[], options: BotOptions = {}, on
     // 3. 뛰어들기의 예고를 보면 멀어진다
     const leap = dodge && alive.find(
       (guard) =>
-        guard.kind === 'leaper' && known(guard) && ((guard.phase === 'windup' && guard.elapsed >= reaction) || guard.phase === 'attack') && Math.abs(dx(guard)) < 4.5,
+        guard.kind === 'leaper' && known(guard) && ((guard.phase === 'windup' && guard.elapsed >= late(guard)) || guard.phase === 'attack') && Math.abs(dx(guard)) < 4.5,
     );
     // 4. 방패와 제자리의 밀치기 예고를 보면 물러난다
     const shove = dodge && alive.find(
@@ -127,7 +134,7 @@ export function groupPolicy(ids: readonly string[], options: BotOptions = {}, on
         (guard.kind === 'shield' || guard.kind === 'post') &&
         guard.phase === 'windup' &&
         known(guard) &&
-        guard.elapsed >= reaction &&
+        guard.elapsed >= late(guard) &&
         (at.x - guard.front) * guard.facing < DEFAULTS.guard.shoveReach + 0.35,
     );
     /** 이쪽으로 가면 땅 끝에서 0.6m 안으로 들어가는지 */
@@ -149,7 +156,7 @@ export function groupPolicy(ids: readonly string[], options: BotOptions = {}, on
       else if (Math.abs(dx(target)) <= reach + 0.15 && attackWait === 0) {
         input.pressed.attack = true;
         onPress();
-        attackWait = Math.round((attackEvery + roll() * jitter) / FIXED_DT);
+        attackWait = Math.round((human ? human.press() : attackEvery + roll() * jitter) / FIXED_DT);
       }
     }
     return 'go';

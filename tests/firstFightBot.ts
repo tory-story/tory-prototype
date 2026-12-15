@@ -5,6 +5,13 @@ import type { Duelist } from './duelist';
 const [DUEL] = GI_SECTION.duels;
 const TORSO_HALF = DEFAULTS.torso.length / 2;
 
+/** 치기 시작하는 거리와 다가가다 멈추는 거리(m, 몸 사이의 틈) */
+export interface Reach {
+  strike: number;
+  stand: number;
+}
+const BARE_REACH: Reach = { strike: 0.6, stand: 0.3 };
+
 /** 예고를 보고 대응하기까지 걸리는 시간(초). 사람처럼 늦게 반응한다(known-issues 84번) */
 const REACT = 0.2;
 
@@ -13,7 +20,7 @@ const REACT = 0.2;
  * 붙어서 치고, 아니면 2.5m 밖에서 기다린다. 돌진은 대시로 지나가고, 세 번 베기는 물러서고(등 뒤가 벽이면 상대 쪽으로 대시로 지나가고),
  * 내려찍기는 땅의 표시에서 비킨 뒤 다가오는 충격파를 뛰어넘는다.
  */
-export function skilled(aggressive: boolean): (run: Duelist, time: number) => void {
+export function skilled(aggressive: boolean, reach: (run: Duelist) => Reach = () => BARE_REACH): (run: Duelist, time: number) => void {
   let lastAttack = -1;
   let jumpedFor: object | null = null;
   return (run, time) => {
@@ -23,8 +30,9 @@ export function skilled(aggressive: boolean): (run: Duelist, time: number) => vo
     const toward = Math.sign(foe.x - x) || 1;
     const away = -toward;
     const roomAway = away > 0 ? DUEL.right - x : x - DUEL.left;
+    const { strike: hits, stand } = reach(run);
     const strike = () => {
-      if (gap < 0.6 && time - lastAttack > 0.25) {
+      if (gap < hits && time - lastAttack > 0.25) {
         run.input.pressed.attack = true;
         lastAttack = time;
       }
@@ -68,13 +76,13 @@ export function skilled(aggressive: boolean): (run: Duelist, time: number) => vo
       return;
     }
     if (foe.phase === 'recover' || foe.phase === 'stunned') {
-      run.input.moveX = gap > 0.3 ? toward : 0;
+      run.input.moveX = gap > stand ? toward : 0;
       if (gap > 2.4 && foe.phase === 'stunned') run.input.pressed.dash = true;
       strike();
       return;
     }
     if (aggressive) {
-      run.input.moveX = gap > 0.3 ? toward : 0;
+      run.input.moveX = gap > stand ? toward : 0;
       strike();
     } else if (gap < 2.5) {
       if (roomAway > 1.5) run.input.moveX = away;
