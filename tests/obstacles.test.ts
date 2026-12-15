@@ -10,6 +10,7 @@ import type { SimEvent } from '../src/sim/simulation';
 import type { Vine } from '../src/sim/vines';
 import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
+import { PLAYED } from '../src/state/memory';
 
 // 길의 덫과 장애물(PLAN 10절 묶음 너): #7의 덩굴 덫, #9의 덩굴을 쏘는 장치와 구르는 바위, #3의 덩굴 벽, #1의 나무상자.
 // 좌표는 피그마 px을 150으로 나눈 미터다.
@@ -482,15 +483,16 @@ describe('#3의 덩굴 벽', () => {
 
 describe('#1의 나무상자', () => {
   const crates = GI_SECTION.crates ?? [];
+  const FRIEND_GONE: Partial<GameState> = { memory: { [PLAYED.friendLeft]: true } };
   const floor = m(1813);
 
-  it('마을 첫 그림의 평지에 둘이 있고(묶음 레-2에서 턱과 작은 경비 몬스터 사이로 당김), 길을 막지 않는다', () => {
-    expect(crates.map(({ x }) => x)).toEqual([m(-6100), m(-5750)]);
+  it('마을 첫 그림의 평지에 둘이 있고(친구 인물이 돌담 너머에서 하나를 깨 보인다), 길을 막지 않는다', () => {
+    expect(crates.map(({ x }) => x)).toEqual([m(-6900), m(-6640)]);
     for (const crate of crates) {
       expect(crate.y).toBeCloseTo(floor, 6);
       expect(sceneAt(GI_SECTION, { x: crate.x, y: crate.y - 0.5 })?.number).toBe(1);
     }
-    const run = Run.on(GI_SECTION, { x: crates[0].x - 1.5, y: floor }, {});
+    const run = Run.on(GI_SECTION, { x: crates[0].x - 1.5, y: floor }, FRIEND_GONE);
     run.wait(0.2);
     run.input.moveX = 1;
     // 두 상자를 지나 걷는 데 걸리는 시간은 평지를 그만큼 걷는 시간과 같다
@@ -499,7 +501,8 @@ describe('#1의 나무상자', () => {
 
   it('꼬리로 치면 그 상자만 부서져 사라지고, 다시 쳐도 한 번만 부서진다', () => {
     const [crate] = crates;
-    const run = Run.on(GI_SECTION, { x: crate.x - 0.6, y: floor }, {});
+    // 친구 인물이 곁의 상자를 깨 보이지 않게 떠난 것으로 둔다(sim/friendPlay.ts)
+    const run = Run.on(GI_SECTION, { x: crate.x - 0.6, y: floor }, FRIEND_GONE);
     run.wait(0.3);
     for (let i = 0; i < Math.round(2 / FIXED_DT); i += 1) {
       run.input.pressed.attack = i % 15 === 0;

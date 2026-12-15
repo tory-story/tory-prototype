@@ -315,8 +315,13 @@ export interface GuardData {
   zone?: readonly [number, number];
   /** 공격에 맞으면 돌아갈 장면 번호(config의 guard.sendBack). 없으면 밀려나기만 한다. */
   scene?: number;
-  /** false면 설정(guard.armor)이 켜져 있어도 방어구를 두르지 않아 언제든 꼬리가 들어간다. #1의 작은 경비 몬스터가 그렇다. */
+  /** false면 설정(guard.armor)이 켜져 있어도 방어구를 두르지 않아 언제든 꼬리가 들어간다. */
   armor?: boolean;
+  /**
+   * 참이면 토리를 알아보는 거리가 friendPlay.foeSight로 짧다. #1의 몬스터 둘이라, 허수아비를 치는 토리나 친구 쪽으로 오지 않고
+   * 토리가 제 구역에 들어서야 덤빈다.
+   */
+  tame?: boolean;
 }
 
 /**
@@ -495,15 +500,48 @@ export interface CrateData {
 }
 
 /**
- * 꼬리 공격을 알려 주는 자리(PLAN 2.5, 2.8의 #1). 정리는 친구 인물이 "대화 및 간단한 인터랙션으로 기본 꼬리 공격"을 안내하고
- * "우측 끝에 위치한 나무상자 대상으로 한번 해볼 수 있음"이라고 적었다. talker에게 말을 건 뒤 그 인물 위에, 그리고 crates의 상자 위에
- * 공격 키 그림이 뜬다. 상자를 하나 부수면 배운 것으로 치고 더 띄우지 않는다(sim/hints.ts).
+ * #1에서 친구 인물과 놀며 걷기, 점프, 꼬리 공격을 익히는 자리(2026-12-15 개발 담당 지적 "친구 NPC랑 놀면서 배운다는 느낌", sim/friendPlay.ts).
+ * 친구가 먼저 해 보이고 토리가 따라 할 때까지 기다린다. 돌담을 넘어 돌아서서 부르고, 상자 하나를 깨 보이고, 허수아비를 1타와 2타로 쳐 보이고,
+ * 토리가 돌아다니는 작은 몬스터 둘을 쓰러뜨리면 #2 쪽으로 달려 나간다. 키 그림은 한동안 따라 하지 않을 때만 뜬다. 자리는 모두 m다.
  */
-export interface AttackLessonData {
-  /** 알려 주는 인물(TalkerData.id) */
-  talker: string;
-  /** 쳐 볼 나무상자(CrateData.id) */
-  crates: readonly string[];
+export interface PlayLessonData {
+  /** 친구 인물(TalkerData.id). 처음에는 이 인물의 자리에 토리를 보고 서 있다. */
+  friend: string;
+  /** 친구가 뛰어넘는 돌담의 왼쪽 끝, 오른쪽 끝, 윗면 */
+  wall: { left: number; right: number; top: number };
+  /** 돌담을 넘은 친구가 돌아서서 토리를 부르는 자리(x) */
+  callX: number;
+  /** 친구가 깨 보이는 나무상자와 토리가 깰 나무상자(CrateData.id) */
+  demoCrate: string;
+  toriCrate: string;
+  /** 토리가 상자를 깨는 동안 친구가 서서 보는 자리(x). 토리가 깰 상자의 오른쪽이다. */
+  crateWatchX: number;
+  /** 쳐 볼 허수아비(ScarecrowData.id) */
+  scarecrow: string;
+  /** 친구가 허수아비를 쳐 보이는 자리와, 쳐 보인 뒤 물러나 토리를 보는 자리(x) */
+  scarecrowDemoX: number;
+  scarecrowWatchX: number;
+  /** 허수아비 다음에 써 볼 몬스터(GuardData.id) */
+  foes: readonly string[];
+  /** 토리가 이 x를 넘으면 몬스터를 다 쓰러뜨리지 않았어도 친구가 떠난다 */
+  passX: number;
+  /** 친구가 달려 나가 사라지는 x */
+  exitX: number;
+}
+
+/**
+ * 허수아비(2026-12-15 개발 담당 "첫 맵에는 허수아비를 세워놔"). 공격하지 않는 연습 상대라 길을 막지 않고 쓰러지지도 않는다.
+ * 맞으면 크게 휘청이고 영혼 빛을 낸다(sim/scarecrow.ts). 하데스의 연습용 해골과 언더테일의 연습용 인형을 본떴다.
+ */
+export interface ScarecrowData {
+  id: string;
+  /** 기둥이 박힌 땅의 x, y */
+  x: number;
+  y: number;
+  /** 땅에서 머리 위 끝까지(m). 맞는 네모의 키다. */
+  height: number;
+  /** 맞는 네모의 폭(m) */
+  width: number;
 }
 
 /**
@@ -524,7 +562,7 @@ export interface DashLessonData {
 
 /** 조작을 알려 주는 자리. 무엇을 띄울지는 sim/hints.ts가 정한다. */
 export interface LessonsData {
-  attack?: AttackLessonData;
+  play?: PlayLessonData;
   dash?: DashLessonData;
 }
 
@@ -562,6 +600,8 @@ export interface RoomData {
   vineWalls?: readonly VineWallData[];
   /** 꼬리로 치면 부서지는 나무상자(PLAN 2.8의 #1). 없으면 상자가 없는 방이다. */
   crates?: readonly CrateData[];
+  /** 치면 휘청이는 허수아비(#1). 없으면 허수아비가 없는 방이다. */
+  scarecrows?: readonly ScarecrowData[];
   /** 그림 속 땅을 비운 자리(뚜껑 밑, PLAN 2.10). 부딪히지 않고 검게 칠하기만 한다. */
   holes?: readonly AreaData[];
   /** 떨어지면 마지막으로 디딘 자리로 돌아가는 구덩이(PLAN 2.10). 없으면 구덩이가 없는 방이다. */

@@ -24,6 +24,8 @@ import type { Blackout } from '../state/rewind';
 import { Tori } from '../tori/body';
 import type { TailController } from '../tori/controllers/aim';
 import { AutoTail } from '../tori/controllers/autoTail';
+import type { FriendPlay } from './friendPlay';
+import type { Scarecrow } from './scarecrow';
 import { MouseTail } from '../tori/controllers/mouseTail';
 import type { ToriLook } from '../tori/pose';
 import { crisisStage } from './crisis';
@@ -206,6 +208,16 @@ export class Simulation {
     return this.room.talkers;
   }
 
+  /** #1에서 친구 인물과 놀며 익히기(sim/friendPlay.ts). 그 자리가 없는 방이면 null이다. */
+  get friendPlay(): FriendPlay | null {
+    return this.room.friendPlay;
+  }
+
+  /** 치면 휘청이는 허수아비(#1) */
+  get scarecrows(): readonly Scarecrow[] {
+    return this.room.scarecrows;
+  }
+
   /** 회귀하면 서는 장면의 번호. 저장 지점을 지나기 전이면 null이고, 그때는 게임의 시작 자리로 돌아간다. */
   get savedScene(): number | null {
     return this.checkpoint.timeline.checkpoints.at(-1) ?? null;
@@ -353,7 +365,10 @@ export class Simulation {
 
   /** 지금 띄울 조작 안내의 키 그림(PLAN 2.5). 조작을 그대로 받는 때에만 있다(대화 중, 회귀 연출 중, 묶였거나 쓰러진 때에는 없다). */
   get hintMarks(): HintMark[] {
-    return this.control() === 'free' ? this.hints.marks(this.hintContext()) : [];
+    if (this.control() !== 'free') return [];
+    const { friendPlay, breakables, scarecrows } = this.room;
+    const play = friendPlay?.marks({ tori: this.tori, crates: breakables.crates, scarecrow: scarecrows[0] ?? null }) ?? [];
+    return [...this.hints.marks(this.hintContext()), ...play];
   }
 
   /** 대시가 열렸는지(PLAN 2.2, 2.7). 회귀 횟수가 dash.unlockRewinds 이상이면 열린다. 도움말의 대시 키 안내도 이것을 본다. */
@@ -514,6 +529,38 @@ export class Simulation {
     return { seconds: this.sequence.seconds, darkAt: irisSeconds > 0 ? irisSeconds : Math.max(0, rewindSeconds - fadeSeconds) };
   }
 
+  /** #1의 친구 인물을 한 스텝 움직인다. 대화, 회귀 연출, 깨어나는 동안에는 멈춘다. */
+  private stepFriend(): void {
+    const { friendPlay, breakables, scarecrows } = this.room;
+    for (const scarecrow of scarecrows) scarecrow.step(this.config);
+    friendPlay?.step({
+      tori: this.tori,
+      state: this.state,
+      crates: breakables.crates,
+      scarecrow: scarecrows[0] ?? null,
+      breakCrate: (id) => breakables.breakCrate(id),
+      ground: (x, y, max) => this.groundBelow(x, y, max),
+      free: this.control() === 'free' && !this.dialogue,
+    });
+  }
+
+  /**
+   * 허수아비를 친다(#1). 한 번 휘두를 때 한 번 맞고, 맞으면 크게 휘청이며 영혼 빛을 낸다(tailGauge.scarecrow).
+   * 2타(뒤로 내려치기)에 맞았는지 적어, 친구 인물이 1타와 2타를 이어 쳤는지 본다(sim/friendPlay.ts).
+   */
+  private strikeScarecrows(touches: (box: Box) => boolean, swinging: boolean, mark: (at: Point) => void): void {
+    const playing = this.controller instanceof AutoTail ? this.controller.playing : null;
+    const combo = playing?.name === 'rearChop';
+    for (const scarecrow of this.room.scarecrows) {
+      const box = scarecrow.hitBox(this.config);
+      if (!scarecrow.strike(swinging && touches(box), swinging, combo, this.tori.position, this.config)) continue;
+      const at = scarecrow.chest;
+      mark(at);
+      this.releaseSoul(at, 'scarecrow');
+      this.events.push('guard-hit');
+    }
+  }
+
   /** 고정 스텝 한 번 */
   step(input: InputState): void {
     // 히트스톱(사쿠라이 마사히로가 설명한 손맛의 무게): 맞힌 순간 토리와 상대가 함께 멈춘다. 그동안 누른 키는 지우지 않고 다음 스텝에 쓴다.
@@ -548,6 +595,7 @@ export class Simulation {
     if (this.room.hazards.beforeStep(this.tori, input, canCut(this.state))) this.cutTail();
     this.room.releaseHanging(this.tori.position.x);
     this.hints.step(this.hintContext(), input, this.control() === 'free');
+    this.stepFriend();
     const live = this.liveInput(input);
     const { tori, config } = this;
     tori.canDash = this.dashUnlocked;
@@ -591,6 +639,7 @@ export class Simulation {
       this.controller.recoil?.();
     };
     this.room.guards.strike(touches, swinging, power, this.state, config, guardMark, tori.weapon, tori.position);
+    this.strikeScarecrows(touches, swinging, mark);
     this.room.breakables.tick();
     // 가시덤불은 불이 닿아야 타고, 꼬리나 다른 무기로 치면 튕긴다(PLAN 2.10)
     const burns = (box: Box): boolean => flame !== null && boxesOverlap(flame, box);

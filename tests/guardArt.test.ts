@@ -16,7 +16,12 @@ import { bounds, gap } from './paintMeasure';
 
 type Living = 'idle' | 'windup' | 'recover';
 /** 큰 도마뱀 그림(art/guard.ts)으로 그리는 몬스터: 제자리와 방패. 작은 몬스터는 art/critter.ts가 그린다 */
-const GUARDS: readonly GuardData[] = (GI_SECTION.guards ?? []).filter(({ kind }) => (kind ?? 'post') === 'post' || kind === 'shield');
+/**
+ * 큰 도마뱀 그림을 쓰는 몬스터(제자리와 방패). 작은 제자리 몬스터는 2026-12-15에 #1을 허수아비로 바꾸며 길에서 빠졌지만,
+ * 그림은 남아 있으므로 그때의 치수(키 1.1m, 폭 0.72m, 오른쪽을 봄)로 하나를 더해 두 크기를 모두 훑는다.
+ */
+const SMALL_POST: GuardData = { id: 'small-post', x: 0, y: 0, width: 0.72, height: 1.1, blockHeight: 1.1, health: 1, facing: 1, armor: false };
+const GUARDS: readonly GuardData[] = [...(GI_SECTION.guards ?? []).filter(({ kind }) => (kind ?? 'post') === 'post' || kind === 'shield'), SMALL_POST];
 /**
  * 쓰러지기 바로 전의 순간들. 쉬는 틈의 가운데가 보통이고, 달려든 직후, 늘어지는 중, 일어서는 중이 있다.
  * 방어구를 끄거나 뚫으면 서 있을 때, 예고하는 중, 달려드는 중에도 쓰러진다.

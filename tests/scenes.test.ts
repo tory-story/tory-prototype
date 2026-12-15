@@ -9,7 +9,7 @@ import { standDistance } from '../src/rooms/mapSheet';
 import { ROOMS, roomByNumber } from '../src/rooms/rooms';
 import type { Point, SceneData } from '../src/rooms/rooms';
 import { arrivalState, findScene, inSaveArea, savedArrival, sceneAt } from '../src/rooms/scenes';
-import { LEARNED } from '../src/state/memory';
+import { LEARNED, PLAYED } from '../src/state/memory';
 import { createInputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
 import { parseCheckpoint, serializeCheckpoint, takeCheckpoint } from '../src/state/checkpoints';
@@ -63,11 +63,12 @@ describe('장면 목록(방 5)', () => {
   it('걸어서 장면에 왔을 때의 상태: 지난 저장 지점, 앞 장면에서 연 문, 회귀 횟수', () => {
     const empty = { weapon: null, weaponsHeld: [], guardsDown: [], wallsOpened: [] };
     // 앞 장면에서 알려 주는 조작은 배운 것으로 적는다(#1의 꼬리 공격, #2의 대시 점프, sim/hints.ts)
-    const attack = { [LEARNED.attack]: true };
+    // #1의 친구 인물과 놀며 꼬리 공격을 배웠고, 친구는 #2 쪽으로 떠났다(sim/friendPlay.ts)
+    const attack = { [LEARNED.attack]: true, [PLAYED.friendLeft]: true };
     const both = { ...attack, [LEARNED.dashJump]: true };
     expect(arrivalState(GI_SECTION, 1, FULL)).toEqual({ room: 5, checkpoints: [], talkedTo: [], duelsWon: [], keys: [], ...empty, rewinds: 0, lights: FULL, memory: {} });
-    // #1의 작은 경비 몬스터(묶음 레-2)는 쓰러뜨리고 왔다
-    const pastOne = ['scene-1-guard'];
+    // #1의 몬스터 둘은 쓰러뜨리고 왔다
+    const pastOne = ['scene-1-foe-1', 'scene-1-foe-2'];
     expect(arrivalState(GI_SECTION, 2, FULL)).toEqual({ room: 5, checkpoints: [2], talkedTo: [], duelsWon: [], keys: [], ...empty, guardsDown: pastOne, rewinds: 0, lights: FULL, memory: attack });
     // #2의 끝에서 첫 절단으로 한 번 회귀한 뒤 #3에 온다(PLAN 2.8). #4의 문은 #4에 들어설 때는 아직 닫혀 있다. #3의 덩굴 벽은 열고 왔다(묶음 너).
     expect(arrivalState(GI_SECTION, 3, FULL)).toMatchObject({ wallsOpened: [] });

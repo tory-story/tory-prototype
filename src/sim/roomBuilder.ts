@@ -21,6 +21,8 @@ import type { KeyEvent } from './keys';
 import { Guards } from './guards';
 import type { GuardEvent } from './guards';
 import { Breakables } from './breakables';
+import { FriendPlay } from './friendPlay';
+import { Scarecrow } from './scarecrow';
 import type { BreakableEvent } from './breakables';
 import type { ScriptedEvent } from './scripted';
 
@@ -59,6 +61,10 @@ export class Room {
   readonly guards: Guards;
   /** 꼬리로 쳐서 부수는 나무상자와 여는 덩굴 벽(PLAN 2.7). 연 벽(state.wallsOpened)은 만들지 않는다. */
   readonly breakables: Breakables;
+  /** 치면 휘청이는 허수아비(#1) */
+  readonly scarecrows: readonly Scarecrow[];
+  /** #1에서 친구 인물과 놀며 익히기(sim/friendPlay.ts). 그 자리가 없는 방이면 null이다. */
+  readonly friendPlay: FriendPlay | null;
   /** 매달린 물건과, 떨어질 때까지 남은 시간. 토리가 지나가기 전에는 null이다. */
   private readonly hanging: { object: SimObject; wait: number | null }[];
   private readonly terrain: readonly RAPIER.Collider[];
@@ -109,6 +115,10 @@ export class Room {
     this.guards = new Guards(physics, data.guards ?? [], state, emit, config.foeShield.armorPoints);
     this.hazards = new Hazards(data, config, state.rewinds, emit);
     this.breakables = new Breakables(physics, data, state, emit);
+    this.scarecrows = (data.scarecrows ?? []).map((scarecrow) => new Scarecrow(scarecrow));
+    const play = data.lessons?.play;
+    const friend = play ? this.talkers.find(({ id }) => id === play.friend) : undefined;
+    this.friendPlay = play && friend ? new FriendPlay(play, friend, state, config) : null;
     this.applyMaterials(config);
   }
 

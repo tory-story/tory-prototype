@@ -161,9 +161,9 @@ describe('길의 경비 몬스터(2026-12-15 다시 짬)', () => {
     expect(kinds(GROUPS[0].ids).sort()).toEqual(['charger', 'leaper', 'spitter']);
     expect(kinds(GROUPS[1].ids)).toEqual(['shield']);
     expect(kinds(GROUPS[2].ids).sort()).toEqual(['charger', 'shield']);
-    // #1의 몬스터는 다른 세션이 허수아비로 바꾸므로 2026-12-14까지의 제자리 몬스터 그대로다
-    expect(guardData('scene-1-guard')).toMatchObject({ health: 1, armor: false, width: 0.72, height: 1.1 });
-    expect(guardData('scene-1-guard').zone).toBeUndefined();
+    // #1에는 서서 밀쳐 내는 몬스터 대신 허수아비가 서고, 돌진과 침 몬스터가 짧게 보며 돌아다닌다(2026-12-15)
+    expect(ALL.some(({ kind }) => (kind ?? 'post') === 'post')).toBe(false);
+    expect(kinds(['scene-1-foe-1', 'scene-1-foe-2'])).toEqual(['charger', 'spitter']);
     // 방패가 세운 벽에 땅 재는 선이 걸리지 않게 모두 쓰러뜨린 방에서 잰다
     const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', { ...AFTER_CUT, guardsDown: ALL.map(({ id }) => id) });
     hold(sim, 1, () => undefined);

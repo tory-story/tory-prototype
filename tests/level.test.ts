@@ -107,22 +107,27 @@ function groundAt(x: number, near: number): Point {
   return { x: m(x), y };
 }
 
-describe('#1 마을 첫째 장(레-2): 걷기, 점프, 꼬리 공격', () => {
+describe('#1 마을 첫째 장: 친구와 놀며 걷기, 점프, 꼬리 공격', () => {
   const ledge = GI_SECTION.terrain.find(({ look, points }) => look === 'stonewall' && sceneAt(GI_SECTION, { x: points[0].x, y: points[0].y - 0.3 })?.number === 1);
-  const guard = byId(GI_SECTION.guards, 'scene-1-guard');
+  const foes = (GI_SECTION.guards ?? []).filter(({ id }) => id.startsWith('scene-1-'));
+  const scarecrow = byId(GI_SECTION.scarecrows, 'scene-1-scarecrow');
   const crates = GI_SECTION.crates ?? [];
 
-  it('턱은 걸어 오르는 높이보다 높고 보통 점프보다 0.2m 넘게 낮다. 상자 둘 다음에 맨꼬리 한 번에 쓰러지는 작은 경비 몬스터가 있다', () => {
+  it('턱은 걸어 오르는 높이보다 높고 보통 점프보다 0.2m 넘게 낮다. 상자 둘, 허수아비, 돌아다니는 작은 몬스터 둘의 차례다', () => {
     expect(ledge).toBeDefined();
     const ys = ledge!.points.map(({ y }) => y);
     const height = Math.max(...ys) - Math.min(...ys);
     expect(height).toBeGreaterThan(DEFAULTS.torso.stepHeight + 0.2);
     expect(height).toBeLessThan(DEFAULTS.jump.height - 0.2);
     expect(crates.length).toBe(2);
-    expect(Math.max(...crates.map(({ x }) => x))).toBeLessThan(guard.x);
-    expect(guard.health).toBe(1);
-    expect(guard.armor).toBe(false);
-    expect(sceneAt(GI_SECTION, { x: guard.x, y: guard.y - 0.5 })?.number).toBe(1);
+    expect(Math.max(...crates.map(({ x }) => x))).toBeLessThan(scarecrow.x);
+    // 첫 맵에 서서 밀쳐 내는 경비 몬스터는 없다(2026-12-15 개발 담당)
+    expect(foes.map(({ kind }) => kind)).toEqual(['charger', 'spitter']);
+    for (const foe of foes) {
+      expect(foe.tame).toBe(true);
+      expect(foe.zone![0]).toBeGreaterThan(scarecrow.x);
+      expect(sceneAt(GI_SECTION, { x: foe.x, y: foe.y - 0.5 })?.number).toBe(1);
+    }
   });
 
   it('걷기만 하면 턱에 막히고, 뛰면 넘는다', () => {
@@ -135,21 +140,31 @@ describe('#1 마을 첫째 장(레-2): 걷기, 점프, 꼬리 공격', () => {
     expect(run.x).toBeGreaterThan(face + 0.5);
   });
 
-  it('정해 둔 입력으로 입구에서 턱을 넘고, 상자 둘을 부수고, 작은 경비 몬스터를 쓰러뜨려 #2의 저장 띠를 지난다', () => {
+  it('정해 둔 입력으로 입구에서 턱을 넘고, 상자를 부수고, 허수아비를 치고, 몬스터 둘을 쓰러뜨려 #2의 저장 띠를 지난다', () => {
     const run = Run.scene(1);
     const face = Math.min(...ledge!.points.map(({ x }) => x));
     run.walkTo(face - 1);
     run.leap(false);
-    for (const crate of crates) {
-      run.walkTo(crate.x - 0.9);
-      run.hammer(2, () => run.count('crate-break') > crates.indexOf(crate));
-    }
+    // 친구가 앞의 상자를 깨 보이고, 토리는 남은 상자를 깬다
+    run.input.moveX = 0;
+    run.until(4, () => run.count('crate-break') > 0);
+    run.walkTo(crates[1].x - 0.9);
+    run.hammer(2, () => run.count('crate-break') > 1);
     expect(run.count('crate-break')).toBe(2);
-    run.walkTo(guard.x - guard.width / 2 - DEFAULTS.guard.noticeRange - 0.3);
-    // 예고를 보고 물러서지 않고, 다가가 친다
-    run.walkTo(guard.x - guard.width / 2 - 0.7, 2);
-    run.hammer(3, () => run.sim.state.guardsDown.includes(guard.id));
-    expect(run.sim.state.guardsDown).toContain(guard.id);
+    run.walkTo(scarecrow.x - 0.75);
+    run.hammer(2, () => run.sim.scarecrows[0].hits > 1);
+    expect(run.sim.scarecrows[0].hits).toBeGreaterThan(1);
+    // 몬스터 구역에 들어가 하나씩 붙어서 친다. 다가오는 돌진은 맞아도 그대로 친다
+    for (const foe of foes) {
+      for (let tries = 0; tries < 12 && !run.sim.state.guardsDown.includes(foe.id); tries += 1) {
+        const guard = run.sim.guards.list.find(({ data }) => data.id === foe.id);
+        if (!guard) break;
+        run.input.moveX = guard.x > run.x ? 1 : -1;
+        run.until(2, () => Math.abs(guard.x - run.x) < 0.9);
+        run.hammer(1.2, () => run.sim.state.guardsDown.includes(foe.id));
+      }
+      expect(run.sim.state.guardsDown).toContain(foe.id);
+    }
     expect(run.walkTo(m(-4441), 10)).toBe(true);
     expect(run.sim.state.checkpoints).toContain(2);
   });

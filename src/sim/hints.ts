@@ -1,9 +1,9 @@
 import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
-import type { LessonsData, Point, RoomData, TalkerData, TrapData } from '../rooms/rooms';
+import type { LessonsData, RoomData, TrapData } from '../rooms/rooms';
 import { sceneAt } from '../rooms/scenes';
 import type { GameState } from '../state/gameState';
-import { LEARNED, TRIED } from '../state/memory';
+import { LEARNED } from '../state/memory';
 import type { Tori } from '../tori/body';
 import type { Crate } from './breakables';
 import type { Hazards } from './hazards';
@@ -17,7 +17,8 @@ import type { GroundWeapon } from './weapons';
  *
  * 정리(기획 담당의 장면별 정리)가 적은 것은 둘이다.
  * - #1: 친구 인물이 대화와 간단한 인터랙션으로 꼬리 공격을 안내하고, 오른쪽 끝의 나무상자에 한 번 해 본다.
- *   구르기(뒤로 피하기)는 대시와 합쳤으므로(PLAN 2.7) 여기서는 꼬리 공격만 알려 준다.
+ *   2026-12-15부터는 친구가 먼저 해 보이고 토리가 따라 하는 놀이로 알려 주고, 키 그림은 한동안 따라 하지 않을 때만 띄운다.
+ *   그 키 그림은 sim/friendPlay.ts가 정한다.
  * - #2: 회귀한 뒤 토리가 덫을 기억해 오르막 가운데에서 멈춰 서고, 대시(Shift)와 점프(높은 점프)가 열린다.
  * 2026-12-08까지는 "조작 키 안내는 도움말(F3)에만 둔다"는 예전 규칙을 앞세워 둘 다 화면에 없었다(known-issues 95번).
  *
@@ -25,8 +26,11 @@ import type { GroundWeapon } from './weapons';
  * 배운 것은 상태의 memory(회귀해도 남는다)에 적어, 한 번 해낸 조작은 다시 알려 주지 않는다.
  */
 
-/** 안내하는 조작. 그리는 쪽이 키 그림으로 바꾼다(interact는 E, attack은 J나 X(view/hintView.ts의 attackLabel), dash는 SHIFT, jump는 SPACE). */
-export type HintKey = 'interact' | 'attack' | 'dash' | 'jump' | 'swap';
+/**
+ * 안내하는 조작. 그리는 쪽이 키 그림으로 바꾼다(interact는 E, attack은 J나 X(view/hintView.ts의 attackLabel), dash는 SHIFT, jump는 SPACE,
+ * move는 오른쪽으로 걷는 D나 →).
+ */
+export type HintKey = 'interact' | 'attack' | 'dash' | 'jump' | 'swap' | 'move';
 
 /** 키 그림을 붙일 자리. talker는 인물의 발밑(말풍선 위에 띄운다), above는 그 점의 바로 위, tori는 토리의 위다. */
 export type HintAnchor = { kind: 'talker'; x: number; y: number } | { kind: 'above'; x: number; y: number } | { kind: 'tori' };
@@ -109,13 +113,8 @@ export class Hints {
   step(context: HintContext, input: InputState, free: boolean): void {
     const freshMove = input.moveX !== 0 && Math.sign(input.moveX) !== Math.sign(this.lastMoveX);
     this.lastMoveX = input.moveX;
-    const { state, crates, tori } = context;
-    const { attack, dash } = this.lessons;
-    if (attack && !state.memory[LEARNED.attack] && crates.some(({ data, broken }) => broken && attack.crates.includes(data.id))) {
-      state.memory[LEARNED.attack] = true;
-    }
-    // 인물이 알려 준 키를 그 앞에서 눌러 봤으면 인물 위의 키 그림은 내린다
-    if (free && input.pressed.attack && this.teacher(context)) state.memory[TRIED.attack] = true;
+    const { state, tori } = context;
+    const { dash } = this.lessons;
     this.halt = Math.max(0, this.halt - FIXED_DT);
     const trap = this.dashTrap;
     if (!dash || !trap || state.memory[LEARNED.dashJump]) {
@@ -155,45 +154,19 @@ export class Hints {
   marks(context: HintContext): HintMark[] {
     const { hint } = this.config;
     if (!hint.enabled) return [];
-    const { state, tori, crates, nearTalker, nearWeapon } = context;
+    const { state, nearTalker, nearWeapon } = context;
     const marks: HintMark[] = [];
-    const { attack } = this.lessons;
-    const { x, y } = tori.position;
-    const near = (point: Point): boolean => Math.abs(point.x - x) <= hint.range && Math.abs(point.y - y) <= hint.range;
 
     // 아직 말을 걸지 않은 인물 앞에서는 상호작용 키를 띄운다
     if (nearTalker && !state.talkedTo.includes(nearTalker.id)) {
-      marks.push({ keys: ['interact'], at: { kind: 'talker', x: nearTalker.data.x, y: nearTalker.data.y } });
+      marks.push({ keys: ['interact'], at: { kind: 'talker', x: nearTalker.x, y: nearTalker.y } });
     }
     if (nearWeapon) marks.push({ keys: ['interact'], at: { kind: 'above', x: nearWeapon.x, y: nearWeapon.y - hint.weaponLift } });
     // 무기를 둘 이상 지니면 한 번 바꿔 볼 때까지 토리 위에 바꾸기 키를 띄운다(2026-12-15). 주울 무기 앞에서는 E를 먼저 띄운다
     else if (context.canSwap && !state.memory[LEARNED.swap]) marks.push({ keys: ['swap'], at: { kind: 'tori' } });
 
-    // 말을 걸고 난 인물이 꼬리 공격의 키를 알려 준다
-    const teacher = this.teacher(context);
-    if (teacher) marks.push({ keys: ['attack'], at: { kind: 'talker', x: teacher.x, y: teacher.y } });
-    if (attack && !state.memory[LEARNED.attack]) {
-      // 쳐 볼 나무상자 위에도 띄운다
-      for (const crate of crates) {
-        if (crate.broken || !attack.crates.includes(crate.data.id) || !near(crate.data)) continue;
-        marks.push({ keys: ['attack'], at: { kind: 'above', x: crate.data.x, y: crate.data.y - crate.data.size } });
-      }
-    }
     if (this.showsDash(context)) marks.push(dashJumpMark(this.config));
     return marks;
-  }
-
-  /**
-   * 꼬리 공격의 키를 머리 위에 띄울 인물. 말을 걸고 난 뒤 가까이 있는 동안이고, 그 앞에서 한 번 눌러 봤거나 나무상자를 부쉈으면 없다.
-   */
-  private teacher({ tori, state }: HintContext): TalkerData | null {
-    const { attack } = this.lessons;
-    if (!this.config.hint.enabled || !attack || state.memory[LEARNED.attack] || state.memory[TRIED.attack]) return null;
-    const talker = this.room.talkers.find(({ id }) => id === attack.talker);
-    if (!talker || !state.talkedTo.includes(talker.id)) return null;
-    const { range } = this.config.hint;
-    const { x, y } = tori.position;
-    return Math.abs(talker.x - x) <= range && Math.abs(talker.y - y) <= range ? talker : null;
   }
 
   /**

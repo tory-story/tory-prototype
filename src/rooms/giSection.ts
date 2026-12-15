@@ -22,6 +22,7 @@ import type {
   CrateData,
   LessonsData,
   LiftData,
+  ScarecrowData,
 } from './rooms';
 import { surfacesAt } from './mapSheet';
 import type { PacePoint } from './pace';
@@ -308,8 +309,8 @@ const FAR_WEST_RAMP: readonly (readonly [number, number])[] = [
 const DUEL_8 = 'scene-8-duel';
 
 /**
- * #1의 뛰어넘는 턱(PLAN 2.10의 방마다 맡는 장치, 묶음 레-2). 시작 자리에서 1.7m 앞, 친구 인물 앞에 놓은 임시 블록이라
- * 걷기, 점프, 꼬리 공격(인물, 나무상자, 작은 경비 몬스터)의 차례가 된다. 높이 0.8m(120px)는
+ * #1의 뛰어넘는 턱(PLAN 2.10의 방마다 맡는 장치, 묶음 레-2). 시작 자리에서 1.7m 앞에 놓은 임시 블록이다. 2026-12-15부터 친구 인물이
+ * 먼저 뛰어넘고 그 너머에서 돌아서서 부른다(VILLAGE_PLAY). 높이 0.8m(120px)는
  * 걸어 오르는 턱(torso.stepHeight)보다 높고 보통 점프(1.33m)보다 0.2m 넘게 낮다. 폭은 1.2m다. 자리값이다.
  * 처음에는 임시 땅의 주황 빗금으로 칠했는데, 오프닝 씬이 들어온 뒤 첫 화면에서 가장 눈에 띄는 임시 무늬라 판돌을 쌓은 돌담으로 그린다
  * (2026-12-15, art/stoneWall.ts). 충돌 상자는 그대로다.
@@ -416,7 +417,12 @@ const DOOR_AHEAD = 180;
  * #10의 인물과 문은 12월 5일까지 기록관과 문이 있던 자리 그대로다. 결투장 윗단에 서서, 결투장 바닥으로 내려서는 길을 문으로 막는다.
  * 인물은 결투장 왼쪽 끝에서 450px(3m), 문은 270px(1.8m) 앞이고, 문은 윗단의 오른쪽 끝에서 120px 앞이다.
  */
-const FRIEND_X = -7030;
+/**
+ * #1의 친구 인물은 2026-12-15부터 시작 자리(-7700)의 1.6m 앞에 토리를 보고 서 있다가, 토리가 움직이면 돌담을 넘어 앞서 간다(VILLAGE_PLAY).
+ * 둘의 코 사이가 0.2m쯤이다. 돌담 앞에서 뛰는 자리(돌담 왼쪽 끝에서 friendPlay.hopRun 0.5m 앞, -7455)보다 왼쪽이어야 돌담을 뛰어넘는다.
+ * 그 전에는 돌담 너머(-7030)에 서서 말을 걸면 꼬리 공격의 키 그림을 띄웠다.
+ */
+const FRIEND_X = -7465;
 const BOSS_2_X = -4330;
 const BOSS_4_X = 3130;
 const DOOR_4_X = 4110;
@@ -461,7 +467,8 @@ function saveBand(left: number, right: number, floor: number): NonNullable<Scene
  * 첫 전투와 보스전에서 자르는 것은 플레이어가 고르므로 세지 않는다.
  */
 const SCENES: readonly SceneData[] = [
-  { number: 1, pictures: ['gi-village-1'], entry: { ...onGround(-7639, 1813), facing: 1 }, arrivalRewinds: 0 },
+  // 2026-12-15에 친구 인물이 토리 앞에 서며 -7639에서 0.4m 뒤로 물렸다
+  { number: 1, pictures: ['gi-village-1'], entry: { ...onGround(-7700, 1813), facing: 1 }, arrivalRewinds: 0 },
   {
     number: 2,
     pictures: ['gi-village-2'],
@@ -633,24 +640,20 @@ const LEAPER = { kind: 'leaper' as const, width: 0.62, height: 0.6, health: 2 };
 const SPITTER = { kind: 'spitter' as const, width: 0.5, height: 0.78, health: 1 };
 /** 경비 몬스터 2의 처음 자리. 뚜껑(LID)의 오른쪽이다. 뚜껑으로 들어오면 몬스터의 왼쪽(등 뒤)에 선다. */
 const GUARD_7_X = 5330;
-/**
- * 2026-12-14까지의 작은 경비 몬스터. 서서 밀쳐 내고, 맨꼬리 한 번에 쓰러진다. 큰 것과 같은 그림을 0.61배로 그린다(키 1.1m, 폭 0.72m).
- * 막는 높이는 몸의 키라 넘어가거나 머리 위에 설 수 있다. #1에만 남았다.
- */
-const SMALL_GUARD = { width: 0.72, height: 1.1, blockHeight: 1.1, health: 1, armor: false };
-/** 땅 위(피그마 x, 바닥 높이 near 근처)에 선 작은 경비 몬스터. facing은 보는 쪽이다(오는 토리 쪽). 장면 번호를 적지 않아 밀려도 입구로 가지 않는다. */
-function smallGuardOn(id: string, x: number, near: number, facing: 1 | -1): GuardData {
-  return { id, ...onGround(x, near), ...SMALL_GUARD, facing };
-}
 /** 피그마 x 둘로 적은 구역을 미터로 */
 const zone = (left: number, right: number): readonly [number, number] => [m(left), m(right)];
 /**
- * #1의 작은 경비 몬스터(PLAN 2.10, 묶음 레-2). 나무상자 다음, 마을 첫째 장의 오른쪽 끝 바닥에 서서 오는 토리를 본다. 맨꼬리 한 번에
- * 쓰러져, 친구 인물에게 배운 꼬리 공격을 상자 다음에 적에게 써 보게 한다. 자리값이다.
+ * #1의 몬스터 둘이 오가는 구역. 허수아비(-6250)에서 2.7m 오른쪽부터 바닥 끝의 오르막 앞까지다. 몬스터 둘은 토리를 friendPlay.foeSight(2.5m)
+ * 안에서만 알아봐서, 허수아비를 치는 토리나 그 뒤에서 보는 친구 쪽으로 오지 않고 토리가 이 구역에 다가와야 덤빈다.
+ * 2026-12-14까지는 이 자리에 서서 밀쳐 내는 작은 경비 몬스터(scene-1-guard)가 있었다. 개발 담당이 "완전 첫 맵에 왜 경비병 몬스터가
+ * 서 있냐"고 해서 허수아비로 바꾸고, 팀 회의 목록의 "첫 npc 있는 곳에 몬스터 두마리"에 따라 돌아다니는 작은 몬스터 둘을 놓는다.
+ * 둘 다 돌담에서 익힌 점프로 피하는 몬스터다. 돌진 몬스터는 뛰어넘고 허수아비에서 익힌 1타와 2타 한 번에 쓰러지며(체력 2),
+ * 침 몬스터는 침을 뛰어넘고 한 번에 쓰러진다(체력 1). 뒤로 물러서야 피하는 뛰어들기 몬스터는 첫 맵에서 익히지 않으므로 놓지 않는다. 자리값이다.
  */
-const VILLAGE_GUARD_X = -5350;
+const VILLAGE_FOE_ZONE = zone(-5980, -5180);
 const GUARDS: readonly GuardData[] = [
-  smallGuardOn('scene-1-guard', VILLAGE_GUARD_X, VILLAGE_FLOOR, -1),
+  { id: 'scene-1-foe-1', ...onGround(-5750, VILLAGE_FLOOR), ...CHARGER, facing: -1, zone: VILLAGE_FOE_ZONE, tame: true },
+  { id: 'scene-1-foe-2', ...onGround(-5330, VILLAGE_FLOOR), ...SPITTER, facing: -1, zone: VILLAGE_FOE_ZONE, tame: true },
   // 고리의 긴 판(3940~5080). 리프트에서 건너온 토리가 설 자리를 판의 왼쪽 끝에 3.4m 남긴다
   { id: 'scene-4-guard-1', ...at(4600, LOOP_DECK[2]), ...CHARGER, facing: -1, zone: zone(4150, 4900) },
   { id: 'scene-4-guard-2', ...at(4800, LOOP_DECK[2]), ...LEAPER, facing: -1, zone: zone(4450, 4980) },
@@ -797,21 +800,44 @@ const VINE_WALLS: readonly VineWallData[] = [
 ];
 
 /**
- * #1의 나무상자 둘(PLAN 2.7, 2.8, 10절 묶음 너). 정리는 마을 첫 그림의 65~84%와 오른쪽 끝이다. 오른쪽 끝(-4794)은 다음 그림으로
- * 오르는 비탈이라 평지 위에 둔다. 묶음 레-2에서 턱(VILLAGE_LEDGE)과 작은 경비 몬스터 사이로 당겨 -6100과 -5750에 둔다. 꼬리로 한 번 치면 부서지고, 길을 막지 않는다(토리가 지나간다).
+ * #1의 나무상자 둘(PLAN 2.7, 2.8, 10절 묶음 너). 2026-12-15부터 친구 인물이 돌담을 넘어 돌아선 자리(-7020)의 바로 앞 상자를 꼬리로 깨 보이고,
+ * 토리가 그 너머의 상자를 깬다(VILLAGE_PLAY). 꼬리로 한 번 치면 부서지고, 길을 막지 않는다(토리가 지나간다).
  * 부서진 것은 저장하지 않아서, 회귀하거나 #2의 입구로 돌아가 방을 다시 만들면 제자리에 있다. 자리와 크기는 자리값이다.
  */
 const CRATES: readonly CrateData[] = [
-  { id: 'scene-1-crate-1', ...onGround(-6100, VILLAGE_FLOOR), size: 0.6 },
-  { id: 'scene-1-crate-2', ...onGround(-5750, VILLAGE_FLOOR), size: 0.6 },
+  { id: 'scene-1-crate-1', ...onGround(-6900, VILLAGE_FLOOR), size: 0.6 },
+  { id: 'scene-1-crate-2', ...onGround(-6640, VILLAGE_FLOOR), size: 0.6 },
 ];
 
 /**
- * 조작을 알려 주는 자리(PLAN 2.5, sim/hints.ts). #1에서는 친구 인물에게 말을 걸고 나면 그 인물과 나무상자 위에 꼬리 공격의 키 그림이 뜬다.
+ * #1의 허수아비(2026-12-15). 토리의 상자(-6640)에서 2.6m 오른쪽이다. 친구 인물이 왼쪽에서 1타와 2타로 쳐 보이고 물러난다.
+ * 키 1.1m(165px)와 폭 0.5m는 연출 팀원에게 부탁한 그림의 크기다. 자리값이다.
+ */
+const SCARECROWS: readonly ScarecrowData[] = [{ id: 'scene-1-scarecrow', ...onGround(-6250, VILLAGE_FLOOR), height: 1.1, width: 0.5 }];
+
+/**
+ * 조작을 알려 주는 자리(PLAN 2.5, sim/hints.ts, sim/friendPlay.ts). #1에서는 친구 인물과 놀며 걷기, 점프, 꼬리 공격을 익힌다(2026-12-15).
+ * 친구는 돌담(VILLAGE_LEDGE)을 넘어 1.2m 너머(-7020)에서 돌아서서 부르고, 바로 앞의 상자를 깨 보인 뒤 토리의 상자 너머(-6520)에서 본다.
+ * 허수아비의 0.87m 왼쪽(-6380)에서 쳐 보이고 1.2m 물러나(-6560) 본다. 몬스터 구역의 오른쪽 끝(-5150)을 토리가 넘으면 몬스터를 다 쓰러뜨리지
+ * 않았어도 떠나고, #2 그림 안(-4500)까지 달려 나가며 사라진다. #2의 인물(-4330)보다 왼쪽이다. 자리는 모두 자리값이다.
  * #2에서는 덫 앞에서 토리가 잠깐 멈춰 서고 머리 위에 대시와 점프의 키 그림이 뜬다(대시는 처음부터 열려 있다, PLAN 8.2). 덫을 넘어 땅에 서면 더 띄우지 않는다.
  */
+const VILLAGE_PLAY = {
+  friend: 'scene-1-friend',
+  wall: { left: m(VILLAGE_LEDGE.left), right: m(VILLAGE_LEDGE.right), top: m(VILLAGE_FLOOR - VILLAGE_LEDGE.height) },
+  callX: m(-7020),
+  demoCrate: 'scene-1-crate-1',
+  toriCrate: 'scene-1-crate-2',
+  crateWatchX: m(-6520),
+  scarecrow: 'scene-1-scarecrow',
+  scarecrowDemoX: m(-6380),
+  scarecrowWatchX: m(-6560),
+  foes: ['scene-1-foe-1', 'scene-1-foe-2'],
+  passX: m(-5150),
+  exitX: m(-4500),
+};
 const LESSONS: LessonsData = {
-  attack: { talker: 'scene-1-friend', crates: CRATES.map(({ id }) => id) },
+  play: VILLAGE_PLAY,
   dash: { trap: 'scene-2-trap', boulder: 'scene-2-boulder', scene: 2, doneX: m(-1830) },
 };
 
@@ -920,7 +946,7 @@ const EXITS: readonly ExitData[] = [{ x: m(17704), y: m(ARENA_FLOOR), width: 1, 
  * 할 일 사이의 간격은 표로만 찍는다(새 계획 4절 7번에서 밀도 규칙을 버렸다).
  */
 const PATH_PX: readonly (readonly [x: number, y: number, scene: number, act?: string])[] = [
-  [-7639, 1813, 1],
+  [-7700, 1813, 1],
   [-7440, 1813, 1],
   [-7290, 1693, 1, 'ledge'],
   [-7140, 1813, 1],
@@ -994,7 +1020,7 @@ export const GI_SECTION: RoomData = {
   // 위는 곁방 그림의 위 끝(159:73)이고, 아래는 마을 땅의 아래 끝이다. 2026-12-12에 아래쪽 곁방 둘을 빼기 전에는 그 그림의 아래 끝(3990)이었다.
   // 카메라는 바닥 선이 화면 아래에서 1.0m 위에 오게 토리를 따라가므로(PLAN 9.1) 경계를 넓혀도 마을의 화면은 그대로다.
   bounds: { left: m(-7939), top: m(-3812), right: m(17779), bottom: m(2013) },
-  spawn: at(-7639, 1813 - 75),
+  spawn: at(-7700, 1813 - 75),
   terrain: TERRAIN,
   boxes: [],
   branches: [],
@@ -1006,6 +1032,7 @@ export const GI_SECTION: RoomData = {
   launchers: LAUNCHERS,
   vineWalls: VINE_WALLS,
   crates: CRATES,
+  scarecrows: SCARECROWS,
   holes: HOLES,
   lessons: LESSONS,
   keys: KEYS,

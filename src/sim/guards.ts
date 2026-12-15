@@ -76,7 +76,7 @@ export class Spit {
 /**
  * 경비 몬스터 하나(새 계획 5절, 8.2). 2026-12-15에 개발 담당이 "모두가 한 패턴만 반복하고 제자리에 서서 모션만 반복한다"고 해서
  * 종류마다 하는 일을 하나씩 나눠 섞어 놓고, 모두 자기 구역(GuardData.zone) 안에서 움직이게 다시 짰다. 종류는 다섯이다.
- * - 제자리(post): 2026-12-14까지의 경비 몬스터. 서서 예고하고 밀쳐 낸 뒤 쉰다. #1의 작은 몬스터만 쓰고, 다른 세션이 허수아비로 바꾼다.
+ * - 제자리(post): 2026-12-14까지의 경비 몬스터. 서서 예고하고 밀쳐 낸 뒤 쉰다. #1에만 있다가 2026-12-15에 허수아비로 바꿔 지금 길에는 없다.
  * - 돌진(charger): 낮고 긴 몸으로 걸어 다니다 토리를 보면 땅을 긁으며 예고하고 일직선으로 달려든다. 뛰어넘거나 대시로 지나간다.
  * - 뛰어들기(leaper): 거리를 재다가 웅크려 예고하고, 예고가 끝날 때 토리가 선 자리로 뛰어든다. 물러서거나 비켜서 피하고 내린 뒤에 친다.
  * - 침(spitter): 다가가면 물러서며 멀리서 목주머니를 부풀려 예고하고 낮게 침을 뱉는다. 뛰어넘거나 꼬리로 터뜨리고 다가가 친다.
@@ -131,6 +131,8 @@ export class Guard {
   private open = true;
   /** 다시 칠 수 있을 때까지(초). A 방식처럼 칠 수 있는 구간이 길 때 한 번 휘두르기를 여러 번으로 세지 않게 한다. */
   private wait = 0;
+  /** #1의 몬스터가 토리를 알아보는 거리(friendPlay.foeSight). 스텝마다 설정에서 읽는다. */
+  private tameSight = Infinity;
 
   constructor(physics: PhysicsWorld, data: GuardData, armorPoints = 0) {
     this.data = data;
@@ -200,8 +202,12 @@ export class Guard {
     return y > this.data.y - this.data.height - 1 && y < this.data.y + 0.5;
   }
 
-  /** 토리가 보이는지. 같은 땅 높이에 있고, 몸 가운데에서 sight 안이며, 구역에서 sight보다 멀지 않다. */
-  private sees({ x, y }: Point, sight: number): boolean {
+  /**
+   * 토리가 보이는지. 같은 땅 높이에 있고, 몸 가운데에서 sight 안이며, 구역에서 sight보다 멀지 않다.
+   * #1의 몬스터(GuardData.tame)는 sight가 friendPlay.foeSight보다 길어도 그만큼만 본다.
+   */
+  private sees({ x, y }: Point, range: number): boolean {
+    const sight = this.data.tame ? Math.min(range, this.tameSight) : range;
     if (!this.level(y) || Math.abs(x - this.x) > sight) return false;
     const [left, right] = this.data.zone ?? [this.data.x, this.data.x];
     return x > left - sight && x < right + sight;
@@ -215,6 +221,7 @@ export class Guard {
     this.wait = Math.max(0, this.wait - FIXED_DT);
     this.cooldown = Math.max(0, this.cooldown - FIXED_DT);
     this.pace = 0;
+    this.tameSight = config.friendPlay.foeSight;
     if (this.phase === 'down') return null;
     this.applyRecoil(config);
     switch (this.kind) {

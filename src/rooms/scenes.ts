@@ -1,4 +1,4 @@
-import { LEARNED } from '../state/memory';
+import { LEARNED, PLAYED } from '../state/memory';
 import type { GameState } from '../state/schema';
 import { backdropAt } from './mapSheet';
 import type { Point, RoomData, SceneData } from './rooms';
@@ -74,12 +74,18 @@ export function arrivalState(room: RoomData, number: number, fullSections: numbe
   };
 }
 
-/** 그 장면에 걸어서 왔을 때 이미 배운 조작. 알려 주는 자리가 그 장면보다 앞이면 배운 것이다(sim/hints.ts). */
+/**
+ * 그 장면에 걸어서 왔을 때 이미 배운 조작. 알려 주는 자리가 그 장면보다 앞이면 배운 것이다(sim/hints.ts).
+ * #1의 친구 인물과의 놀이가 앞 장면이면 꼬리 공격을 배웠고 친구는 #2 쪽으로 떠났다(sim/friendPlay.ts).
+ */
 function learnedBefore(room: RoomData, number: number): GameState['memory'] {
-  const { attack, dash } = room.lessons ?? {};
+  const { play, dash } = room.lessons ?? {};
   const memory: GameState['memory'] = {};
-  const talker = attack && room.talkers.find(({ id }) => id === attack.talker);
-  if (talker && (sceneAt(room, { x: talker.x, y: talker.y - 0.5 })?.number ?? Infinity) < number) memory[LEARNED.attack] = true;
+  const talker = play && room.talkers.find(({ id }) => id === play.friend);
+  if (talker && (sceneAt(room, { x: talker.x, y: talker.y - 0.5 })?.number ?? Infinity) < number) {
+    memory[LEARNED.attack] = true;
+    memory[PLAYED.friendLeft] = true;
+  }
   if (dash && dash.scene < number) memory[LEARNED.dashJump] = true;
   return memory;
 }

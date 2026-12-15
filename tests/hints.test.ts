@@ -10,10 +10,10 @@ import { createInputState } from '../src/sim/inputState';
 import type { SimEvent } from '../src/sim/simulation';
 import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
-import { LEARNED, TRIED } from '../src/state/memory';
+import { LEARNED, PLAYED } from '../src/state/memory';
 
 // 조작 안내(PLAN 2.5, sim/hints.ts). 글 없이 키 그림만, 그 조작을 처음 사용해야 하는 자리에서 띄운다.
-// 정리의 #1(친구 인물이 꼬리 공격을 안내하고 나무상자에 해 본다)과 #2(회귀한 뒤 멈춰 서고 대시와 점프가 열린다)를 본다(known-issues 95번).
+// #2(회귀한 뒤 멈춰 서고 대시와 점프가 열린다)를 본다(known-issues 95번). #1의 친구 인물과의 놀이는 tests/friendPlay.test.ts가 본다.
 
 beforeAll(async () => {
   await initPhysics();
@@ -25,23 +25,22 @@ const TRAP = GI_SECTION.traps!.find(({ id }) => id === 'scene-2-trap')!;
 const TRAP_LEFT = TRAP.x - TRAP.width / 2;
 const TRAP_RIGHT = TRAP.x + TRAP.width / 2;
 const FRIEND = GI_SECTION.talkers.find(({ id }) => id === 'scene-1-friend')!;
-const [CRATE_1, CRATE_2] = GI_SECTION.crates!;
 /**
- * #1의 턱(돌담)과 작은 경비 몬스터를 뺀 기 구간(묶음 레-2). 안내만 보는 테스트가 턱에 막히거나 밀치기에 맞지 않게 한다.
+ * #1의 턱(돌담)과 몬스터 둘을 뺀 기 구간(묶음 레-2). 안내만 보는 테스트가 턱에 막히거나 몬스터에 맞지 않게 한다.
  * 턱과 몬스터를 겪으며 #1을 지나는 것은 tests/level.test.ts가 본다.
  */
 const PLAIN: RoomData = {
   ...GI_SECTION,
-  terrain: GI_SECTION.terrain.filter(({ look, points }) => !(look === 'stonewall' && points[0].x < FRIEND.x)),
-  guards: GI_SECTION.guards!.filter(({ id }) => id !== 'scene-1-guard'),
+  terrain: GI_SECTION.terrain.filter(({ look, points }) => !(look === 'stonewall' && points[0].x < FRIEND.x + 2)),
+  guards: GI_SECTION.guards!.filter(({ id }) => !id.startsWith('scene-1-')),
 };
 /** 첫 회귀를 마친 상태. #2의 입구를 지나 저장했고 가시가 둘이다. */
 const AFTER_FIRST_CUT: Partial<GameState> = { rewinds: 1, lights: FULL - 1, checkpoints: [2], talkedTo: ['scene-2-boss'] };
 const { hint } = DEFAULTS;
 
 const DASH_JUMP: HintMark = { keys: ['dash', 'jump'], gap: 0.1, at: { kind: 'tori' } };
-const talkerMark = (key: 'interact' | 'attack', { x, y }: Point): HintMark => ({ keys: [key], at: { kind: 'talker', x, y } });
-const aboveMark = (key: 'interact' | 'attack', x: number, y: number): HintMark => ({ keys: [key], at: { kind: 'above', x, y } });
+const talkerMark = (key: 'interact', { x, y }: Point): HintMark => ({ keys: [key], at: { kind: 'talker', x, y } });
+const aboveMark = (key: 'interact', x: number, y: number): HintMark => ({ keys: [key], at: { kind: 'above', x, y } });
 
 class Run {
   readonly sim: Simulation;
@@ -174,11 +173,8 @@ class Run {
 }
 
 describe('조작을 알려 주는 자리의 데이터', () => {
-  it('방 5의 lessons가 가리키는 인물, 나무상자, 덫, 바위가 모두 방에 있다', () => {
-    const { attack, dash } = GI_SECTION.lessons!;
-    expect(GI_SECTION.talkers.map(({ id }) => id)).toContain(attack!.talker);
-    expect(GI_SECTION.crates!.map(({ id }) => id)).toEqual(expect.arrayContaining([...attack!.crates]));
-    expect(attack!.crates.length).toBeGreaterThan(0);
+  it('방 5의 lessons가 가리키는 덫과 바위가 방에 있다', () => {
+    const { dash } = GI_SECTION.lessons!;
     expect(GI_SECTION.traps!.map(({ id }) => id)).toContain(dash!.trap);
     expect(GI_SECTION.boulders!.map(({ id }) => id)).toContain(dash!.boulder);
     expect(dash!.scene).toBe(2);
@@ -187,67 +183,11 @@ describe('조작을 알려 주는 자리의 데이터', () => {
   });
 });
 
-describe('#1의 꼬리 공격 안내', () => {
-  it('친구 인물 앞에 오면 E가 뜨고, 대화하는 동안에는 숨고, 대화를 마치면 그 인물 위에 J가 뜬다', () => {
-    const run = new Run();
-    run.wait(0.3);
-    expect(run.marks).toEqual([]);
-    run.input.moveX = 1;
-    expect(run.until(10, () => run.sim.nearTalker?.id === FRIEND.id)).toBe(true);
-    expect(run.marks).toEqual([talkerMark('interact', FRIEND)]);
-    run.input.moveX = 0;
-    run.input.pressed.interact = true;
-    run.step();
-    expect(run.sim.dialogue).not.toBeNull();
-    expect(run.marks).toEqual([]);
-    run.talkThrough();
-    expect(run.sim.dialogue).toBeNull();
-    expect(run.marks).toEqual([talkerMark('attack', FRIEND)]);
-    // 인물에게서 멀어지면 사라지고, 돌아오면 다시 뜬다
-    run.input.moveX = 1;
-    expect(run.until(5, () => run.x > FRIEND.x + hint.range + 0.1)).toBe(true);
-    expect(run.marks).toEqual([]);
-    run.input.moveX = -1;
-    expect(run.until(5, () => run.x < FRIEND.x + 1)).toBe(true);
-    run.input.moveX = 0;
-    expect(run.marks).toEqual([talkerMark('attack', FRIEND)]);
-    // 그 앞에서 꼬리 공격을 한 번 눌러 보면 인물 위의 키는 내려가고, 나무상자 위의 키는 남는다
-    run.input.pressed.attack = true;
-    run.step();
-    expect(run.sim.state.memory[TRIED.attack]).toBe(true);
-    expect(run.marks).toEqual([]);
-    expect(run.sim.state.memory[LEARNED.attack]).toBeUndefined();
-    run.input.moveX = 1;
-    expect(run.until(10, () => run.marks.length > 0)).toBe(true);
-    expect(run.marks).toEqual([aboveMark('attack', CRATE_1.x, CRATE_1.y - CRATE_1.size)]);
-  });
-
-  it('나무상자에 가까이 가면 상자 위에 J가 뜨고, 하나를 부수면 배운 것으로 적혀 다른 상자에도 뜨지 않는다', () => {
-    const run = Run.on({ x: CRATE_1.x - hint.range - 1, y: CRATE_1.y });
-    run.wait(0.3);
-    expect(run.marks).toEqual([]);
-    run.input.moveX = 1;
-    expect(run.until(5, () => run.marks.length > 0)).toBe(true);
-    expect(run.marks).toEqual([aboveMark('attack', CRATE_1.x, CRATE_1.y - CRATE_1.size)]);
-    expect(CRATE_1.x - run.x).toBeLessThanOrEqual(hint.range);
-    expect(run.until(5, () => run.x >= CRATE_1.x - 0.6)).toBe(true);
-    run.input.moveX = 0;
-    run.attackFor(2);
-    expect(run.events).toContain('crate-break');
-    expect(run.sim.state.memory[LEARNED.attack]).toBe(true);
-    expect(run.marks).toEqual([]);
-    run.input.moveX = 1;
-    expect(run.until(5, () => run.x >= CRATE_2.x - 1)).toBe(true);
-    expect(run.marks).toEqual([]);
-  });
-
-  it('배운 것은 회귀해도 남고, 장면을 건너뛰어 와도 앞 장면의 것은 배운 것으로 적힌다', () => {
-    const learned = Run.on({ x: CRATE_1.x - 1, y: CRATE_1.y }, { memory: { [LEARNED.attack]: true } });
-    learned.wait(0.3);
-    expect(learned.marks).toEqual([]);
+describe('#1에서 배운 것', () => {
+  it('배운 것은 회귀해도 남고, 장면을 건너뛰어 와도 앞 장면의 것은 배운 것으로 적히며 친구 인물은 떠나 있다', () => {
     expect(arrivalState(GI_SECTION, 1, FULL)?.memory).toEqual({});
-    expect(arrivalState(GI_SECTION, 2, FULL)?.memory).toEqual({ [LEARNED.attack]: true });
-    expect(arrivalState(GI_SECTION, 3, FULL)?.memory).toEqual({ [LEARNED.attack]: true, [LEARNED.dashJump]: true });
+    expect(arrivalState(GI_SECTION, 2, FULL)?.memory).toEqual({ [LEARNED.attack]: true, [PLAYED.friendLeft]: true });
+    expect(arrivalState(GI_SECTION, 3, FULL)?.memory).toEqual({ [LEARNED.attack]: true, [PLAYED.friendLeft]: true, [LEARNED.dashJump]: true });
   });
 });
 

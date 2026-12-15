@@ -7,6 +7,7 @@ import { createInputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
 import type { SimEvent } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
+import { PLAYED } from '../src/state/memory';
 import { wakeTotal } from '../src/state/rewind';
 
 beforeAll(() => initPhysics());
@@ -21,13 +22,14 @@ const FULL = DEFAULTS.tail.sections;
 /** 덫과 바위를 뺀 방 */
 const NO_HAZARDS: RoomData = { ...GI_SECTION, traps: [], boulders: [] };
 const [CRATE] = GI_SECTION.crates ?? [];
-const SMALL = GI_SECTION.guards?.find(({ id }) => id === 'scene-1-guard');
+const SCARECROW = GI_SECTION.scarecrows?.find(({ id }) => id === 'scene-1-scarecrow');
 
 /** at(발밑)에 선 토리. tailGauge의 값을 gauge로 바꾼다. */
 function standAt(at: Point, initial: Partial<GameState>, gauge: Partial<typeof DEFAULTS.tailGauge> = {}): Simulation {
   const config = cloneConfig(DEFAULTS);
   Object.assign(config.tailGauge, gauge);
-  const sim = new Simulation(config, NO_HAZARDS, 'B', initial);
+  // #1의 친구 인물이 곁의 상자를 깨 보이면 빛이 더 나오므로, 친구는 떠난 것으로 둔다(sim/friendPlay.ts)
+  const sim = new Simulation(config, NO_HAZARDS, 'B', { ...initial, memory: { [PLAYED.friendLeft]: true, ...initial.memory } });
   sim.enterRoom(NO_HAZARDS, { x: at.x, y: at.y - 0.5 });
   return sim;
 }
@@ -139,15 +141,17 @@ describe('꼬리 게이지', () => {
     expect(sim.souls.slice(before).every((mote) => !mote.absorbing)).toBe(true);
   });
 
-  it('작은 경비 몬스터를 맞히면(한 번에 쓰러진다) smallGuard만큼 찬다', () => {
-    if (!SMALL) throw new Error('#1의 작은 경비 몬스터가 방 데이터에 없다');
-    const front = SMALL.x + (SMALL.facing * SMALL.width) / 2;
-    const sim = standAt({ x: front + SMALL.facing * 1.4, y: SMALL.y }, { rewinds: 1, lights: 1, gauge: 0 }, { smallGuard: 0.4 });
-    const gap = (): number => Math.abs(sim.tori.position.x - front);
-    const events = swing(sim, 6, () => gap() < 0.75 || sim.state.guardsDown.includes(SMALL.id), -SMALL.facing);
-    expect(events).toContain('guard-down');
+  it('허수아비를 맞히면 쓰러지지 않고 휘청이며, 맞을 때마다 scarecrow만큼 찬다', () => {
+    if (!SCARECROW) throw new Error('#1의 허수아비가 방 데이터에 없다');
+    const sim = standAt({ x: SCARECROW.x - 0.75, y: SCARECROW.y }, { rewinds: 1, lights: 1, gauge: 0 }, { scarecrow: 0.3 });
+    const events = swing(sim, 0.7, () => true, 1);
+    expect(events).toContain('guard-hit');
+    const [scarecrow] = sim.scarecrows;
+    expect(scarecrow.hits).toBeGreaterThan(0);
+    expect(sim.state.guardsDown).toEqual([]);
+    // 눌러 둔 2타가 이어 나와 한 번 더 맞을 수 있다
     settle(sim);
-    expect(sim.state.gauge).toBeCloseTo(0.4, 6);
+    expect(sim.state.gauge).toBeCloseTo(0.3 * scarecrow.hits, 6);
   });
 
   it('자르면 날아가던 빛도 사라져, 회귀한 뒤 게이지가 빈 채로 시작한다', () => {
