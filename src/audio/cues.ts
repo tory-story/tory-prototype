@@ -75,6 +75,12 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'foe-crack': 'chop',
   // 첫 전투 상대가 뛰어 내려찍으면 땅이 울리며 충격파가 간다(2026-12-15)
   'foe-slam': ['thud', 'tremor'],
+  // 결투장의 장치(2026-12-16). 큰 등이 켜지고 바닥을 쓴다. 바닥이 들썩이고 가시가 솟는다. 매달리는 부분이 끝나면 발판이 떨어진다
+  'beam-charge': 'lamp-charge',
+  'beam-sweep': 'beam',
+  'bed-warn': ['tremor', 'rustle'],
+  'bed-rise': ['crumble', 'slice'],
+  'perch-fall': ['rope-snap', 'crumble'],
   'vine-shot': 'shot',
   'snare-laid': 'rustle',
   'phase-two': 'quake',

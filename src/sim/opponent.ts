@@ -7,6 +7,7 @@ import { NO_RULES } from '../config/weapons';
 import type { HitRules } from '../config/weapons';
 import { collisionGroups, Group } from '../physics/groups';
 import type { PhysicsWorld } from '../physics/world';
+import type { BossPart } from './arenaDevices';
 import { seededRandom } from './random';
 
 /**
@@ -220,6 +221,8 @@ export class Opponent {
   private readonly cracks: Record<Weakness, number> = { fire: 0, fang: 0, star: 0 };
   /** 약점마다 무너진 횟수. 무너질수록 더 쳐야 한다 */
   private readonly broken: Record<Weakness, number> = { fire: 0, fang: 0, star: 0 };
+  /** 매달리는 부분이 끝나 바닥에서 끝까지 싸우는 중인지(boss2.returnHealth). 이때 second는 다시 false다 */
+  finale = false;
   /** 맞는 무기로 쳐 칸이 찬 횟수와, 토리가 맞아 칸이 빈 횟수. 결투와 그리기 쪽이 바뀐 것을 본다 */
   cracked = 0;
   mended = 0;
@@ -383,10 +386,10 @@ export class Opponent {
 
   /**
    * 토리가 보스의 공격에 맞았다. 쌓은 칸이 비고, 하던 공격 뒤에 빈틈을 보이지 않는다(hitOpens가 꺼져 있을 때). 덩굴, 덫, 가시처럼 몸에서 떨어진
-   * 것에 맞아도 같다. 맞으면서 때리는 것으로는 무너뜨리지 못하게 한다(2026-12-16).
+   * 것에 맞아도 같다. 맞으면서 때리는 것으로는 무너뜨리지 못하게 한다(2026-12-16). own이 false면 결투장의 장치에 맞은 것이라 칸만 빈다.
    */
-  mend(): void {
-    if (this.attack) this.landedAny = true;
+  mend(own = true): void {
+    if (own && this.attack) this.landedAny = true;
     if (this.cracks.fire + this.cracks.fang === 0) return;
     this.cracks.fire = 0;
     this.cracks.fang = 0;
@@ -1140,21 +1143,22 @@ export class Opponent {
   /** 타와 독이 깎지 못하는 체력의 바닥. 대본 사건 전의 바닥(minHealth)과, 2페이즈가 있는 상대의 1페이즈 동안은 넘어가는 체력이다. */
   private get healthFloor(): number {
     const { second } = this.data;
-    const first = !this.second && second?.enabled && this.arena ? this.maxHealth * second.atHealth : 0;
-    return Math.max(this.minHealth, first, this.fallFloor);
+    if (!second?.enabled || !this.arena || this.finale) return Math.max(this.minHealth, this.fallFloor);
+    const part = this.maxHealth * (this.second ? second.returnHealth : second.atHealth);
+    return Math.max(this.minHealth, part, this.fallFloor);
   }
 
   /** 2페이즈로 넘어갈 때가 됐는지. 체력이 넘어가는 체력에 닿았고 아직 넘어가지 않았다. */
   private get rallies(): boolean {
     const { second } = this.data;
-    if (this.second || !second?.enabled || !this.arena) return false;
+    if (this.second || this.finale || !second?.enabled || !this.arena) return false;
     return this.health <= this.maxHealth * second.atHealth + 1e-9;
   }
 
   /** 빨라지는 2페이즈(foe1Rage)로 넘어갈 때가 됐는지 */
   private get rages(): boolean {
     const { rage } = this.data;
-    return !this.enraged && rage !== null && rage.enabled && this.health <= this.maxHealth * rage.atHealth + 1e-9;
+    return !this.enraged && rage !== null && rage.enabled && rage.atHealth > 0 && this.health <= this.maxHealth * rage.atHealth + 1e-9;
   }
 
   /**
@@ -1210,12 +1214,36 @@ export class Opponent {
       case 'grounded':
         this.drive(0, this.data.body.slideDecel);
         // 이번에 떨어져 깎일 만큼 깎였으면 굳기를 일찍 끝낸다(boss2.fallDamage)
-        if (this.elapsed + 1e-9 >= this.groundFor || (this.fallFloor > 0 && this.health <= this.fallFloor + 1e-9)) this.startClimb(toriX);
+        if (this.elapsed + 1e-9 < this.groundFor && !(this.fallFloor > 0 && this.health <= this.fallFloor + 1e-9) && !this.worn) break;
+        if (this.worn) this.startFinale();
+        else this.startClimb(toriX);
         break;
       default:
         break;
     }
     if (this.shove) this.slide();
+  }
+
+  /** 매달리는 부분에서 깎일 만큼 깎였는지(boss2.returnHealth) */
+  private get worn(): boolean {
+    const { returnHealth } = this.data.second as SecondPhaseConfig;
+    return returnHealth > 0 && this.health <= this.maxHealth * returnHealth + 1e-9;
+  }
+
+  /** 더 오르지 않고 바닥에서 포효한다. 포효가 끝나면 1페이즈의 공격을 빨라진 박자로(bossRage) 끝까지 쓴다. 결투가 위쪽 발판을 치운다 */
+  private startFinale(): void {
+    this.finale = true;
+    this.second = false;
+    this.fallFloor = 0;
+    this.poisoned = 0;
+    // 떨어진 몸은 토리와 겹쳐 있을 수 있다. 겹침이 풀린 뒤에 다시 토리를 막는다
+    this.phased = true;
+    this.startRoar();
+  }
+
+  /** 싸움의 어디인지(sim/arenaDevices.ts). 1은 바닥, 2는 매달림, 3은 끝이다 */
+  get part(): BossPart {
+    return this.finale ? 3 : this.second ? 2 : 1;
   }
 
   /** 매달릴 자리(몸 가운데). 위쪽 발판의 바깥 끝에서 hangGap만큼 벽 쪽이고, 발밑이 바닥에서 hangHeight 위다. */

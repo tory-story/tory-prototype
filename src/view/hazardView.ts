@@ -232,7 +232,8 @@ export class HazardView {
       this.trap.fillStyle(WARN.color, alpha);
       this.trap.fillRect(toPx(left), toPx(y - WARN.band), toPx(slam.width), toPx(WARN.band));
     }
-    for (const wave of duel.waves) this.drawWave(wave.x, wave.direction, duel.data.floorY, wave.travelled, duel.opponent.data.wave);
+    // 보스의 번지는 가시는 view/arenaView.ts가 그린다
+    for (const wave of duel.devices ? [] : duel.waves) this.drawWave(wave.x, wave.direction, duel.data.floorY, wave.travelled, duel.opponent.data.wave);
     // 보스의 예고는 그 패턴의 색으로 띄운다. 짝이 없는 패턴이면 길의 장치와 같은 주황이다
     const { weakness } = duel.opponent;
     const theme = weakness ? matchColor(this.config, weakness) : WARN.color;

@@ -610,6 +610,31 @@ const SOUND_DEFS = {
       ],
     },
   },
+  /** 결투장의 기계가 깨어나 큰 등이 차오름. 낮은 웅웅거림이 높아진다(2026-12-16) */
+  'lamp-charge': {
+    group: 'world',
+    volume: 0.55,
+    jitter: false,
+    synth: {
+      layers: [
+        { wave: 'triangle', freq: 70, to: 210, attack: 1, decay: 0.2, gain: 0.8, filter: { type: 'low', freq: 900 } },
+        { wave: 'sine', freq: 140, to: 420, attack: 1.05, decay: 0.15, gain: 0.4 },
+        { wave: 'noise', attack: 1.05, decay: 0.15, gain: 0.35, filter: { type: 'band', freq: 500, to: 2600, q: 1.8 } },
+      ],
+    },
+  },
+  /** 빛이 바닥을 쓸고 감. 지지는 소리가 길게 이어진다 */
+  beam: {
+    group: 'world',
+    volume: 0.5,
+    jitter: false,
+    synth: {
+      layers: [
+        { wave: 'noise', attack: 0.04, hold: 1.5, decay: 0.7, gain: 0.8, filter: { type: 'band', freq: 1700, to: 900, q: 1.1 } },
+        { wave: 'triangle', freq: 112, to: 96, attack: 0.03, hold: 1.5, decay: 0.7, gain: 0.6, filter: { type: 'low', freq: 700 } },
+      ],
+    },
+  },
   /** 싸움 상대가 공격의 예고를 시작함. 점점 차오르는 소리 */
   tell: {
     group: 'world',

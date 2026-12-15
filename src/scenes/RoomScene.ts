@@ -26,6 +26,7 @@ import { TuningPanel } from '../ui/tuningPanel';
 import { queueBackdrops, releaseBackdrops } from '../view/backdrops';
 import { duelHold, FollowCamera } from '../view/camera';
 import { DebugDraw } from '../view/debugDraw';
+import { ArenaView } from '../view/arenaView';
 import { DuelView } from '../view/duelView';
 import { EventView } from '../view/eventView';
 import { HazardView } from '../view/hazardView';
@@ -103,6 +104,8 @@ export class RoomScene extends Phaser.Scene {
   private roomView?: RoomView;
   private toriView?: ToriView;
   private duelView?: DuelView;
+  /** 보스전 결투장의 장치와 분위기(2026-12-16) */
+  private arenaView?: ArenaView;
   private eventView?: EventView;
   private hazardView?: HazardView;
   private guardView?: GuardView;
@@ -286,6 +289,7 @@ export class RoomScene extends Phaser.Scene {
     const { tori } = this.sim;
     this.roomView?.update(view.backdropShade, this.paused ? 0 : dt, this.session.config);
     this.duelView?.update(this.paused ? 0 : dt);
+    this.arenaView?.update(this.paused ? 0 : dt);
     this.eventView?.update(this.paused ? 0 : dt);
     this.hazardView?.update(this.paused ? 0 : dt);
     this.breakableView?.update(this.paused ? 0 : dt);
@@ -634,6 +638,7 @@ export class RoomScene extends Phaser.Scene {
   private rebuildViews(): void {
     this.roomView?.destroy();
     this.duelView?.destroy();
+    this.arenaView?.destroy();
     this.eventView?.destroy();
     this.hazardView?.destroy();
     this.guardView?.destroy();
@@ -649,6 +654,7 @@ export class RoomScene extends Phaser.Scene {
     this.loadBackdrops(backdrop);
     this.roomView = new RoomView(this, this.sim, backdrop, this.session.config.look.detail);
     this.duelView = new DuelView(this, this.sim, this.session.config, this.roomView.silhouette);
+    this.arenaView = new ArenaView(this, this.sim, this.session.config, backdrop);
     this.eventView = new EventView(this, this.sim, this.session.config, this.roomView.silhouette);
     this.hazardView = new HazardView(this, this.sim, this.session.config);
     this.breakableView = new BreakableView(this, this.sim, this.session.config);
@@ -708,6 +714,7 @@ export class RoomScene extends Phaser.Scene {
     this.sim.free();
     this.roomView = undefined;
     this.duelView = undefined;
+    this.arenaView = undefined;
     this.eventView = undefined;
     this.hazardView = undefined;
     this.guardView = undefined;
