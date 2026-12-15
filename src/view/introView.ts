@@ -91,3 +91,47 @@ export function introBounds(room: RoomData, at: { x: number; y: number }): Pixel
   const bottom = Math.max(...parts.map(({ y, height }) => y + height));
   return { x: toPx(left), y: toPx(top), width: toPx(right - left), height: toPx(bottom - top) };
 }
+
+/**
+ * 오프닝 뒤 눈을 뜰 때의 흐림과 흔들림(2026-12-16 연출 담당). 게임 화면(canvas)이 흐렸다가 intro.blurSeconds초에 걸쳐 선명해지고,
+ * 그동안 천천히 흔들거리며 기운다. 흔들림도 흐림과 함께 잦아든다. 끝나면 화면의 모양을 원래대로 돌린다.
+ */
+export class IntroWake {
+  private readonly canvas: HTMLCanvasElement;
+  private time = 0;
+  private done = false;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+  }
+
+  get finished(): boolean {
+    return this.done;
+  }
+
+  /** dt는 게임 시간(초)이다 */
+  update(dt: number, { intro }: GameConfig): void {
+    if (this.done) return;
+    this.time += dt;
+    const seconds = Math.max(intro.blurSeconds, 1e-3);
+    const left = intro.enabled ? Math.max(0, 1 - this.time / seconds) : 0;
+    if (left <= 0) {
+      this.reset();
+      return;
+    }
+    // 처음에는 오래 흐리다가 끝에서 빨리 걷힌다
+    const fade = left * left * (3 - 2 * left);
+    const phase = this.time * intro.swayHz * Math.PI * 2;
+    const x = intro.swayPx * fade * Math.sin(phase);
+    const y = intro.swayPx * 0.4 * fade * Math.sin(phase * 0.7 + 1);
+    const angle = intro.swayDegrees * fade * Math.sin(phase * 0.8 + 0.5);
+    this.canvas.style.filter = `blur(${(intro.blurPx * fade).toFixed(2)}px)`;
+    this.canvas.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) rotate(${angle.toFixed(3)}deg) scale(${(1 + 0.03 * fade).toFixed(4)})`;
+  }
+
+  reset(): void {
+    this.done = true;
+    this.canvas.style.filter = '';
+    this.canvas.style.transform = '';
+  }
+}

@@ -51,9 +51,11 @@ import { SoundPlayer } from '../view/soundPlayer';
 import { TailOverlay } from '../view/tailOverlay';
 import { ToriView } from '../view/toriView';
 import { WakeView } from '../view/wakeView';
-import { IntroZoom, introBounds } from '../view/introView';
+import { IntroWake, IntroZoom, introBounds } from '../view/introView';
 import { resetNaruActs } from '../view/naruTalk';
 import { IntroCaption } from '../ui/introCaption';
+import { RewindScene } from '../ui/rewindScene';
+import { TAIL_TIP_KEY, TAIL_TIP_WIDTH } from '../view/tailTip';
 import { ArenaRevealView } from '../view/arenaRevealView';
 import { EntranceView } from '../view/entranceView';
 import { ReceptionView } from '../view/receptionView';
@@ -65,6 +67,8 @@ import type { MapSceneData } from './MapScene';
 const MAX_VIEW_SECONDS = 0.1;
 /** 꼬리가 끊길 때 화면이 흔들린다(ms, 세기). 그 뒤 어두워졌다가 눈을 뜨는 회귀 연출은 WakeView가 그린다(PLAN 7.4). */
 const CUT_SHAKE = { ms: 150, intensity: 0.004 };
+/** 잘린 꼬리 끝 그림의 깊이. 상자와 토리보다 앞에 그려 가려지지 않게 한다 */
+const TAIL_TIP_DEPTH = 40;
 /** 결투 연출의 자리표시: 토리가 맞으면 짧게, 쓰러지면 길게 흔들린다(ms, 세기) */
 const HURT_SHAKE = { ms: 120, intensity: 0.006 };
 /** 센 타(세기가 config의 auto.heavyHitFrom 이상: 굳은 상대를 친 타, 센 무기)를 맞혔을 때. 맞는 쪽보다 약하게 흔든다. */
@@ -97,6 +101,12 @@ export class RoomScene extends Phaser.Scene {
   /** 오프닝 뒤 첫 판의 줌과 아래 검은 띠의 속말(2026-12-15 연출 담당). 오프닝을 거치지 않고 열린 판에는 없다 */
   private introZoom: IntroZoom | null = null;
   private introCaption: IntroCaption | null = null;
+  private introWake: IntroWake | null = null;
+  /** 꼬리를 자른 뒤의 회귀 연출(ui/rewindScene.ts)과 바닥에 남은 꼬리 끝 그림. 연출이 끝나도 꼬리 끝은 회귀할 때까지 남는다 */
+  private rewindScene: RewindScene | null = null;
+  private tailTip: Phaser.GameObjects.Image | null = null;
+  /** 잘린 꼬리 끝이 토리의 꼬리 끝(from, px)에서 떨어져 바닥(to, px)에 눕는 길. spin은 떨어지며 도는 각(라디안)이다 */
+  private tailTipFall: { from: { x: number; y: number }; to: { x: number; y: number }; spin: number } | null = null;
   private pixels!: PixelFilter;
   /** 맵 사이의 장면 전환(PLAN 10절 묶음 차) */
   private sceneChange!: SceneChange;
@@ -181,6 +191,7 @@ export class RoomScene extends Phaser.Scene {
     if (data?.fromOpening) resetNaruActs();
     this.introZoom = data?.fromOpening ? new IntroZoom(this.cameras.main, introBounds(this.sim.roomData, this.sim.tori.position)) : null;
     this.introCaption = data?.fromOpening ? new IntroCaption(document.body) : null;
+    this.introWake = data?.fromOpening ? new IntroWake(this.game.canvas) : null;
     this.pixels = new PixelFilter(this.cameras.main);
     this.sceneChange = new SceneChange();
     // 화면 좌표에 고정한 검은 판. 창 크기가 바뀌어도 덮이도록 화면의 세 배로 둔다.
@@ -276,7 +287,18 @@ export class RoomScene extends Phaser.Scene {
     this.reader.poll(this.cameras.main);
     // 엔딩 화면이 뜨면 게임을 멈춘다
     const ended = this.updateFinale(deltaMs);
-    if (!this.paused && !ended) this.sim.advance(deltaMs / 1000, this.reader.state);
+    // 회귀 연출이 도는 동안에는 시뮬레이션이 기다린다(ui/rewindScene.ts)
+    if (this.rewindScene) {
+      this.rewindScene.update(deltaMs / 1000, this.session.config);
+      if (this.rewindScene.current === 'done') this.rewindScene = null;
+    }
+    if (!this.paused && !ended && !this.rewindScene) this.sim.advance(deltaMs / 1000, this.reader.state);
+    // 회귀하면 바닥에 남은 꼬리 끝을 치운다
+    if (this.tailTip && !this.rewindScene && !this.sim.rewinding) {
+      this.tailTip.destroy();
+      this.tailTip = null;
+      this.tailTipFall = null;
+    }
 
     const events = this.playEvents();
     // 기록은 게임을 막으면 안 된다. 읽다 실패하면 그 프레임의 기록만 건너뛴다
@@ -327,7 +349,20 @@ export class RoomScene extends Phaser.Scene {
     this.cameras.main.setZoom(1);
     this.introZoom?.update(torso.x, this.paused ? 0 : dt, config);
     if (this.introZoom?.finished) this.introZoom = null;
-    this.introCaption?.update(this.paused ? 0 : dt, config);
+    this.introWake?.update(this.paused ? 0 : dt, config);
+    if (this.introWake?.finished) this.introWake = null;
+    if (this.introCaption) {
+      // #2의 나루(대화하는 인물)가 화면 안에 들어왔는지
+      const view = this.cameras.main.worldView;
+      const naru = this.sim.talkers.find(({ data }) => data.lines === 'scene-2-boss');
+      const naruOnScreen = naru !== undefined && view.contains(toPx(naru.data.x), toPx(naru.data.y) - 1);
+      this.introCaption.update(this.paused ? 0 : dt, config, {
+        x: torso.x,
+        zoomedOut: this.introZoom === null,
+        naruOnScreen,
+        talking: this.sim.dialogue !== null,
+      });
+    }
     this.follow.update(dt, this.fallView ?? torso, tori.facing, config, {
       grounded: tori.grounded,
       clampX: (x, half) => clampViewX(cuts, shown, torso.y, x, half),
@@ -336,6 +371,22 @@ export class RoomScene extends Phaser.Scene {
     });
     // 당긴 화면이 맵 그림 밖으로 나가지 않게 민다(오프닝 뒤 첫 판)
     this.introZoom?.confine();
+    // 회귀 연출에서 섬광이 걷히는 동안 바닥에 남은 꼬리 끝을 당겨 비춘다
+    if (this.rewindScene && this.tailTip && this.rewindScene.revealed > 0) {
+      const t = this.rewindScene.revealed;
+      const ease = t * t * (3 - 2 * t);
+      // 섬광이 걷히는 앞부분(tipFallShare) 동안 꼬리 끝이 토리의 꼬리에서 떨어져 나가 포물선을 그리며 바닥에 눕는다
+      const fall = this.tailTipFall;
+      if (fall) {
+        const f = Math.min(1, t / Math.max(config.rewindScene.tipFallShare, 1e-3));
+        const x = fall.from.x + (fall.to.x - fall.from.x) * f;
+        const y = fall.from.y + (fall.to.y - fall.from.y) * f * f - toPx(0.35) * Math.sin(Math.PI * f);
+        this.tailTip.setPosition(x, y).setRotation(fall.spin * (1 - f));
+      }
+      this.cameras.main.setZoom(1 + (config.rewindScene.zoom - 1) * (0.6 + 0.4 * ease));
+      const target = fall?.to ?? this.tailTip;
+      this.cameras.main.centerOn(target.x, target.y - this.tailTip.displayHeight * 0.4);
+    }
     // 눈꺼풀은 카메라를 옮긴 뒤의 토리 머리 높이에서 만난다
     // 자를 때 화면은 토리 몸통을 가운데로 동그랗게 모이고, 위기의 비네트도 그 자리를 가운데로 한다(10절 3단계)
     const camera = this.cameras.main;
@@ -434,7 +485,10 @@ export class RoomScene extends Phaser.Scene {
     for (const name of soundsFor(video ? events.filter((event) => event !== 'bridge-fall') : events)) this.soundPlayer.play(name);
     if (video) this.playBridgeScene();
     for (const event of events) {
-      if (event === 'cut') camera.shake(CUT_SHAKE.ms, CUT_SHAKE.intensity);
+      if (event === 'cut') {
+        camera.shake(CUT_SHAKE.ms, CUT_SHAKE.intensity);
+        this.startRewindScene();
+      }
       else if (event === 'tori-hurt' || event === 'boulder-hit' || event === 'rock-hit' || event === 'road-hurt') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
       else if (event === 'heavy-hit') camera.shake(HEAVY_HIT_SHAKE.ms, HEAVY_HIT_SHAKE.intensity);
       else if (event === 'down') camera.shake(DOWN_SHAKE.ms, DOWN_SHAKE.intensity);
@@ -449,6 +503,30 @@ export class RoomScene extends Phaser.Scene {
       else if (event === 'no-room' && this.sim.missingRoom !== null) this.notifyMissing(this.sim.missingRoom);
     }
     return events;
+  }
+
+  /**
+   * 꼬리를 자른 뒤의 회귀 연출을 시작한다(2026-12-16 연출 담당). 가위 영상과 섬광 뒤에 비출 잘린 꼬리 끝을 토리의 꼬리 끝 뒤 바닥에 놓는다.
+   * 끊긴 다리에 빠졌을 때는 화면이 이미 깜깜하므로 하지 않는다
+   */
+  private startRewindScene(): void {
+    const { config } = this.session;
+    if (!config.rewindScene.enabled || this.sim.bridgeFall.active || this.rewindScene) return;
+    const look = this.sim.toriLook();
+    // 그림에서 잰 꼬리 끝이 있으면 그 자리에서 떨어져 나간다
+    const tip = this.toriView?.frameTailTip()?.tip ?? look.tail.at(-1) ?? look.torso;
+    const facing = this.sim.tori.facing;
+    const x = tip.x - facing * config.rewindScene.tipBehind;
+    // 꼬리 끝 아래의 땅. 찾지 못하면 몸통보다 조금 아래에 둔다
+    const groundY = this.sim.groundBelow(x, Math.min(tip.y, look.torso.y) - 0.3, 3) ?? look.torso.y + 0.35;
+    if (this.textures.exists(TAIL_TIP_KEY)) {
+      this.tailTip?.destroy();
+      const image = this.add.image(toPx(x), toPx(groundY), TAIL_TIP_KEY).setOrigin(0.5, 0.92).setDepth(TAIL_TIP_DEPTH);
+      image.setScale(toPx(TAIL_TIP_WIDTH) / image.width).setFlipX(facing < 0);
+      this.tailTip = image;
+      this.tailTipFall = { from: { x: toPx(tip.x), y: toPx(tip.y) }, to: { x: image.x, y: image.y }, spin: -facing * 0.9 };
+    }
+    this.rewindScene = new RewindScene(this.game.canvas, config);
   }
 
   /** 끊긴 다리가 무너지는 연출 담당의 영상을 틀고, 끝날 때까지 시뮬레이션이 장면을 끝내지 않게 한다(sim/bridgeFall.ts) */
@@ -751,6 +829,13 @@ export class RoomScene extends Phaser.Scene {
   private cleanUp(): void {
     this.introCaption?.destroy();
     this.introCaption = null;
+    this.introWake?.reset();
+    this.introWake = null;
+    this.rewindScene?.finish();
+    this.rewindScene = null;
+    this.tailTip?.destroy();
+    this.tailTip = null;
+    this.tailTipFall = null;
     this.introZoom = null;
     this.cameras.main.setZoom(1);
     if (this.mapOpen) this.scene.stop('Map');

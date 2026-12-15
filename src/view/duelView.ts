@@ -13,6 +13,7 @@ import { drawClaw, drawPips, drawSpin, PIP_SECONDS } from './bossStrikeView';
 import { HealthBars } from './healthBar';
 import { mix, px, strokeLine, VINE, vine } from './hazardView';
 import { drawMashMark, PULSE_SECONDS } from './mashMark';
+import { MidBossFigure } from './midBossArt';
 import { NARU_IDLE_KEY } from './naruArt';
 import { FALL_SECONDS } from './naruPose';
 import { NaruPuppet } from './naruView';
@@ -180,6 +181,8 @@ export class DuelView {
   private readonly scene: Phaser.Scene;
   /** 결투마다 나루의 그림(view/naruView.ts). 보스가 아니거나 그림이 없으면 만들지 않는다 */
   private readonly naru = new Map<Duel, NaruPuppet>();
+  /** 첫 전투 상대(중간보스)의 그림과 지난 프레임의 자리(x, m). 움직이는지 보려고 둔다(2026-12-16 연출 담당) */
+  private readonly midBoss = new Map<Duel, { figure: MidBossFigure; lastX: number }>();
   /** 불에 타는 상대의 1초마다의 붉은 번쩍임과 떠오르는 숫자(view/burnMarks.ts). 이번 프레임에 번쩍일 상대 */
   private burnMarks: BurnMarks | null = null;
   private readonly burnFlash = new Set<Duel>();
@@ -234,6 +237,7 @@ export class DuelView {
 
   destroy(): void {
     for (const object of [this.walls, this.foes, this.gauge, ...this.naru.values()]) object.destroy();
+    for (const { figure } of this.midBoss.values()) figure.destroy();
     this.burnMarks?.destroy();
     this.bars.destroy();
   }
@@ -349,6 +353,7 @@ export class DuelView {
     this.flash.set(duel, flash);
     this.watchBreak(duel, dt);
     if (this.drawNaru(duel, flash, dt)) return;
+    if (this.drawMidBoss(duel, flash, dt)) return;
 
     const colors = foe.kind === 'boss' ? BOSS_COLORS : FOE_COLORS;
     const { crisis } = this.config;
@@ -389,6 +394,28 @@ export class DuelView {
       g.fillStyle(colors.armor);
       fillPolygon(g, [place(-half, shoulder), place(half, shoulder), place(half, hand), place(-half, hand)]);
     }
+  }
+
+  /**
+   * 첫 전투 상대면 연출 담당의 중간보스 그림을 놓고 true를 낸다(view/midBossArt.ts, 2026-12-16). 움직이면 뛰는 그림, 멈추면 서 있는 그림이다.
+   * 맞은 순간에는 밝아지고, 불에 타면 붉게, 독에 걸리면 초록으로 번쩍인다. 그림을 아직 불러오지 못했으면 false를 낸다
+   */
+  private drawMidBoss(duel: Duel, flash: HitFlash, dt: number): boolean {
+    const foe = duel.opponent;
+    if (foe.kind !== 'opponent-1' || !MidBossFigure.ready(this.scene)) return false;
+    const center = this.sim.poseOf(foe.body);
+    let look = this.midBoss.get(duel);
+    if (!look) {
+      look = { figure: new MidBossFigure(this.scene, this.foes.depth), lastX: center.x };
+      this.midBoss.set(duel, look);
+    }
+    const speed = dt > 0 ? (center.x - look.lastX) / dt : 0;
+    look.lastX = center.x;
+    const poisonOn = foe.poisoned > 0 && !foe.burning && (this.time * POISON.hz) % 1 < POISON.share;
+    const tint =
+      flash.left > 0 ? { color: 0x808080, add: true } : this.burnFlash.has(duel) ? { color: BURN_TINT, add: false } : poisonOn ? { color: POISON.color, add: false } : null;
+    look.figure.draw(foe, center, speed, dt, tint, foe.defeated ? 0.6 : 1);
+    return true;
   }
 
   /**

@@ -48,6 +48,12 @@ export interface DialogueLine {
 export const INTRO_MONOLOGUE = '이 기억은 뭐지? 어디선가 겪은 적 있는 것 같은데...';
 
 /**
+ * 첫 속말 뒤에 토리가 앞으로 갈수록 하나씩 뜨는 속말(2026-12-16 연출 담당이 준 글 그대로). 둘째 줄은 화면이 넓어지고 나루가 보일 때 뜬다
+ * (ui/introCaption.ts)
+ */
+export const INTRO_FOLLOW_LINES = ['꼬리가 뻐근하네.. 오늘따라 기분도 이상해', '나루다!', '나루와 여길 함께 왔었지.'] as const;
+
+/**
  * 자리마다의 대사. 방 데이터의 인물(TalkerData)과 결투(DuelData)가 이름으로 가리킨다.
  * 이름이 -again으로 끝나는 것은 한 번 들은 뒤에 다시 말을 걸었을 때의 짧은 말이다.
  */

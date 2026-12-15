@@ -3,6 +3,8 @@ import type { Session } from '../config/share';
 import { roomByNumber } from '../rooms/rooms';
 import { queueBackdrops } from '../view/backdrops';
 import { queuePassageArt } from '../view/entranceView';
+import { queueMidBossArt } from '../view/midBossArt';
+import { queueTailTip } from '../view/tailTip';
 import { queueNaruArt } from '../view/naruArt';
 import { queuePropPictures } from '../view/propPictures';
 import { queueSounds } from '../view/soundPlayer';
@@ -25,6 +27,8 @@ export class BootScene extends Phaser.Scene {
     queueBackdrops(this, roomByNumber(this.session.room));
     queueToriFrames(this);
     queueNaruArt(this);
+    queueMidBossArt(this);
+    queueTailTip(this);
     queueWeaponArt(this);
     queuePropPictures(this);
     queuePassageArt(this);

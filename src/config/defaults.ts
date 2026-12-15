@@ -515,6 +515,30 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     captionDelay: number;
     captionSeconds: number;
     captionFadeSeconds: number;
+    lineSeconds: number;
+    lineEvery: number;
+    blurSeconds: number;
+    blurPx: number;
+    swayPx: number;
+    swayDegrees: number;
+    swayHz: number;
+  };
+  /** 쓰러져 꼬리를 자른 뒤의 회귀 연출(ui/rewindScene.ts, 2026-12-16 연출 담당) */
+  rewindScene: {
+    enabled: boolean;
+    videoRate: number;
+    cutAt: number;
+    volume: number;
+    flashInSeconds: number;
+    flashOutSeconds: number;
+    holdSeconds: number;
+    blurPx: number;
+    swayPx: number;
+    swayDegrees: number;
+    swayHz: number;
+    zoom: number;
+    tipBehind: number;
+    tipFallShare: number;
   };
   /** 패럴랙스 배경의 먼 층(config/parallax.ts, view/parallax.ts). far1이 가장 멀다. X는 가로, Y는 세로로 카메라를 따라가는 비율이다. */
   parallax: {
@@ -1334,9 +1358,37 @@ export const DEFAULTS: GameConfig = {
     // 한 번 넓힌 뒤에는 왼쪽으로 돌아가도 다시 당기지 않는다
     zoomOutAfter: 8.5,
     zoomOutSeconds: 1,
-    captionDelay: 1.6, // 판이 열린 뒤 아래 검은 띠의 속말이 뜨기까지(초). 눈을 뜨는 연출(cut.wakeAfterOpening) 뒤에 뜨게 둔 자리값이다
-    captionSeconds: 4.5, // 속말이 다 나온 뒤 머무는 시간(초)
-    captionFadeSeconds: 0.8, // 띠와 글이 나타나고 사라지는 시간(초)
+    // 판이 열린 뒤 첫 속말이 뜨기까지(초). 눈을 뜨고 흐린 화면이 걷힌 뒤(blurSeconds)에 뜨게 둔 자리값이다(2026-12-16 연출 담당)
+    captionDelay: 3.2,
+    captionSeconds: 4.5, // 첫 속말이 다 나온 뒤 머무는 시간(초)
+    captionFadeSeconds: 0.8, // 창과 글이 나타나고 사라지는 시간(초)
+    lineSeconds: 2.6, // 다음 속말들이 머무는 시간(초)
+    lineEvery: 2.5, // 앞 속말이 사라진 자리에서 이만큼(m) 더 가면 다음 속말이 뜬다. "나루다!"는 나루가 화면에 보일 때 뜬다
+    // 눈을 뜰 때 화면이 흐렸다가 blurSeconds초에 걸쳐 선명해지고, 그동안 화면이 살짝 흔들거린다(2026-12-16 연출 담당). 흐림(px), 흔들리는 폭(px),
+    // 기우는 각(도), 1초에 흔들리는 횟수다. 흔들림도 흐림과 함께 잦아든다. 모두 자리값이다
+    blurSeconds: 2.6,
+    blurPx: 9,
+    swayPx: 10,
+    swayDegrees: 0.8,
+    swayHz: 0.45,
+  },
+  // 쓰러져 E를 꾹 눌러 꼬리를 자른 뒤의 회귀 연출(2026-12-16 연출 담당). 오프닝의 전화선을 자르는 영상을 자르는 순간까지 틀고, 하얀 섬광이
+  // 화면을 가득 채웠다가 걷히며 흐릿하게 흔들리는 화면에서 바닥에 남은 꼬리 끝을 당겨 비춘다. 그동안 게임은 멈춘다. 모두 자리값이다
+  rewindScene: {
+    enabled: true,
+    videoRate: 1.5, // 영상을 트는 빠르기(배)
+    cutAt: 3.2, // 영상에서 전화선이 끊긴 직후(초, 영상의 시간). 여기서 섬광이 터진다
+    volume: 0.6,
+    flashInSeconds: 0.8, // 섬광이 화면을 가득 채우는 시간
+    flashOutSeconds: 3, // 섬광이 걷히는 시간. 그동안 화면이 흐릿하게 흔들리다 선명해진다
+    holdSeconds: 0.8, // 다 걷힌 뒤 꼬리 끝을 비춘 채 머무는 시간
+    blurPx: 10,
+    swayPx: 12,
+    swayDegrees: 1,
+    swayHz: 0.6,
+    zoom: 2.4, // 꼬리 끝을 당겨 비추는 배율
+    tipBehind: 0.6, // 잘린 꼬리 끝이 토리 꼬리 끝에서 뒤로 떨어져 놓인 거리(m)
+    tipFallShare: 0.35, // 섬광이 걷히는 시간 가운데 꼬리 끝이 떨어져 바닥에 눕기까지의 몫(0~1)
   },
   // 패럴랙스 배경(2026-12-15 연출 담당). 먼 층이 카메라를 따라가는 비율이다. 1이면 땅과 똑같이 움직이고 0이면 화면에 붙어 움직이지 않는다.
   // 2D 횡스크롤에서 흔히 쓰는 값(하늘 0~0.2, 먼 건물 0.3~0.5, 가까운 건물 0.6~0.8)에서 고른 자리값이다. 세로는 가로보다 약하게 둔다.
@@ -1926,6 +1978,27 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'intro.captionDelay': { label: '속말이 뜨기까지 (초)', min: 0, max: 10, step: 0.1 },
   'intro.captionSeconds': { label: '속말이 머무는 시간 (초)', min: 0.5, max: 15, step: 0.5 },
   'intro.captionFadeSeconds': { label: '속말 나타나고 사라짐 (초)', min: 0, max: 3, step: 0.1 },
+  'intro.lineSeconds': { label: '다음 속말이 머무는 시간 (초)', min: 0.5, max: 10, step: 0.1 },
+  'intro.lineEvery': { label: '다음 속말까지 걷는 거리 (m)', min: 0, max: 20, step: 0.5 },
+  'intro.blurSeconds': { label: '눈 뜰 때 흐림이 걷히는 시간 (초)', min: 0, max: 8, step: 0.1 },
+  'intro.blurPx': { label: '눈 뜰 때 흐림 (px)', min: 0, max: 30, step: 1 },
+  'intro.swayPx': { label: '눈 뜰 때 흔들리는 폭 (px)', min: 0, max: 40, step: 1 },
+  'intro.swayDegrees': { label: '눈 뜰 때 기우는 각 (도)', min: 0, max: 5, step: 0.1 },
+  'intro.swayHz': { label: '눈 뜰 때 1초에 흔들리는 횟수', min: 0.1, max: 3, step: 0.05 },
+  'rewindScene.enabled': { label: '꼬리 자른 뒤 회귀 연출' },
+  'rewindScene.videoRate': { label: '가위 영상 빠르기 (배)', min: 0.5, max: 4, step: 0.1 },
+  'rewindScene.cutAt': { label: '섬광이 터지는 영상 시점 (초)', min: 0, max: 5, step: 0.1 },
+  'rewindScene.volume': { label: '가위 영상 소리 크기', min: 0, max: 1, step: 0.05 },
+  'rewindScene.flashInSeconds': { label: '섬광이 차는 시간 (초)', min: 0.1, max: 5, step: 0.1 },
+  'rewindScene.flashOutSeconds': { label: '섬광이 걷히는 시간 (초)', min: 0.1, max: 8, step: 0.1 },
+  'rewindScene.holdSeconds': { label: '꼬리 끝을 비추고 머무는 시간 (초)', min: 0, max: 5, step: 0.1 },
+  'rewindScene.blurPx': { label: '회귀 연출 흐림 (px)', min: 0, max: 30, step: 1 },
+  'rewindScene.swayPx': { label: '회귀 연출 흔들리는 폭 (px)', min: 0, max: 40, step: 1 },
+  'rewindScene.swayDegrees': { label: '회귀 연출 기우는 각 (도)', min: 0, max: 5, step: 0.1 },
+  'rewindScene.swayHz': { label: '회귀 연출 1초에 흔들리는 횟수', min: 0.1, max: 3, step: 0.05 },
+  'rewindScene.zoom': { label: '꼬리 끝 당겨 비추기 (배)', min: 1, max: 5, step: 0.1 },
+  'rewindScene.tipBehind': { label: '잘린 꼬리 끝이 떨어진 거리 (m)', min: 0, max: 2, step: 0.05 },
+  'rewindScene.tipFallShare': { label: '꼬리 끝이 떨어지는 몫 (0~1)', min: 0.05, max: 1, step: 0.05 },
   'parallax.enabled': { label: '먼 배경 층 보이기' },
   'parallax.far1X': { label: '가장 먼 층 가로 따라감', min: 0, max: 1, step: 0.05 },
   'parallax.far1Y': { label: '가장 먼 층 세로 따라감', min: 0, max: 1, step: 0.05 },
@@ -2076,6 +2149,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   physics: '물리',
   view: '화면',
   intro: '오프닝 뒤 첫 화면',
+  rewindScene: '꼬리 자른 뒤 회귀 연출',
   parallax: '패럴랙스 배경',
   sound: '소리',
   look: '코드로 그린 겉모습',
