@@ -11,7 +11,7 @@ export function snapshotOf(sim: Simulation, config: GameConfig): Snapshot {
   const { x, y } = sim.tori.position;
   const at = addressAt(sim.roomData, { x, y: y + standDistance(config.torso) });
   return {
-    spot: { map: at.picture ?? `방 ${sim.roomData.number}`, x: at.x, y: at.y },
+    spot: at.picture === undefined ? { map: `방 ${sim.roomData.number}`, x: at.x, y: at.y, outside: true } : { map: at.picture, x: at.x, y: at.y },
     lights: sim.state.lights,
     weaponsHeld: sim.state.weaponsHeld,
     bossPicks: sim.state.bossPicks,

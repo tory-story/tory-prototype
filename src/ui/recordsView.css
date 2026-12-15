@@ -76,7 +76,8 @@ html.records-page body {
   cursor: default;
 }
 
-.records-button.danger {
+/* 이름을 danger로 지었더니 게임의 붉은 화면(style.css의 .danger)이 걸려 눌리지 않았다(known-issues 144번) */
+.records-clear {
   border-color: #8a4a4a;
 }
 

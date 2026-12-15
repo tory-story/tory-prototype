@@ -88,8 +88,8 @@ export interface GameRecord {
 
 /** 프레임마다 시뮬레이션에서 읽는 값 */
 export interface Snapshot {
-  /** 토리가 선 맵 그림의 이름과 그 그림 안의 자리. 어느 그림에도 없으면 map이 "방 N"이다 */
-  spot: { map: string; x: number; y: number };
+  /** 토리가 선 맵 그림의 이름과 그 그림 안의 자리. 어느 그림에도 없으면 map이 "방 N"이고 outside다 */
+  spot: { map: string; x: number; y: number; outside?: boolean };
   /** 켜진 꼬리 불빛 수 */
   lights: number;
   weaponsHeld: readonly string[];
@@ -182,8 +182,9 @@ export class PlayRecorder {
     const t = Math.round(this.t);
     const { spot } = snap;
 
+    // 끊긴 다리 아래로 떨어지는 동안처럼 어느 그림에도 없으면 방금 있던 맵에 머문 것으로 본다
     const lastVisit = record.visits.at(-1);
-    if (!lastVisit || lastVisit.map !== spot.map) {
+    if (!lastVisit || (lastVisit.map !== spot.map && !spot.outside)) {
       record.visits.push({ map: spot.map, t });
       this.changed = true;
     }
@@ -197,7 +198,7 @@ export class PlayRecorder {
       if (cause) this.lastCause = { cause, t };
       if (event === 'down' && t - this.lastDownT >= DOWN_GAP_MS) this.noteDown(snap, t, live);
       else if (event === 'bridge-fall') {
-        record.bridgeFalls.push({ t, ...spot, x: round2(spot.x), y: round2(spot.y) });
+        record.bridgeFalls.push({ t, map: spot.map, x: round2(spot.x), y: round2(spot.y) });
         this.changed = true;
       } else if (event === 'rewind' && this.pendingDown) {
         this.pendingDown.lightsLeft = snap.lights;

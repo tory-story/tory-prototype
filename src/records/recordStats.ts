@@ -97,6 +97,29 @@ export function weaponLabel(kind: string): string {
   return WEAPON_NAMES[kind] ?? kind;
 }
 
+/**
+ * 맵 그림마다 부르는 이름. 발표와 보고에서 읽기 쉽게 화면에 보이는 것으로 부른다(2026-12-15). 게임 화면에는 나오지 않고,
+ * 세계관의 이름이 아니다. 그림을 더하면 한 줄 더한다(tests/playRecord.test.ts가 빠진 것을 찾는다).
+ */
+const PLACE_NAMES: Readonly<Record<string, string>> = {
+  'gi-village-1': '첫 마을',
+  'gi-village-2': '바위가 구르는 비탈',
+  'gi-hall-1': '끊긴 다리',
+  'gi-hall-2': '큰 방 아래층',
+  'gi-hall-2-upper': '큰 방 위쪽',
+  'gi-hall-3': '불 무기가 있는 방',
+  'gi-shaft': '리프트로 오르는 통로',
+  'gi-west-1': '위층 왼쪽 방',
+  'gi-west-2': '첫 전투 방',
+  'gi-upper-1': '위층 복도 앞쪽',
+  'gi-upper-2': '위층 복도 뒤쪽',
+  'gi-arena': '보스전 결투장',
+};
+
+export function placeLabel(map: string): string {
+  return PLACE_NAMES[map] ?? map;
+}
+
 /** 끝난 모습을 한 낱말로 */
 export function endLabel(record: Pick<GameRecord, 'end' | 'finale'>): string {
   const { end } = record;
@@ -123,7 +146,7 @@ export function formatDuration(ms: number): string {
   return minutes > 0 ? `${minutes}분 ${String(seconds).padStart(2, '0')}초` : `${seconds}초`;
 }
 
-/** 판 하나의 쓰러진 자리를 "gi-hall-3 (22.2, 8.1) 구르는 바위"로 */
+/** 쓰러진 자리와 이유를 "끊긴 다리에서 경비 몬스터 (gi-hall-1:22.2,8.1)"로. 괄호는 주소의 at에 그대로 넣을 수 있다 */
 export function describeDown(down: GameRecord['downs'][number]): string {
-  return `${down.map} (${down.x.toFixed(1)}, ${down.y.toFixed(1)}) ${causeLabel(down.cause)}`;
+  return `${placeLabel(down.map)}에서 ${causeLabel(down.cause)} (${down.map}:${down.x.toFixed(1)},${down.y.toFixed(1)})`;
 }

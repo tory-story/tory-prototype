@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
@@ -6,7 +7,7 @@ import type { RoomData } from '../src/rooms/rooms';
 import { PlayLog, taintOf } from '../src/records/playLog';
 import { PlayRecorder, causeOf } from '../src/records/playRecord';
 import type { GameRecord, Snapshot } from '../src/records/playRecord';
-import { countable, dwellByMap, formatDuration, mapTable, median } from '../src/records/recordStats';
+import { countable, describeDown, dwellByMap, formatDuration, mapTable, median, placeLabel } from '../src/records/recordStats';
 import { loadRecords, MAX_RECORDS, RECORDS_KEY, saveRecord, upsert } from '../src/records/recordStore';
 import type { StorageLike } from '../src/records/recordStore';
 import { snapshotOf } from '../src/records/snapshot';
@@ -61,6 +62,16 @@ describe('판 기록 쌓기', () => {
       ['gi-a', 1000],
       ['gi-b', 2000],
     ]);
+  });
+
+  it('그림 밖을 지나는 동안은 방금 있던 맵에 머문 것으로 본다', () => {
+    const rec = new PlayRecorder(0, []);
+    rec.observe(snap(), []);
+    rec.advance(1000);
+    rec.observe(snap({ spot: { map: '방 5', x: 5, y: 9, outside: true } }), []);
+    rec.advance(1000);
+    rec.observe(snap(), []);
+    expect(rec.record.visits).toEqual([{ map: 'gi-a', t: 0 }]);
   });
 
   it('쓰러진 때와 자리와 원인을 적고, 회귀한 뒤 남은 불빛 수를 채운다', () => {
@@ -300,6 +311,23 @@ describe('시뮬레이션에서 읽기', () => {
     expect(events).toContain('bridge-fall');
     expect(rec.record.bridgeFalls).toHaveLength(1);
     expect(rec.record.bridgeFalls[0].map).toBe('gi-hall-1');
-    expect(rec.record.visits[0].map).toBe('gi-hall-1');
+    // 떨어지는 동안 어느 그림에도 들지 않지만 "방 5"에 들른 것으로 적지 않는다
+    expect(rec.record.visits.map(({ map }) => map)).toEqual(['gi-hall-1']);
+  });
+});
+
+describe('기록 보기', () => {
+  it('클래스 이름이 모두 records로 시작해 게임의 style.css가 걸리지 않는다(known-issues 144번)', () => {
+    const source = readFileSync(new URL('../src/ui/recordsView.ts', import.meta.url), 'utf8');
+    const names = [...source.matchAll(/(?:element|button)\(\s*'[^']*',\s*'([^']+)'/g)].flatMap((match) => match[1].split(' '));
+    expect(names).toContain('records-clear');
+    expect(names.filter((name) => !name.startsWith('records'))).toEqual([]);
+  });
+
+  it('맵 그림마다 부르는 이름이 있고, 쓰러진 자리는 주소의 at에 넣을 수 있게 적는다', () => {
+    const unnamed = (GI_SECTION.backdrops ?? []).map(({ file }) => file).filter((file) => placeLabel(file) === file);
+    expect(unnamed).toEqual([]);
+    const down = { t: 0, map: 'gi-hall-1', x: 22.16, y: 8.07, cause: 'guard' as const, lightsLeft: 1, eliminated: false };
+    expect(describeDown(down)).toBe('끊긴 다리에서 경비 몬스터 (gi-hall-1:22.2,8.1)');
   });
 });
