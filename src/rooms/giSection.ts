@@ -643,7 +643,7 @@ const SHIELD = { kind: 'shield' as const, width: 1.18, height: 1.8 };
 const CHARGER = { kind: 'charger' as const, width: 0.95, height: 0.5, health: 2 };
 /** 뛰어들기 몬스터. 맨꼬리 두 번에 쓰러진다. */
 const LEAPER = { kind: 'leaper' as const, width: 0.62, height: 0.6, health: 2 };
-/** 침 몬스터. 맨꼬리 한 번에 쓰러진다. */
+/** 침 몬스터. 맨꼬리 두 번에 쓰러진다. 체력 1일 때는 다른 작은 몬스터의 절반이라 혼자 너무 쉬웠다(2026-12-15). */
 const SPITTER = { kind: 'spitter' as const, width: 0.5, height: 0.78, health: 2 };
 /** 경비 몬스터 2의 처음 자리. 뚜껑(LID)의 오른쪽이다. 뚜껑으로 들어오면 몬스터의 왼쪽(등 뒤)에 선다. */
 const GUARD_7_X = 5330;
