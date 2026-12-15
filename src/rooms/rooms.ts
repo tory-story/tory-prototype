@@ -503,7 +503,7 @@ export interface VineWallData {
    * 모습. 'crates'면 나무상자 더미로 그린다(PLAN 5절과 8.2의 #3, 2026-12-14 결정). 'bulb'는 분홍 꽃망울이 맺힌 살진 줄기 벽(독니로 연다),
    * 'ropes'는 천장에서 늘어진 굵은 밧줄 발에 하늘색 매듭을 지은 것(표창으로 연다)이다. 없으면 burnOnly에 따라 갈색 가시덤불로 그린다.
    */
-  look?: 'crates' | 'bulb' | 'ropes';
+  look?: 'crates' | 'bulb' | 'ropes' | 'gate';
 }
 
 /** 그 문을 여는 무기. 가시덤불은 불 무기(근접 강타 무기), 무기로만 여는 문은 opensWith다. 아무것으로나 치면 열리는 문이면 null이다. */

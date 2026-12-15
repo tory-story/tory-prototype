@@ -20,3 +20,25 @@ export const EDGE_PROPS: readonly EdgeProp[] = [
   // #4(gi-hall-2)의 오른쪽 끝(4138). 연출 담당이 그려 보낸 자리처럼 기둥 몸통이 끝선 바로 오른쪽에 서고, 위는 복도 그림의 위 끝(-268)까지다
   { file: 'edge-pillar', picture: 'gi-hall-2', x: 4178, bottom: 748, height: 1016, anchorX: 0.76 },
 ];
+
+/**
+ * 맵 그림끼리 맞닿아 어색한 경계를 검게 눌러 이어 보이게 하는 띠(2026-12-16 연출 담당). 경계선에서 100% 검정이고 양쪽으로 width의
+ * 반만큼 가며 투명해진다. dir 'v'는 세로 경계(x에서 y1~y2), 'h'는 가로 경계(y에서 x1~x2)다. 피그마 px이고 자리값이다
+ */
+export interface SeamShade {
+  picture: string;
+  dir: 'v' | 'h';
+  at: number;
+  from: number;
+  to: number;
+  width: number;
+}
+
+export const SEAM_SHADES: readonly SeamShade[] = [
+  // #4 오른쪽 길목(gi-gap-1)과 #5(gi-hall-3)의 경계
+  { picture: 'gi-gap-1', dir: 'v', at: 5076, from: -568, to: 1024, width: 240 },
+  // 지름길(gi-gap-2)의 왼쪽(#4 윗부분), 오른쪽(세로 통로), 위(위층 그림)의 경계
+  { picture: 'gi-gap-2', dir: 'v', at: 4482, from: -2372, to: -1122, width: 200 },
+  { picture: 'gi-gap-2', dir: 'v', at: 6002, from: -2372, to: -1122, width: 240 },
+  { picture: 'gi-gap-2', dir: 'h', at: -2372, from: 4482, to: 6002, width: 200 },
+];

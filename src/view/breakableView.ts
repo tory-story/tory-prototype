@@ -12,6 +12,10 @@ import { mix, px, thorns, vine, VINE } from './hazardView';
 import { makePicture, pictureReady, showPicture } from './propPictures';
 import { PropSurface } from './propSurface';
 import { artReady, VINE_COLUMN_ART } from './weaponArt';
+import { keyOf } from './edgePropsView';
+
+/** 폐품공장 입구 철문 그림의 크기와 문짝의 왼쪽 위(그림 px, 문틀 그림 기준) */
+const GATE = { width: 470, height: 823, door: { x: 144, y: 216 } };
 
 /**
  * 꼬리나 불로 부수거나 여는 것을 그린다(PLAN 5절). #1의 나무상자, #3의 나무상자 더미, #4의 갈색 가시덤불, 무기로만 여는 문 둘이다.
@@ -108,6 +112,8 @@ export class BreakableView {
   private readonly bushWalls = new Map<VineWall, BushWallLook>();
   /** 그림 파일로 그리는 문(줄기 벽은 한 장, 밧줄 발은 매듭 위와 아래 두 장). 처음 그릴 때 만든다 */
   private readonly pictures = new Map<VineWall, Phaser.GameObjects.Image[]>();
+  /** 맞아 번쩍이는 중인 철문. 맞은 순간에 한 번만 조각을 튀기려고 둔다 */
+  private readonly gateHit = new Set<VineWall>();
 
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig) {
     this.scene = scene;
@@ -161,6 +167,7 @@ export class BreakableView {
       if (wall.data.look === 'crates') this.drawStack(wall, shown);
       else if (wall.data.look === 'bulb') this.drawFangGate(wall, shown);
       else if (wall.data.look === 'ropes') this.drawRopeGate(wall, shown);
+      else if (wall.data.look === 'gate') this.drawGate(wall, shown);
       else if (!this.drawBushWall(wall, shown)) this.drawWall(wall, shown);
     }
     this.drawChips(dt);
@@ -403,6 +410,47 @@ export class BreakableView {
    * 2026-12-15 오후부터는 하늘색 매듭이 있는 밧줄 그림(art/propPictures.ts)으로 그리고, 위의 도형은 그림을 불러오지 못했을 때만 쓴다.
    * 그림은 매듭 띠의 가운데에서 위아래 두 장으로 잘라 놓아, 끊기면 그 자리에서 갈라진다.
    */
+  /**
+   * 폐품공장 입구의 철문(2026-12-16 연출 담당, assets/props/factory-gate*.png). 문틀은 그대로 서 있고, 문짝은 맞으면 흔들리며 밝아지고
+   * 금 간 조각을 튀긴다. 열리면(open 0~1) 문짝이 위로 말려 올라가며 흐려지고 어두운 입구가 드러난다. 그림이 없으면 나무상자 더미로 그린다.
+   * 그림은 문의 키(height)에 맞춰 놓는다. 문짝의 자리는 그림에서 잰 값(GATE)이다
+   */
+  private drawGate(wall: VineWall, open: number): void {
+    if (!this.scene.textures.exists(keyOf('factory-gate')) || !this.scene.textures.exists(keyOf('factory-gate-door'))) {
+      this.drawStack(wall, open);
+      return;
+    }
+    const { x, y, height } = wall.data;
+    let images = this.pictures.get(wall);
+    if (!images) {
+      images = [
+        this.scene.add.image(0, 0, keyOf('factory-gate')).setOrigin(0.5, 1).setDepth(DEPTH.wall - 0.02),
+        this.scene.add.image(0, 0, keyOf('factory-gate-door')).setOrigin(0, 0).setDepth(DEPTH.wall - 0.01),
+      ];
+      this.pictures.set(wall, images);
+    }
+    const [frame, door] = images;
+    const scale = toPx(height) / GATE.height;
+    const hit = wall.flash > 0 ? wall.flash / Math.max(this.config.breakable.flashSeconds, 1e-3) : 0;
+    const shake = WALL.shake * hit * Math.sin(this.time * 70);
+    if (hit > 0 && !this.gateHit.has(wall)) this.shatter(x, y - height * 0.45, 0.5, y, STACK.hitChips);
+    if (hit > 0) this.gateHit.add(wall);
+    else this.gateHit.delete(wall);
+    frame.setPosition(toPx(x), toPx(y)).setScale(scale).setVisible(true);
+    const left = toPx(x) - (GATE.width / 2) * scale + GATE.door.x * scale;
+    const top = toPx(y) - GATE.height * scale + GATE.door.y * scale;
+    // 열리면 문짝이 위로 말려 올라가며(세로로 줄며) 흐려진다
+    const lift = open * open;
+    door
+      .setPosition(left + toPx(shake), top)
+      .setScale(scale, scale * (1 - lift))
+      .setAlpha(1 - lift)
+      .setVisible(open < 1);
+    const bright = Math.round(BUSH_LOOK.flash * hit) * 0x010101;
+    if (bright > 0) door.setTint(bright).setTintMode(Phaser.TintModes.ADD);
+    else door.clearTint();
+  }
+
   private drawRopeGate(wall: VineWall, cut: number): void {
     if (cut >= 1) {
       this.hidePictures(wall);
