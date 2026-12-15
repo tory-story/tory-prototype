@@ -53,6 +53,10 @@ const FIGMA_PER_M = 150;
 const m = (px: number): number => px / FIGMA_PER_M;
 const at = (x: number, y: number): Point => ({ x: m(x), y: m(y) });
 
+/** 마을 그림(두 장)의 위 끝과 높이(피그마 px) */
+const VILLAGE_TOP = -39;
+const VILLAGE_HEIGHT = 2001;
+
 /** 그림을 피그마 자리 그대로 놓는다. file은 src/assets/backdrops/의 파일 이름(확장자 뺌)이다. */
 function picture(file: string, x: number, y: number, width: number, height: number): BackdropData {
   return { file, x: m(x), y: m(y), width: m(width), height: m(height) };
@@ -75,8 +79,13 @@ function picture(file: string, x: number, y: number, width: number, height: numb
  * 넣지 않았다(PLAN 9.3).
  */
 const BACKDROPS: readonly BackdropData[] = [
-  picture('gi-village-1', -7939, 782, 3145, 1080),
-  picture('gi-village-2', -4841, 78, 3187, 1784),
+  // 마을 두 장은 2026-12-15에 연출 담당이 준 패럴랙스 네 층의 가장 가까운 층(토리가 걷는 땅)을 한 줄로 놓고 둘로 자른 것이다.
+  // 원본(5103x1276)을 예전 두 장의 폭(6285px)에 맞춰 1.23배 키웠다(연출 담당 결정). 평지는 예전 바닥 선(1813)을 그대로 쓰고
+  // 비탈은 그림의 비탈을 따른다(연출 담당 결정). 그림의 평평한 길에서 비탈 끝까지의 높이가 예전 땅(1813에서 다리 그림의 690까지)보다
+  // 낮아서, 세로만 1.27배 더 늘려(높이 2001) 그림의 평평한 길이 1813에, 비탈 끝이 690에 오게 했다.
+  // 자르는 자리는 예전 둘째 장의 왼쪽 끝(-4841) 근처다. 먼 세 층은 config/parallax.ts가 같은 자리 뒤에 깐다.
+  picture('gi-village-1', -7939, VILLAGE_TOP, 3097.5, VILLAGE_HEIGHT),
+  picture('gi-village-2', -4841.5, VILLAGE_TOP, 3187.5, VILLAGE_HEIGHT),
   picture('gi-hall-1', -1654, -268, 2896, 1241),
   picture('gi-hall-2', 1242, -268, 2896, 1241),
   // 큰 기계가 있는 복도의 윗부분(159:77). 복도 그림과 한 방인 큰 방이다. 복도 그림 바로 위에 붙였고, 왼쪽 끝은 복도보다 184px,
@@ -330,17 +339,17 @@ const BRIDGE_GAP = { left: -629, right: 121, deck: 669 };
 
 const TERRAIN: readonly TerrainData[] = [
   // 마을 첫째 장. 맨 아래 검은 띠의 윗변이다.
-  ...floor([[-7939, VILLAGE_FLOOR], [-5150, VILLAGE_FLOOR]], 2013, 'picture'),
+  // 2026-12-15에 마을 그림을 바꾼 뒤 평지는 예전 바닥 선 그대로이고, 새 그림의 길이 평평한 -5094까지 이어진다(연출 담당 결정)
+  ...floor([[-7939, VILLAGE_FLOOR], [-5094, VILLAGE_FLOOR]], 2013, 'picture'),
   block(VILLAGE_LEDGE.left, VILLAGE_LEDGE.right, VILLAGE_FLOOR - VILLAGE_LEDGE.height, VILLAGE_FLOOR, 'stonewall'),
-  // 마을 두 장은 바닥 선이 0.87m 어긋나게 그려져 있어 이음매에 걸어서 오르는 짧은 오르막(약 18도)을 놓는다
-  ...floor([[-5150, 1813], [-4741, 1678]], 2013, 'added'),
-  // 마을 둘째 장의 오르막(10~35도). 보랏빛 길의 윗변이다. -2341부터 오른쪽은 2026-12-04에 배경 위에 충돌 선을 겹쳐 찍어(npm run ground)
-  // 다시 쟀다. 그 전의 점 셋(-2191, -1941, -1654)은 길보다 13~25px(9~17cm) 위를 지나 토리가 떠 보였다(PLAN 10절 묶음 자).
-  // 위 끝은 복도 첫 장의 땅(이음매에서 690)에 맞춰 낮췄다. 35도로 681까지 오르게 하면 꼭대기에서 기울기가 28도 꺾여 걷기 프레임이 한 스텝에 2.8도 돌았다.
+  // 마을 비탈. 2026-12-15에 새 마을 그림의 비탈 윗변에 맞춰 다시 그었다(연출 담당 결정, 그 전에는 -5150의 이음매 오르막과 -4741부터의
+  // 10~35도 오르막이었다). 큰 나무 밑에서 완만하게 오르기 시작해 다리 그림의 땅(690)까지 3~38도로 오른다. 돌부리는 건너뛴 매끈한 선이다.
+  // 위 끝은 다리 그림의 땅과 만나며 꺾이는 각을 줄이려고 27도로 눕혔다. 그래서 끝의 3m는 그림의 비탈보다 최대 0.2m 위를 지난다.
   ...floor(
     [
-      [-4741, 1678], [-4441, 1623], [-4141, 1575], [-3841, 1528], [-3591, 1483], [-3341, 1416], [-3091, 1318],
-      [-2841, 1216], [-2591, 1118], [-2341, 983], [-2210, 940], [-2020, 867], [-1830, 781], [-1654, 690],
+      [-5094, VILLAGE_FLOOR], [-4829, 1790], [-4152, 1720], [-3875, 1706], [-3776, 1695], [-3653, 1676], [-3524, 1649],
+      [-3259, 1575], [-3080, 1511], [-2895, 1434], [-2705, 1344], [-2514, 1243], [-2310, 1126], [-2101, 990], [-1950, 872],
+      [-1800, 765], [-1654, 690],
     ],
     2013,
     'picture',
@@ -477,7 +486,7 @@ const SCENES: readonly SceneData[] = [
     number: 2,
     pictures: ['gi-village-2'],
     entry: { ...onGround(-4700, 1670), facing: 1 },
-    save: saveBand(-4741, -4441, 1678),
+    save: saveBand(-4741, -4441, 1779),
     arrivalRewinds: 0,
   },
   { number: 3, pictures: ['gi-hall-1'], entry: { ...onGround(-1400, 669), facing: 1 }, arrivalRewinds: 1 },
@@ -714,7 +723,7 @@ const KEY_DOORS: readonly KeyDoorData[] = [
  * 12-07에 사용자가 "한 줄만 자라게" 해 달라고 한 것(90번)과 부딪혀, 여러 줄기 대신 바닥을 기는 줄기 한 가닥으로 그린다. 자리값이다.
  */
 const TRAP_2_X = -3670;
-const TRAP_2_Y = 1500;
+const TRAP_2_Y = 1690;
 const TRAP_2_WIDTH = 3.1;
 /**
  * 바위에 맞아 다시 서는 자리(피그마 x, PLAN 6.1). 덩굴 왼쪽 끝의 3m 앞, #2의 인물 바로 앞이라, 그대로 오른쪽으로 걸으면 키 그림이 뜨고
@@ -777,11 +786,13 @@ const TRAPS: readonly TrapData[] = [
 const BOULDERS: readonly BoulderData[] = [
   {
     id: 'scene-2-boulder',
-    ...onGround(-2300, 980),
+    // 2026-12-15에 마을 비탈을 새 그림에 맞추며 -2300에서 -2825로 옮기고 빠르기를 2.75에서 2.0으로 낮췄다. -2300은 비탈을 오르는 동안
+    // 바위가 멀어 대시 점프로 넘은 뒤에 맞았다. 서서 기다리다 넘는 여유는 보통 점프 0.8초, 대시 점프 0.3초다(그 전 대시 점프 0.6초 넘게)
+    ...onGround(-2825, 1400),
     direction: -1,
     endX: m(-4441),
     diameter: 0.65,
-    speed: 2.75,
+    speed: 2.0,
     trigger: { trap: 'scene-2-trap', pastX: m(TRAP_2_X + TRAP_2_WIDTH * FIGMA_PER_M / 2) },
     scene: 2,
     safe: onGround(BOULDER_2_SAFE_X, 1607),
@@ -903,7 +914,7 @@ const HOLES: readonly AreaData[] = [{ x: m(LID.left), y: m(WEST_FLOOR + RUNG), w
  * 나머지 그림 경계는 디자인 담당이 맵 그림을 고칠 때(12월 7일 주) 받아 여기에 더한다.
  */
 const SCENE_CUTS: readonly SceneCutData[] = [
-  { x: m(-1654), top: m(-268), bottom: m(1862) },
+  { x: m(-1654), top: m(-268), bottom: m(VILLAGE_TOP + VILLAGE_HEIGHT) },
   { x: m(1242), top: m(-268), bottom: m(973) },
   { x: m(3110), top: m(-3812), bottom: m(-2058) },
 ];
@@ -916,17 +927,7 @@ const SCENE_CUTS: readonly SceneCutData[] = [
 const FOREGROUNDS: readonly ForegroundData[] = [
   // 왼쪽 끝의 선(-1654)에 선 구조물 둘. `npm run ground -- --zoom -2100 150 -1300 850`으로 땄다. 디자인 담당이 이 자리에 대해 한 말은
   // 검은 부분이 있어야 한다는 것이고, 토리 앞에 그리는 것은 오른쪽 끝에 대해 한 말을 옮긴 것이라 다르다고 하면 조각마다 뺀다.
-  {
-    // 마을 둘째 그림 오른쪽 끝, 오르막 꼭대기의 검은 바위 더미(선에서 왼쪽으로 1.0m, 땅에서 1.8m)
-    file: 'gi-village-2',
-    outline: (
-      [
-        [-1828, 1862], [-1828, 779], [-1844, 742], [-1865, 699], [-1833, 651], [-1817, 630], [-1812, 609],
-        [-1801, 566], [-1804, 497], [-1796, 486], [-1780, 454], [-1769, 427], [-1705, 425], [-1689, 438],
-        [-1684, 475], [-1673, 513], [-1673, 537], [-1654, 539], [-1654, 1862],
-      ] as const
-    ).map(([x, y]) => at(x, y)),
-  },
+  // 마을 둘째 그림 오른쪽 끝의 검은 바위 더미는 2026-12-15에 마을 그림을 새 그림으로 바꾸며 뺐다. 새 그림에는 그 자리에 바위 더미가 없다.
   {
     // 다리 그림 왼쪽 끝에서 오른쪽 위로 비스듬히 솟은 검은 바위(땅 높이에서 선의 오른쪽으로 0.7m). 토리가 닿지 않는 y 150 위는 따지 않았다.
     file: 'gi-hall-1',
@@ -995,10 +996,10 @@ const PATH_PX: readonly (readonly [x: number, y: number, scene: number, act?: st
   [-7440, 1813, 1],
   [-7290, 1693, 1, 'ledge'],
   [-7140, 1813, 1],
-  [-5150, 1813, 1],
-  [-4741, 1678, 2],
-  [-3091, 1318, 2],
-  [-1830, 781, 2],
+  [-5094, 1813, 1],
+  [-4741, 1781, 2],
+  [-3091, 1515, 2],
+  [-1830, 786, 2],
   [-1554, 669, 3],
   [696, 669, 3],
   [1342, 719, 4],

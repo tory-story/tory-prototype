@@ -128,9 +128,9 @@ describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다'
     for (const facing of [1, -1] as const) {
       // 다리가 있는 복도(gi-hall-1, 끊긴 자리 -629~121의 오른쪽)와 마을 첫째 장(gi-village-1)의 왼쪽에서 점프 꼭대기
       expect(top(restView(standing(300, 669), facing, JUMP))).toBeGreaterThanOrEqual(px(-268) - 1e-9);
-      expect(top(restView(standing(-7000, 1813), facing, JUMP))).toBeGreaterThanOrEqual(px(782) - 1e-9);
+      expect(top(restView(standing(-7000, 1813), facing, JUMP))).toBeGreaterThanOrEqual(px(-39) - 1e-9);
       // 마을 둘째 장(gi-village-2)의 언덕 꼭대기와 위층 왼쪽 끝 방(gi-west-2)의 높은 받침대에 서 있을 때
-      expect(top(restView(standing(-1684, 706), facing))).toBeGreaterThanOrEqual(px(78) - 1e-9);
+      expect(top(restView(standing(-1684, 706), facing))).toBeGreaterThanOrEqual(px(-39) - 1e-9);
       expect(top(restView(standing(2000, -3160), facing))).toBeGreaterThanOrEqual(px(-3737) - 1e-9);
     }
   });

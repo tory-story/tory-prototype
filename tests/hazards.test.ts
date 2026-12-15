@@ -339,7 +339,9 @@ describe('대시 점프를 익히는 비탈(PLAN 8.2의 #2)', () => {
     expect(window(true, 'jump')).toBeGreaterThanOrEqual(0.35);
     expect(window(true, 'dash')).toBeGreaterThanOrEqual(0.1);
     expect(window(false, 'jump')).toBeGreaterThanOrEqual(0.8);
-    expect(window(false, 'dash')).toBeGreaterThanOrEqual(0.6);
+    // 2026-12-15에 마을 비탈을 새 그림에 맞춰 가팔라진 뒤 0.6초에서 0.3초로 낮췄다(연출 담당 결정). 서서 기다리다 넘는 여유를
+    // 보통 점프(0.8초)에 맞추면 대시 점프가 0.3초까지 줄고, 대시 점프를 늘리려고 바위를 멀리 두면 걸으며 넘지 못했다
+    expect(window(false, 'dash')).toBeGreaterThanOrEqual(0.3);
   });
 
   it('땅에서 대시로 지나가도 걸리고, 보통 점프로 덩굴 위에 내려앉아도 걸린다', () => {

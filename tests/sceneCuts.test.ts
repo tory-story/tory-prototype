@@ -254,9 +254,10 @@ describe('맵 사이의 장면 전환', () => {
     const top = Math.min(...rock.outline.filter(({ x }) => x >= CUT.x - 1).map(({ y }) => y));
     expect(top).toBeLessThan(FLOOR_Y - 0.5);
   });
-  it('다리 왼쪽 끝의 선 앞에는 마을 쪽 바위 더미와 다리 쪽 검은 바위가 있고, 둘 다 선에서 2m 안에 있고 선 가까이에서 몸통 높이를 덮는다', () => {
+  // 마을 쪽 바위 더미는 2026-12-15에 마을 그림을 새 그림(그 자리에 바위 더미가 없다)으로 바꾸며 뺐다
+  it('다리 왼쪽 끝의 선 앞에는 다리 쪽 검은 바위가 있고, 선에서 2m 안에 있고 선 가까이에서 몸통 높이를 덮는다', () => {
     const parts = (GI_SECTION.foregrounds ?? []).filter(({ outline }) => outline.some(({ x }) => Math.abs(x - LEFT.x) < 1e-9));
-    expect(parts.map(({ file }) => file).sort()).toEqual(['gi-hall-1', 'gi-village-2']);
+    expect(parts.map(({ file }) => file).sort()).toEqual(['gi-hall-1']);
     const torsoY = m(690) - 0.5;
     for (const { outline } of parts) {
       const far = Math.max(...outline.map(({ x }) => Math.abs(x - LEFT.x)));
