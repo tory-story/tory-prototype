@@ -1,11 +1,13 @@
 import type Phaser from 'phaser';
 import type { GameConfig } from '../config/defaults';
 import type { TalkerRole } from '../config/dialogue';
+import { SIDE_DOOR } from '../config/entranceLook';
 import { toPx } from '../physics/world';
 import { SPIKE_SINK } from '../rooms/pits';
 import type { BoxData, DecorData, DoorData, KeyData, LiftData, NpcData, Point, RoomData, Surface, TalkerData, TerrainData } from '../rooms/rooms';
 import type { Simulation } from '../sim/simulation';
 import { grateLidPaints } from '../art/grate';
+import { DOORWAY_PICTURE, PICTURE_PX_PER_M } from '../art/propPictures';
 import { stoneWallPaints } from '../art/stoneWall';
 import type { Paint } from '../tori/paint';
 import { drawBackdrops, hasBackdrops, shadeColor, SILHOUETTE } from './backdrops';
@@ -106,7 +108,7 @@ const DEPTH = { grid: -20, decor: -15, terrain: -10, grate: -8.5, lift: -9, talk
 /** 지형, 물건, 대화하는 인물과 문을 그린다. 방을 다시 만들면 새로 만든다. */
 export class RoomView {
   private readonly sim: Simulation;
-  private readonly still: Phaser.GameObjects.Graphics[];
+  private readonly still: Phaser.GameObjects.GameObject[];
   private readonly boxes: (Phaser.GameObjects.Rectangle | Phaser.GameObjects.Ellipse)[];
   /** 인물마다의 문. 문이 없는 인물은 null이다. */
   private readonly doors: (Phaser.GameObjects.Graphics | null)[];
@@ -160,7 +162,7 @@ export class RoomView {
       drawNpcs(scene, sim.npcs),
       drawDecor(scene, roomData.decor, look),
       drawPits(scene, roomData),
-      drawSideDoors(scene, roomData),
+      ...drawSideDoors(scene, roomData),
     ];
     this.boxes = sim.objects.map(({ width, height, data }, i) => {
       const color = data.look ? LOOK_COLORS[data.look] : data.grabbable ? GRABBABLE_COLOR : BOX_COLORS[i % BOX_COLORS.length];
@@ -450,25 +452,17 @@ function keepSide(points: readonly Point[], sign: 1 | -1, limit: number): Point[
 }
 
 /**
- * 보스전 결투장의 옆문(DuelData.entrance, 2026-12-15). 결투장에 들어서는 연출이 끝나면 토리가 이 문에서 걸어 나온다.
- * 뒤쪽 벽에 난 어두운 아치이고 토리 뒤에 그린다. 연출 담당의 그림이 오면 바꾼다. 크기는 자리값이다.
+ * 보스전 결투장의 옆문(DuelData.entrance). 결투장에 들어서는 연출이 끝나면 토리가 이 문 앞에서 걸어 나온다.
+ * 방금 지나온 통로의 문과 같은 그림이고(2026-12-16), 배경의 건물 벽에 세워 토리 뒤에 그린다.
  */
-function drawSideDoors(scene: Phaser.Scene, roomData: RoomData): Phaser.GameObjects.Graphics {
-  const g = scene.add.graphics().setDepth(DEPTH.talker);
-  const { width, height, frame } = { width: 1, height: 1.6, frame: 0.12 };
-  for (const { entrance, floorY } of roomData.duels) {
-    if (!entrance) continue;
-    const left = entrance.x - width / 2;
-    const top = floorY - height;
-    // 돌 테두리, 안쪽은 아래로 갈수록 덜 어두운 통로
-    g.fillStyle(0x3b342d).fillRoundedRect(toPx(left - frame), toPx(top - frame), toPx(width + 2 * frame), toPx(height + frame), { tl: toPx(width / 2 + frame), tr: toPx(width / 2 + frame), bl: 0, br: 0 });
-    g.fillGradientStyle(0x050403, 0x050403, 0x1c1712, 0x1c1712, 1);
-    g.fillRoundedRect(toPx(left), toPx(top), toPx(width), toPx(height), { tl: toPx(width / 2), tr: toPx(width / 2), bl: 0, br: 0 });
-    g.lineStyle(toPx(0.025), 0x5a5046, 1);
-    for (let i = 1; i < 4; i += 1) g.lineBetween(toPx(left - frame), toPx(top + (height * i) / 4), toPx(left), toPx(top + (height * i) / 4));
-    for (let i = 1; i < 4; i += 1) g.lineBetween(toPx(left + width), toPx(top + (height * i) / 4), toPx(left + width + frame), toPx(top + (height * i) / 4));
-  }
-  return g;
+function drawSideDoors(scene: Phaser.Scene, roomData: RoomData): Phaser.GameObjects.Image[] {
+  const { key, width, height, foot } = DOORWAY_PICTURE;
+  if (!scene.textures.exists(key)) return [];
+  return roomData.duels.flatMap(({ entrance, floorY }) =>
+    entrance
+      ? [scene.add.image(toPx(entrance.x), toPx(floorY - SIDE_DOOR.back), key).setOrigin(foot.x / width, foot.y / height).setScale(toPx(1) / PICTURE_PX_PER_M).setTint(SIDE_DOOR.tint).setDepth(DEPTH.talker)]
+      : [],
+  );
 }
 
 /** 대화하는 인물의 자리표시 그림. 몸통과 머리, 토리가 오는 쪽(왼쪽)을 보는 눈. 역할마다 색이 다르다. */

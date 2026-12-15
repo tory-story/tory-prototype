@@ -81,6 +81,9 @@ export const HALL_LAMP_PICTURE: PropPicture & { neck: Point; bulb: Point } = {
   bulb: { x: 43.5, y: 65 },
 };
 
+/** 결투장의 옆문. 통로 벽에 그려진 문과 같은 쇠 문틀이고, 문 안으로 붉은 등이 켜진 통로가 보인다. 둘레에 벽에 드리우는 그늘이 있다 */
+export const DOORWAY_PICTURE: PropPicture = { key: 'props/arena-doorway.png', width: 247, height: 321, foot: { x: 123.5, y: 321 } };
+
 export const PROP_PICTURES: readonly PropPicture[] = [
   SCARECROW_PICTURE,
   STEM_WALL_PICTURE,
@@ -91,6 +94,7 @@ export const PROP_PICTURES: readonly PropPicture[] = [
   GATE_PICTURE,
   CHAIN_PICTURE,
   HALL_LAMP_PICTURE,
+  DOORWAY_PICTURE,
 ];
 
 /**

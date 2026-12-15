@@ -30,6 +30,7 @@ python tools/prop-art.py <원본> src/assets/props/rope-curtain.png --height 3.8
 - `arena-gate.png`: 결투장 문. 103×840px, 폭 0.515m, 높이 4.2m. 판정은 폭 0.3m, 높이 4.2m임. 아래 끝이 쇠발 둘이라 그 사이의 틈으로 빛이 샘.
 - `chain.png`: 벽걸이 갈고리의 고리 하나를 이어 붙인 사슬. 21×540px이고 530.5px(2.65m)마다 위로 이어짐.
 - `hall-lamp.png`: 통로 벽 그림의 붉은 등 하나를 오려 등불 색으로 바꾼 천장 등. 87×77px.
+- `arena-doorway.png`: 결투장의 옆문. 통로 벽 그림의 밝은 문에서 쇠 문틀을 잘라 높이를 줄이고, 문 안으로 붉은 등이 켜진 통로를 비췄음. 247×321px, 둘레의 그늘까지 폭 1.24m, 높이 1.61m임. 세우는 높이와 어둡기는 `src/config/entranceLook.ts`의 `SIDE_DOOR`에 있음.
 
 원본은 2048×2048px 두 장(거치대, 벽걸이), 704×5632px(문), 2986×1280px(통로 벽, `src/assets/arena-entrance/wall.jpg`)이고 저장소에 넣지 않음. 별 표시를 지우고 자르는 일은 `tools/reception-art.py`가 한 번에 함. 자르는 자리가 이 네 장에서 잰 값이라, 그림을 다시 뽑으면 다시 재야 함.
 
