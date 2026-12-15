@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { fetchMusic } from '../view/musicPlayer';
 import { playOpening } from '../ui/opening';
 import { hasTitle, StartScreen } from '../ui/startScreen';
 
@@ -12,6 +13,7 @@ export class StartScene extends Phaser.Scene {
   }
 
   create(): void {
+    fetchMusic();
     if (!hasTitle()) {
       this.scene.start('Room', { fromOpening: false });
       return;

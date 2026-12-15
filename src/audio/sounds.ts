@@ -637,20 +637,6 @@ const SOUND_DEFS = {
       ],
     },
   },
-  /** 싸움에서 이김. 오르는 세 음 */
-  win: {
-    group: 'signal',
-    volume: 0.5,
-    jitter: false,
-    synth: {
-      layers: [
-        { wave: 'triangle', freq: 523, attack: 0.005, decay: 0.35, gain: 0.8 },
-        { wave: 'triangle', freq: 659, attack: 0.005, decay: 0.35, gain: 0.8, delay: 0.11 },
-        { wave: 'triangle', freq: 784, attack: 0.005, decay: 0.45, gain: 0.8, delay: 0.22 },
-        { wave: 'sine', freq: 1047, attack: 0.005, hold: 0.1, decay: 0.6, gain: 0.6, delay: 0.33 },
-      ],
-    },
-  },
   /** 싸움에서 짐. 내려가는 세 음 */
   lose: {
     group: 'signal',

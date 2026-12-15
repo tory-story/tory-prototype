@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { countTicked, heldLevels, sirenLevel, soundsFor } from '../audio/cues';
+import { musicLevels } from '../audio/music';
 import { isMuted } from '../audio/mute';
 import type { SoundName } from '../audio/sounds';
 import type { GameConfig } from '../config/defaults';
@@ -40,6 +41,7 @@ import { InputReader } from '../view/inputReader';
 import { PixelFilter } from '../view/pixelFilter';
 import type { SystemCommands } from '../view/inputReader';
 import { RoomView } from '../view/roomView';
+import { MusicPlayer } from '../view/musicPlayer';
 import { SoundPlayer } from '../view/soundPlayer';
 import { TailOverlay } from '../view/tailOverlay';
 import { ToriView } from '../view/toriView';
@@ -120,6 +122,7 @@ export class RoomScene extends Phaser.Scene {
   private finaleFor: number | null = null;
   /** 효과음(PLAN 3.1). Phaser 장면의 sound와 헷갈리지 않게 이름을 달리 붙였다 */
   private soundPlayer!: SoundPlayer;
+  private musicPlayer!: MusicPlayer;
   /** 소리를 껐는지(audio/mute.ts). 첫 입력 전에는 소리 장치가 멎어 있어 Phaser의 sound.mute를 읽어서는 껐는지 알 수 없다 */
   private silenced = false;
   /** 마지막으로 소리를 낸 심판 카운트의 숫자 */
@@ -150,6 +153,7 @@ export class RoomScene extends Phaser.Scene {
     // 오프닝의 되감기 뒤에는 회귀한 뒤처럼 깜깜한 데서 눈을 뜨며 첫 장면이 열린다(config cut.wakeAfterOpening)
     if (data?.fromOpening && session.config.cut.wakeAfterOpening) this.sim.wakeUp();
     this.soundPlayer = new SoundPlayer(this, () => session.config.sound);
+    this.musicPlayer = new MusicPlayer(this);
     this.silenced = false;
     if (isMuted()) this.silence();
     this.follow = new FollowCamera(this.cameras.main);
@@ -222,7 +226,7 @@ export class RoomScene extends Phaser.Scene {
     // 브라우저 콘솔에서 상태를 들여다보는 용도. 팀용 주소의 빌드에는 디버그 키를 켤 때(주소 끝의 ?debug=1)만 넣는다.
     // 브랜치가 main 하나가 된 뒤로 배포된 주소에서 확인하려면 이것이 있어야 한다(known-issues 7번).
     if (!__BUILD_VERSION__.startsWith('main') || session.debug) {
-      Object.assign(window, { tori: { sim: this.sim, input: this.reader.state, sounds: this.soundPlayer.played, audio: this.sound, camera: this.cameras.main } });
+      Object.assign(window, { tori: { sim: this.sim, input: this.reader.state, sounds: this.soundPlayer.played, music: this.musicPlayer, audio: this.sound, camera: this.cameras.main } });
     }
   }
 
@@ -243,6 +247,7 @@ export class RoomScene extends Phaser.Scene {
       console.warn('플레이테스트 기록을 남기지 못했습니다.', error);
     }
     this.playHeld(deltaMs / 1000);
+    this.playMusic(deltaMs / 1000, ended);
     // 회귀하면 마지막 저장 지점의 방으로 돌아간다
     if (this.sim.state.room !== this.session.room && hasRoom(this.sim.state.room)) {
       this.session.room = this.sim.state.room;
@@ -395,6 +400,7 @@ export class RoomScene extends Phaser.Scene {
     this.paused = paused;
     this.hud.setPaused(paused);
     this.soundPlayer.pause(paused || this.mapOpen);
+    this.musicPlayer.pause(paused || this.mapOpen);
   }
 
   /**
@@ -404,6 +410,22 @@ export class RoomScene extends Phaser.Scene {
   private startShake(intensity: number): void {
     const seconds = this.session.config.hazard.startShakeSeconds;
     if (intensity > 0 && seconds > 0) this.cameras.main.shake(seconds * 1000, intensity, true);
+  }
+
+  /** 길과 싸움의 배경음악을 바꾼다. 어느 때 어느 곡인지는 audio/music.ts가 정한다. */
+  private playMusic(seconds: number, ended: boolean): void {
+    const { sim } = this;
+    const { sound } = this.session.config;
+    const levels = musicLevels(
+      {
+        // 꼬리를 자르는 동안(cut)에도 길의 곡으로 넘어가지 않고 전투 곡을 줄인 채 둔다
+        fighting: sim.duel !== null,
+        downed: sim.duel?.phase === 'downed' || sim.hazards.count !== null || sim.tailCut !== null,
+        silent: ended || sim.eliminated || sim.entrancePassage !== null || sim.bridgeFall.active,
+      },
+      sound,
+    );
+    this.musicPlayer.update(levels, seconds, sound.musicFadeSeconds);
   }
 
   /**
@@ -476,6 +498,7 @@ export class RoomScene extends Phaser.Scene {
       notify: (message) => this.hud.notify(message),
     };
     this.soundPlayer.pause(true);
+    this.musicPlayer.pause(true);
     this.scene.launch('Map', data);
     this.scene.pause();
   }
@@ -488,6 +511,7 @@ export class RoomScene extends Phaser.Scene {
     this.reader.clear();
     this.hud.setMapOpen(false);
     this.soundPlayer.pause(this.paused);
+    this.musicPlayer.pause(this.paused);
   }
 
   /**
@@ -621,6 +645,7 @@ export class RoomScene extends Phaser.Scene {
     this.log.leave({ kind: 'title' });
     this.reader.dispose();
     this.soundPlayer.destroy();
+    this.musicPlayer.destroy();
     this.panel.destroy();
     this.hud.destroy();
     this.sim.free();
