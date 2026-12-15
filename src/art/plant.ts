@@ -370,7 +370,7 @@ export function creeperPaints(pose: CreeperPose): Paint[] {
 }
 
 /** 날아가는 덩굴 한 줄(#9의 장치와 보스가 쏜다). tail에서 head로 가며, 머리는 뾰족하고 꼬리는 가늘게 흩어진다. */
-export function dartPaints(tail: Point, head: Point, thickness: number, time: number): Paint[] {
+export function dartPaints(tail: Point, head: Point, thickness: number, time: number, light: number = INK.spore): Paint[] {
   const length = Math.hypot(head.x - tail.x, head.y - tail.y);
   if (length < 0.05) return [];
   const direction = Math.sign(head.x - tail.x) || 1;
@@ -382,23 +382,27 @@ export function dartPaints(tail: Point, head: Point, thickness: number, time: nu
   const width = (t: number): number => thickness * (0.25 + 0.75 * Math.pow(t, 0.6)) * (t > 0.86 ? (1 - t) / 0.14 : 1) + 0.012;
   // 어두운 땅 앞을 지날 때도 피할 것이 보여야 한다. 머리 둘레가 싹의 빛으로 빛나고, 몸 전체를 같은 빛이 감싸며 윤곽에 밝은 테가 선다.
   // 몸이 검어서 등에만 빛의 줄을 그었을 때는 결투장의 남색 바닥에 묻혀 날아오는 것이 잘 보이지 않았다(2026-12-15)
+  // 보스의 패턴 색(light)을 받은 덩굴은 빛을 더 짙게 두르고 몸도 그 색으로 물들인다. 싹의 빛보다 어두운 색이라 그대로 두면 잘 보이지 않는다
+  const themed = light !== INK.spore;
+  const strong = themed ? 1.8 : 1;
   const paints: Paint[] = [
-    glow(head.x - direction * 0.14, head.y, 0.46, INK.spore, 0.34),
-    glow(head.x - direction * 0.14, head.y, 0.17, INK.spore, 0.6),
-    { kind: 'line', points: path, width: thickness * 2.3, color: INK.spore, alpha: 0.14 },
-    { kind: 'line', points: path, width: thickness * 1.5, color: INK.spore, alpha: 0.26 },
+    glow(head.x - direction * 0.14, head.y, 0.46, light, 0.34 * strong),
+    glow(head.x - direction * 0.14, head.y, 0.17, light, 0.6),
+    { kind: 'line', points: path, width: thickness * 2.3, color: light, alpha: 0.14 * strong },
+    { kind: 'line', points: path, width: thickness * 1.5, color: light, alpha: 0.26 * strong },
   ];
   // 꼬리 뒤로 흩어지는 포자
   for (let i = 0; i < 4; i += 1) {
     const drift = 0.1 + 0.11 * i + 0.05 * Math.sin(time * 9 + i * 2.1);
     const rise = 0.05 * Math.sin(time * 7 + i * 1.7);
     const size = 0.02 - 0.003 * i;
-    paints.push({ kind: 'ellipse', x: tail.x - direction * drift, y: tail.y + rise, rx: size, ry: size, fill: INK.spore, alpha: 0.6 - 0.13 * i });
+    paints.push({ kind: 'ellipse', x: tail.x - direction * drift, y: tail.y + rise, rx: size, ry: size, fill: light, alpha: 0.6 - 0.13 * i });
   }
   paints.push(...strand(path, width, 1));
-  paints.push(...ribbonRim(path, width, 0.022, INK.spore, 0.95));
+  if (themed) paints.push({ kind: 'poly', points: ribbon(path, width), fill: light, alpha: 0.55 });
+  paints.push(...ribbonRim(path, width, 0.022, light, 0.95));
   for (const [t, side] of [[0.3, 1], [0.5, -1], [0.7, 1]] as const) paints.push(...thorn(path, width, t, side * -direction, 0.06));
-  paints.push({ kind: 'ellipse', x: head.x - direction * 0.16, y: head.y, rx: 0.03, ry: 0.03, fill: mix(INK.spore, 0xffffff, 0.35), alpha: 1 });
+  paints.push({ kind: 'ellipse', x: head.x - direction * 0.16, y: head.y, rx: 0.03, ry: 0.03, fill: mix(light, 0xffffff, 0.35), alpha: 1 });
   return paints;
 }
 

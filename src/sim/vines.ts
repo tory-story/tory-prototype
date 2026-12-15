@@ -2,7 +2,7 @@ import { FIXED_DT } from '../config/defaults';
 import type { RockConfig, SnareConfig, VineConfig } from '../config/opponents';
 import type { TrapData } from '../rooms/rooms';
 import { Trap } from './hazards';
-import type { Box } from './opponent';
+import type { Box, Weakness } from './opponent';
 
 /**
  * 보스의 공격이 남기는 것(PLAN 2.1의 보스전, 10절 묶음 하와 더). 1페이즈의 날아가는 덩굴과 보스가 깐 덩굴 덫, 2페이즈의 떨어지는 바위 조각이다.
@@ -22,6 +22,8 @@ export class Vine {
   readonly range: number | null;
   /** 쏜 뒤 간 거리(m) */
   traveled = 0;
+  /** 쏠 때 보스의 약점. 그 패턴의 색으로 그린다(view/hazardView.ts). 짝이 없는 패턴과 길의 장치는 null이다 */
+  weakness: Weakness | null = null;
   /** 꼬리에 맞아 끊어졌거나 토리에 닿아 사라졌는지 */
   gone = false;
 

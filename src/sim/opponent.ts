@@ -214,7 +214,7 @@ export class Opponent {
   /** 맞는 무기에 무너져 굳어 있는 동안 그 약점. 그리기 쪽이 타 버린 가시덤불과 시든 꽃망울을 그린다 */
   brokenBy: Weakness | null = null;
   /** 2페이즈에서 줄을 끊은 것이 표창이었는지. 떨어져 깎이는 상한과 굳는 시간이 달라진다 */
-  private starCut = false;
+  starCut = false;
   /** 이번에 떨어져 굳는 시간(초) */
   private groundFor = 0;
   /** 2페이즈에 들어섰는지. 한 번 들어서면 돌아가지 않는다. */
@@ -361,11 +361,6 @@ export class Opponent {
   /** 가시덤불 갑옷을 두르고 버티는 동안. 닿은 토리가 찔린다(sim/duel.ts) */
   get thorny(): boolean {
     return this.weakness === 'fire' && this.phase === 'attack';
-  }
-
-  /** 꽃망울 줄기가 피어 체력을 채우는 동안 */
-  get blooming(): boolean {
-    return this.weakness === 'fang' && (this.phase === 'windup' || this.phase === 'attack');
   }
 
   /** 가시덤불 갑옷이 찌르는 네모. 몸 둘레로 thornReach만큼 뻗는다 */
@@ -523,8 +518,6 @@ export class Opponent {
       return;
     }
     if (this.poisoned > 0 && this.takePoison(toward)) return;
-    // 꽃망울 줄기가 피어 있는 동안 체력을 채운다(무기 상성, 독니로 시들게 하면 끊긴다)
-    if (this.blooming) this.health = Math.min(this.maxHealth, this.health + this.config.bossMatch.bloomHeal * FIXED_DT);
     const away = -toward;
     const crowded = order === 'fight' && body.keepAwayGap > 0 && gap < body.keepAwayGap;
     this.cornered = crowded && this.wallAt(away, CORNER_PROBE);

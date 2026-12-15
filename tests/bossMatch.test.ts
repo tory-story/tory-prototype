@@ -69,14 +69,9 @@ describe('보스전의 무기 상성', () => {
     expect(health - run.duel.toriHealth).toBeGreaterThanOrEqual(bossMatch.thornDamage - 1e-6);
   });
 
-  it('꽃망울 줄기가 피어 있는 동안 체력을 채우고, 독니에 물리면 시들어 연사가 끊긴다', () => {
+  it('덩굴 연사는 독니에 물리면 끊기고 굳는다. 다른 무기는 거의 들지 않는다', () => {
     const run = only('bossVolley');
     expect(run.foe.weakness).toBe('fang');
-    run.foe.hurt(30, 0, run.center.x, bare);
-    const hurt = run.foe.health;
-    run.seconds(0.5);
-    expect(run.foe.blooming).toBe(true);
-    expect(run.foe.health).toBeGreaterThan(hurt + bossMatch.bloomHeal * 0.4);
     // 맨꼬리는 거의 들지 않는다
     let health = run.foe.health;
     run.foe.hurt(10, 0, run.center.x, bare);
@@ -84,7 +79,7 @@ describe('보스전의 무기 상성', () => {
     health = run.foe.health;
     run.foe.hurt(1, 0, run.center.x, fang);
     expect(run.foe.phase).toBe('stunned');
-    expect(run.foe.blooming).toBe(false);
+    expect(run.foe.weakness).toBeNull();
     expect(health - run.foe.health).toBeGreaterThan(run.foe.maxHealth * bossMatch.breakDamage + 0.9);
     // 굳은 동안은 쏘지 않는다
     const shots = run.events.filter((event) => event === 'vine-shot').length;

@@ -531,7 +531,9 @@ export class Duel {
     const fired = this.opponent.takeFired();
     if (fired?.kind === 'shot') {
       const { x, y, direction } = this.muzzle;
-      this.vines.push(new Vine(x, y, direction));
+      const vine = new Vine(x, y, direction);
+      vine.weakness = this.opponent.weakness;
+      this.vines.push(vine);
       this.emit('vine-shot');
     } else if (fired?.kind === 'trap') {
       this.snareCount += 1;

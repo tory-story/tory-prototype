@@ -339,8 +339,6 @@ export interface MatchConfig {
    * 2페이즈의 떨어지기(boss2.fallDamage)와 같다. 독니는 굳은 보스에게 넣는 피해가 커서 상한 없이는 한 번에 1페이즈를 끝냈다(2026-12-15 측정)
    */
   breakCap: number;
-  /** 꽃망울 줄기가 피어 있는 동안(예고와 공격) 1초에 채우는 체력 */
-  bloomHeal: number;
   /** 가시덤불 갑옷에 닿으면 토리가 받는 피해 */
   thornDamage: number;
   /** 가시덤불 갑옷이 몸 둘레로 뻗은 거리(m). 이 안에 토리의 몸통이나 머리가 들어오면 찔린다 */
@@ -606,8 +604,8 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
   // 덩굴 연사(2026-12-15). 낮게, 높게, 낮게 세 발을 쏜다. 발마다 예고의 점선이 그 높이에 뜬다. 낮은 덩굴은 뛰어넘거나 끊고,
   // 높은 덩굴은 땅에 붙어 머리 위로 지나보낸다. 셋을 다 대시로 지나가기에는 대시의 쉬는 틈이 모자라, 높이를 읽어야 한다.
   // 덩굴 쏘기와 덫 깔기만 번갈아 쓰던 1페이즈가 단조롭다는 지적을 받고 더했다. 값은 모두 자리값이다.
-  // 무기 상성(bossMatch)이 켜져 있으면 예고 동안 분홍 꽃망울 줄기가 피어 세 발을 쏘며 1초에 bossMatch.bloomHeal씩 체력을 채운다.
-  // 독니로 물면 시들어 연사가 끊기고 굳는다. 다른 무기는 피해가 bossMatch.guard배다.
+  // 무기 상성(bossMatch)이 켜져 있으면 예고부터 빈틈까지 몸 둘레와 덩굴이 독니의 분홍으로 빛난다(view/weaponArt.ts의 matchColor).
+  // 독니로 물면 연사가 끊기고 굳는다. 다른 무기는 피해가 bossMatch.guard배다.
   bossVolley: {
     minRange: 0,
     maxRange: 20,
@@ -702,7 +700,6 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     breakSeconds: 2.5,
     breakDamage: 0.05,
     breakCap: 0.15,
-    bloomHeal: 1.5,
     thornDamage: 30,
     thornReach: 0.35,
     starFallDamage: 0.3,
@@ -902,7 +899,6 @@ const MATCH_META: Record<keyof MatchConfig, ParamMeta> = {
   breakSeconds: { label: '맞는 무기에 무너져 굳는 시간 (초)', min: 0.5, max: 6, step: 0.1 },
   breakDamage: { label: '무너질 때 깎이는 체력 비율', min: 0, max: 0.5, step: 0.01 },
   breakCap: { label: '한 번 무너져 깎이는 체력 상한', min: 0, max: 0.5, step: 0.01 },
-  bloomHeal: { label: '꽃망울이 1초에 채우는 체력', min: 0, max: 20, step: 0.5 },
   thornDamage: { label: '가시덤불에 찔린 피해', min: 0, max: 100, step: 1 },
   thornReach: { label: '가시덤불이 뻗은 거리 (m)', min: 0, max: 1.5, step: 0.05 },
   starFallDamage: { label: '표창으로 끊어 떨어질 때 체력 상한', min: 0, max: 1, step: 0.05 },
