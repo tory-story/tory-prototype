@@ -92,8 +92,19 @@ export const VINE_MOVE_SECONDS = 0.12;
  */
 export const ROCK_ART: ArtPiece = { key: 'traps/ledge-rock.png', width: 445, height: 160, hold: { x: 445, y: 160 } };
 
+/**
+ * 바위(ROCK_ART) 바로 왼쪽에 붙여 놓는 낮은 바위 무더기와 풀(연출 담당, 2026-12-16). 밟을 수 없는 그림이고, 키가 0.6m다.
+ * hold는 오른쪽 아래 끝이고, 바위 그림의 왼쪽 끝에서 ROCK_SIDE_OVERLAP(m)만큼 바위 뒤로 들어가 겹친다
+ */
+export const ROCK_SIDE_ART: ArtPiece = { key: 'traps/ledge-rock-side.png', width: 377, height: 120, hold: { x: 377, y: 120 } };
+export const ROCK_SIDE_OVERLAP = 0.5;
+/** 두 바위 그림을 땅에 묻는 깊이(m). 아래 끝의 그림자가 땅에 떠 보이지 않게 한다 */
+export const ROCK_SINK = 0.03;
+/** 두 바위 그림에 곱하는 색. 배경의 안개 낀 어두운 초록에 섞이게 조금 어둡고 푸르게 누른다(2026-12-16) */
+export const ROCK_TINT = 0x8a9484;
+
 /** 게임에서 쓰는 그림 전부 */
-export const ART_PIECES: readonly ArtPiece[] = [...Object.values(WEAPON_ART), ...FLAME_ART, ...BUSH_ART, ...VINE_MOVE, ROCK_ART];
+export const ART_PIECES: readonly ArtPiece[] = [...Object.values(WEAPON_ART), ...FLAME_ART, ...BUSH_ART, ...VINE_MOVE, ROCK_ART, ROCK_SIDE_ART];
 
 /** 그림의 파일 주소. 없으면 null이다. */
 export function artUrl(piece: ArtPiece): string | null {

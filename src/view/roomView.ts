@@ -12,7 +12,7 @@ import { drawBackdrops, hasBackdrops, shadeColor, SILHOUETTE } from './backdrops
 import { NaruTalkView, drawsNaruTalk } from './naruTalk';
 import { ParallaxView } from './parallax';
 import { PropSurface } from './propSurface';
-import { ART_PX_PER_M, ROCK_ART } from './weaponArt';
+import { ART_PX_PER_M, ROCK_ART, ROCK_SIDE_ART, ROCK_SIDE_OVERLAP, ROCK_SINK, ROCK_TINT } from './weaponArt';
 
 /** 도형 색(자리값) */
 const SURFACE_COLORS: Record<Surface, number> = { normal: 0x3b4652, slippery: 0x6f9fb8 };
@@ -198,13 +198,23 @@ export class RoomView {
       if (look !== 'rock' || !scene.textures.exists(ROCK_ART.key)) return [];
       const right = Math.max(...points.map(({ x }) => x));
       const bottom = Math.max(...points.map(({ y }) => y));
-      return [
-        scene.add
-          .image(toPx(right), toPx(bottom), ROCK_ART.key)
-          .setOrigin(ROCK_ART.hold.x / ROCK_ART.width, ROCK_ART.hold.y / ROCK_ART.height)
-          .setScale(toPx(1) / ART_PX_PER_M)
-          .setDepth(DEPTH.grate),
-      ];
+      const scale = toPx(1) / ART_PX_PER_M;
+      const rock = scene.add
+        .image(toPx(right), toPx(bottom + ROCK_SINK), ROCK_ART.key)
+        .setOrigin(ROCK_ART.hold.x / ROCK_ART.width, ROCK_ART.hold.y / ROCK_ART.height)
+        .setScale(scale)
+        .setTint(ROCK_TINT)
+        .setDepth(DEPTH.grate);
+      if (!scene.textures.exists(ROCK_SIDE_ART.key)) return [rock];
+      // 바위 왼쪽의 낮은 무더기(2026-12-16 연출 담당). 바위 뒤로 조금 들어가 겹치게 바위보다 한 칸 뒤에 그린다
+      const sideRight = right - ROCK_ART.width / ART_PX_PER_M + ROCK_SIDE_OVERLAP;
+      const side = scene.add
+        .image(toPx(sideRight), toPx(bottom + ROCK_SINK), ROCK_SIDE_ART.key)
+        .setOrigin(ROCK_SIDE_ART.hold.x / ROCK_SIDE_ART.width, ROCK_SIDE_ART.hold.y / ROCK_SIDE_ART.height)
+        .setScale(scale)
+        .setTint(ROCK_TINT)
+        .setDepth(DEPTH.grate - 0.1);
+      return [side, rock];
     });
   }
 
