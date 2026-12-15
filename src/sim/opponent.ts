@@ -1084,6 +1084,9 @@ export class Opponent {
    */
   private startRoar(): void {
     if (this.arc) return;
+    // 예고만 하다 포효에 끊긴 공격은 토리가 겪지 않았으니 이은 횟수에서 뺀다. 남겨 두었더니 보이지 않은 뒤로 뛰기가 사이에 낀 것으로 세어져
+    // 포효 앞뒤로 세 번 베기를 세 번 이었다(known-issues 132번)
+    if (this.phase === 'windup' && this.strike === 0) this.history = this.history.slice(0, -1);
     this.enraged = true;
     this.shove = null;
     this.enter('roar');
