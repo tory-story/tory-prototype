@@ -54,6 +54,12 @@ export const INTRO_MONOLOGUE = '이 기억은 뭐지? 어디선가 겪은 적 �
 /** 애벌레가 처음 붙었을 때 화면 아래에 뜨는 토리의 속말(2026-12-16 연출 담당이 준 글 그대로, view/caterpillarView.ts) */
 export const CATERPILLAR_LINE = '애벌레다..! 빠르게 움직이면 떨어질 지도 몰라.';
 
+/**
+ * 첫 회귀 뒤 눈을 뜨기 전 검은 화면 가운데에 차례로 뜨는 글(2026-12-16 연출 담당이 준 글 그대로, ui/rewindCaption.ts).
+ * 둘째 줄이 남은 기회를 2번으로 말하므로 꼬리 불빛이 둘 남았을 때만 띄운다
+ */
+export const REWIND_LINES = ['대가를 치뤘어. 대신 너에게 시간을 돌리는 힘을 줄게.', '기회는 2번 남았어.'] as const;
+
 export const INTRO_FOLLOW_LINES = ['꼬리가 뻐근하네.. 오늘따라 기분도 이상해', '나루다!', '나루와 여길 함께 왔었지.'] as const;
 
 /**

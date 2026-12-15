@@ -559,6 +559,9 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     zoom: number;
     tipBehind: number;
     tipFallShare: number;
+    tickVolume: number;
+    tickFadeSeconds: number;
+    captions: boolean;
   };
   /** 패럴랙스 배경의 먼 층(config/parallax.ts, view/parallax.ts). far1이 가장 멀다. X는 가로, Y는 세로로 카메라를 따라가는 비율이다. */
   parallax: {
@@ -1432,6 +1435,11 @@ export const DEFAULTS: GameConfig = {
     zoom: 2.4, // 꼬리 끝을 당겨 비추는 배율
     tipBehind: 0.6, // 잘린 꼬리 끝이 토리 꼬리 끝에서 뒤로 떨어져 놓인 거리(m)
     tipFallShare: 0.35, // 섬광이 걷히는 시간 가운데 꼬리 끝이 떨어져 바닥에 눕기까지의 몫(0~1)
+    // 연출 내내 나는 회중시계의 째깍 소리 크기와, 연출이 끝나 꼬리 불빛이 꺼지는 것을 보여 줄 때 잦아드는 시간(초)
+    tickVolume: 0.4,
+    tickFadeSeconds: 1.2,
+    // 회귀한 뒤 눈을 뜨기 전 검은 화면 가운데에 연출 담당의 글을 띄운다(config/dialogue.ts의 REWIND_LINES, 첫 회귀에만)
+    captions: true,
   },
   // 패럴랙스 배경(2026-12-15 연출 담당). 먼 층이 카메라를 따라가는 비율이다. 1이면 땅과 똑같이 움직이고 0이면 화면에 붙어 움직이지 않는다.
   // 2D 횡스크롤에서 흔히 쓰는 값(하늘 0~0.2, 먼 건물 0.3~0.5, 가까운 건물 0.6~0.8)에서 고른 자리값이다. 세로는 가로보다 약하게 둔다.
@@ -2062,6 +2070,9 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'rewindScene.zoom': { label: '꼬리 끝 당겨 비추기 (배)', min: 1, max: 5, step: 0.1 },
   'rewindScene.tipBehind': { label: '잘린 꼬리 끝이 떨어진 거리 (m)', min: 0, max: 2, step: 0.05 },
   'rewindScene.tipFallShare': { label: '꼬리 끝이 떨어지는 몫 (0~1)', min: 0.05, max: 1, step: 0.05 },
+  'rewindScene.tickVolume': { label: '째깍 소리 크기', min: 0, max: 1, step: 0.05 },
+  'rewindScene.tickFadeSeconds': { label: '째깍 소리 잦아드는 시간 (초)', min: 0.1, max: 5, step: 0.1 },
+  'rewindScene.captions': { label: '회귀 뒤 검은 화면의 글' },
   'parallax.enabled': { label: '먼 배경 층 보이기' },
   'parallax.far1X': { label: '가장 먼 층 가로 따라감', min: 0, max: 1, step: 0.05 },
   'parallax.far1Y': { label: '가장 먼 층 세로 따라감', min: 0, max: 1, step: 0.05 },

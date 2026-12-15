@@ -55,6 +55,8 @@ import { WakeView } from '../view/wakeView';
 import { IntroWake, IntroZoom, introBounds } from '../view/introView';
 import { resetNaruActs } from '../view/naruTalk';
 import { IntroCaption } from '../ui/introCaption';
+import { REWIND_LINES } from '../config/dialogue';
+import { RewindCaption } from '../ui/rewindCaption';
 import { RewindScene } from '../ui/rewindScene';
 import { TAIL_TIP_KEY, TAIL_TIP_WIDTH } from '../view/tailTip';
 import { ArenaRevealView } from '../view/arenaRevealView';
@@ -105,6 +107,9 @@ export class RoomScene extends Phaser.Scene {
   private introWake: IntroWake | null = null;
   /** 꼬리를 자른 뒤의 회귀 연출(ui/rewindScene.ts)과 바닥에 남은 꼬리 끝 그림. 연출이 끝나도 꼬리 끝은 회귀할 때까지 남는다 */
   private rewindScene: RewindScene | null = null;
+  /** 회귀한 뒤 눈을 뜨기 전 검은 화면의 글(ui/rewindCaption.ts)과, 지난 프레임에 회귀 연출 중이었는지 */
+  private rewindCaption: RewindCaption | null = null;
+  private wasRewinding = false;
   private tailTip: Phaser.GameObjects.Image | null = null;
   /** 잘린 꼬리 끝이 토리의 꼬리 끝(from, px)에서 떨어져 바닥(to, px)에 눕는 길. spin은 떨어지며 도는 각(라디안)이다 */
   private tailTipFall: { from: { x: number; y: number }; to: { x: number; y: number }; spin: number } | null = null;
@@ -292,9 +297,23 @@ export class RoomScene extends Phaser.Scene {
     // 회귀 연출이 도는 동안에는 시뮬레이션이 기다린다(ui/rewindScene.ts)
     if (this.rewindScene) {
       this.rewindScene.update(deltaMs / 1000, this.session.config);
-      if (this.rewindScene.current === 'done') this.rewindScene = null;
+      if (this.rewindScene.current === 'done') {
+        // 연출이 끝나 꼬리 불빛이 꺼지는 것을 보여 주는 동안 째깍 소리가 잦아든다
+        this.rewindScene.fadeTick(this.session.config.rewindScene.tickFadeSeconds);
+        this.rewindScene = null;
+      }
     }
-    if (!this.paused && !ended && !this.rewindScene) this.sim.advance(deltaMs / 1000, this.reader.state);
+    // 회귀를 마치고 눈을 뜨기 전, 검은 화면 가운데에 글을 띄운다(첫 회귀, 꼬리 불빛이 둘 남았을 때)
+    const rewinding = this.sim.rewinding;
+    if (this.wasRewinding && !rewinding && this.sim.waking && this.session.config.rewindScene.captions && this.sim.state.lights === 2 && !this.rewindCaption) {
+      this.rewindCaption = new RewindCaption(REWIND_LINES);
+    }
+    this.wasRewinding = rewinding;
+    if (this.rewindCaption) {
+      this.rewindCaption.update(deltaMs / 1000);
+      if (this.rewindCaption.finished) this.rewindCaption = null;
+    }
+    if (!this.paused && !ended && !this.rewindScene && !this.rewindCaption) this.sim.advance(deltaMs / 1000, this.reader.state);
     // 회귀하면 바닥에 남은 꼬리 끝을 치운다
     if (this.tailTip && !this.rewindScene && !this.sim.rewinding) {
       this.tailTip.destroy();
@@ -836,8 +855,11 @@ export class RoomScene extends Phaser.Scene {
     this.introCaption = null;
     this.introWake?.reset();
     this.introWake = null;
+    this.rewindScene?.fadeTick(0.05);
     this.rewindScene?.finish();
     this.rewindScene = null;
+    this.rewindCaption?.finish();
+    this.rewindCaption = null;
     this.tailTip?.destroy();
     this.tailTip = null;
     this.tailTipFall = null;

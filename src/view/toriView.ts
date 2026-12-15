@@ -111,8 +111,9 @@ export class ToriView {
 
     const { links } = tori.tail;
     const pointed = isPointed(config, links);
-    // 프레임에서 끊어 그릴 구간 수. 2026-12-14부터 꼬리는 잘려 짧아지지 않아(PLAN 6.2) 늘 0이다. 끊어 그리는 코드는 그림을 다시 받을 때를 위해 남긴다
-    const cuts = Math.max(0, config.tail.sections - links[links.length - 1].section);
+    // 프레임에서 끊어 그릴 구간 수. 2026-12-14부터 시뮬레이션의 꼬리는 잘려 짧아지지 않는다(PLAN 6.2). 2026-12-16 연출 담당의 말대로 그림만은
+    // 꺼진 꼬리 불빛 수만큼 끊어 그려, 자를 때마다 꼬리가 짧아 보인다. 꼬리가 닿는 범위는 그대로다
+    const cuts = Math.max(0, config.tail.sections - links[links.length - 1].section, config.tail.sections - this.sim.state.lights);
     // 자른 뒤 화면이 깜깜해질 때까지는 꺼진 불빛도 켜 보인다(10절 3단계)
     const lit = this.sim.shownLights;
     /** 프레임으로 그린 장의 가시 셋. 코드로 그리면 null이다 */
