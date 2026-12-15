@@ -24,7 +24,7 @@ const DEPTH = { frame: -9.5, cab: -9 };
 /** 그림을 불러오기 목록에 넣는다. 게임을 열 때 한 번 부른다(scenes/BootScene.ts) */
 export function queueLiftArt(scene: Phaser.Scene): void {
   for (const [name, key] of Object.entries(KEYS)) {
-    const url = FILES[`../assets/lift/${name}.png`];
+    const url = FILES[`../assets/lift/lift-${name}.png`];
     if (url && !scene.textures.exists(key)) scene.load.image(key, url);
   }
 }
