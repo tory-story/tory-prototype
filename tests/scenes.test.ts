@@ -9,7 +9,7 @@ import { standDistance } from '../src/rooms/mapSheet';
 import { ROOMS, roomByNumber } from '../src/rooms/rooms';
 import type { Point, SceneData } from '../src/rooms/rooms';
 import { arrivalState, findScene, inSaveArea, savedArrival, sceneAt } from '../src/rooms/scenes';
-import { LEARNED, PLAYED } from '../src/state/memory';
+import { LEARNED } from '../src/state/memory';
 import { createInputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
 import { parseCheckpoint, serializeCheckpoint, takeCheckpoint } from '../src/state/checkpoints';
@@ -53,9 +53,9 @@ describe('장면 목록(방 5)', () => {
     expect(roomByNumber(4).scenes).toBeUndefined();
   });
 
-  it('대화하는 인물은 #1, #2, #4, #10에 한 명씩 있고, 역할이 정리의 차례와 같다', () => {
+  it('대화하는 인물은 #2, #4, #10에 한 명씩 있고, 역할이 정리의 차례와 같다', () => {
     const where = GI_SECTION.talkers.map(({ x, y, role }) => [sceneAt(GI_SECTION, { x, y: y - 0.5 })?.number, role]);
-    expect(where).toEqual([[1, 'friend'], [2, 'boss'], [4, 'boss'], [10, 'host']]);
+    expect(where).toEqual([[2, 'boss'], [4, 'boss'], [10, 'host']]);
     // 인물의 식별자는 방마다 겹치지 않는다(talkedTo에 적는 이름이다)
     for (const room of ROOMS) expect(new Set(room.talkers.map(({ id }) => id)).size).toBe(room.talkers.length);
   });
@@ -63,8 +63,7 @@ describe('장면 목록(방 5)', () => {
   it('걸어서 장면에 왔을 때의 상태: 지난 저장 지점, 앞 장면에서 연 문, 회귀 횟수', () => {
     const empty = { weapon: null, weaponsHeld: [], guardsDown: [], wallsOpened: [] };
     // 앞 장면에서 알려 주는 조작은 배운 것으로 적는다(#1의 꼬리 공격, #2의 대시 점프, sim/hints.ts)
-    // #1의 친구 인물과 놀며 꼬리 공격을 배웠고, 친구는 #2 쪽으로 떠났다(sim/friendPlay.ts)
-    const attack = { [LEARNED.attack]: true, [PLAYED.friendLeft]: true };
+    const attack = { [LEARNED.attack]: true };
     const both = { ...attack, [LEARNED.dashJump]: true };
     expect(arrivalState(GI_SECTION, 1, FULL)).toEqual({ room: 5, checkpoints: [], talkedTo: [], duelsWon: [], keys: [], ...empty, rewinds: 0, lights: FULL, memory: {} });
     // #1부터 #3까지는 몬스터가 없다(2026-12-15). 적은 #4에서 처음 나온다
@@ -128,9 +127,9 @@ describe('대사 데이터', () => {
     expect(new Set(placeholders.map(({ text }) => text)).size).toBe(placeholders.length);
     // 2026-12-06의 정리에서 옮긴 인물의 줄은 넷이고, 묶음 하에서 보스전 앞뒤의 보스 대사 둘을, 묶음 더에서 2페이즈로 넘어갈 때의 대사 하나를 더했다.
     // 2026-12-15에 오프닝에 맞춰 #2의 두 줄을 기획 담당의 새 글 한 줄로 바꾸고, #4의 힌트와 #8 첫 전투 상대의 줄을 더했다(속마음 둘은 줄의 aside다).
-    // 정리에 글이 없거나 끊긴 자리는 #1 하나다(#3의 가족 인물은 2026-12-10에 팀이 빼기로 했다). 2026-12-15 팀 회의에서 #10의 경기 진행자가
+    // 정리에 글이 없거나 끊긴 자리의 인물은 팀이 뺐다(#3의 가족 인물은 2026-12-10, #1의 친구 인물은 2026-12-15). 2026-12-15 팀 회의에서 #10의 경기 진행자가
     // 무기 둘을 쓸 수 있다고 말하기로 해서 그 줄을 자리표시로 더했다. 글이 오면 이 수와 함께 고친다.
-    expect([all.length - placeholders.length, placeholders.length]).toEqual([8, 3]);
+    expect([all.length - placeholders.length, placeholders.length]).toEqual([8, 2]);
   });
 
   it('화면에는 em dash가 든 글을 띄우지 않는다', () => {

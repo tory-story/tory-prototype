@@ -4,7 +4,7 @@ import type { PicturePlace, PropPicture } from '../art/propPictures';
 import { toPx } from '../physics/world';
 
 /**
- * 그림 파일로 그리는 길의 물건(art/propPictures.ts)을 불러오고 놓는다. 허수아비는 view/playView.ts가, 줄기 벽과 밧줄 발은
+ * 그림 파일로 그리는 길의 물건(art/propPictures.ts)을 불러오고 놓는다. 허수아비는 view/scarecrowView.ts가, 줄기 벽과 밧줄 발은
  * view/breakableView.ts가 쓴다.
  */
 

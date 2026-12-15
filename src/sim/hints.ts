@@ -8,6 +8,7 @@ import type { Tori } from '../tori/body';
 import type { Crate } from './breakables';
 import type { Hazards } from './hazards';
 import type { InputState } from './inputState';
+import type { Scarecrow } from './scarecrow';
 import type { Talker } from './talker';
 import type { GroundWeapon } from './weapons';
 
@@ -17,8 +18,8 @@ import type { GroundWeapon } from './weapons';
  *
  * 정리(기획 담당의 장면별 정리)가 적은 것은 둘이다.
  * - #1: 친구 인물이 대화와 간단한 인터랙션으로 꼬리 공격을 안내하고, 오른쪽 끝의 나무상자에 한 번 해 본다.
- *   2026-12-15부터는 친구가 먼저 해 보이고 토리가 따라 하는 놀이로 알려 주고, 키 그림은 한동안 따라 하지 않을 때만 띄운다.
- *   그 키 그림은 sim/friendPlay.ts가 정한다.
+ *   팀이 2026-12-15에 친구 인물을 빼기로 해서, 나무상자나 허수아비에 다가가면 그 위에 공격 키를 띄우는 것으로 알려 준다.
+ *   처음 자리나 돌담 앞에서 한동안(hint.waitSeconds) 나아가지 않으면 걷기와 점프의 키도 토리 위에 띄운다.
  * - #2: 회귀한 뒤 토리가 덫을 기억해 오르막 가운데에서 멈춰 서고, 대시(Shift)와 점프(높은 점프)가 열린다.
  * 2026-12-08까지는 "조작 키 안내는 도움말(F3)에만 둔다"는 예전 규칙을 앞세워 둘 다 화면에 없었다(known-issues 95번).
  *
@@ -69,6 +70,7 @@ export interface HintContext {
   state: GameState;
   hazards: Hazards;
   crates: readonly Crate[];
+  scarecrows: readonly Scarecrow[];
   /** 지금 말을 걸 수 있는 인물과 주울 수 있는 무기 */
   nearTalker: Talker | null;
   nearWeapon: GroundWeapon | null;
@@ -76,6 +78,11 @@ export interface HintContext {
   /** 바꿔 들 무기가 둘 이상인지(sim/weapons.ts의 swappable). 아직 한 번도 바꾸지 않았으면 토리 위에 바꾸기 키를 띄운다. */
   canSwap: boolean;
 }
+
+/** 처음 자리에서 이만큼(m) 움직이면 걷기를 해낸 것으로 본다 */
+const WALKED = 0.6;
+/** 몸통 중심이 돌담 왼쪽 끝에서 이만큼(m) 안에 서면 돌담 앞에 온 것으로 본다. 코가 닿아 멈추는 자리는 0.7m 앞이다(known-issues 140번) */
+const WALL_NEAR = 1.2;
 
 export class Hints {
   private readonly room: RoomData;
@@ -88,6 +95,11 @@ export class Hints {
   private haltArmed = true;
   /** 지난 스텝의 좌우 입력. 멈춰 선 동안 방향 키를 새로 누르면 멈춤을 푼다. */
   private lastMoveX = 0;
+  /** #1에 처음 선 x와, 거기서 걸어 나갔는지 */
+  private startX: number | null = null;
+  private walked = false;
+  /** 걷기나 점프를 알려 줄 자리에서 나아가지 않고 머문 시간(초) */
+  private waited = 0;
 
   constructor(room: RoomData, config: GameConfig) {
     this.room = room;
@@ -115,6 +127,7 @@ export class Hints {
     this.lastMoveX = input.moveX;
     const { state, tori } = context;
     const { dash } = this.lessons;
+    if (free) this.stepBasics(context);
     this.halt = Math.max(0, this.halt - FIXED_DT);
     const trap = this.dashTrap;
     if (!dash || !trap || state.memory[LEARNED.dashJump]) {
@@ -165,8 +178,52 @@ export class Hints {
     // 무기를 둘 이상 지니면 한 번 바꿔 볼 때까지 토리 위에 바꾸기 키를 띄운다(2026-12-15). 주울 무기 앞에서는 E를 먼저 띄운다
     else if (context.canSwap && !state.memory[LEARNED.swap]) marks.push({ keys: ['swap'], at: { kind: 'tori' } });
 
+    const basics = this.basicsMark(context);
+    if (basics) marks.push(basics);
     if (this.showsDash(context)) marks.push(dashJumpMark(this.config));
     return marks;
+  }
+
+  /** #1에서 꼬리 공격을 해 본 것을 배운 것으로 적고, 걷기나 점프를 알려 줄 자리에 머문 시간을 잰다. */
+  private stepBasics(context: HintContext): void {
+    const { tori, state, crates, scarecrows } = context;
+    const { basics } = this.lessons;
+    if (!basics || state.memory[LEARNED.attack]) return;
+    if (crates.some(({ data, broken }) => broken && basics.crates.includes(data.id)) || scarecrows.some(({ data, hits }) => hits > 0 && data.id === basics.scarecrow)) {
+      state.memory[LEARNED.attack] = true;
+      return;
+    }
+    const { x } = tori.position;
+    this.startX ??= x;
+    if (Math.abs(x - this.startX) > WALKED) this.walked = true;
+    this.waited = this.basicsMove(context) ? this.waited + FIXED_DT : 0;
+  }
+
+  /** 지금 자리에서 알려 줄 걷기나 점프. 돌담 앞이면 점프, 처음 자리에서 아직 걷지 않았으면 걷기다. */
+  private basicsMove({ tori, state }: HintContext): 'move' | 'jump' | null {
+    const { basics } = this.lessons;
+    if (!basics || state.memory[LEARNED.attack] || sceneAt(this.room, tori.position)?.number !== basics.scene) return null;
+    const toWall = basics.wallLeft - tori.position.x;
+    if (toWall > 0 && toWall <= WALL_NEAR) return 'jump';
+    return this.walked || toWall <= 0 ? null : 'move';
+  }
+
+  /** #1의 키 그림. 쳐 볼 것이 가까우면 가장 가까운 것 위에 공격 키를, 아니면 한동안 머문 자리의 걷기나 점프 키를 띄운다. */
+  private basicsMark(context: HintContext): HintMark | null {
+    const { tori, state, crates, scarecrows } = context;
+    const { basics } = this.lessons;
+    const { hint } = this.config;
+    if (!basics || state.memory[LEARNED.attack]) return null;
+    const { x, y } = tori.position;
+    const targets = [
+      ...crates.filter(({ data, broken }) => !broken && basics.crates.includes(data.id)).map(({ data }) => ({ x: data.x, y: data.y, top: data.y - data.size })),
+      ...scarecrows.filter(({ data }) => data.id === basics.scarecrow).map(({ data }) => ({ x: data.x, y: data.y, top: data.y - data.height - 0.05 })),
+    ]
+      .filter((target) => Math.abs(target.x - x) <= hint.range && Math.abs(target.y - y) <= hint.range)
+      .sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
+    if (targets.length > 0) return { keys: ['attack'], at: { kind: 'above', x: targets[0].x, y: targets[0].top } };
+    const move = this.basicsMove(context);
+    return move && this.waited >= hint.waitSeconds ? { keys: [move], at: { kind: 'tori' } } : null;
   }
 
   /**

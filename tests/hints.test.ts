@@ -10,10 +10,10 @@ import { createInputState } from '../src/sim/inputState';
 import type { SimEvent } from '../src/sim/simulation';
 import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
-import { LEARNED, PLAYED } from '../src/state/memory';
+import { LEARNED } from '../src/state/memory';
 
 // 조작 안내(PLAN 2.5, sim/hints.ts). 글 없이 키 그림만, 그 조작을 처음 사용해야 하는 자리에서 띄운다.
-// #2(회귀한 뒤 멈춰 서고 대시와 점프가 열린다)를 본다(known-issues 95번). #1의 친구 인물과의 놀이는 tests/friendPlay.test.ts가 본다.
+// #1(나무상자와 허수아비 앞의 공격 키)과 #2(회귀한 뒤 멈춰 서고 대시와 점프가 열린다)를 본다(known-issues 95번).
 
 beforeAll(async () => {
   await initPhysics();
@@ -24,14 +24,14 @@ const SCENE_2 = GI_SECTION.scenes!.find(({ number }) => number === 2)!;
 const TRAP = GI_SECTION.traps!.find(({ id }) => id === 'scene-2-trap')!;
 const TRAP_LEFT = TRAP.x - TRAP.width / 2;
 const TRAP_RIGHT = TRAP.x + TRAP.width / 2;
-const FRIEND = GI_SECTION.talkers.find(({ id }) => id === 'scene-1-friend')!;
+const { wallLeft } = GI_SECTION.lessons!.basics!;
 /**
  * #1의 턱(돌담)과 몬스터 둘을 뺀 기 구간(묶음 레-2). 안내만 보는 테스트가 턱에 막히거나 몬스터에 맞지 않게 한다.
  * 턱과 몬스터를 겪으며 #1을 지나는 것은 tests/level.test.ts가 본다.
  */
 const PLAIN: RoomData = {
   ...GI_SECTION,
-  terrain: GI_SECTION.terrain.filter(({ look, points }) => !(look === 'stonewall' && points[0].x < FRIEND.x + 2)),
+  terrain: GI_SECTION.terrain.filter(({ look, points }) => !(look === 'stonewall' && points[0].x < wallLeft + 2)),
   guards: GI_SECTION.guards!.filter(({ id }) => !id.startsWith('scene-1-')),
 };
 /** 첫 회귀를 마친 상태. #2의 입구를 지나 저장했고 가시가 둘이다. */
@@ -184,10 +184,71 @@ describe('조작을 알려 주는 자리의 데이터', () => {
 });
 
 describe('#1에서 배운 것', () => {
-  it('배운 것은 회귀해도 남고, 장면을 건너뛰어 와도 앞 장면의 것은 배운 것으로 적히며 친구 인물은 떠나 있다', () => {
+  it('배운 것은 회귀해도 남고, 장면을 건너뛰어 와도 앞 장면의 것은 배운 것으로 적힌다', () => {
     expect(arrivalState(GI_SECTION, 1, FULL)?.memory).toEqual({});
-    expect(arrivalState(GI_SECTION, 2, FULL)?.memory).toEqual({ [LEARNED.attack]: true, [PLAYED.friendLeft]: true });
-    expect(arrivalState(GI_SECTION, 3, FULL)?.memory).toEqual({ [LEARNED.attack]: true, [PLAYED.friendLeft]: true, [LEARNED.dashJump]: true });
+    expect(arrivalState(GI_SECTION, 2, FULL)?.memory).toEqual({ [LEARNED.attack]: true });
+    expect(arrivalState(GI_SECTION, 3, FULL)?.memory).toEqual({ [LEARNED.attack]: true, [LEARNED.dashJump]: true });
+  });
+});
+
+describe('#1의 걷기, 점프, 꼬리 공격 안내', () => {
+  const [first, second] = GI_SECTION.crates!;
+  const scarecrow = GI_SECTION.scarecrows![0];
+  const attackOver = (target: Point, height: number): HintMark => ({ keys: ['attack'], at: { kind: 'above', x: target.x, y: target.y - height } });
+  /** 돌담까지 있는 방의 처음 자리 */
+  const start = (): Run => new Run(GI_SECTION);
+
+  it('방 5의 lessons가 가리키는 상자와 허수아비가 방에 있고, #1에 말을 걸 인물은 없다', () => {
+    const { basics } = GI_SECTION.lessons!;
+    expect(GI_SECTION.crates!.map(({ id }) => id)).toEqual(basics!.crates);
+    expect(GI_SECTION.scarecrows!.map(({ id }) => id)).toEqual([basics!.scarecrow]);
+    expect(GI_SECTION.talkers.some(({ id }) => id.startsWith('scene-1-'))).toBe(false);
+  });
+
+  it('처음 자리에서는 hint.waitSeconds 동안 걷지 않아야 걷기 키가 뜨고, 걸어 나가면 사라진다', () => {
+    const run = start();
+    run.wait(hint.waitSeconds - 0.5);
+    expect(run.marks).toEqual([]);
+    run.wait(1);
+    expect(run.marks).toEqual([{ keys: ['move'], at: { kind: 'tori' } }]);
+    run.input.moveX = 1;
+    run.wait(0.4);
+    expect(run.marks).toEqual([]);
+  });
+
+  it('돌담에 막혀 머물면 점프 키가 뜬다', () => {
+    const run = start();
+    run.input.moveX = 1;
+    run.wait(1.5);
+    expect(run.x).toBeLessThan(wallLeft);
+    expect(run.marks).toEqual([]);
+    run.wait(hint.waitSeconds);
+    expect(run.marks).toEqual([{ keys: ['jump'], at: { kind: 'tori' } }]);
+  });
+
+  it('나무상자에 다가가면 가까운 상자 위에 공격 키가 뜨고, 깨면 허수아비 앞에서도 더 뜨지 않는다', () => {
+    const run = Run.on({ x: first.x - 0.6, y: first.y });
+    run.wait(0.3);
+    expect(run.marks).toEqual([attackOver(first, first.size)]);
+    run.input.pressed.attack = true;
+    expect(run.until(1, () => run.events.includes('crate-break'))).toBe(true);
+    run.wait(0.1);
+    expect(run.marks).toEqual([]);
+    expect(run.sim.state.memory[LEARNED.attack]).toBe(true);
+    run.sim.enterRoom(PLAIN, { x: scarecrow.x - 0.8, y: scarecrow.y - 0.5 });
+    run.wait(0.3);
+    expect(run.marks).toEqual([]);
+  });
+
+  it('상자를 치지 않고 지나치면 허수아비 위에 공격 키가 뜨고, 치면 사라진다', () => {
+    expect(scarecrow.x - second.x).toBeGreaterThan(1);
+    const run = Run.on({ x: scarecrow.x - 0.8, y: scarecrow.y });
+    run.wait(0.3);
+    expect(run.marks).toEqual([attackOver(scarecrow, scarecrow.height + 0.05)]);
+    run.input.pressed.attack = true;
+    expect(run.until(1, () => run.sim.scarecrows[0].hits > 0)).toBe(true);
+    run.wait(0.1);
+    expect(run.marks).toEqual([]);
   });
 });
 

@@ -311,8 +311,7 @@ const FAR_WEST_RAMP: readonly (readonly [number, number])[] = [
 const DUEL_8 = 'scene-8-duel';
 
 /**
- * #1의 뛰어넘는 턱(PLAN 2.10의 방마다 맡는 장치, 묶음 레-2). 시작 자리에서 1.7m 앞에 놓은 임시 블록이다. 2026-12-15부터 친구 인물이
- * 먼저 뛰어넘고 그 너머에서 돌아서서 부른다(VILLAGE_PLAY). 높이 0.8m(120px)는
+ * #1의 뛰어넘는 턱(PLAN 2.10의 방마다 맡는 장치, 묶음 레-2). 시작 자리에서 1.7m 앞에 놓은 임시 블록이다. 높이 0.8m(120px)는
  * 걸어 오르는 턱(torso.stepHeight)보다 높고 보통 점프(1.33m)보다 0.2m 넘게 낮다. 폭은 1.2m다. 자리값이다.
  * 처음에는 임시 땅의 주황 빗금으로 칠했는데, 오프닝 씬이 들어온 뒤 첫 화면에서 가장 눈에 띄는 임시 무늬라 판돌을 쌓은 돌담으로 그린다
  * (2026-12-15, art/stoneWall.ts). 충돌 상자는 그대로다.
@@ -415,7 +414,7 @@ const DOOR = { width: 0.3, height: 4.2 };
 const DOOR_AHEAD = 180;
 
 /**
- * 대화하는 인물 다섯 자리(PLAN 2.1, 2.8의 둘째 표, 10절 묶음 카). 자리는 기획 담당이 맵 화면 위에 얹은 표시에서 어림한 값이라
+ * 대화하는 인물 세 자리(PLAN 2.1, 2.8의 둘째 표, 10절 묶음 카). 자리는 기획 담당이 맵 화면 위에 얹은 표시에서 어림한 값이라
  * 오차가 1m쯤이고, 모두 자리값이다. 디자인 담당이 맵 그림을 고치면 다시 놓는다. 인물은 그림이 올 때까지 역할마다 색이 다른 도형이다.
  * 말을 걸어도 저장하지 않는다. #4와 #10에서는 말을 걸어야 문이 열린다. 이름과 대사는 config/dialogue.ts에 있다.
  *
@@ -428,18 +427,11 @@ const DOOR_AHEAD = 180;
  * #10의 인물과 문은 12월 5일까지 기록관과 문이 있던 자리 그대로다. 결투장 윗단에 서서, 결투장 바닥으로 내려서는 길을 문으로 막는다.
  * 인물은 결투장 왼쪽 끝에서 450px(3m), 문은 270px(1.8m) 앞이고, 문은 윗단의 오른쪽 끝에서 120px 앞이다.
  */
-/**
- * #1의 친구 인물은 2026-12-15부터 시작 자리(-7700)의 1.6m 앞에 토리를 보고 서 있다가, 토리가 움직이면 돌담을 넘어 앞서 간다(VILLAGE_PLAY).
- * 둘의 코 사이가 0.2m쯤이다. 돌담 앞에서 뛰는 자리(돌담 왼쪽 끝에서 friendPlay.hopRun 0.5m 앞, -7455)보다 왼쪽이어야 돌담을 뛰어넘는다.
- * 그 전에는 돌담 너머(-7030)에 서서 말을 걸면 꼬리 공격의 키 그림을 띄웠다.
- */
-const FRIEND_X = -7465;
 const BOSS_2_X = -4330;
 const BOSS_4_X = 3130;
 const DOOR_4_X = 4110;
 const HOST_X = ARENA_LEFT - 450;
 const TALKERS: readonly TalkerData[] = [
-  { id: 'scene-1-friend', role: 'friend', ...onGround(FRIEND_X, 1813), lines: 'scene-1-friend', door: null },
   { id: 'scene-2-boss', role: 'boss', ...onGround(BOSS_2_X, 1600), lines: 'scene-2-boss', door: null },
   {
     id: 'scene-4-boss',
@@ -478,7 +470,7 @@ function saveBand(left: number, right: number, floor: number): NonNullable<Scene
  * 첫 전투와 보스전에서 자르는 것은 플레이어가 고르므로 세지 않는다.
  */
 const SCENES: readonly SceneData[] = [
-  // 2026-12-15에 친구 인물이 토리 앞에 서며 -7639에서 0.4m 뒤로 물렸다
+  // 2026-12-15에 -7639에서 0.4m 뒤로 물렸다. 돌담까지 걸어 볼 자리가 2.1m 남는다
   { number: 1, pictures: ['gi-village-1'], entry: { ...onGround(-7700, 1813), facing: 1 }, arrivalRewinds: 0 },
   {
     number: 2,
@@ -821,8 +813,8 @@ const VINE_WALLS: readonly VineWallData[] = [
 ];
 
 /**
- * #1의 나무상자 둘(PLAN 2.7, 2.8, 10절 묶음 너). 2026-12-15부터 친구 인물이 돌담을 넘어 돌아선 자리(-7020)의 바로 앞 상자를 꼬리로 깨 보이고,
- * 토리가 그 너머의 상자를 깬다(VILLAGE_PLAY). 꼬리로 한 번 치면 부서지고, 길을 막지 않는다(토리가 지나간다).
+ * #1의 나무상자 둘(PLAN 2.7, 2.8, 10절 묶음 너). 돌담을 넘은 토리가 꼬리 공격을 처음 해 보는 자리다(VILLAGE_BASICS).
+ * 꼬리로 한 번 치면 부서지고, 길을 막지 않는다(토리가 지나간다).
  * 부서진 것은 저장하지 않아서, 회귀하거나 #2의 입구로 돌아가 방을 다시 만들면 제자리에 있다. 자리와 크기는 자리값이다.
  */
 const CRATES: readonly CrateData[] = [
@@ -831,34 +823,24 @@ const CRATES: readonly CrateData[] = [
 ];
 
 /**
- * #1의 허수아비(2026-12-15). 토리의 상자(-6640)에서 2.6m 오른쪽이다. 친구 인물이 왼쪽에서 두 번 쳐 보이고 물러난다.
+ * #1의 허수아비(2026-12-15). 둘째 나무상자(-6640)에서 2.6m 오른쪽이다.
  * 키 1.1m(165px)와 폭 0.5m는 연출 팀원에게 부탁한 그림의 크기다. 자리값이다.
  */
 const SCARECROWS: readonly ScarecrowData[] = [{ id: 'scene-1-scarecrow', ...onGround(-6250, VILLAGE_FLOOR), height: 1.1, width: 0.5 }];
 
 /**
- * 조작을 알려 주는 자리(PLAN 2.5, sim/hints.ts, sim/friendPlay.ts). #1에서는 친구 인물과 놀며 걷기, 점프, 꼬리 공격을 익힌다(2026-12-15).
- * 친구는 돌담(VILLAGE_LEDGE)을 넘어 1.2m 너머(-7020)에서 돌아서서 부르고, 바로 앞의 상자를 깨 보인 뒤 토리의 상자에서 1.4m 너머(-6430)에서 본다.
- * 상자 위에 뜨는 J 키 그림이 친구 옆에 붙어 보이지 않게 떨어뜨렸다(2026-12-15 개발 담당 "첫 npc에는 왜 j 키 안내가 뜨는 거야?").
- * 허수아비의 0.87m 왼쪽(-6380)에서 쳐 보이고 1.2m 물러나(-6560) 본다. 토리가 허수아비를 해내면 반긴 뒤 떠나고, 허수아비의 3m
- * 오른쪽(-5800)을 토리가 넘으면 허수아비를 해내지 않았어도 떠나며, #2 그림 안(-4500)까지 달려 나가며 사라진다. #2의 인물(-4330)보다 왼쪽이다. 자리는 모두 자리값이다.
+ * 조작을 알려 주는 자리(PLAN 2.5, sim/hints.ts). #1에서는 나무상자 둘이나 허수아비에 다가가면 그 위에 J 키 그림이 뜨고,
+ * 한 번 쳐 보면 더 뜨지 않는다. 처음 자리나 돌담 앞에서 한동안 머물면 걷기와 점프의 키 그림이 토리 위에 뜬다.
  * #2에서는 덫 앞에서 토리가 잠깐 멈춰 서고 머리 위에 대시와 점프의 키 그림이 뜬다(대시는 처음부터 열려 있다, PLAN 8.2). 덫을 넘어 땅에 서면 더 띄우지 않는다.
  */
-const VILLAGE_PLAY = {
-  friend: 'scene-1-friend',
-  wall: { left: m(VILLAGE_LEDGE.left), right: m(VILLAGE_LEDGE.right), top: m(VILLAGE_FLOOR - VILLAGE_LEDGE.height) },
-  callX: m(-7020),
-  demoCrate: 'scene-1-crate-1',
-  toriCrate: 'scene-1-crate-2',
-  crateWatchX: m(-6430),
+const VILLAGE_BASICS: LessonsData['basics'] = {
+  scene: 1,
+  wallLeft: m(VILLAGE_LEDGE.left),
+  crates: ['scene-1-crate-1', 'scene-1-crate-2'],
   scarecrow: 'scene-1-scarecrow',
-  scarecrowDemoX: m(-6380),
-  scarecrowWatchX: m(-6560),
-  passX: m(-5800),
-  exitX: m(-4500),
 };
 const LESSONS: LessonsData = {
-  play: VILLAGE_PLAY,
+  basics: VILLAGE_BASICS,
   dash: { trap: 'scene-2-trap', boulder: 'scene-2-boulder', scene: 2, doneX: m(-1830) },
 };
 

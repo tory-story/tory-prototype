@@ -163,19 +163,6 @@ export class Breakables {
     return this.broken.splice(0);
   }
 
-  /**
-   * 꼬리가 아닌 것이 나무상자를 깬다. #1의 친구 인물이 쳐 보일 때다(sim/friendPlay.ts). 토리가 깬 것처럼 부서지고 영혼 빛도 나온다.
-   * 깼으면 true다.
-   */
-  breakCrate(id: string): boolean {
-    const crate = this.crates.find(({ data }) => data.id === id);
-    if (!crate || crate.broken) return false;
-    crate.broken = true;
-    this.broken.push({ x: crate.data.x, y: crate.data.y - crate.data.size / 2 });
-    this.emit('crate-break');
-    return true;
-  }
-
   /** 스텝마다 부른다 */
   tick(): void {
     for (const wall of this.walls) wall.tick();

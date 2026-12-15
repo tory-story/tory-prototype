@@ -584,10 +584,10 @@ describe('기 구간(방 5)', () => {
     }
   });
 
-  it('대화하는 인물 넷과 문 둘이 땅 위 0.1m 안에 있고, 결투장 앞의 문은 윗단의 끝보다 왼쪽이다', () => {
+  it('대화하는 인물 셋과 문 둘이 땅 위 0.1m 안에 있고, 결투장 앞의 문은 윗단의 끝보다 왼쪽이다', () => {
     // (x, y)에서 땅까지의 높이. 0.5m 위에서 아래로 쏜다.
     const height = (x: number, y: number): number => rayToTerrain(colliders(), { x, y: y - 0.5 }, down, 2) - 0.5;
-    expect(GI_SECTION.talkers.map(({ id }) => id)).toEqual(['scene-1-friend', 'scene-2-boss', 'scene-4-boss', 'scene-10-host']);
+    expect(GI_SECTION.talkers.map(({ id }) => id)).toEqual(['scene-2-boss', 'scene-4-boss', 'scene-10-host']);
     for (const { id, x, y, door } of GI_SECTION.talkers) {
       expect({ id, off: Math.abs(height(x, y)) <= 0.1 }).toEqual({ id, off: true });
       if (door) {

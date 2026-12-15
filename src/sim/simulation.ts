@@ -25,7 +25,6 @@ import type { Blackout } from '../state/rewind';
 import { Tori } from '../tori/body';
 import type { TailController } from '../tori/controllers/aim';
 import { AutoTail } from '../tori/controllers/autoTail';
-import type { FriendPlay } from './friendPlay';
 import type { Scarecrow } from './scarecrow';
 import { MouseTail } from '../tori/controllers/mouseTail';
 import type { ToriLook } from '../tori/pose';
@@ -235,11 +234,6 @@ export class Simulation {
     return this.room.talkers;
   }
 
-  /** #1에서 친구 인물과 놀며 익히기(sim/friendPlay.ts). 그 자리가 없는 방이면 null이다. */
-  get friendPlay(): FriendPlay | null {
-    return this.room.friendPlay;
-  }
-
   /** 치면 휘청이는 허수아비(#1) */
   get scarecrows(): readonly Scarecrow[] {
     return this.room.scarecrows;
@@ -398,9 +392,7 @@ export class Simulation {
   /** 지금 띄울 조작 안내의 키 그림(PLAN 2.5). 조작을 그대로 받는 때에만 있다(대화 중, 회귀 연출 중, 묶였거나 쓰러진 때에는 없다). */
   get hintMarks(): HintMark[] {
     if (this.control() !== 'free') return [];
-    const { friendPlay, breakables, scarecrows } = this.room;
-    const play = friendPlay?.marks({ tori: this.tori, crates: breakables.crates, scarecrow: scarecrows[0] ?? null }) ?? [];
-    return [...this.hints.marks(this.hintContext()), ...play];
+    return this.hints.marks(this.hintContext());
   }
 
   /** 대시가 열렸는지(PLAN 2.2, 2.7). 회귀 횟수가 dash.unlockRewinds 이상이면 열린다. 도움말의 대시 키 안내도 이것을 본다. */
@@ -561,21 +553,6 @@ export class Simulation {
     return { seconds: this.sequence.seconds, darkAt: irisSeconds > 0 ? irisSeconds : Math.max(0, rewindSeconds - fadeSeconds) };
   }
 
-  /** #1의 친구 인물을 한 스텝 움직인다. 대화, 회귀 연출, 깨어나는 동안에는 멈춘다. */
-  private stepFriend(): void {
-    const { friendPlay, breakables, scarecrows } = this.room;
-    for (const scarecrow of scarecrows) scarecrow.step(this.config);
-    friendPlay?.step({
-      tori: this.tori,
-      state: this.state,
-      crates: breakables.crates,
-      scarecrow: scarecrows[0] ?? null,
-      breakCrate: (id) => breakables.breakCrate(id),
-      ground: (x, y, max) => this.groundBelow(x, y, max),
-      free: this.control() === 'free' && !this.dialogue,
-    });
-  }
-
   /**
    * 허수아비를 친다(#1). 한 번 휘두를 때 한 번 맞고, 맞으면 크게 휘청이며 영혼 빛을 낸다(tailGauge.scarecrow).
    */
@@ -626,7 +603,7 @@ export class Simulation {
     if (this.room.hazards.beforeStep(this.tori, input, canCut(this.state))) this.cutTail();
     this.room.releaseHanging(this.tori.position.x);
     this.hints.step(this.hintContext(), input, this.control() === 'free');
-    this.stepFriend();
+    for (const scarecrow of this.room.scarecrows) scarecrow.step(this.config);
     const live = this.liveInput(input);
     const { tori, config } = this;
     tori.canDash = this.dashUnlocked;
@@ -1227,8 +1204,8 @@ export class Simulation {
   /** 조작 안내가 보는 것 */
   private hintContext(): HintContext {
     const { tori, state } = this;
-    const { hazards, breakables } = this.room;
-    return { tori, state, hazards, crates: breakables.crates, nearTalker: this.nearTalker, nearWeapon: this.nearWeapon, canSwap: this.canSwap, dashUnlocked: this.dashUnlocked };
+    const { hazards, breakables, scarecrows } = this.room;
+    return { tori, state, hazards, crates: breakables.crates, scarecrows, nearTalker: this.nearTalker, nearWeapon: this.nearWeapon, canSwap: this.canSwap, dashUnlocked: this.dashUnlocked };
   }
 
   /**

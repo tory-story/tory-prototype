@@ -35,11 +35,9 @@ export function spokenLines(key: DialogueKey, role: TalkerRole, talker: string):
  */
 export class Talker {
   readonly data: TalkerData;
-  /** 지금 선 자리(발밑). 처음에는 방 데이터의 자리이고, #1의 친구 인물은 놀이(sim/friendPlay.ts)가 옮긴다. */
-  x: number;
-  y: number;
-  /** 참이면 말을 걸 수 없다. 친구 인물은 처음 자리에 서 있을 때만 말을 걸 수 있다. */
-  silent = false;
+  /** 선 자리(발밑) */
+  readonly x: number;
+  readonly y: number;
   private readonly world: RAPIER.World;
   private door: RAPIER.Collider | null = null;
 
@@ -76,14 +74,7 @@ export class Talker {
    * 아래 바닥에서 뛰어오르며 말을 걸지 못하게 한다(2026-12-08).
    */
   hears({ x, y }: Point, { talk }: GameConfig): boolean {
-    if (this.silent) return false;
     return Math.abs(x - this.x) <= talk.talkRange && this.y - y <= talk.talkHeight && y - this.y <= talk.talkBelow;
-  }
-
-  /** 인물을 옮긴다(발밑) */
-  moveTo({ x, y }: Point): void {
-    this.x = x;
-    this.y = y;
   }
 
   /** 이 인물의 대사를 처음 줄부터 차례로. 줄마다 이름 칸이 따로다(config/dialogue.ts). */

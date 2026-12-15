@@ -311,20 +311,6 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     crate: number;
     scarecrow: number;
   };
-  friendPlay: {
-    enabled: boolean;
-    runSpeed: number;
-    hopClear: number;
-    hopRun: number;
-    cheerSeconds: number;
-    swingSeconds: number;
-    swingHitAt: number;
-    swingGap: number;
-    watchRange: number;
-    hintSeconds: number;
-    scarecrowHits: number;
-    fadeDistance: number;
-  };
   scarecrow: {
     swayDeg: number;
     swayHz: number;
@@ -448,6 +434,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
   hint: {
     enabled: boolean;
     range: number;
+    waitSeconds: number;
     weaponLift: number;
     dashShowAhead: number;
     dashStopAhead: number;
@@ -1001,23 +988,6 @@ export const DEFAULTS: GameConfig = {
     crate: 0.05,
     scarecrow: 0.05,
   },
-  // #1에서 친구 인물과 놀며 익히기(2026-12-15 개발 담당 "친구 NPC랑 놀면서 배운다는 느낌", sim/friendPlay.ts). 친구가 먼저 해 보이고
-  // 토리가 따라 할 때까지 기다린다. 오리와 도깨비불 2의 첫 장면(쿠와 놀며 익히기), 킹덤 하츠 1의 섬(친구와 달리기와 대련),
-  // 셀레스트의 새(필요한 때만 입력을 보여 줌)를 본떴다. 친구의 움직임은 코드가 옮긴다(반드시 지킬 것 4번). 모두 자리값이다.
-  friendPlay: {
-    enabled: true, // 끄면 친구가 처음 자리에 서 있기만 하고, 키 그림은 따라 하지 않아도 뜨지 않는다
-    runSpeed: 3.2, // m/s. 친구가 달리는 빠르기. 토리가 걷는 빠르기(4)보다 조금 느려 따라잡을 수 있다
-    hopClear: 0.3, // m. 친구가 돌담을 넘을 때 돌담 모서리 위로 비우는 높이
-    hopRun: 0.5, // m. 돌담 앞 이만큼에서 뛰어 돌담 뒤 이만큼에 내린다
-    cheerSeconds: 0.9, // 토리가 해내면 친구가 폴짝이며 반기는 시간
-    swingSeconds: 0.6, // 친구가 꼬리를 한 번 휘두르는 시간. 토리의 1타 그림 여섯 장을 1초에 10장 넘기는 길이다
-    swingHitAt: 0.4, // 휘두르기 시작에서 꼬리가 상자나 허수아비에 닿는 때(초). 토리의 1타 그림에서 다섯째 장이다
-    swingGap: 0.12, // 친구가 허수아비를 두 번 칠 때 사이에 쉬는 시간
-    watchRange: 3.5, // m. 토리가 친구에게 이만큼 가까이 와야 상자나 허수아비를 쳐 보인다(토리가 보는 앞에서)
-    hintSeconds: 4, // 친구가 해 보인 뒤 이 시간 동안 따라 하지 않으면 키 그림을 띄운다
-    scarecrowHits: 2, // 토리가 허수아비를 이만큼 치면 해낸 것으로 친다
-    fadeDistance: 1.2, // m. 친구가 #2 쪽으로 달려 나가며 이 거리 동안 옅어져 사라진다
-  },
   // 허수아비(#1). 공격하지 않고 쓰러지지 않는다. 맞으면 맞은 쪽 반대로 크게 휘청였다가 흔들리며 선다. 모두 자리값이다
   scarecrow: {
     swayDeg: 26, // 한 번 맞으면 기우는 각(도). 겹쳐 맞으면 더 기운다(40도까지)
@@ -1193,7 +1163,8 @@ export const DEFAULTS: GameConfig = {
   // 점프가 열리는 것이다. 그것을 키 그림으로 알리는 것과, 멈추는 자리와 시간은 [제안]이고 자리값이다.
   hint: {
     enabled: true, // 끄면 키 그림을 띄우지 않고 멈춰 서지도 않는다
-    range: 3, // m. 알려 주는 인물과 쳐 볼 나무상자에 이만큼 가까이 오면 공격 키가 뜬다
+    range: 3, // m. 쳐 볼 나무상자와 허수아비(#1)에 이만큼 가까이 오면 공격 키가 뜬다
+    waitSeconds: 4, // #1의 처음 자리에서 걷지 않거나 돌담 앞에서 넘지 않고 이만큼 머물면 걷기나 점프 키가 뜬다. 자리값이다
     weaponLift: 0.55, // m. 주울 수 있는 무기가 놓인 자리에서 이만큼 위에 키 그림을 띄운다. 떠 있는 무기와 그 둘레의 고리(0.52m)보다 위다
     dashShowAhead: 3.4, // m. 덫 왼쪽 끝의 이만큼 앞에서부터 대시와 점프 키가 토리의 머리 위에 뜬다. 멈추는 자리보다 1m 앞이다
     // m. 덫 왼쪽 끝의 이만큼 앞에 닿으면 멈춰 선다. #2의 눕은 덩굴(폭 3.2m)은 여기서 대시를 누르고 0.18초 안에 점프하면 넘고,
@@ -1722,6 +1693,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'breakable.crateReach': { label: '나무상자 맞는 여유 (m)', min: 0, max: 1.5, step: 0.05 },
   'hint.enabled': { label: '키 그림 띄우기' },
   'hint.range': { label: '공격 키가 뜨는 거리 (m)', min: 0.5, max: 8, step: 0.1 },
+  'hint.waitSeconds': { label: '걷기와 점프 키가 뜨기까지 (초)', min: 0, max: 15, step: 0.5 },
   'hint.weaponLift': { label: '무기 위 키 그림 높이 (m)', min: 0.2, max: 2, step: 0.05 },
   'hint.dashShowAhead': { label: '대시 키가 뜨는 거리 (m)', min: 1, max: 10, step: 0.1 },
   'hint.dashStopAhead': { label: '덫 앞에 멈추는 거리 (m)', min: 1, max: 6, step: 0.05 },
@@ -1768,18 +1740,6 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'tailGauge.boss': { label: '보스를 맞힐 때', min: 0, max: 1, step: 0.01 },
   'tailGauge.crate': { label: '나무상자를 맞힐 때', min: 0, max: 1, step: 0.01 },
   'tailGauge.scarecrow': { label: '허수아비를 맞힐 때', min: 0, max: 1, step: 0.01 },
-  'friendPlay.enabled': { label: '친구가 앞서 가며 해 보이기' },
-  'friendPlay.runSpeed': { label: '친구가 달리는 빠르기 (m/s)', min: 1, max: 6, step: 0.1 },
-  'friendPlay.hopClear': { label: '돌담 위로 비우는 높이 (m)', min: 0, max: 1, step: 0.05 },
-  'friendPlay.hopRun': { label: '돌담 앞에서 뛰는 거리 (m)', min: 0.2, max: 1.5, step: 0.05 },
-  'friendPlay.cheerSeconds': { label: '해내면 반기는 시간 (초)', min: 0, max: 3, step: 0.05 },
-  'friendPlay.swingSeconds': { label: '친구의 휘두르기 (초)', min: 0.2, max: 2, step: 0.05 },
-  'friendPlay.swingHitAt': { label: '친구의 꼬리가 닿는 때 (초)', min: 0, max: 2, step: 0.05 },
-  'friendPlay.swingGap': { label: '친구가 두 번 칠 때 사이 (초)', min: 0, max: 1, step: 0.02 },
-  'friendPlay.watchRange': { label: '해 보이기 전 토리를 기다리는 거리 (m)', min: 1, max: 8, step: 0.1 },
-  'friendPlay.hintSeconds': { label: '키 그림이 뜨기까지 (초)', min: 0, max: 15, step: 0.5 },
-  'friendPlay.scarecrowHits': { label: '허수아비를 해낸 것으로 칠 타 수', min: 1, max: 10, step: 1 },
-  'friendPlay.fadeDistance': { label: '떠나는 친구가 사라지는 거리 (m)', min: 0.2, max: 4, step: 0.1 },
   'scarecrow.swayDeg': { label: '맞으면 기우는 각 (도)', min: 0, max: 40, step: 1 },
   'scarecrow.swayHz': { label: '흔들리는 빠르기 (Hz)', min: 0.3, max: 5, step: 0.1 },
   'scarecrow.swayDamping': { label: '흔들림이 잦아드는 정도', min: 0, max: 1, step: 0.01 },
@@ -1929,7 +1889,6 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   bridge: '끊긴 다리',
   crisis: '위기 표현 (붉은 화면)',
   tailGauge: '꼬리 게이지',
-  friendPlay: '첫 맵 친구와 놀기',
   scarecrow: '허수아비',
   soul: '영혼 빛',
   key: '열쇠와 열쇠 문',

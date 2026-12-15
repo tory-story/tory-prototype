@@ -7,16 +7,15 @@
  */
 
 /**
- * 대화하는 인물의 역할(PLAN 2.1). friend는 친구 인물(#1), boss는 보스와 같은 인물(#2와 #4), host는 경기 진행자(#10)다.
- * #3의 가족 인물은 팀이 빼기로 해서(2026-12-10 사용자) 없앴다.
+ * 대화하는 인물의 역할(PLAN 2.1). boss는 보스와 같은 인물(#2와 #4), host는 경기 진행자(#10)다.
+ * #3의 가족 인물(2026-12-10 사용자)과 #1의 친구 인물(2026-12-15 팀 대화방)은 팀이 빼기로 해서 없앴다.
  */
-export type TalkerRole = 'friend' | 'boss' | 'host';
+export type TalkerRole = 'boss' | 'host';
 
-export const TALKER_ROLES: readonly TalkerRole[] = ['friend', 'boss', 'host'];
+export const TALKER_ROLES: readonly TalkerRole[] = ['boss', 'host'];
 
 /** 대화 상자의 이름 칸에 띄우는 이름. 정리에 적힌 그대로다. */
 export const TALKER_NAMES: Record<TalkerRole, string> = {
-  friend: '고리',
   boss: '나루',
   host: '경기 staff',
 };
@@ -40,8 +39,6 @@ export interface DialogueLine {
  * 정리에서 따옴표로 묶인 글 하나가 한 줄이다. 긴 글도 나누지 않는다.
  */
 export const DIALOGUES = {
-  // #1 친구 인물. 정리의 대사가 "토리야 우리 "에서 끊겨 있어 자리표시로 둔다(PLAN 11.5의 8번)
-  'scene-1-friend': [{ text: '인물 대사 1', placeholder: true }],
   // #2 보스와 같은 인물. 연출 담당의 오프닝(2026-12-14)이 이미 꿈을 이뤄 주는 곳과 날개 이야기를 하므로, 같은 이야기를 처음 듣는 것처럼
   // 다시 하던 두 줄("나루야, 너 그거 들었어?", "드라코 게임에서 우승하면 우리도 날개를 얻어서 행복해질 수 있대! 우리 같이 나갈까?")을 빼고
   // 기획 담당이 2026-12-14 밤에 피그마에 적은 #2의 대사로 바꿨다(2026-12-15 사용자 결정). 원문은

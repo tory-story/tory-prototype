@@ -7,7 +7,6 @@ import { createInputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
 import type { SimEvent } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
-import { PLAYED } from '../src/state/memory';
 import { wakeTotal } from '../src/state/rewind';
 
 beforeAll(() => initPhysics());
@@ -28,8 +27,7 @@ const SCARECROW = GI_SECTION.scarecrows?.find(({ id }) => id === 'scene-1-scarec
 function standAt(at: Point, initial: Partial<GameState>, gauge: Partial<typeof DEFAULTS.tailGauge> = {}): Simulation {
   const config = cloneConfig(DEFAULTS);
   Object.assign(config.tailGauge, gauge);
-  // #1의 친구 인물이 곁의 상자를 깨 보이면 빛이 더 나오므로, 친구는 떠난 것으로 둔다(sim/friendPlay.ts)
-  const sim = new Simulation(config, NO_HAZARDS, 'B', { ...initial, memory: { [PLAYED.friendLeft]: true, ...initial.memory } });
+  const sim = new Simulation(config, NO_HAZARDS, 'B', initial);
   sim.enterRoom(NO_HAZARDS, { x: at.x, y: at.y - 0.5 });
   return sim;
 }

@@ -526,31 +526,17 @@ export interface CrateData {
 }
 
 /**
- * #1에서 친구 인물과 놀며 걷기, 점프, 꼬리 공격을 익히는 자리(2026-12-15 개발 담당 지적 "친구 NPC랑 놀면서 배운다는 느낌", sim/friendPlay.ts).
- * 친구가 먼저 해 보이고 토리가 따라 할 때까지 기다린다. 돌담을 넘어 돌아서서 부르고, 상자 하나를 깨 보이고, 허수아비를 두 번 쳐 보이고,
- * 토리가 돌아다니는 작은 몬스터 둘을 쓰러뜨리면 #2 쪽으로 달려 나간다. 키 그림은 한동안 따라 하지 않을 때만 뜬다. 자리는 모두 m다.
+ * #1에서 걷기, 점프, 꼬리 공격을 익히는 자리(PLAN 2.5). 무엇을 언제 띄울지는 sim/hints.ts가 정한다.
+ * 2026-12-15 하루 동안 주황빛 친구 인물이 먼저 해 보이는 놀이였다가, 같은 날 팀이 그 인물을 빼기로 해서 키 그림만 남았다.
  */
-export interface PlayLessonData {
-  /** 친구 인물(TalkerData.id). 처음에는 이 인물의 자리에 토리를 보고 서 있다. */
-  friend: string;
-  /** 친구가 뛰어넘는 돌담의 왼쪽 끝, 오른쪽 끝, 윗면 */
-  wall: { left: number; right: number; top: number };
-  /** 돌담을 넘은 친구가 돌아서서 토리를 부르는 자리(x) */
-  callX: number;
-  /** 친구가 깨 보이는 나무상자와 토리가 깰 나무상자(CrateData.id) */
-  demoCrate: string;
-  toriCrate: string;
-  /** 토리가 상자를 깨는 동안 친구가 서서 보는 자리(x). 토리가 깰 상자의 오른쪽이다. */
-  crateWatchX: number;
-  /** 쳐 볼 허수아비(ScarecrowData.id) */
+export interface BasicsLessonData {
+  /** 토리가 이 장면의 맵 그림 안에 있을 때만 알려 준다(known-issues 80번) */
+  scene: number;
+  /** 뛰어넘을 돌담의 왼쪽 끝(x) */
+  wallLeft: number;
+  /** 쳐 볼 나무상자(CrateData.id)와 허수아비(ScarecrowData.id) */
+  crates: readonly string[];
   scarecrow: string;
-  /** 친구가 허수아비를 쳐 보이는 자리와, 쳐 보인 뒤 물러나 토리를 보는 자리(x) */
-  scarecrowDemoX: number;
-  scarecrowWatchX: number;
-  /** 토리가 이 x를 넘으면 허수아비를 해내지 않았어도 친구가 떠난다 */
-  passX: number;
-  /** 친구가 달려 나가 사라지는 x */
-  exitX: number;
 }
 
 /**
@@ -586,7 +572,7 @@ export interface DashLessonData {
 
 /** 조작을 알려 주는 자리. 무엇을 띄울지는 sim/hints.ts가 정한다. */
 export interface LessonsData {
-  play?: PlayLessonData;
+  basics?: BasicsLessonData;
   dash?: DashLessonData;
 }
 

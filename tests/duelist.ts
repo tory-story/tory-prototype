@@ -15,7 +15,7 @@ import { ground, room } from './testRooms';
 const FOE_HALF = DEFAULTS.foe1.width / 2;
 
 /** 결투 시험 방의 대화하는 인물. 문이 없고, 말을 걸어도 저장하지 않는다. */
-export const TALKER: TalkerData = { id: 'test-talker', role: 'friend', x: 3, y: 0, lines: 'scene-1-friend', door: null };
+export const TALKER: TalkerData = { id: 'test-talker', role: 'boss', x: 3, y: 0, lines: 'scene-2-boss', door: null };
 
 /** 결투 시험 방의 처음 자리(몸통 중심). 장면 목록이 없는 방이라 회귀하면 여기로 돌아온다. */
 export const START: Point = { x: 1.9, y: -0.5 };

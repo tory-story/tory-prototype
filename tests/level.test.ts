@@ -107,7 +107,7 @@ function groundAt(x: number, near: number): Point {
   return { x: m(x), y };
 }
 
-describe('#1 마을 첫째 장: 친구와 놀며 걷기, 점프, 꼬리 공격', () => {
+describe('#1 마을 첫째 장: 걷기, 점프, 꼬리 공격', () => {
   const ledge = GI_SECTION.terrain.find(({ look, points }) => look === 'stonewall' && sceneAt(GI_SECTION, { x: points[0].x, y: points[0].y - 0.3 })?.number === 1);
   const scarecrow = byId(GI_SECTION.scarecrows, 'scene-1-scarecrow');
   const crates = GI_SECTION.crates ?? [];
@@ -139,11 +139,10 @@ describe('#1 마을 첫째 장: 친구와 놀며 걷기, 점프, 꼬리 공격',
     const face = Math.min(...ledge!.points.map(({ x }) => x));
     run.walkTo(face - 1);
     run.leap(false);
-    // 친구가 앞의 상자를 깨 보이고, 토리는 남은 상자를 깬다
-    run.input.moveX = 0;
-    run.until(4, () => run.count('crate-break') > 0);
-    run.walkTo(crates[1].x - 0.9);
-    run.hammer(2, () => run.count('crate-break') > 1);
+    for (const [i, crate] of crates.entries()) {
+      run.walkTo(crate.x - 0.9);
+      run.hammer(2, () => run.count('crate-break') > i);
+    }
     expect(run.count('crate-break')).toBe(2);
     run.walkTo(scarecrow.x - 0.75);
     run.hammer(2, () => run.sim.scarecrows[0].hits > 1);

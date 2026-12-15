@@ -52,7 +52,7 @@ function frameFiles(motion: FrameSet): { key: string; url: string }[] {
   return orderFrames(Object.keys(FILES), motion).map((path) => ({ key: `tori-${baseName(path)}`, url: FILES[path] }));
 }
 
-/** 움직임의 프레임 텍스처 키(번호 순서). #1의 친구 인물이 색을 돌려 쓴다(view/playView.ts). */
+/** 움직임의 프레임 텍스처 키(번호 순서). */
 export function frameKeys(set: FrameSet): string[] {
   return SETS[set].map(({ key }) => key);
 }
