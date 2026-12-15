@@ -16,6 +16,7 @@ import { ParallaxView } from './parallax';
 import { PropSurface } from './propSurface';
 import { PLATFORM_PICTURE } from '../art/propPictures';
 import { placePlatform, platformArtReady, topEdgeOf } from './platformArt';
+import { drawEdgeProps } from './edgePropsView';
 import { ART_PX_PER_M, ROCK_ART, ROCK_FRONT_ART, ROCK_FRONT_AT, ROCK_SINK, ROCK_TINT } from './weaponArt';
 
 /** 도형 색(자리값) */
@@ -134,6 +135,7 @@ export class RoomView {
   /** 코드로 그리는 땅(격자 뚜껑 'grate', 돌담 'stonewall')마다의 캔버스와 그림. 가만히 있으므로 한 번 칠한 뒤 다시 칠하지 않는다 */
   private readonly grates: { surface: PropSurface; center: Point; paints: () => Paint[]; stamp: string }[];
   private readonly rocks: Phaser.GameObjects.Image[];
+  private readonly edgeProps: Phaser.GameObjects.Image[];
   private readonly detail: number;
   private time = 0;
   private readonly backdrops: Phaser.GameObjects.Image[];
@@ -152,6 +154,8 @@ export class RoomView {
     this.detail = detail;
     const { roomData } = sim;
     this.parallax = backdrop ? new ParallaxView(scene, roomData) : null;
+    // 맵 그림의 끝이 끊기는 자리의 구조물(2026-12-16 연출 담당, config/edgeProps.ts)
+    this.edgeProps = backdrop ? drawEdgeProps(scene, roomData) : [];
     this.backdrops = backdrop ? [...drawBackdrops(scene, roomData), ...this.parallax!.images] : [];
     // 그림을 방에 들어갈 때 불러오므로, 불러오는 동안에도 그림이 있는 방의 모습(검은 배경과 실루엣)으로 그린다
     this.silhouette = backdrop && hasBackdrops(roomData);
@@ -305,6 +309,7 @@ export class RoomView {
     this.naruStandIn.destroy();
     for (const { surface } of this.grates) surface.destroy();
     for (const image of this.rocks) image.destroy();
+    for (const image of this.edgeProps) image.destroy();
     for (const { image } of this.platforms) image.destroy();
   }
 }

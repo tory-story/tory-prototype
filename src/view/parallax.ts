@@ -159,7 +159,9 @@ export class ParallaxView {
     const zoom = camera.zoom || 1;
     const [cx, cy] = [camera.width / 2, camera.height / 2];
     for (const { image, area } of this.fronts) {
-      const on = parallax.enabled && parallax.front && overlaps(area, { x, y, width, height });
+      // 화면 가운데가 세트의 맵 그림 안에 있을 때만 보인다. 옆 장면(#3)에 들어서서 마을 끝이 화면 가장자리에 조금 걸려도 나오지 않게 한다
+      const center = { x: x + width / 2, y: y + height / 2 };
+      const on = parallax.enabled && parallax.front && overlaps(area, { x: center.x, y: center.y, width: 0, height: 0 });
       image.setVisible(on);
       if (!on) continue;
       const w = camera.width * parallax.frontScale;

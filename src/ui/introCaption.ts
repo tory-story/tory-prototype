@@ -96,3 +96,42 @@ export class IntroCaption {
     this.bar.remove();
   }
 }
+
+/**
+ * 화면 아래 대사창에 토리의 속말 한 줄을 띄웠다가 치운다(2026-12-16 연출 담당, #3의 다리). 모양과 시간은 첫 판의 속말과 같다
+ * (intro.captionFadeSeconds, intro.lineSeconds). 게임 시간으로 흐른다.
+ */
+export class LineCaption {
+  private readonly bar = element('div', 'dialogue intro-caption');
+  private readonly text = element('p', 'dialogue-line');
+  private time = 0;
+  private gone = false;
+
+  constructor(parent: HTMLElement, line: string) {
+    void loadCaptionFont();
+    this.text.textContent = line;
+    Object.assign(this.bar.style, { opacity: '0', zIndex: '5' });
+    this.bar.append(this.text);
+    parent.append(this.bar);
+  }
+
+  get finished(): boolean {
+    return this.gone;
+  }
+
+  update(dt: number, { intro }: GameConfig): void {
+    if (this.gone) return;
+    this.time += dt;
+    const fade = Math.max(intro.captionFadeSeconds, 1e-3);
+    const end = fade + intro.lineSeconds + 0.6;
+    const t = this.time;
+    const alpha = t < fade ? t / fade : t < end ? 1 : Math.max(0, 1 - (t - end) / fade);
+    this.bar.style.opacity = alpha.toFixed(3);
+    if (t >= end + fade) this.destroy();
+  }
+
+  destroy(): void {
+    this.gone = true;
+    this.bar.remove();
+  }
+}

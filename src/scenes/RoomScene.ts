@@ -54,8 +54,9 @@ import { CaterpillarView } from '../view/caterpillarView';
 import { WakeView } from '../view/wakeView';
 import { IntroWake, IntroZoom, introBounds } from '../view/introView';
 import { resetNaruActs } from '../view/naruTalk';
-import { IntroCaption } from '../ui/introCaption';
-import { REWIND_LINES } from '../config/dialogue';
+import { IntroCaption, LineCaption } from '../ui/introCaption';
+import { sceneAt } from '../rooms/scenes';
+import { BRIDGE_MONOLOGUE, REWIND_LINES } from '../config/dialogue';
 import { RewindCaption } from '../ui/rewindCaption';
 import { RewindScene } from '../ui/rewindScene';
 import { TAIL_TIP_KEY, TAIL_TIP_WIDTH } from '../view/tailTip';
@@ -70,6 +71,8 @@ import type { MapSceneData } from './MapScene';
 const MAX_VIEW_SECONDS = 0.1;
 /** 꼬리가 끊길 때 화면이 흔들린다(ms, 세기). 그 뒤 어두워졌다가 눈을 뜨는 회귀 연출은 WakeView가 그린다(PLAN 7.4). */
 const CUT_SHAKE = { ms: 150, intensity: 0.004 };
+/** #3의 부서진 다리를 이번 판에 비췄는지. 오프닝에서 새로 시작하면 지운다 */
+let bridgeLooked = false;
 /** 잘린 꼬리 끝 그림의 깊이. 상자와 토리보다 앞에 그려 가려지지 않게 한다 */
 const TAIL_TIP_DEPTH = 40;
 /** 결투 연출의 자리표시: 토리가 맞으면 짧게, 쓰러지면 길게 흔들린다(ms, 세기) */
@@ -109,6 +112,8 @@ export class RoomScene extends Phaser.Scene {
   private rewindScene: RewindScene | null = null;
   /** 회귀한 뒤 눈을 뜨기 전 검은 화면의 글(ui/rewindCaption.ts)과, 지난 프레임에 회귀 연출 중이었는지 */
   private rewindCaption: RewindCaption | null = null;
+  /** #3에 처음 들어설 때 부서진 다리를 비추는 카메라(지난 시간, 초)와 그동안의 속말. 끝나면 null이다 */
+  private bridgeLook: { time: number; caption: LineCaption } | null = null;
   private wasRewinding = false;
   private tailTip: Phaser.GameObjects.Image | null = null;
   /** 잘린 꼬리 끝이 토리의 꼬리 끝(from, px)에서 떨어져 바닥(to, px)에 눕는 길. spin은 떨어지며 도는 각(라디안)이다 */
@@ -195,7 +200,10 @@ export class RoomScene extends Phaser.Scene {
     this.follow = new FollowCamera(this.cameras.main);
     this.cameras.main.setZoom(1);
     // 오프닝을 거쳐 새 판이 열리면 #2의 나루가 다시 걸어 들어온다(view/naruTalk.ts)
-    if (data?.fromOpening) resetNaruActs();
+    if (data?.fromOpening) {
+      resetNaruActs();
+      bridgeLooked = false;
+    }
     this.introZoom = data?.fromOpening ? new IntroZoom(this.cameras.main, introBounds(this.sim.roomData, this.sim.tori.position)) : null;
     this.introCaption = data?.fromOpening ? new IntroCaption(document.body) : null;
     this.introWake = data?.fromOpening ? new IntroWake(this.game.canvas) : null;
@@ -313,7 +321,17 @@ export class RoomScene extends Phaser.Scene {
       this.rewindCaption.update(deltaMs / 1000);
       if (this.rewindCaption.finished) this.rewindCaption = null;
     }
-    if (!this.paused && !ended && !this.rewindScene && !this.rewindCaption) this.sim.advance(deltaMs / 1000, this.reader.state);
+    this.startBridgeLook();
+    if (this.bridgeLook) {
+      this.bridgeLook.time += deltaMs / 1000;
+      this.bridgeLook.caption.update(deltaMs / 1000, this.session.config);
+      const { moveSeconds, holdSeconds } = this.session.config.bridgeLook;
+      if (this.bridgeLook.time >= moveSeconds * 2 + holdSeconds) {
+        this.bridgeLook.caption.destroy();
+        this.bridgeLook = null;
+      }
+    }
+    if (!this.paused && !ended && !this.rewindScene && !this.rewindCaption && !this.bridgeLook) this.sim.advance(deltaMs / 1000, this.reader.state);
     // 회귀하면 바닥에 남은 꼬리 끝을 치운다
     if (this.tailTip && !this.rewindScene && !this.sim.rewinding) {
       this.tailTip.destroy();
@@ -393,6 +411,20 @@ export class RoomScene extends Phaser.Scene {
     });
     // 당긴 화면이 맵 그림 밖으로 나가지 않게 민다(오프닝 뒤 첫 판)
     this.introZoom?.confine();
+    // #3에 처음 들어서면 카메라가 부서진 다리로 갔다가 토리로 돌아온다
+    const span = this.sim.roomData.brokenSpans?.[0];
+    if (this.bridgeLook && span) {
+      const { moveSeconds, holdSeconds } = config.bridgeLook;
+      const t = this.bridgeLook.time;
+      const out = Math.min(1, t / Math.max(moveSeconds, 1e-3));
+      const back = Math.max(0, Math.min(1, (t - moveSeconds - holdSeconds) / Math.max(moveSeconds, 1e-3)));
+      const smooth = (v: number): number => v * v * (3 - 2 * v);
+      const share = smooth(out) * (1 - smooth(back));
+      const camera = this.cameras.main;
+      const from = { x: camera.midPoint.x, y: camera.midPoint.y };
+      const to = { x: toPx((span.left + span.right) / 2), y: toPx(span.deck) - camera.height * 0.12 };
+      camera.centerOn(from.x + (to.x - from.x) * share, from.y + (to.y - from.y) * share);
+    }
     // 회귀 연출에서 섬광이 걷히는 동안 바닥에 남은 꼬리 끝을 당겨 비춘다
     if (this.rewindScene && this.tailTip && this.rewindScene.revealed > 0) {
       const t = this.rewindScene.revealed;
@@ -525,6 +557,16 @@ export class RoomScene extends Phaser.Scene {
       else if (event === 'no-room' && this.sim.missingRoom !== null) this.notifyMissing(this.sim.missingRoom);
     }
     return events;
+  }
+
+  /** 토리가 #3(다리)에 처음 땅을 딛고 들어서면 속말을 띄우고 부서진 다리를 비춘다(2026-12-16 연출 담당). 판마다 한 번이다 */
+  private startBridgeLook(): void {
+    const { config } = this.session;
+    if (bridgeLooked || this.bridgeLook || !config.bridgeLook.enabled || this.rewindScene || this.rewindCaption) return;
+    if (!this.sim.roomData.brokenSpans?.length || !this.sim.tori.grounded || this.sim.waking || this.sim.rewinding) return;
+    if (sceneAt(this.sim.roomData, this.sim.tori.position)?.number !== 3) return;
+    bridgeLooked = true;
+    this.bridgeLook = { time: 0, caption: new LineCaption(document.body, BRIDGE_MONOLOGUE) };
   }
 
   /**
@@ -860,6 +902,8 @@ export class RoomScene extends Phaser.Scene {
     this.rewindScene = null;
     this.rewindCaption?.finish();
     this.rewindCaption = null;
+    this.bridgeLook?.caption.destroy();
+    this.bridgeLook = null;
     this.tailTip?.destroy();
     this.tailTip = null;
     this.tailTipFall = null;

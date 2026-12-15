@@ -563,6 +563,12 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     tickFadeSeconds: number;
     captions: boolean;
   };
+  /** #3에 처음 들어설 때 부서진 다리를 비추는 카메라(2026-12-16 연출 담당) */
+  bridgeLook: {
+    enabled: boolean;
+    moveSeconds: number;
+    holdSeconds: number;
+  };
   /** 패럴랙스 배경의 먼 층(config/parallax.ts, view/parallax.ts). far1이 가장 멀다. X는 가로, Y는 세로로 카메라를 따라가는 비율이다. */
   parallax: {
     enabled: boolean;
@@ -1441,6 +1447,13 @@ export const DEFAULTS: GameConfig = {
     // 회귀한 뒤 눈을 뜨기 전 검은 화면 가운데에 연출 담당의 글을 띄운다(config/dialogue.ts의 REWIND_LINES, 첫 회귀에만)
     captions: true,
   },
+  // #3(다리)에 처음 들어서면 토리의 속말(BRIDGE_MONOLOGUE)이 뜨고, 카메라가 moveSeconds초에 걸쳐 부서진 다리로 갔다가 holdSeconds초 머물고
+  // 같은 시간에 걸쳐 토리로 돌아온다. 그동안 게임은 멈춘다. 자리값이다
+  bridgeLook: {
+    enabled: true,
+    moveSeconds: 1,
+    holdSeconds: 1.8,
+  },
   // 패럴랙스 배경(2026-12-15 연출 담당). 먼 층이 카메라를 따라가는 비율이다. 1이면 땅과 똑같이 움직이고 0이면 화면에 붙어 움직이지 않는다.
   // 2D 횡스크롤에서 흔히 쓰는 값(하늘 0~0.2, 먼 건물 0.3~0.5, 가까운 건물 0.6~0.8)에서 고른 자리값이다. 세로는 가로보다 약하게 둔다.
   parallax: {
@@ -2073,6 +2086,9 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'rewindScene.tickVolume': { label: '째깍 소리 크기', min: 0, max: 1, step: 0.05 },
   'rewindScene.tickFadeSeconds': { label: '째깍 소리 잦아드는 시간 (초)', min: 0.1, max: 5, step: 0.1 },
   'rewindScene.captions': { label: '회귀 뒤 검은 화면의 글' },
+  'bridgeLook.enabled': { label: '#3 다리 비추기' },
+  'bridgeLook.moveSeconds': { label: '다리로 옮겨 가는 시간 (초)', min: 0.2, max: 4, step: 0.1 },
+  'bridgeLook.holdSeconds': { label: '다리를 비추는 시간 (초)', min: 0, max: 6, step: 0.1 },
   'parallax.enabled': { label: '먼 배경 층 보이기' },
   'parallax.far1X': { label: '가장 먼 층 가로 따라감', min: 0, max: 1, step: 0.05 },
   'parallax.far1Y': { label: '가장 먼 층 세로 따라감', min: 0, max: 1, step: 0.05 },
@@ -2227,6 +2243,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   intro: '오프닝 뒤 첫 화면',
   caterpillar: '애벌레',
   rewindScene: '꼬리 자른 뒤 회귀 연출',
+  bridgeLook: '#3 다리 비추기',
   parallax: '패럴랙스 배경',
   sound: '소리',
   look: '코드로 그린 겉모습',
