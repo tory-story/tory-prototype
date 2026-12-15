@@ -64,11 +64,23 @@ export function releaseParallax(scene: Phaser.Scene, keep: RoomData): void {
   }
 }
 
+interface Area {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** 두 네모가 겹치는지. 변만 맞닿은 것은 겹친 것으로 세지 않는다 */
+export function overlaps(a: Area, b: Area): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
 interface Placed {
   image: Phaser.GameObjects.Image;
   slot: 1 | 2 | 3;
   /** 세트의 네모(px) */
-  area: { x: number; y: number; width: number; height: number };
+  area: Area;
 }
 
 /** 방의 먼 층을 그린다. 자리와 따라가는 비율은 update가 설정을 읽어 정한다. */
@@ -100,15 +112,19 @@ export class ParallaxView {
     return this.placed.map(({ image }) => image);
   }
 
-  /** 프레임마다 불러도 설정이 바뀌었을 때만 고친다 */
+  /**
+   * 자리는 설정이나 화면 크기가 바뀌었을 때만 고친다. 보일지는 프레임마다 정한다. 먼 층은 카메라를 덜 따라가서 세트를 떠나도 화면을 뒤쫓아 오므로,
+   * 세트의 네모가 화면에 들어올 때만 보인다. 그러지 않으면 다른 방의 그림이 없는 자리에 비친다(known-issues 154번).
+   */
   update({ parallax }: GameConfig): void {
     const camera = this.scene.cameras.main;
     const [viewW, viewH] = [camera.width / camera.zoom, camera.height / camera.zoom];
+    const view = { x: camera.scrollX, y: camera.scrollY, width: viewW, height: viewH };
+    for (const { image, area } of this.placed) image.setVisible(parallax.enabled && overlaps(area, view));
     const key = `${JSON.stringify(parallax)}|${viewW}|${viewH}`;
     if (key === this.shown) return;
     this.shown = key;
     for (const { image, slot, area } of this.placed) {
-      image.setVisible(parallax.enabled);
       const fx = parallax.enabled ? parallax[`far${slot}X`] : 1;
       const fy = parallax.enabled ? parallax[`far${slot}Y`] : 1;
       // 화면 가운데가 세트 네모의 기준 자리에 올 때의 카메라

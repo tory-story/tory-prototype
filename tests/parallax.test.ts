@@ -3,7 +3,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DEFAULTS } from '../src/config/defaults';
 import { PARALLAX_SETS } from '../src/config/parallax';
-import { GI_SECTION } from '../src/rooms/giSection';
+import { GI_ARENA, GI_SECTION } from '../src/rooms/giSection';
+import { overlaps } from '../src/view/parallax';
 
 const ROOT = resolve(__dirname, '..');
 
@@ -36,5 +37,13 @@ describe('패럴랙스 배경(config/parallax.ts)', () => {
     expect(far3X).toBeLessThan(1);
     expect(far1Y).toBeLessThan(far2Y);
     expect(far2Y).toBeLessThan(far3Y);
+  });
+
+  it('세트의 맵이 화면에 들어올 때만 보인다(known-issues 154번)', () => {
+    const village = { x: 0, y: 0, width: 40, height: 13 };
+    expect(overlaps(village, { x: 30, y: 5, width: 14, height: 7 })).toBe(true);
+    // 끊기는 선에서 화면이 멈추면 변만 맞닿는다
+    expect(overlaps(village, { x: 40, y: 5, width: 14, height: 7 })).toBe(false);
+    expect(overlaps(village, { x: GI_ARENA.left, y: GI_ARENA.floorY - 6, width: 14, height: 7 })).toBe(false);
   });
 });
