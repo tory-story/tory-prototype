@@ -33,7 +33,12 @@ async function start(): Promise<void> {
   if (import.meta.env.DEV) (window as unknown as { game: Phaser.Game }).game = game;
 }
 
-start().catch((error: unknown) => {
+// 주소에 ?records=1이 있으면 게임 대신 플레이테스트 기록 보기를 연다(src/ui/recordsView.ts). 게임을 불러오지 않는다
+const showRecordsOnly = new URLSearchParams(location.search).get('records') === '1';
+(showRecordsOnly
+  ? import('./ui/recordsView').then(({ showRecords }) => showRecords(document.body))
+  : start()
+).catch((error: unknown) => {
   console.error(error);
   document.getElementById('load-error')?.classList.add('shown');
 });

@@ -44,6 +44,8 @@ const BUTTONS: { name: ToggleName; command: 'toggleDebug' | 'togglePanel' | 'tog
 
 /** 화면 구석의 단추, 빌드 버전, 도움말, 일시정지 창, 짧은 알림, 대화 상자. 게임 화면 위에 DOM으로 올린다. */
 export class Hud {
+  /** 엔딩의 선택지를 골랐을 때 부른다(플레이테스트 기록, src/records/) */
+  onEndingChosen?: (id: EndingData['id']) => void;
   private readonly root: HTMLElement;
   private readonly debug: boolean;
   private readonly pausePanel = element('div', 'hud-pause');
@@ -258,6 +260,7 @@ export class Hud {
    * 설문 주소(config/demo.ts)가 없거나 http, https가 아니면 설문 단추를 숨긴다.
    */
   private showEndingText(ending: EndingData): void {
+    this.onEndingChosen?.(ending.id);
     const reply = element('div', 'ending-reply');
     reply.append(element('p', 'ending-speaker', TALKER_NAMES.boss), element('p', '', ending.reply));
     const lines: HTMLElement[] = [element('h2', 'ending-title', ending.title), reply, element('p', 'ending-scene', ending.scene)];

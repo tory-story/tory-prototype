@@ -8,6 +8,8 @@ import type { Session } from '../config/share';
 import { spotOf, standBody, standDistance, standSpot } from '../rooms/mapSheet';
 import type { StandBody } from '../rooms/mapSheet';
 import { findRoom, hasRoom, ROOMS, roomByNumber } from '../rooms/rooms';
+import { PlayLog, taintOf } from '../records/playLog';
+import { snapshotOf } from '../records/snapshot';
 import type { AreaData, Point } from '../rooms/rooms';
 import { toPx } from '../physics/world';
 import { clampViewX, SceneChange } from '../rooms/sceneCuts';
@@ -15,6 +17,7 @@ import { confineView, viewAreas } from '../rooms/viewAreas';
 import { WALL_WIDTH } from '../sim/duel';
 import { groundRumble } from '../sim/rumble';
 import { Simulation } from '../sim/simulation';
+import type { SimEvent } from '../sim/simulation';
 import { groundWeapons } from '../sim/weapons';
 import { Hud, scoreboardFor } from '../ui/hud';
 import { TuningPanel } from '../ui/tuningPanel';
@@ -102,6 +105,12 @@ export class RoomScene extends Phaser.Scene {
   /** 그린 때의 배경 그림 설정. 튜닝 패널에서 바꾸면 그림을 다시 그린다. */
   private drawnBackdrop = false;
   private paused = false;
+  /** 플레이테스트 기록(src/records/). 화면에는 아무것도 띄우지 않는다 */
+  private log!: PlayLog;
+  private readonly onPageHide = (): void => this.log?.leave({ kind: 'closed' });
+  private readonly onVisibility = (): void => {
+    if (document.visibilityState === 'hidden') this.log?.flush();
+  };
   /** 개발자용 전체 맵 보기(MapScene)가 열려 있는지. 열려 있는 동안 이 장면은 멈춘다. */
   private mapOpen = false;
   /** 엔딩이 정해진 뒤 지난 시간(ms). 정해지기 전에는 null이다. */
@@ -120,6 +129,10 @@ export class RoomScene extends Phaser.Scene {
 
   create(data?: { fromOpening?: boolean }): void {
     const { session } = this;
+    // 주소로 연 판은 합친 표에서 뺀다. at과 scene은 아래 startAtAddress가 지우므로 그 전에 읽는다
+    this.log = new PlayLog(taintOf(new URLSearchParams(location.search), session));
+    window.addEventListener('pagehide', this.onPageHide);
+    document.addEventListener('visibilitychange', this.onVisibility);
     const missing = hasRoom(session.room) ? null : session.room;
     if (missing !== null) session.room = DEFAULT_ROOM;
     this.paused = false;
@@ -159,6 +172,7 @@ export class RoomScene extends Phaser.Scene {
       toggleHelp: () => this.hud.toggleHelp(),
       restartRoom: () => {
         this.sim.reset();
+        this.log.begin();
         this.setPaused(false);
         this.clearAddress();
       },
@@ -179,6 +193,7 @@ export class RoomScene extends Phaser.Scene {
       toggleMap: () => (this.mapOpen ? this.closeMap() : this.openMap()),
     };
     this.hud = new Hud(document.getElementById('hud') as HTMLElement, commands, session.debug);
+    this.hud.onEndingChosen = (id) => this.log.chooseEnding(id);
     this.panel = new TuningPanel(session, {
       // 몸의 치수를 바꿔도 자른 꼬리와 회귀 횟수는 그대로 둔다
       onParamChange: (meta) => (meta.rebuild ? this.sim.rebuild() : this.sim.applyConfig()),
@@ -211,7 +226,14 @@ export class RoomScene extends Phaser.Scene {
     const ended = this.updateFinale(deltaMs);
     if (!this.paused && !ended) this.sim.advance(deltaMs / 1000, this.reader.state);
 
-    this.playEvents();
+    const events = this.playEvents();
+    // 기록은 게임을 막으면 안 된다. 읽다 실패하면 그 프레임의 기록만 건너뛴다
+    try {
+      if (!this.paused) this.log.advance(deltaMs);
+      this.log.observe(snapshotOf(this.sim, this.session.config), events);
+    } catch (error) {
+      console.warn('플레이테스트 기록을 남기지 못했습니다.', error);
+    }
     this.playHeld(deltaMs / 1000);
     // 회귀하면 마지막 저장 지점의 방으로 돌아간다
     if (this.sim.state.room !== this.session.room && hasRoom(this.sim.state.room)) {
@@ -275,7 +297,7 @@ export class RoomScene extends Phaser.Scene {
   }
 
   /** 시뮬레이션에서 일어난 일에 화면 연출을 붙인다 */
-  private playEvents(): void {
+  private playEvents(): readonly SimEvent[] {
     const camera = this.cameras.main;
     const events = this.sim.drainEvents();
     // 끊긴 다리의 영상이 있으면 영상의 소리를 쓰고 무너지는 소리를 내지 않는다
@@ -294,6 +316,7 @@ export class RoomScene extends Phaser.Scene {
       else if (event === 'rock-fall') this.startShake(this.session.config.hazard.rockStartShake);
       else if (event === 'no-room' && this.sim.missingRoom !== null) this.notifyMissing(this.sim.missingRoom);
     }
+    return events;
   }
 
   /** 끊긴 다리가 무너지는 연출 담당의 영상을 틀고, 끝날 때까지 시뮬레이션이 장면을 끝내지 않게 한다(sim/bridgeFall.ts) */
@@ -580,6 +603,9 @@ export class RoomScene extends Phaser.Scene {
   private cleanUp(): void {
     if (this.mapOpen) this.scene.stop('Map');
     this.mapOpen = false;
+    window.removeEventListener('pagehide', this.onPageHide);
+    document.removeEventListener('visibilitychange', this.onVisibility);
+    this.log.leave({ kind: 'title' });
     this.reader.dispose();
     this.soundPlayer.destroy();
     this.panel.destroy();

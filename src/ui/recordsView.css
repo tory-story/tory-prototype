@@ -1,0 +1,121 @@
+/* 플레이테스트 기록 보기(?records=1). 게임의 style.css는 body를 넘치지 않게 막으므로 이 화면에서만 풀어 둔다 */
+html.records-page,
+html.records-page body {
+  height: auto;
+  overflow: auto;
+}
+
+.records {
+  box-sizing: border-box;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding-top: 32px;
+  padding-bottom: 64px;
+  padding-left: 20px;
+  padding-right: 20px;
+  line-height: 1.6;
+}
+
+.records h1 {
+  margin: 0 0 8px;
+  font-size: 28px;
+}
+
+.records h2 {
+  margin: 40px 0 12px;
+  font-size: 20px;
+}
+
+.records h3 {
+  margin: 20px 0 8px;
+  font-size: 16px;
+}
+
+.records p {
+  margin: 0 0 12px;
+}
+
+.records-lead {
+  color: #b8c0c8;
+}
+
+.records-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 8px;
+}
+
+.records-note {
+  margin: 0;
+  color: #9fd4a8;
+}
+
+.records-copy {
+  flex-basis: 100%;
+  height: 160px;
+  background: #0d1014;
+  color: #e8ecf0;
+  border: 1px solid #3a434d;
+  font: 12px/1.4 ui-monospace, monospace;
+}
+
+.records-button {
+  padding: 8px 16px;
+  background: #27303a;
+  color: #e8ecf0;
+  border: 1px solid #46515d;
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.records-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.records-button.danger {
+  border-color: #8a4a4a;
+}
+
+.records-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.records-confirm p {
+  margin: 0;
+}
+
+.records-list {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.records-table {
+  overflow-x: auto;
+}
+
+.records table {
+  border-collapse: collapse;
+  min-width: 100%;
+  font-size: 14px;
+}
+
+.records th,
+.records td {
+  padding: 8px 12px;
+  border-bottom: 1px solid #2d363f;
+  text-align: left;
+  vertical-align: top;
+}
+
+.records th {
+  color: #b8c0c8;
+  font-weight: 600;
+  white-space: nowrap;
+}
