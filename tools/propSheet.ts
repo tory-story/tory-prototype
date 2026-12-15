@@ -162,7 +162,7 @@ function page(sheet: Sheet): { html: string; width: number; height: number } {
 
 // ---- 자리 ----
 
-/** #2의 덫 식물이 선 오르막 */
+/** #2의 눕은 덩굴. 서 있는 줄기의 칸들도 이 자리의 오르막에 세워 본다 */
 const TRAP_2 = GI_SECTION.traps![0];
 const TRAP_7 = GI_SECTION.traps![1];
 const SLOPE_2 = -Math.atan(0.384);
@@ -215,14 +215,21 @@ function plantSheet(): Sheet {
   const held = { x: root2.x + 0.05, y: root2.y - 0.255 };
   const wrap = (grow: number, squeeze = 0): { back: Paint[]; front: Paint[] } =>
     wrapPaints({ root: root2, body: held, tilt: SLOPE_2 * 0.7, radius: 0.125, from: -0.24, to: 0.2, height: visible2, grow, squeeze, glow: 1, time: 0.4 });
+  // #2의 눕은 덩굴. 덮은 땅의 점은 시뮬레이션(Trap)처럼 폭을 고르게 나눠 땅 윗면에서 잡는다
+  const band = GI_SECTION.traps![0];
+  const groundUnder = (x: number, near: number): number => [...surfacesAt(GI_SECTION.terrain, x)].sort((p, q) => Math.abs(p - near) - Math.abs(q - near))[0];
+  const bandGround = Array.from({ length: 9 }, (_, i) => {
+    const x = band.x - band.width / 2 + (band.width * i) / 8;
+    return { x, y: groundUnder(x, band.y) };
+  });
   const cells: Cell[] = [
-    { title: '#2 기다림 (2배)', ...view2, zoom: 2, back: plantPaints(plant(root2, visible2, { slope: SLOPE_2 })) },
-    { title: '#2 토리가 다가옴: 기울고 밝아짐 (2배)', ...view2, zoom: 2, tori: { x: root2.x - 1.3, y: root2.y + 0.5 - 0.255 }, back: plantPaints(plant(root2, visible2, { slope: SLOPE_2, lean: -0.1, glow: 1, coil: 1.08 })) },
-    { title: '#2 솟는 중 (2배)', ...view2, zoom: 2, back: plantPaints(plant(root2, visible2, { slope: SLOPE_2, grow: 0.5, coil: 0.7 })) },
-    { title: '#2 묶음: 감아 오르는 중 (2배)', ...view2, zoom: 2, tori: held, ...wrap(0.55, 1) },
-    { title: '#2 묶음 (2배)', ...view2, zoom: 2, tori: held, ...wrap(1) },
-    { title: '#2 풀린 뒤 늘어짐 (2배)', ...view2, zoom: 2, back: plantPaints(plant(root2, visible2, { slope: SLOPE_2, droop: 1, glow: 0.15 })) },
-    { title: '#2 게임 화면 크기', center: { x: root2.x + 1, y: root2.y - 1.6 }, size: [12.8, 7.2], zoom: 1, tori: { x: root2.x - 3, y: root2.y + 1.15 - 0.255 }, back: plantPaints(plant(root2, visible2, { slope: SLOPE_2 })) },
+    { title: '서 있는 줄기 기다림 (2배)', ...view2, zoom: 2, back: plantPaints(plant(root2, visible2, { slope: SLOPE_2 })) },
+    { title: '서 있는 줄기 토리가 다가옴: 기울고 밝아짐 (2배)', ...view2, zoom: 2, tori: { x: root2.x - 1.3, y: root2.y + 0.5 - 0.255 }, back: plantPaints(plant(root2, visible2, { slope: SLOPE_2, lean: -0.1, glow: 1, coil: 1.08 })) },
+    { title: '서 있는 줄기 솟는 중 (2배)', ...view2, zoom: 2, back: plantPaints(plant(root2, visible2, { slope: SLOPE_2, grow: 0.5, coil: 0.7 })) },
+    { title: '서 있는 줄기 묶음: 감아 오르는 중 (2배)', ...view2, zoom: 2, tori: held, ...wrap(0.55, 1) },
+    { title: '서 있는 줄기 묶음 (2배)', ...view2, zoom: 2, tori: held, ...wrap(1) },
+    { title: '서 있는 줄기 풀린 뒤 늘어짐 (2배)', ...view2, zoom: 2, back: plantPaints(plant(root2, visible2, { slope: SLOPE_2, droop: 1, glow: 0.15 })) },
+    { title: '#2 눕은 덩굴, 게임 화면 크기', center: { x: band.x, y: band.y - 1.6 }, size: [12.8, 7.2], zoom: 1, tori: { x: band.x - band.width / 2 - 1, y: groundUnder(band.x - band.width / 2 - 1, band.y) - 0.255 }, back: creeperPaints({ ground: bandGround, grow: 1, glow: 0.8, droop: 0, time: 0.5 }) },
     { title: '#7 계단 첫 턱 (2배)', center: { x: root7.x + 0.3, y: root7.y - 0.6 }, size: [4.2, 3], zoom: 2, back: plantPaints(plant(root7, visible7, { curl: -1 })) },
     { title: '#7 게임 화면 크기', center: { x: root7.x + 2.5, y: root7.y - 1.2 }, size: [12.8, 7.2], zoom: 1, tori: { x: root7.x + 4, y: m(-2590) - 0.255 }, back: plantPaints(plant(root7, visible7, { curl: -1 })) },
   ];

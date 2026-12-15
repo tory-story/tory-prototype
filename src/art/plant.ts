@@ -342,7 +342,7 @@ export function creeperPaints(pose: CreeperPose): Paint[] {
     const p = sample(t);
     // 땅에 닿았다 떴다 하며 긴다
     const hump = Math.pow(Math.abs(Math.sin(t * Math.PI * 3.5 + 0.4)), 1.6);
-    path.push({ x: p.x, y: p.y - 0.03 - 0.085 * hump * lift });
+    path.push({ x: p.x, y: p.y + 0.01 - 0.085 * hump * lift });
   }
   const curlUp = (end: Point, side: 1 | -1): Point[] => {
     const r = 0.1 * grow * lift;

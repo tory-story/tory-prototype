@@ -379,7 +379,8 @@ export class HazardView {
     if (!look) {
       const { scene } = this;
       look = {
-        stand: new PropSurface(scene, trap.standing ? SURFACE.plant : SURFACE.creeper, DEPTH.plant),
+        // 기는 덩굴은 덫의 폭보다 양 끝의 말린 덩굴손만큼 더 뻗는다. 캔버스가 좁으면 끝이 잘린다
+        stand: new PropSurface(scene, trap.standing ? SURFACE.plant : Math.max(SURFACE.creeper, trap.data.width + 0.8), DEPTH.plant),
         back: new PropSurface(scene, SURFACE.wrap, DEPTH.wrapBack),
         front: new PropSurface(scene, SURFACE.wrap, DEPTH.wrap),
         grown: 0,
