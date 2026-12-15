@@ -403,7 +403,7 @@ export class Playthrough {
 // ---- 할 일 ----
 
 const opened = (id: string) => ({ sim }: Playthrough): boolean => sim.state.wallsOpened.includes(id);
-const has = (kind: string) => ({ sim }: Playthrough): boolean => sim.state.weaponsHeld.includes(kind) || sim.state.weaponsLost.includes(kind);
+const has = (kind: string) => ({ sim }: Playthrough): boolean => sim.state.weaponsHeld.includes(kind);
 const talked = (id: string) => ({ sim }: Playthrough): boolean => sim.state.talkedTo.includes(id);
 const saved = (scene: number) => ({ sim }: Playthrough): boolean => sim.state.checkpoints.includes(scene);
 const won = (id: string) => ({ sim }: Playthrough): boolean => sim.state.duelsWon.includes(id);

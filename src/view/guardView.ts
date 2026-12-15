@@ -73,8 +73,6 @@ const HELD = { key: 'held-glow', px: 64, radius: 0.34, bite: 0.24, alpha: 0.85, 
  * 꼬리가 거의 곧게 서는 동안 뒤집기가 프레임마다 오가지 않게 한다. 그림은 위아래가 늘 위로 서게 뒤집는다.
  */
 const TIP_FLIP = 0.35;
-/** 회귀해서 잃은 무기를 길에 그리는 불투명도(PLAN 11.10). 놓인 자리는 보이되 집을 수 없다는 것을 글 없이 알린다. */
-const LOST_ALPHA = 0.3;
 
 export class GuardView {
   private readonly sim: Simulation;
@@ -243,7 +241,6 @@ export class GuardView {
 
   /**
    * 땅에 놓인 무기. 꼬리 끝에 달 때와 같은 도형을 눕혀 띄우고, 주울 수 있으면 고리를 둘러 E를 누르면 된다는 것을 글 없이 알린다.
-   * 회귀해서 잃은 무기(PLAN 11.10)는 흐리게(LOST_ALPHA) 그리고 떠오르내리지 않는다. 집을 수 없어 고리도 두르지 않는다.
    * 보스전이 시작되며 위에서 떨어져 바닥에 놓이는 무기도 여기서 그린다(2026-12-15). 진행자에게 맡긴 무기는 view/receptionView.ts가 그린다.
    */
   private drawGroundWeapons(): void {
@@ -270,15 +267,14 @@ export class GuardView {
     }
     for (const item of groundWeapons(sim.roomData, sim.state)) {
       const { color } = config[weaponGroup(item.kind)];
-      const alpha = item.lost ? LOST_ALPHA : 1;
-      const bob = item.lost ? 0 : WEAPON_LOOK.bob * Math.sin(this.time * WEAPON_LOOK.hz * Math.PI * 2);
+      const bob = WEAPON_LOOK.bob * Math.sin(this.time * WEAPON_LOOK.hz * Math.PI * 2);
       const y = item.y - WEAPON_LOOK.lift - bob;
       if (near && near.kind === item.kind) {
         const pulse = 0.5 + 0.5 * Math.sin(this.time * 4 * Math.PI);
         g.lineStyle(toPx(0.03), color, 0.5 + 0.4 * pulse);
         g.strokeCircle(toPx(item.x), toPx(y), toPx(WEAPON_LOOK.ring * (1 + 0.08 * pulse)));
       }
-      this.placeWeapon(item.kind, item.x, y, { x: 1, y: -0.12 }, alpha, shown);
+      this.placeWeapon(item.kind, item.x, y, { x: 1, y: -0.12 }, 1, shown);
     }
     for (const [kind, image] of this.groundArt) if (!shown.has(kind)) image.setVisible(false);
   }

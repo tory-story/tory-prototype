@@ -243,14 +243,15 @@ describe('보스전 들어서기', () => {
     run.until(() => !run.sim.rewinding && !run.sim.waking, 10);
     const entry = findScene(GI_SECTION, 9)!.entry;
     expect(Math.abs(run.center.x - entry.x)).toBeLessThan(0.5);
-    // 접수 전으로 돌아가 결투장 칸도 보관 걸이도 비고, 잃은 무기 말고는 모두 지녀 바꿔 들 수 있다
+    // 접수 전으로 돌아가 결투장 칸도 보관 걸이도 비고, 셋을 모두 지녀 바꿔 들 수 있다. 떨어진 무기를 집기 전에 쓰러졌어도 빈 꼬리로 일어나지 않는다
     expect(run.sim.state.bossPicks).toEqual([]);
     expect(hung(run)).toEqual([null, null]);
     expect(stored(run)).toEqual([null]);
     expect(run.sim.state.talkedTo).not.toContain(HOST.id);
-    const kept = ALL.filter((kind) => !run.sim.state.weaponsLost.includes(kind));
-    expect(run.sim.state.weaponsHeld.slice().sort()).toEqual(kept.slice().sort());
-    expect(run.sim.canSwap).toBe(kept.length >= 2);
+    expect(run.sim.state.weaponsHeld.slice().sort()).toEqual(ALL.slice().sort());
+    expect(ALL).toContain(run.sim.state.weapon);
+    expect(run.sim.tori.weapon.id).toBe(run.sim.state.weapon);
+    expect(run.sim.canSwap).toBe(true);
   });
 });
 

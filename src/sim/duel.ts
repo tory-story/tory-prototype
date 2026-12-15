@@ -18,7 +18,6 @@ import { ScriptedEvent } from './scripted';
 import type { EventContext, EventSignal } from './scripted';
 import { StruggleGauge } from './struggle';
 import { Rock, Snare, Vine } from './vines';
-import { countWeaponHits } from './weapons';
 
 /**
  * 결투의 단계(PLAN 7.6). 결투 밖(waiting) → 시작(starting) → 싸움(fighting) → 끝.
@@ -190,8 +189,6 @@ export class Duel {
   private deflectedSeen = 0;
   /** 마지막으로 본 상대의 cracked. 바뀌었으면 맞는 무기로 칸을 채운 것이라 'foe-crack'을 알린다 */
   private crackedSeen = 0;
-  /** 마지막으로 본 상대의 struck(몸과 매달린 줄을 맞힌 횟수). 늘어난 만큼 무기마다의 횟수에 더한다(PLAN 11.10). */
-  private struckSeen = 0;
   /** 방을 만들 때의 회귀 횟수 */
   private readonly rewinds: number;
   private walls: RAPIER.RigidBody[] = [];
@@ -779,10 +776,6 @@ export class Duel {
 
   /** 물리 스텝 직후. 꼬리 타격(sim/strike.ts)으로 상대가 쓰러졌는지, 상대의 공격이 토리에 닿았는지를 본다. */
   afterStep(tori: Tori, state: GameState): void {
-    if (this.opponent.struck !== this.struckSeen) {
-      countWeaponHits(state, this.data.id, tori.weapon.id, this.opponent.struck - this.struckSeen);
-      this.struckSeen = this.opponent.struck;
-    }
     if (this.opponent.wounds !== this.woundsSeen) {
       const fresh = Math.max(0, this.opponent.wounds - this.woundsSeen);
       const share = (this.opponent.woundDamage - this.woundDamageSeen) / Math.max(1, fresh * this.opponent.maxHealth);
@@ -902,8 +895,6 @@ export class Duel {
     this.openWalls();
     for (const collider of this.vanishing) collider.setEnabled(true);
     if (!state.duelsWon.includes(this.data.id)) state.duelsWon.push(this.data.id);
-    // 이긴 싸움에서 센 횟수는 비운다. 이긴 뒤 길에서 쓰러져 회귀했을 때 이긴 싸움의 무기를 잃지 않게 한다(PLAN 11.10)
-    state.weaponHits = { duel: null, hits: {}, last: null };
     this.emit('won');
   }
 

@@ -10,19 +10,16 @@ import type { GameState } from '../state/gameState';
  * 그 자리에 내려놓았다. 물리로 움직이는 것이 없어 판정만 한다. Phaser 없이 테스트한다.
  */
 
-/** 땅에 놓인 무기 하나. (x, y)는 발밑 가운데(땅 윗면)다. lost는 회귀해서 잃은 무기에만 붙고, 흐리게 그리고 집지 못한다(PLAN 11.10). */
+/** 땅에 놓인 무기 하나. (x, y)는 발밑 가운데(땅 윗면)다. */
 export interface GroundWeapon {
   kind: WeaponId;
   x: number;
   y: number;
-  lost?: true;
 }
 
-/** 지금 방의 땅에 놓인 무기. 방 데이터의 무기 가운데 지니지 않은 것이다. 잃은 무기는 흐리게(lost) 남는다. */
+/** 지금 방의 땅에 놓인 무기. 방 데이터의 무기 가운데 지니지 않은 것이다. 지닌 무기는 회귀해도 남으므로 한 번 집은 것은 다시 놓이지 않는다. */
 export function groundWeapons(room: RoomData, state: GameState): GroundWeapon[] {
-  return (room.weapons ?? [])
-    .filter(({ kind }) => !state.weaponsHeld.includes(kind))
-    .map(({ kind, x, y }) => (state.weaponsLost.includes(kind) ? { kind, x, y, lost: true as const } : { kind, x, y }));
+  return (room.weapons ?? []).filter(({ kind }) => !state.weaponsHeld.includes(kind)).map(({ kind, x, y }) => ({ kind, x, y }));
 }
 
 // ---- 보스전 접수: 진행자에게 무기 맡기기(2026-12-15 개발 담당, 새 계획 8.2의 #10) ----
@@ -124,7 +121,6 @@ export function reachableWeapon(room: RoomData, state: GameState, center: Point,
   const { weapon } = config;
   let best: GroundWeapon | null = null;
   for (const item of groundWeapons(room, state)) {
-    if (item.lost) continue;
     const dx = Math.abs(center.x - item.x);
     if (dx > weapon.range || center.y > item.y + 0.3 || item.y - center.y > weapon.height) continue;
     if (!best || dx < Math.abs(center.x - best.x)) best = item;
@@ -155,14 +151,4 @@ export function cycleWeapon(state: GameState, order: readonly string[]): boolean
   if (next === null || next === state.weapon) return false;
   state.weapon = next;
   return true;
-}
-
-/**
- * 첫 전투와 보스전에서 상대를 맞힌 횟수를 센다(PLAN 11.10, 상태의 weaponHits). weapon이 null(맨꼬리)이면 세지 않는다.
- * 다른 싸움에서 맞히기 시작하면 앞의 싸움에서 센 것을 비우고 처음부터 센다. 회귀하면 이 횟수로 잃을 무기를 고른다(state/rewind.ts).
- */
-export function countWeaponHits(state: GameState, duel: string, weapon: string | null, hits: number): void {
-  if (weapon === null || hits <= 0) return;
-  const counted = state.weaponHits.duel === duel ? state.weaponHits.hits : {};
-  state.weaponHits = { duel, hits: { ...counted, [weapon]: (counted[weapon] ?? 0) + hits }, last: weapon };
 }
