@@ -57,7 +57,7 @@ import type { SimObject } from './roomBuilder';
 import type { ScriptedEvent } from './scripted';
 import { flameBox, Flames, spraysFlame } from './flame';
 import { boxesOverlap, fangBox, Strikes } from './strike';
-import { boxOverlaps } from './opponent';
+import { ANSWER, boxOverlaps } from './opponent';
 import type { Box, Opponent } from './opponent';
 import { Shurikens } from './shuriken';
 import type { StarHits } from './shuriken';
@@ -181,6 +181,11 @@ export class Simulation {
   private wakeElapsed: number | null = null;
   /** 위기에 들어선 정도(0~1). 실제 시간으로 cut.crisisEaseSeconds에 걸쳐 오르내린다. 세상이 느려지는 정도와 비네트가 따른다. */
   private perilLevel = 0;
+  /** 보스를 쓰러뜨린 뒤 실제로 지난 시간(초). 마지막 타에 세상이 멈췄다가 느리게 흐른다(duel.finishFreezeSeconds 등). 아직이면 null이다 */
+  private finishing: number | null = null;
+  /** 바꾸기 키를 다시 띄울 남은 시간(초)과, 마지막으로 본 보스의 막힌 횟수(nudgeSwap) */
+  private swapNudge = 0;
+  private blockedSeen = 0;
   private readonly events: SimEvent[] = [];
   /** 회귀로 돌아갈 수 있게 들어가 본 방을 번호로 기억한다. 테스트용 방은 ROOMS에 없다. */
   private readonly knownRooms = new Map<number, RoomData>();
@@ -512,6 +517,7 @@ export class Simulation {
     const target = this.peril ? 1 : 0;
     const change = crisisEaseSeconds > 1e-6 ? Math.max(0, frameSeconds) / crisisEaseSeconds : 1;
     this.perilLevel += Math.max(-change, Math.min(change, target - this.perilLevel));
+    if (this.finishing !== null) this.finishing += Math.max(0, frameSeconds);
     this.stepper.advance(frameSeconds * this.timeScale, this.config.physics.maxStepsPerFrame, () => this.step(input));
   }
 
@@ -532,10 +538,20 @@ export class Simulation {
     return this.state.lights + (this.sequence.active ? 1 : 0);
   }
 
-  /** 세상이 흐르는 빠르기(1이면 그대로). 위기에 들어선 정도만큼 cut.crisisSlow에 다가간다. */
+  /** 세상이 흐르는 빠르기(1이면 그대로). 위기에 들어선 정도만큼 cut.crisisSlow에 다가간다. 보스를 쓰러뜨린 직후에는 멈췄다가 느리게 흐른다. */
   get timeScale(): number {
     const slow = Math.min(1, Math.max(0.05, this.config.cut.crisisSlow));
-    return 1 + (slow - 1) * this.perilLevel;
+    return (1 + (slow - 1) * this.perilLevel) * this.finishPace;
+  }
+
+  /** 보스를 쓰러뜨린 마지막 타 뒤의 빠르기. 멈춤(0), 느림(duel.finishSlow), 제 빠르기(1) 차례다 */
+  private get finishPace(): number {
+    if (this.finishing === null) return 1;
+    const { finishFreezeSeconds, finishSlow, finishSlowSeconds, finishEaseSeconds } = this.config.duel;
+    const since = this.finishing - finishFreezeSeconds;
+    if (since < 0) return 0;
+    const back = Math.min(1, Math.max(0, (since - finishSlowSeconds) / Math.max(finishEaseSeconds, 1e-3)));
+    return finishSlow + (1 - finishSlow) * back;
   }
 
   /** 화면 가장자리를 덮는 검은 비네트의 짙기(0~1). 위기에 들어선 정도에 cut.vignette를 곱한다. */
@@ -576,7 +592,7 @@ export class Simulation {
     }
     this.holdCutKey(input);
     // 위기에 세상이 느려져도 심판 카운트와 연타 게이지는 실제 시간으로 센다
-    const pace = this.timeScale;
+    const pace = Math.max(0.05, this.timeScale);
     // 아직 한 번도 회귀하지 않았으면 처음 쓰러진 것이라 탈락하지 않는다(PLAN 6.4)
     const spare = this.config.cut.spareFirstDown && this.state.rewinds === 0 && canCut(this.state);
     this.room.hazards.pace = pace;
@@ -663,7 +679,12 @@ export class Simulation {
     this.shurikens.launch(tori, command, side, config.weaponCutter);
     this.shurikens.fly(this.world, config.weaponCutter, this.starHits(foes, power, mark));
     this.hitStop(config, tori.weapon);
-    for (const duel of this.room.duels) duel.afterStep(tori, this.state);
+    for (const duel of this.room.duels) {
+      const fighting = duel.phase === 'fighting';
+      duel.afterStep(tori, this.state);
+      if (fighting && duel.phase === 'won' && duel.opponent.kind === 'boss') this.finishing = 0;
+    }
+    this.nudgeSwap();
     this.chargeGauge();
     this.duelLines();
     if (!this.sequence.active) {
@@ -862,7 +883,23 @@ export class Simulation {
     if (!cycleWeapon(this.state, this.swapOrder)) return;
     this.state.memory[LEARNED.swap] = true;
     this.tori.weapon = weaponStats(this.config, this.state.weapon);
+    this.swapNudge = 0;
     this.events.push('weapon-swapped');
+  }
+
+  /**
+   * 맞지 않는 무기가 보스에게 막히면(sim/opponent.ts의 deflected), 맞는 무기를 지니고 있을 때만 바꾸기 키를 한동안 다시 띄운다(hint.swapSeconds).
+   * 지닌 둘 가운데 맞는 것이 없으면 바꿔도 소용없으므로 띄우지 않는다.
+   */
+  private nudgeSwap(): void {
+    this.swapNudge = Math.max(0, this.swapNudge - FIXED_DT);
+    const boss = this.bossDuel;
+    const blocked = boss?.active ? boss.opponent.deflected : 0;
+    if (blocked > this.blockedSeen) {
+      const weakness = boss?.opponent.weakness ?? null;
+      if (weakness !== null && this.swapOrder.includes(ANSWER[weakness])) this.swapNudge = this.config.hint.swapSeconds;
+    }
+    this.blockedSeen = blocked;
   }
 
   /** 바꾸기 키로 바꿔 들 무기가 둘 이상인지. 보스전에서는 고른 무기가 떨어져 붙은 뒤다. */
@@ -1208,7 +1245,7 @@ export class Simulation {
   private hintContext(): HintContext {
     const { tori, state } = this;
     const { hazards, breakables, scarecrows } = this.room;
-    return { tori, state, hazards, crates: breakables.crates, scarecrows, nearTalker: this.nearTalker, nearWeapon: this.nearWeapon, canSwap: this.canSwap, dashUnlocked: this.dashUnlocked };
+    return { tori, state, hazards, crates: breakables.crates, scarecrows, nearTalker: this.nearTalker, nearWeapon: this.nearWeapon, canSwap: this.canSwap, swapNow: this.swapNudge > 0, dashUnlocked: this.dashUnlocked };
   }
 
   /**

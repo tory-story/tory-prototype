@@ -12,7 +12,9 @@ import { drawKnotRope, drawWeakness } from './bossMatchView';
 import { HealthBars } from './healthBar';
 import { px, strokeLine, VINE, vine } from './hazardView';
 import { drawMashMark, PULSE_SECONDS } from './mashMark';
-import { NARU_IDLE_KEY, NARU_IDLE_SIZE, STANDING } from './naruArt';
+import { NARU_IDLE_KEY } from './naruArt';
+import { FALL_SECONDS } from './naruPose';
+import { NaruPuppet } from './naruView';
 import { drawTemporary } from './roomView';
 
 /**
@@ -35,6 +37,18 @@ const FOE_COLORS = {
  * 그림이 올 때까지의 자리표시다.
  */
 const BOSS_COLORS = { ...FOE_COLORS, body: 0x7fa8d8, armor: 0x4d6f99, open: 0xc5d8ee, fallen: 0x4a5a70 };
+/** 보스의 그림 위에 덮는 색과 진하기. 그림의 선이 비치게 옅게 덮는다 */
+const NARU_TINT = {
+  warn: { color: BOSS_COLORS.warn, alpha: 0.62 },
+  open: { color: 0xe6f0fa, alpha: 0.42 },
+  hurt: { color: 0xffffff, alpha: 0.85 },
+  // 맞지 않는 무기가 막혔을 때. 하얗게 번쩍이는 제대로 된 타와 달리 어두운 잿빛이다
+  block: { color: 0x55606c, alpha: 0.5 },
+  // 쓰러진 뒤 주저앉으며 어두워진다
+  fallen: { color: 0x18222e, alpha: 0.4 },
+  fallenSeconds: 0.5,
+  poison: 0.5,
+};
 /** 상대 둘레의 어두운 테 두께(m) */
 const FOE_EDGE = 0.03;
 const WALL_COLORS = { panel: 0x6b5240, frame: 0x45352a };
@@ -53,6 +67,25 @@ const RAGE = { eye: 0xff3b3b, eyeScale: 1.5, shake: 0.05, hz: 14, lean: 0.2 };
 const ARM = { thickness: 0.16, height: 0.55 };
 /** 맞았을 때 하얗게 깜빡이는 시간(초) */
 const FLASH_SECONDS = 0.1;
+/** 맞지 않는 무기가 막혔을 때 튀는 불꽃. lines줄이 from에서 to(m)까지 seconds초 동안 퍼진다 */
+const BLOCK_SPARK = { lines: 7, from: 0.07, to: 0.42, width: 0.035, seconds: 0.24, color: 0xfff1c8 };
+
+/**
+ * 보스를 쓰러뜨린 마지막 타에 가슴에서 퍼지는 빛. 고리 하나가 from에서 to(m)까지 ringSeconds초 동안 퍼지고, 빛줄기 rays개가 함께 뻗었다 사라진다.
+ * 세상이 멈추고 느려지는 동안에도 제 빠르기로 퍼져 멈춘 장면이 살아 보인다
+ */
+const FINISH = { from: 0.5, to: 3.6, ringSeconds: 0.6, rays: 12, raySeconds: 0.45, ray: 2.6, color: 0xf3ffe2 };
+
+/** 맞은 순간의 번쩍임. blocked면 막힌 타라 회색으로 번쩍이고 at에서 불꽃이 튄다 */
+interface HitFlash {
+  struck: number;
+  deflected: number;
+  left: number;
+  blocked: boolean;
+  at: Point | null;
+  /** 막힌 뒤 지난 시간(초) */
+  since: number;
+}
 /**
  * 독(빠른 무기)이 든 동안 초록으로 번쩍이는 모습. 1초에 hz번, 그 가운데 share만큼 초록이다. 색은 빠른 무기의 꼬리 끝 색과 같아
  * 어느 무기의 독인지 글 없이 이어진다. 예고의 주황 깜빡임과 맞았을 때의 하양이 먼저다(PLAN 10절 "싸움의 압박과 손맛" 2단계).
@@ -115,7 +148,9 @@ export class DuelView {
   /** 첫 전투 상대와 보스의 머리 위 체력바(PLAN 6.3) */
   private readonly bars: HealthBars;
   private time = 0;
-  private readonly flash = new Map<Duel, { struck: number; left: number }>();
+  private readonly flash = new Map<Duel, HitFlash>();
+  /** 보스가 쓰러진 뒤 실제로 지난 시간(초) */
+  private readonly fallen = new Map<Duel, number>();
   /** 2페이즈의 발판이 내려오기 시작한 뒤 지난 시간(초) */
   private readonly lowered = new Map<Duel, number>();
   /** 보스의 줄. left는 남은 횟수, shake는 맞아 떠는 남은 시간, snap은 끊긴 뒤 딸려 올라가는 남은 시간, hand는 마지막으로 줄을 잡고 있던 자리다. */
@@ -127,8 +162,8 @@ export class DuelView {
 
   private readonly config: GameConfig;
   private readonly scene: Phaser.Scene;
-  /** 결투마다 나루의 서 있는 그림(view/naruArt.ts). 보스가 아니거나 그림이 없으면 만들지 않는다 */
-  private readonly naru = new Map<Duel, Phaser.GameObjects.Image>();
+  /** 결투마다 나루의 그림(view/naruView.ts). 보스가 아니거나 그림이 없으면 만들지 않는다 */
+  private readonly naru = new Map<Duel, NaruPuppet>();
 
   /** silhouette이면 벽을 배경 그림에 맞춘 어두운 색으로 그린다(RoomView.silhouette) */
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig, silhouette: boolean) {
@@ -142,7 +177,9 @@ export class DuelView {
     this.bars = new HealthBars(scene);
   }
 
-  update(dt: number): void {
+  /** dt는 실제로 지난 시간이다. 위기나 보스를 쓰러뜨린 뒤에는 세상이 느려지므로 그만큼 적게 움직인다(sim.timeScale) */
+  update(realDt: number): void {
+    const dt = realDt * this.sim.timeScale;
     this.time += dt;
     this.walls.clear();
     this.foes.clear();
@@ -153,6 +190,7 @@ export class DuelView {
       this.drawPerches(duel, dt);
       this.drawRope(duel, dt);
       this.drawFoe(duel, dt);
+      if (duel.opponent.kind === 'boss' && duel.opponent.defeated) this.drawFinish(duel, realDt);
       this.drawGauge(duel, dt);
       // 첫 전투 상대와 보스는 처음 맞은 뒤부터 머리 위에 체력바가 뜬다(PLAN 6.3). 쓰러지면 사라진다
       const foe = duel.opponent;
@@ -260,11 +298,23 @@ export class DuelView {
   private drawFoe(duel: Duel, dt: number): void {
     const foe = duel.opponent;
     // 꼬리에 맞아 체력이 준 때만 하얗게 번쩍인다. 독으로 주는 체력은 스텝마다 조금씩 줄어서 체력으로 보면 내내 하얗다
-    const flash = this.flash.get(duel) ?? { struck: foe.struck, left: 0 };
-    flash.left = foe.struck !== flash.struck ? FLASH_SECONDS : Math.max(0, flash.left - dt);
+    const flash = this.flash.get(duel) ?? { struck: foe.struck, deflected: foe.deflected, left: 0, blocked: false, at: null, since: 0 };
+    flash.since += dt;
+    flash.left = Math.max(0, flash.left - dt);
+    if (foe.struck !== flash.struck) {
+      flash.left = FLASH_SECONDS;
+      flash.blocked = foe.deflected !== flash.deflected;
+      if (flash.blocked) {
+        const mark = this.sim.strikes.recent.at(-1);
+        const body = this.sim.poseOf(foe.body);
+        flash.at = mark ? { x: mark.x, y: mark.y } : { x: body.x + foe.facing * foe.width * 0.5, y: body.y };
+        flash.since = 0;
+      }
+    }
     flash.struck = foe.struck;
+    flash.deflected = foe.deflected;
     this.flash.set(duel, flash);
-    if (this.drawNaru(duel, flash.left > 0)) return;
+    if (this.drawNaru(duel, flash, dt)) return;
 
     const colors = foe.kind === 'boss' ? BOSS_COLORS : FOE_COLORS;
     const { crisis } = this.config;
@@ -302,33 +352,80 @@ export class DuelView {
   }
 
   /**
-   * 나루가 서 있는 동안이면 디자인 담당의 그림을 놓고 true를 낸다. 발을 판정 상자의 밑변에, 몸 가운데(frames.naruCenterX)를
-   * 상자 가운데에 두고, 그림 높이를 상자의 키에 맞춘다. 맞은 순간에는 코드로 그릴 때처럼 하얗게 번쩍인다.
-   * 그 밖의 단계에서는 그림을 숨기고 false를 내, 지금처럼 코드로 그리게 한다.
+   * 보스면 디자인 담당의 그림을 놓고 true를 낸다(view/naruView.ts). 발을 판정 상자의 밑변에, 몸 가운데(frames.naruCenterX)를 상자 가운데에
+   * 두고 그림 높이를 상자의 키에 맞춘다. 예고의 주황 깜빡임, 빈틈의 흐린 색, 맞은 순간의 하양은 그림 위에 옅게 덮어 선이 비치게 한다.
    */
-  private drawNaru(duel: Duel, hurt: boolean): boolean {
+  private drawNaru(duel: Duel, flash: HitFlash, dt: number): boolean {
     const foe = duel.opponent;
     const { frames } = this.config;
-    const use = foe.kind === 'boss' && frames.naruIdle && STANDING.has(foe.phase) && this.scene.textures.exists(NARU_IDLE_KEY);
-    let image = this.naru.get(duel);
-    if (!use) {
-      image?.setVisible(false);
-      return false;
+    if (foe.kind !== 'boss' || !frames.naruIdle || !this.scene.textures.exists(NARU_IDLE_KEY)) return false;
+    let naru = this.naru.get(duel);
+    if (!naru) {
+      naru = new NaruPuppet(this.scene, DEPTH.foe);
+      this.naru.set(duel, naru);
     }
-    if (!image) {
-      image = this.scene.add.image(0, 0, NARU_IDLE_KEY).setDepth(DEPTH.foe);
-      this.naru.set(duel, image);
-    }
+    const { color } = this.look(foe, BOSS_COLORS, 0);
+    const poisonOn = foe.poisoned > 0 && (this.time * POISON.hz) % 1 < POISON.share;
+    const tint = flash.left > 0
+      ? flash.blocked ? NARU_TINT.block : NARU_TINT.hurt
+      : color === BOSS_COLORS.warn
+        ? NARU_TINT.warn
+        : poisonOn
+          ? { color: foe.burning ? BURN_COLOR : POISON.color, alpha: NARU_TINT.poison }
+          : color === BOSS_COLORS.open
+            ? NARU_TINT.open
+            : color === BOSS_COLORS.fallen
+              ? { color: NARU_TINT.fallen.color, alpha: NARU_TINT.fallen.alpha * smooth((naru.phaseSeconds - FALL_SECONDS) / NARU_TINT.fallenSeconds) }
+              : null;
     const pose = this.sim.poseOf(foe.body);
-    const scale = toPx(foe.height) / NARU_IDLE_SIZE.height;
-    image
-      .setVisible(true)
-      .setOrigin(frames.naruCenterX / NARU_IDLE_SIZE.width, 1)
-      .setScale(scale * foe.facing, scale)
-      .setPosition(toPx(pose.x), toPx(pose.y + foe.height / 2));
-    if (hurt) image.setTint(FOE_COLORS.hurt).setTintMode(Phaser.TintModes.FILL);
-    else image.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+    naru.update(foe, pose, dt, tint, frames.naruCenterX, ROPE.hand, this.foes);
+    drawWeakness(this.foes, foe, pose, this.time, this.config.weaponHidden.color, naru.back);
+    if (flash.at && flash.since < BLOCK_SPARK.seconds) this.drawBlockSpark(flash.at, flash.since / BLOCK_SPARK.seconds);
     return true;
+  }
+
+  /** 보스를 쓰러뜨린 마지막 타의 빛. 가슴에서 고리와 빛줄기가 퍼진다 */
+  private drawFinish(duel: Duel, realDt: number): void {
+    const seconds = this.fallen.get(duel) ?? 0;
+    this.fallen.set(duel, seconds + realDt);
+    const { from, to, ringSeconds, rays, raySeconds, ray, color } = FINISH;
+    if (seconds >= Math.max(ringSeconds, raySeconds)) return;
+    const { x, y } = this.sim.poseOf(duel.opponent.body);
+    const g = this.foes;
+    const out = (t: number): number => 1 - (1 - t) ** 3;
+    const ring = Math.min(1, seconds / ringSeconds);
+    if (ring < 1) {
+      const radius = toPx(from + (to - from) * out(ring));
+      g.lineStyle(toPx(0.22 * (1 - ring)), color, 0.3 * (1 - ring)).strokeCircle(toPx(x), toPx(y), radius);
+      g.lineStyle(toPx(0.07 * (1 - ring) + 0.01), color, 0.95 * (1 - ring)).strokeCircle(toPx(x), toPx(y), radius);
+    }
+    const t = Math.min(1, seconds / raySeconds);
+    for (let i = 0; t < 1 && i < rays; i += 1) {
+      const angle = ((i + 0.35 * Math.sin(i * 7.3)) / rays) * Math.PI * 2;
+      const far = ray * (0.65 + 0.35 * Math.abs(Math.sin(i * 3.7)));
+      const [near, tip] = [0.45 + far * out(t) * 0.7, 0.45 + far * Math.min(1, out(t) + 0.2)];
+      const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+      const half = toPx(0.045 * (1 - t));
+      // 몸 쪽이 두껍고 끝이 뾰족한 빛줄기
+      g.fillStyle(color, 0.9 * (1 - t)).fillTriangle(
+        toPx(x + cos * near) - sin * half, toPx(y + sin * near) + cos * half,
+        toPx(x + cos * near) + sin * half, toPx(y + sin * near) - cos * half,
+        toPx(x + cos * tip), toPx(y + sin * tip),
+      );
+    }
+  }
+
+  /** 맞지 않는 무기가 막힌 자리에서 사방으로 튀는 짧은 불꽃. t는 지난 비율(0~1)이다 */
+  private drawBlockSpark({ x, y }: Point, t: number): void {
+    const { lines, from, to, width, color } = BLOCK_SPARK;
+    const out = 1 - (1 - t) * (1 - t);
+    const [near, far] = [from + (to - from) * out * 0.7, from + (to - from) * Math.min(1, out + 0.25)];
+    this.foes.lineStyle(toPx(width * (1 - t * 0.6)), color, 1 - t);
+    for (let i = 0; i < lines; i += 1) {
+      const angle = (i / lines) * Math.PI * 2 + 0.4 * (i % 2);
+      const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+      this.foes.lineBetween(toPx(x + cos * near), toPx(y + sin * near), toPx(x + cos * far), toPx(y + sin * far));
+    }
   }
 
   /** 남은 체력에 따라 몸에 가는 금. 2단계에는 방어구의 앞쪽 조각이 떨어져 나간 자리를 그 순간의 몸 색(fill)으로 덮는다. */

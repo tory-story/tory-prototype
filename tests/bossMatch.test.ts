@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULTS } from '../src/config/defaults';
+import { DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import type { ParamValue } from '../src/config/defaults';
 import { weaponStats } from '../src/config/weapons';
 import { initPhysics } from '../src/physics/world';
+import { LEARNED } from '../src/state/memory';
 import type { FoeHitRules } from '../src/sim/opponent';
-import { ARRIVED, AT_10, fighting, hanging, NO_ROCKS, QUIET } from './bossRun';
+import { ARRIVED, AT_10, collect, fighting, hanging, NO_ROCKS, QUIET } from './bossRun';
 import { Duelist } from './duelist';
 
 beforeAll(() => initPhysics());
@@ -140,5 +141,63 @@ describe('보스전의 무기 상성', () => {
     run.until(() => run.foe.phase === 'attack', 2);
     run.foe.hurt(10, 0, run.center.x, fire);
     expect(run.foe.phase).not.toBe('stunned');
+  });
+
+  it('맞지 않는 무기는 막힌 타로 알리고, 맞는 무기나 상성 없는 패턴의 타는 맞은 타로 알린다', () => {
+    const run = only('bossTrap');
+    run.until(() => run.foe.thorny, 2);
+    run.events.length = 0;
+    run.foe.hurt(10, 0, run.center.x, star);
+    run.seconds(0.05);
+    expect(run.events).toContain('foe-block');
+    expect(run.events).not.toContain('foe-hit');
+    run.events.length = 0;
+    run.foe.hurt(10, 0, run.center.x, fire);
+    run.seconds(0.05);
+    expect(run.events).toContain('foe-hit');
+    expect(run.events).not.toContain('foe-block');
+  });
+
+  it('맞지 않는 무기가 막히면 맞는 무기를 지녔을 때만 바꾸기 키가 hint.swapSeconds 동안 다시 뜬다', () => {
+    const shown = (run: Duelist): boolean => run.sim.hintMarks.some(({ keys }) => keys.includes('swap'));
+    const trial = (picks: string[]): Duelist => {
+      const weights = { 'bossShot.weight': 0, 'bossVolley.weight': 0 };
+      const state = { ...ARRIVED, weaponsHeld: ['hidden', 'heavy', 'cutter'], weapon: null, bossPicks: picks, memory: { [LEARNED.swap]: true } };
+      const run = collect(fighting(new Duelist('B', AT_10, weights, state)));
+      run.until(() => {
+        run.duel.toriHealth = 100;
+        return run.foe.thorny;
+      }, 15);
+      expect(run.foe.thorny).toBe(true);
+      expect(shown(run)).toBe(false);
+      run.foe.hurt(10, 0, run.center.x, star);
+      run.seconds(0.05);
+      return run;
+    };
+    const fits = trial(['cutter', 'heavy']);
+    expect(shown(fits)).toBe(true);
+    fits.seconds(DEFAULTS.hint.swapSeconds + 0.1);
+    expect(shown(fits)).toBe(false);
+    expect(shown(trial(['cutter', 'hidden']))).toBe(false);
+  });
+
+  it('보스를 쓰러뜨리면 세상이 잠깐 멈췄다가 느리게 흐르고, 제 빠르기로 돌아온 뒤에 대사가 뜬다', () => {
+    const run = only('bossTrap', { 'boss2.enabled': false });
+    run.foe.health = 1;
+    run.foe.hurt(20, 0, run.center.x, fire);
+    run.sim.advance(FIXED_DT * 1.5, run.input);
+    expect(run.duel.phase).toBe('won');
+    const { finishFreezeSeconds, finishSlow, finishSlowSeconds, finishEaseSeconds } = DEFAULTS.duel;
+    const advance = (seconds: number): void => {
+      for (let i = 0; i < Math.round(seconds * 60); i += 1) run.sim.advance(1 / 60, run.input);
+    };
+    expect(run.sim.timeScale).toBe(0);
+    advance(finishFreezeSeconds + 0.1);
+    expect(run.sim.timeScale).toBeCloseTo(finishSlow, 5);
+    expect(run.sim.dialogue).toBeNull();
+    advance(finishSlowSeconds + finishEaseSeconds);
+    expect(run.sim.timeScale).toBe(1);
+    advance(1);
+    expect(run.sim.dialogue).not.toBeNull();
   });
 });

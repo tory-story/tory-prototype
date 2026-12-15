@@ -19,13 +19,16 @@ const STEM = { edge: 0x2b1124, body: 0x5e2550, light: 0x9a4b80, dead: 0x4a4038 }
 /** 줄기 수와 길이(m), 굵기(m), 꽃망울 반지름(m), 피어 있는 동안 부푸는 빠르기(번/초), 시드는 시간(초) */
 const BUD_SHAPE = { stems: 3, length: 0.75, width: 0.05, bud: 0.11, pulseHz: 1.6, wiltSeconds: 1 };
 
-/** 보스의 몸 가운데(pose)와 키, 폭으로 가시덤불 갑옷이나 꽃망울 줄기를 그린다. time은 흔들림에 쓰는 지난 시간(초)이다 */
-export function drawWeakness(g: Phaser.GameObjects.Graphics, foe: Opponent, pose: Point, time: number, pink: number): void {
+/**
+ * 보스의 몸 가운데(pose)와 키, 폭으로 가시덤불 갑옷이나 꽃망울 줄기를 그린다. time은 흔들림에 쓰는 지난 시간(초)이다.
+ * back은 줄기가 돋는 등의 자리(m)다. 보스의 그림이 몸짓에 따라 휘므로 그림의 등에서 받는다(view/naruView.ts). 없으면 어깨 높이에서 돋는다.
+ */
+export function drawWeakness(g: Phaser.GameObjects.Graphics, foe: Opponent, pose: Point, time: number, pink: number, back: readonly Point[] = []): void {
   const weakness = foe.weakness;
   if (weakness === 'fire') drawThorns(g, foe, pose, time, grown(foe), 0);
-  else if (weakness === 'fang') drawBuds(g, foe, pose, time, grown(foe), 0, pink);
+  else if (weakness === 'fang') drawBuds(g, foe, pose, time, grown(foe), 0, pink, back);
   else if (foe.brokenBy === 'fire') drawThorns(g, foe, pose, time, 1, Math.min(1, foe.elapsed / THORN_SHAPE.burnSeconds));
-  else if (foe.brokenBy === 'fang') drawBuds(g, foe, pose, time, 1, Math.min(1, foe.elapsed / BUD_SHAPE.wiltSeconds), pink);
+  else if (foe.brokenBy === 'fang') drawBuds(g, foe, pose, time, 1, Math.min(1, foe.elapsed / BUD_SHAPE.wiltSeconds), pink, back);
 }
 
 /** 예고의 첫 타 동안 자라는 비율. 그 뒤는 다 자랐다 */
@@ -94,7 +97,16 @@ function drawThorns(g: Phaser.GameObjects.Graphics, foe: Opponent, pose: Point, 
  * 어깨와 등에서 위로 휘어 오르는 분홍 꽃망울 줄기. grow만큼 자라고, 피어 있는 동안(blooming) 꽃망울이 부풀었다 줄며 빛난다.
  * wilt가 0보다 크면 회갈색으로 시들며 아래로 처지고 사라진다.
  */
-function drawBuds(g: Phaser.GameObjects.Graphics, foe: Opponent, pose: Point, time: number, grow: number, wilt: number, pink: number): void {
+function drawBuds(
+  g: Phaser.GameObjects.Graphics,
+  foe: Opponent,
+  pose: Point,
+  time: number,
+  grow: number,
+  wilt: number,
+  pink: number,
+  back: readonly Point[],
+): void {
   if (grow <= 0 || wilt >= 1) return;
   const { height, width, facing } = foe;
   const { stems, length, width: thick, bud, pulseHz } = BUD_SHAPE;
@@ -104,12 +116,14 @@ function drawBuds(g: Phaser.GameObjects.Graphics, foe: Opponent, pose: Point, ti
   const shoulder = pose.y - height * 0.28;
   for (let i = 0; i < stems; i += 1) {
     const side = (i - (stems - 1) / 2) * 0.6 - facing * 0.35;
-    const from = { x: pose.x + side * width * 0.4, y: shoulder };
+    const from = back[i] ?? { x: pose.x + side * width * 0.4, y: shoulder };
     const reach = length * (0.8 + 0.2 * (i % 2)) * grow;
     const droop = wilt * 1.4;
     const points: Point[] = [];
     for (let s = 0; s <= 1.0001; s += 0.1) {
-      const lean = side * 0.5 * s * s + droop * Math.sign(side || -facing) * s * s;
+      // 등에서 돋으면 얼굴을 가리지 않게 모두 꼬리 쪽으로 휜다
+      const curl = back[i] ? -facing * (0.14 + 0.2 * i) : side * 0.5;
+      const lean = curl * s * s + droop * Math.sign(curl || -facing) * s * s;
       const rise = reach * s * (1 - droop * s * 0.9);
       points.push({ x: from.x + lean, y: from.y - rise });
     }

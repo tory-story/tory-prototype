@@ -72,6 +72,8 @@ export interface HintContext {
   dashUnlocked: boolean;
   /** 바꿔 들 무기가 둘 이상인지(sim/weapons.ts의 swappable). 아직 한 번도 바꾸지 않았으면 토리 위에 바꾸기 키를 띄운다. */
   canSwap: boolean;
+  /** 맞지 않는 무기가 보스에게 막혔고 맞는 무기를 지니고 있어, 배운 뒤라도 바꾸기 키를 다시 띄울 때인지 */
+  swapNow: boolean;
 }
 
 /** 처음 자리에서 이만큼(m) 움직이면 걷기를 해낸 것으로 본다 */
@@ -171,7 +173,7 @@ export class Hints {
     }
     if (nearWeapon) marks.push({ keys: ['interact'], at: { kind: 'above', x: nearWeapon.x, y: nearWeapon.y - hint.weaponLift } });
     // 무기를 둘 이상 지니면 한 번 바꿔 볼 때까지 토리 위에 바꾸기 키를 띄운다(2026-12-15). 주울 무기 앞에서는 E를 먼저 띄운다
-    else if (context.canSwap && !state.memory[LEARNED.swap]) marks.push({ keys: ['swap'], at: { kind: 'tori' } });
+    else if (context.canSwap && (context.swapNow || !state.memory[LEARNED.swap])) marks.push({ keys: ['swap'], at: { kind: 'tori' } });
 
     const basics = this.basicsMark(context);
     if (basics) marks.push(basics);

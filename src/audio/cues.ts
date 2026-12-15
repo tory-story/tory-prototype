@@ -21,6 +21,8 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'guard-hit': 'hit',
   'heavy-hit': 'heavy',
   'guard-block': 'armor',
+  // 보스의 가시덤불 갑옷이나 꽃망울에 맞지 않는 무기가 막힘. 경비 몬스터의 방어구에 튕긴 것과 같은 소리다
+  'foe-block': 'armor',
   'tori-hurt': 'hurt',
   'road-hurt': 'hurt',
   'guard-shove': 'hurt',

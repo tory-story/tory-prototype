@@ -51,6 +51,7 @@ export type DuelEvent =
   | 'foe-break'
   | 'foe-slam'
   | 'foe-hit'
+  | 'foe-block'
   | EventSignal;
 
 /**
@@ -176,6 +177,8 @@ export class Duel {
   /** 마지막으로 본 상대의 wounds. 바뀌면 'foe-hit'을 알린다. */
   private woundsSeen = 0;
   private woundDamageSeen = 0;
+  /** 마지막으로 본 상대의 deflected. 바뀌었으면 맞은 타가 막힌 것이라 'foe-block'을 알린다 */
+  private deflectedSeen = 0;
   /** 마지막으로 본 상대의 struck(몸과 매달린 줄을 맞힌 횟수). 늘어난 만큼 무기마다의 횟수에 더한다(PLAN 11.10). */
   private struckSeen = 0;
   /** 방을 만들 때의 회귀 횟수 */
@@ -721,7 +724,8 @@ export class Duel {
       for (let k = 0; k < fresh; k += 1) this.hitsPending.push(share);
       this.woundsSeen = this.opponent.wounds;
       this.woundDamageSeen = this.opponent.woundDamage;
-      this.emit('foe-hit');
+      this.emit(this.opponent.deflected === this.deflectedSeen ? 'foe-hit' : 'foe-block');
+      this.deflectedSeen = this.opponent.deflected;
     }
     if (this.phase !== 'fighting') return;
     if (this.opponent.defeated) {

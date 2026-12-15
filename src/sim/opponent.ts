@@ -60,11 +60,13 @@ export type FoeHitRules = HitRules & { cutsVines?: boolean; freezeSeconds?: numb
  */
 export type Weakness = 'fire' | 'fang' | 'star';
 
+/** 약점마다 맞는 무기의 이름(config/weapons.ts). 불은 근접 강타 무기가 뿜는다 */
+export const ANSWER: Record<Weakness, string> = { fire: 'heavy', fang: 'hidden', star: 'cutter' };
+
 /** 맞힌 것이 그 약점에 맞는 무기인지. 불은 불 뿜기(burns), 독니는 숨은 무기, 표창은 덩굴을 끊는 무기다 */
 export function matchesWeakness(weakness: Weakness, rules: FoeHitRules): boolean {
   if (weakness === 'fire') return rules.burns === true;
-  if (weakness === 'fang') return rules.id === 'hidden';
-  return rules.id === 'cutter';
+  return rules.id === ANSWER[weakness];
 }
 
 /** 방 좌표의 사각형 */
@@ -196,6 +198,11 @@ export class Opponent {
   struck = 0;
   /** 꼬리나 독니에 맞아 체력이 준 횟수. struck과 달리 매달린 줄이 상한 것(fray)은 세지 않는다. 결투가 바뀐 것을 보고 'foe-hit'을 알린다. */
   wounds = 0;
+  /**
+   * 맞지 않는 무기로 쳐서 가시덤불 갑옷이나 꽃망울 줄기에 막힌 타의 횟수(config/opponents.ts의 MatchConfig). 결투가 바뀐 것을 보고
+   * 'foe-hit' 대신 'foe-block'을 알리고, 그리기 쪽은 하양 대신 회색으로 번쩍이며 불꽃을 튀긴다
+   */
+  deflected = 0;
   /** 타로 깎인 체력의 합. 독과 불에 타서 깎인 것은 세지 않는다. 세게 친 타일수록 꼬리 게이지가 더 차게 하는 데 쓴다(duel.ts의 takeHits) */
   woundDamage = 0;
   /** 이번 스텝에 시작한 쏘기나 덫 깔기. 결투(sim/duel.ts)가 takeFired로 꺼내 덩굴이나 덫을 만든다. */
@@ -625,7 +632,10 @@ export class Opponent {
     const weakness = this.weakness;
     let factor = 1;
     if (weakness && matchesWeakness(weakness, rules)) this.breakDown(weakness);
-    else if (weakness) factor = this.config.bossMatch.guard;
+    else if (weakness) {
+      factor = this.config.bossMatch.guard;
+      this.deflected += 1;
+    }
     damage *= factor;
     // 무기의 빈틈 피해 배율(숨은 무기 1.5)은 공격 뒤의 빈틈, 굳음, 경직(staggerOpens)에만 더 곱한다. openingNeedsMiss가 켜진 무기는 토리를 맞힌
     // 공격 뒤의 빈틈에는 곱하지 않는다. 몰리기만 한 동안에는 피해는 다 받아도 이 배율은 곱하지 않는다. 몰린 동안에도 곱하던 때는 숨은 무기로

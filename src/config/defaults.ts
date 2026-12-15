@@ -234,6 +234,10 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     strikeCooldownSeconds: number;
     hurtStaggerSeconds: number;
     hurtInvulnSeconds: number;
+    finishFreezeSeconds: number;
+    finishSlow: number;
+    finishSlowSeconds: number;
+    finishEaseSeconds: number;
     countSeconds: number;
     countTo: number;
     struggleKeys: boolean;
@@ -438,6 +442,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     range: number;
     waitSeconds: number;
     weaponLift: number;
+    swapSeconds: number;
     dashShowAhead: number;
     dashStopAhead: number;
     dashStopSeconds: number;
@@ -865,6 +870,12 @@ export const DEFAULTS: GameConfig = {
     strikeCooldownSeconds: 0.3, // 같은 상대를 다시 때릴 때까지. 한 번 휘두를 때 여러 마디가 닿아도 한 번만 친다
     hurtStaggerSeconds: 0.3, // 맞은 토리의 이동과 꼬리 입력이 먹지 않는 시간(PLAN 7.6)
     hurtInvulnSeconds: 0.5, // 맞은 토리가 다시 맞지 않는 시간(PLAN 7.6)
+    // 보스를 쓰러뜨린 마지막 타. 세상이 잠깐 멈췄다가 느리게 흐르며 보스가 무너지고, 제 빠르기로 돌아온 뒤 대사가 뜬다(2026-12-15).
+    // 그 전에는 마지막 타가 다른 타와 똑같이 지나가 이긴 것을 대사가 떠서야 알았다. 실제 시간(초)이고, 멈춤을 0으로 두면 멈추지 않는다
+    finishFreezeSeconds: 0.35,
+    finishSlow: 0.25,
+    finishSlowSeconds: 1,
+    finishEaseSeconds: 0.5,
     countSeconds: 1, // 심판 카운트의 숫자 하나(PLAN 7.6)
     countTo: 10, // 이 숫자까지 세면 탈락이다(PLAN 7.6)
     struggleKeys: true, // struggleOneKey를 끈 때, 좌우 이동 키를 번갈아 누르면 버둥거린다(2026-11-30 회의의 방식)
@@ -1177,6 +1188,8 @@ export const DEFAULTS: GameConfig = {
     range: 3, // m. 쳐 볼 나무상자와 허수아비(#1)에 이만큼 가까이 오면 공격 키가 뜬다
     waitSeconds: 4, // #1의 처음 자리에서 걷지 않거나 돌담 앞에서 넘지 않고 이만큼 머물면 걷기나 점프 키가 뜬다. 자리값이다
     weaponLift: 0.55, // m. 주울 수 있는 무기가 놓인 자리에서 이만큼 위에 키 그림을 띄운다. 떠 있는 무기와 그 둘레의 고리(0.52m)보다 위다
+    // 보스에게 맞지 않는 무기가 막혔을 때, 맞는 무기를 지니고 있으면 바꾸기 키를 토리 위에 이만큼 다시 띄운다. 0이면 띄우지 않는다
+    swapSeconds: 1.8,
     dashShowAhead: 2.2, // m. 덫 왼쪽 끝의 이만큼 앞에서부터 점프와 대시 키가 토리의 머리 위에 뜬다. 멈추는 자리보다 1.1m 앞이다
     // m. 덫 왼쪽 끝의 이만큼 앞에 닿으면 멈춰 선다. 토리의 머리가 덩굴에 거의 닿는 자리다. #2의 눕은 덩굴은 여기서 오른쪽 키를 누른 채
     // 점프와 대시를 어느 순서로 눌러도(대시가 먼저면 0.1초 안에 점프) 넘고, 보통 점프로는 어디서 뛰어도 걸린다
@@ -1347,7 +1360,7 @@ export const DEFAULTS: GameConfig = {
     cutX3: 320,
     fold: false, // 끄면 방향 키를 누른 순간 한 번에 뒤집힌다. 켜면 코드로 그린 토리처럼 move.turnSeconds 동안 가로로 접히며 넘어가는데, 그동안 그림이 찌그러져 보인다
     fps: 6, // 걷기를 1초에 몇 장 넘기는지. 디자인 담당 지정(2026-12-02). 걷는 빠르기와 상관없이 시간으로 넘긴다
-    // 나루(보스)가 서 있는 동안 디자인 담당의 그림(src/assets/naru/idle.png, 2026-12-09)을 쓴다. 끄면 예전처럼 코드로 그린다(view/naruArt.ts)
+    // 나루(보스)를 디자인 담당의 그림(src/assets/naru/idle.png, 2026-12-09) 한 장을 휘어 움직여 그린다(view/naruView.ts). 끄면 예전처럼 네모로 그린다
     naruIdle: true,
     // 그림에서 몸 가운데(뒷다리와 앞다리 사이)의 x(px, 오른쪽을 보는 그림). 이 자리가 보스의 판정 상자 가운데에 온다. 그림 높이는 판정 상자의 키와 같게 맞춘다. 눈으로 맞춘 임시값이다
     naruCenterX: 390,
@@ -1597,6 +1610,10 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'duel.strikeCooldownSeconds': { label: '같은 상대 다시 칠 때까지 (초)', min: 0.05, max: 1.5, step: 0.05 },
   'duel.hurtStaggerSeconds': { label: '맞은 토리 못 움직이는 시간 (초)', min: 0, max: 2, step: 0.05 },
   'duel.hurtInvulnSeconds': { label: '맞은 토리 무적 시간 (초)', min: 0, max: 3, step: 0.05 },
+  'duel.finishFreezeSeconds': { label: '보스의 마지막 타에 멈춤 (초)', min: 0, max: 1, step: 0.05 },
+  'duel.finishSlow': { label: '마지막 타 뒤의 세상 빠르기', min: 0.1, max: 1, step: 0.05 },
+  'duel.finishSlowSeconds': { label: '마지막 타 뒤 느린 시간 (초)', min: 0, max: 3, step: 0.1 },
+  'duel.finishEaseSeconds': { label: '제 빠르기로 돌아오기 (초)', min: 0.05, max: 2, step: 0.05 },
   'duel.countSeconds': { label: '심판 숫자 하나 세는 시간 (초)', min: 0.2, max: 3, step: 0.1 },
   'duel.countTo': { label: '심판이 세는 끝 숫자 (탈락)', min: 1, max: 20, step: 1 },
   'duel.struggleKeys': { label: '좌우 키 번갈아 버둥거리기' },
@@ -1708,6 +1725,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'hint.range': { label: '공격 키가 뜨는 거리 (m)', min: 0.5, max: 8, step: 0.1 },
   'hint.waitSeconds': { label: '걷기와 점프 키가 뜨기까지 (초)', min: 0, max: 15, step: 0.5 },
   'hint.weaponLift': { label: '무기 위 키 그림 높이 (m)', min: 0.2, max: 2, step: 0.05 },
+  'hint.swapSeconds': { label: '막혔을 때 바꾸기 키 (초)', min: 0, max: 6, step: 0.1 },
   'hint.dashShowAhead': { label: '대시 키가 뜨는 거리 (m)', min: 1, max: 10, step: 0.1 },
   'hint.dashStopAhead': { label: '덫 앞에 멈추는 거리 (m)', min: 0.2, max: 6, step: 0.05 },
   'hint.dashStopSeconds': { label: '덫 앞에 멈추는 시간 (초)', min: 0, max: 3, step: 0.05 },
@@ -1856,7 +1874,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'frames.cutTail': { label: '자른 꼬리도 프레임 사용' },
   'frames.fold': { label: '돌아설 때 가로로 접기' },
   'frames.fps': { label: '걷기 1초에 몇 장', min: 1, max: 30, step: 1 },
-  'frames.naruIdle': { label: '나루 서 있기 그림 사용' },
+  'frames.naruIdle': { label: '나루 그림 사용 (끄면 네모)' },
   'frames.naruCenterX': { label: '나루 몸 가운데 (그림 px)', min: 0, max: 537, step: 1 },
   'frames.weaponArt': { label: '무기 그림 사용' },
   'frames.bushArt': { label: '보스 덫 덤불 그림 사용' },

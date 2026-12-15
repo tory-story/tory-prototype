@@ -380,10 +380,13 @@ export function dartPaints(tail: Point, head: Point, thickness: number, time: nu
     path.push({ x: lerp(tail.x, head.x, t), y: lerp(tail.y, head.y, t) + 0.05 * Math.sin(t * Math.PI * 2.2 - time * 16) * (1 - t) });
   }
   const width = (t: number): number => thickness * (0.25 + 0.75 * Math.pow(t, 0.6)) * (t > 0.86 ? (1 - t) / 0.14 : 1) + 0.012;
-  // 어두운 땅 앞을 지날 때도 피할 것이 보여야 한다. 머리 둘레가 싹의 빛으로 빛나고, 등에 같은 빛의 줄이 선다.
+  // 어두운 땅 앞을 지날 때도 피할 것이 보여야 한다. 머리 둘레가 싹의 빛으로 빛나고, 몸 전체를 같은 빛이 감싸며 윤곽에 밝은 테가 선다.
+  // 몸이 검어서 등에만 빛의 줄을 그었을 때는 결투장의 남색 바닥에 묻혀 날아오는 것이 잘 보이지 않았다(2026-12-15)
   const paints: Paint[] = [
-    glow(head.x - direction * 0.14, head.y, 0.34, INK.spore, 0.26),
-    glow(head.x - direction * 0.14, head.y, 0.13, INK.spore, 0.5),
+    glow(head.x - direction * 0.14, head.y, 0.46, INK.spore, 0.34),
+    glow(head.x - direction * 0.14, head.y, 0.17, INK.spore, 0.6),
+    { kind: 'line', points: path, width: thickness * 2.3, color: INK.spore, alpha: 0.14 },
+    { kind: 'line', points: path, width: thickness * 1.5, color: INK.spore, alpha: 0.26 },
   ];
   // 꼬리 뒤로 흩어지는 포자
   for (let i = 0; i < 4; i += 1) {
@@ -393,8 +396,7 @@ export function dartPaints(tail: Point, head: Point, thickness: number, time: nu
     paints.push({ kind: 'ellipse', x: tail.x - direction * drift, y: tail.y + rise, rx: size, ry: size, fill: INK.spore, alpha: 0.6 - 0.13 * i });
   }
   paints.push(...strand(path, width, 1));
-  const back = path.slice(3, 13).map((p, i) => ({ x: p.x, y: p.y - width((i + 3) / 14) * 0.42 }));
-  paints.push({ kind: 'line', points: back, width: 0.014, color: INK.spore, alpha: 0.6 });
+  paints.push(...ribbonRim(path, width, 0.022, INK.spore, 0.95));
   for (const [t, side] of [[0.3, 1], [0.5, -1], [0.7, 1]] as const) paints.push(...thorn(path, width, t, side * -direction, 0.06));
   paints.push({ kind: 'ellipse', x: head.x - direction * 0.16, y: head.y, rx: 0.03, ry: 0.03, fill: mix(INK.spore, 0xffffff, 0.35), alpha: 1 });
   return paints;

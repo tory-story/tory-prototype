@@ -56,6 +56,8 @@ const HURT_SHAKE = { ms: 120, intensity: 0.006 };
 /** 센 타(세기가 config의 auto.heavyHitFrom 이상: 굳은 상대를 친 타, 센 무기)를 맞혔을 때. 맞는 쪽보다 약하게 흔든다. */
 const HEAVY_HIT_SHAKE = { ms: 100, intensity: 0.004 };
 const DOWN_SHAKE = { ms: 300, intensity: 0.01 };
+/** 보스를 쓰러뜨린 마지막 타. 세상이 멈춰 있는 동안 흔들린다(duel.finishFreezeSeconds) */
+const FINISH_SHAKE = { ms: 360, intensity: 0.012 };
 /** 엔딩이 정해진 뒤(이긴 뒤 대사를 닫거나, 쓰러진 채 카운트가 끝난 뒤) 엔딩의 선택지를 띄울 때까지(ms) */
 const FINALE_DELAY_MS = 1200;
 /** 대본 사건의 구조물이 바닥이나 토리에 떨어질 때 흔들린다(ms, 세기) */
@@ -118,6 +120,8 @@ export class RoomScene extends Phaser.Scene {
   private finaleFor: number | null = null;
   /** 효과음(PLAN 3.1). Phaser 장면의 sound와 헷갈리지 않게 이름을 달리 붙였다 */
   private soundPlayer!: SoundPlayer;
+  /** 소리를 껐는지(audio/mute.ts). 첫 입력 전에는 소리 장치가 멎어 있어 Phaser의 sound.mute를 읽어서는 껐는지 알 수 없다 */
+  private silenced = false;
   /** 마지막으로 소리를 낸 심판 카운트의 숫자 */
   private shownCount: number | null = null;
   /** 탈락한 뒤 지난 시간(초). 탈락 화면의 사이렌을 이 시간에 맞춘다. 탈락하지 않았으면 null이다 */
@@ -146,7 +150,8 @@ export class RoomScene extends Phaser.Scene {
     // 오프닝의 되감기 뒤에는 회귀한 뒤처럼 깜깜한 데서 눈을 뜨며 첫 장면이 열린다(config cut.wakeAfterOpening)
     if (data?.fromOpening && session.config.cut.wakeAfterOpening) this.sim.wakeUp();
     this.soundPlayer = new SoundPlayer(this, () => session.config.sound);
-    if (isMuted()) this.sound.mute = true;
+    this.silenced = false;
+    if (isMuted()) this.silence();
     this.follow = new FollowCamera(this.cameras.main);
     this.pixels = new PixelFilter(this.cameras.main);
     this.sceneChange = new SceneChange();
@@ -223,7 +228,7 @@ export class RoomScene extends Phaser.Scene {
 
   override update(_time: number, deltaMs: number): void {
     const dt = Math.min(deltaMs / 1000, MAX_VIEW_SECONDS);
-    if (isMuted() && !this.sound.mute) this.sound.mute = true;
+    if (isMuted() && !this.silenced) this.silence();
     this.reader.poll(this.cameras.main);
     // 엔딩 화면이 뜨면 게임을 멈춘다
     const ended = this.updateFinale(deltaMs);
@@ -299,6 +304,11 @@ export class RoomScene extends Phaser.Scene {
     this.darkness.setAlpha(this.sceneChange.darkness);
   }
 
+  private silence(): void {
+    this.sound.mute = true;
+    this.silenced = true;
+  }
+
   /** 시뮬레이션에서 일어난 일에 화면 연출을 붙인다 */
   private playEvents(): readonly SimEvent[] {
     const camera = this.cameras.main;
@@ -312,6 +322,7 @@ export class RoomScene extends Phaser.Scene {
       else if (event === 'tori-hurt' || event === 'boulder-hit' || event === 'rock-hit' || event === 'road-hurt') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
       else if (event === 'heavy-hit') camera.shake(HEAVY_HIT_SHAKE.ms, HEAVY_HIT_SHAKE.intensity);
       else if (event === 'down') camera.shake(DOWN_SHAKE.ms, DOWN_SHAKE.intensity);
+      else if (event === 'won' && this.sim.duels.some((duel) => duel.opponent.kind === 'boss' && duel.phase === 'won')) camera.shake(FINISH_SHAKE.ms, FINISH_SHAKE.intensity);
       else if (event === 'pinned' || event === 'event-land' || event === 'guard-down' || event === 'wall-open' || event === 'boss-crash')
         camera.shake(DROP_SHAKE.ms, DROP_SHAKE.intensity);
       else if (event === 'rope-cut') camera.shake(HEAVY_HIT_SHAKE.ms, HEAVY_HIT_SHAKE.intensity);
