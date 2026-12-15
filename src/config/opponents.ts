@@ -200,6 +200,8 @@ export interface VineConfig {
   thickness: number;
   /** 바닥에서 덩굴 가운데까지의 높이(m). 토리의 몸통 높이에 맞춰 두어 뛰면 넘는다. */
   height: number;
+  /** 연사(bossVolley)의 둘째 발 높이(m). 서 있는 토리의 머리 위를 지나 땅에 붙어 있으면 맞지 않고, 뛰면 맞는다. */
+  highHeight: number;
   /** 쏜 뒤 이 거리를 가면 사라진다(m) */
   range: number;
   damage: number;
@@ -270,6 +272,12 @@ export interface SecondPhaseConfig {
   swingSeconds: number;
   /** 한 자리에서 떨어뜨리는 바위 조각의 수. 다 떨어뜨리면 다른 쪽으로 옮겨 간다. */
   dropsPerSide: number;
+  /**
+   * 토리가 보스가 매달린 쪽 발판(또는 그 밑이나 디딤판)에 와 있으면 다 떨어뜨려도 옮겨 가지 않고 그 자리에서 계속 떨어뜨린다.
+   * 끄면 예전처럼 늘 옮겨 가서, 토리가 발판에 오를 때쯤 보스가 건너편으로 가 버려 2페이즈의 대부분이 쫓아다니는 시간이었다
+   * (2026-12-15 측정, 정해 둔 입력으로 매달리기 일곱 번 가운데 줄을 끊은 것이 셋). 자리값이다.
+   */
+  stayWhileNear: boolean;
   /** 바위 조각 하나를 떨어뜨린 뒤 다음 예고까지 쉬는 시간(초) */
   dropWaitSeconds: number;
   /**
@@ -311,6 +319,7 @@ export interface OpponentGroups {
   boss: FoeConfig;
   bossShot: AttackConfig;
   bossTrap: AttackConfig;
+  bossVolley: AttackConfig;
   bossVine: VineConfig;
   bossSnare: SnareConfig;
   boss2: SecondPhaseConfig;
@@ -318,7 +327,7 @@ export interface OpponentGroups {
 }
 
 export type FoeGroup = 'foe1' | 'boss';
-export type AttackGroup = 'foe1Dash' | 'foe1Shove' | 'foe1Slam' | 'foe1Hop' | 'bossShot' | 'bossTrap';
+export type AttackGroup = 'foe1Dash' | 'foe1Shove' | 'foe1Slam' | 'foe1Hop' | 'bossShot' | 'bossTrap' | 'bossVolley';
 
 /** 공격 묶음마다의 종류 */
 export const ATTACK_KINDS: Record<AttackGroup, AttackKind> = {
@@ -328,6 +337,7 @@ export const ATTACK_KINDS: Record<AttackGroup, AttackKind> = {
   foe1Hop: 'hop',
   bossShot: 'shot',
   bossTrap: 'trap',
+  bossVolley: 'shot',
 };
 
 /**
@@ -518,7 +528,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     leapSeconds: 0.8,
     leapHeight: 2, // 결투장 벽(4m) 아래다. 결투장 위에는 천장이 없다
     leapGap: 4, // 내려선 자리가 물러나는 간격(keepAwayGap)보다 멀어 곧바로 쏘기 시작한다
-    maxRepeat: 0,
+    maxRepeat: 2, // 쏘기, 덫, 연사를 섞되 같은 것을 세 번 잇지 않는다(2026-12-15)
     hitOpens: true,
   },
   // 덩굴 쏘기. 예고(주황 깜빡임과 날아갈 줄의 표시) 뒤 덩굴 하나를 토리 쪽으로 곧게 쏜다. 공격 동작의 값은 쏘는 몸짓의 시간만 쓴다.
@@ -538,6 +548,28 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     stopOnHit: false,
     strikes: 1,
     strikeWindupSeconds: 0.75,
+    wallStunSeconds: 0,
+    weight: 1,
+  },
+  // 덩굴 연사(2026-12-15). 낮게, 높게, 낮게 세 발을 쏜다. 발마다 예고의 점선이 그 높이에 뜬다. 낮은 덩굴은 뛰어넘거나 끊고,
+  // 높은 덩굴은 땅에 붙어 머리 위로 지나보낸다. 셋을 다 대시로 지나가기에는 대시의 쉬는 틈이 모자라, 높이를 읽어야 한다.
+  // 덩굴 쏘기와 덫 깔기만 번갈아 쓰던 1페이즈가 단조롭다는 지적을 받고 더했다. 값은 모두 자리값이다.
+  bossVolley: {
+    minRange: 0,
+    maxRange: 20,
+    windupSeconds: 0.8,
+    activeSeconds: 0.2,
+    lungeSpeed: 0,
+    reach: 0,
+    hitBottom: 0,
+    hitTop: 0,
+    damage: 0,
+    knockback: 0,
+    lift: 0,
+    recoverSeconds: 1,
+    stopOnHit: false,
+    strikes: 3,
+    strikeWindupSeconds: 0.45,
     wallStunSeconds: 0,
     weight: 1,
   },
@@ -566,6 +598,8 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     length: 1.1,
     thickness: 0.14,
     height: 0.4, // 토리의 몸통 가운데 높이쯤이다. 보통 점프로 넘는다
+    // 연사(bossVolley)의 둘째 발. 서 있는 토리의 머리 위(0.55m)를 지나고, 뛰면 맞는다
+    highHeight: 1,
     range: 16,
     damage: 10,
     bindSeconds: 0.6,
@@ -595,6 +629,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     climbSeconds: 1.2,
     swingSeconds: 1.4,
     dropsPerSide: 3,
+    stayWhileNear: true,
     dropWaitSeconds: 0.9,
     ropeHits: 3,
     fallSeconds: 0.45,
@@ -614,7 +649,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
 /** 상대 종류마다 설정에서 읽을 묶음. 공격 목록은 적은 순서대로 본다. */
 export const OPPONENTS = {
   'opponent-1': { body: 'foe1', attacks: ['foe1Dash', 'foe1Shove', 'foe1Slam', 'foe1Hop'], second: null, rage: 'foe1Rage' },
-  boss: { body: 'boss', attacks: ['bossShot', 'bossTrap'], second: 'boss2', rage: null },
+  boss: { body: 'boss', attacks: ['bossShot', 'bossTrap', 'bossVolley'], second: 'boss2', rage: null },
 } as const satisfies Record<
   string,
   { body: FoeGroup; attacks: readonly AttackGroup[]; second: 'boss2' | null; rage: 'foe1Rage' | null }
@@ -740,6 +775,7 @@ const VINE_META: Record<keyof VineConfig, ParamMeta> = {
   length: { label: '덩굴 길이 (m)', min: 0.2, max: 3, step: 0.05 },
   thickness: { label: '덩굴 굵기 (m)', min: 0.04, max: 0.5, step: 0.01 },
   height: { label: '바닥에서 높이 (m)', min: 0.1, max: 2, step: 0.05 },
+  highHeight: { label: '연사의 높은 덩굴 (m)', min: 0.3, max: 2.5, step: 0.05 },
   range: { label: '날아가는 거리 (m)', min: 2, max: 30, step: 0.5 },
   damage: { label: '토리가 받는 피해', min: 0, max: 100, step: 1 },
   bindSeconds: { label: '묶이는 시간 (초)', min: 0, max: 3, step: 0.05 },
@@ -768,6 +804,7 @@ const SECOND_META: Record<keyof SecondPhaseConfig, ParamMeta> = {
   climbSeconds: { label: '올라가는 시간 (초)', min: 0.3, max: 4, step: 0.05 },
   swingSeconds: { label: '옮겨 가는 시간 (초)', min: 0.3, max: 4, step: 0.05 },
   dropsPerSide: { label: '한 자리에서 떨어뜨리는 바위 수', min: 1, max: 10, step: 1 },
+  stayWhileNear: { label: '토리가 오면 옮겨 가지 않기' },
   dropWaitSeconds: { label: '바위 사이 쉬기 (초)', min: 0, max: 4, step: 0.05 },
   ropeHits: { label: '줄이 버티는 공격 수 (0은 무기만)', min: 0, max: 10, step: 1 },
   fallSeconds: { label: '떨어지는 시간 (초)', min: 0.1, max: 2, step: 0.05 },
@@ -799,6 +836,7 @@ export const OPPONENT_META: Record<string, ParamMeta> = {
   ...prefixed('boss', FOE_META),
   ...prefixed('bossShot', ATTACK_META),
   ...prefixed('bossTrap', ATTACK_META),
+  ...prefixed('bossVolley', ATTACK_META),
   ...prefixed('bossVine', VINE_META),
   ...prefixed('bossSnare', SNARE_META),
   ...prefixed('boss2', SECOND_META),
@@ -817,6 +855,7 @@ export const OPPONENT_LABELS: Record<keyof OpponentGroups, string> = {
   boss: '보스',
   bossShot: '보스: 덩굴 쏘기',
   bossTrap: '보스: 덫 깔기',
+  bossVolley: '보스: 덩굴 연사',
   bossVine: '보스: 날아가는 덩굴',
   bossSnare: '보스: 까는 덫',
   boss2: '보스: 2페이즈',

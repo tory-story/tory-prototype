@@ -6,6 +6,7 @@ import { GI_SECTION } from '../src/rooms/giSection';
 import type { RoomData } from '../src/rooms/rooms';
 import { findScene } from '../src/rooms/scenes';
 import type { GameState } from '../src/state/gameState';
+import type { Vine } from '../src/sim/vines';
 import { Duelist, mashE } from './duelist';
 
 beforeAll(() => initPhysics());
@@ -31,8 +32,11 @@ const ARRIVED: Partial<GameState> = {
 };
 
 /** 보스가 덩굴만 쏘게 하는 설정과 덫만 깔게 하는 설정. 다른 공격은 닿을 수 없는 거리에만 쓴다. */
-const SHOT_ONLY = { 'bossTrap.minRange': 50, 'bossTrap.maxRange': 60 };
-const TRAP_ONLY = { 'bossShot.minRange': 50, 'bossShot.maxRange': 60 };
+// 연사(2026-12-15)는 무게 0으로 끈다. 연사는 아래 '덩굴 연사' 테스트가 따로 본다
+const SHOT_ONLY = { 'bossTrap.minRange': 50, 'bossTrap.maxRange': 60, 'bossVolley.weight': 0 };
+const TRAP_ONLY = { 'bossShot.minRange': 50, 'bossShot.maxRange': 60, 'bossVolley.weight': 0 };
+/** 보스가 연사만 하게 하는 설정 */
+const VOLLEY_ONLY = { 'bossShot.weight': 0, 'bossTrap.weight': 0 };
 
 /** 보스의 대사를 닫고 싸움이 시작될 때까지 돌린다 */
 function fighting(run: Duelist): Duelist {
@@ -110,6 +114,52 @@ describe('#10의 보스전', () => {
     run.input.moveX = 0;
     expect(run.events).not.toContain('tori-hurt');
     expect(run.events).not.toContain('vine-cut');
+  });
+
+  it('덩굴 연사는 낮게, 높게, 낮게 세 발이고, 예고의 줄이 발마다 그 높이에 뜬다', () => {
+    const run = fighting(new Duelist('B', AT_10, VOLLEY_ONLY, ARRIVED));
+    const { bossVine } = DEFAULTS;
+    const heights: number[] = [];
+    const warned: number[] = [];
+    // 새로 생긴 덩굴을 생긴 차례대로 본다
+    const seen = new Set<Vine>();
+    run.until(() => {
+      const warning = run.duel.shotWarning;
+      if (warning && run.foe.attack?.group === 'bossVolley') warned[run.foe.strike] = BOSS.floorY - warning.y;
+      run.seconds(FIXED_DT);
+      for (const vine of run.duel.vines) {
+        if (seen.has(vine)) continue;
+        seen.add(vine);
+        heights.push(BOSS.floorY - vine.y);
+      }
+      return heights.length >= 3;
+    }, 8);
+    expect(heights).toHaveLength(3);
+    const expected = [bossVine.height, bossVine.highHeight, bossVine.height];
+    heights.forEach((height, i) => expect(height).toBeCloseTo(expected[i], 6));
+    expect(warned).toHaveLength(3);
+    warned.forEach((height, i) => expect(height).toBeCloseTo(expected[i], 6));
+  });
+
+  it('연사의 높은 덩굴은 서 있는 토리의 머리 위로 지나가고, 뛰어오르면 맞는다', () => {
+    const { bossVine } = DEFAULTS;
+    for (const jump of [false, true]) {
+      const run = fighting(new Duelist('B', AT_10, { ...VOLLEY_ONLY, 'duel.toriHealth': 10000 }, ARRIVED));
+      const high = (): Vine | undefined => run.duel.vines.find((vine) => Math.abs(BOSS.floorY - vine.y - bossVine.highHeight) < 1e-6);
+      run.until(() => high() !== undefined, 8);
+      const vine = high()!;
+      expect(vine).toBeDefined();
+      const reach = (): number => vine.direction * (run.center.x - vine.tipX) - TORSO_HALF;
+      // 앞선 낮은 덩굴에 맞았으면 맞은 뒤 무적이 풀리도록 높은 덩굴이 1.5m 앞에 올 때까지 기다린다
+      run.until(() => reach() < 1.5, 2);
+      const hurts = run.events.filter((event) => event === 'tori-hurt').length;
+      if (jump) {
+        run.until(() => reach() < 0.9, 1);
+        run.input.pressed.jump = true;
+      }
+      run.until(() => run.events.filter((event) => event === 'tori-hurt').length > hurts || reach() < -DEFAULTS.bossVine.length - 2 * TORSO_HALF, 1.5);
+      expect(run.events.filter((event) => event === 'tori-hurt').length > hurts).toBe(jump);
+    }
   });
 
   it('덫은 예고가 끝난 뒤에만 생기고, 밟으면 피해를 받고 묶인다', () => {

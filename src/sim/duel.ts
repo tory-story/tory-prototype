@@ -314,12 +314,14 @@ export class Duel {
     return warning && { ...warning, y: this.landingY(warning.x), width: this.config.bossRock.size };
   }
 
-  /** 덩굴이 나가는 자리. 상대 몸의 앞쪽 끝, 바닥에서 bossVine.height 위다. */
+  /** 덩굴이 나가는 자리. 상대 몸의 앞쪽 끝, 바닥에서 bossVine.height 위다. 연사의 둘째 발은 highHeight 위다. */
   private get muzzle(): { x: number; y: number; direction: 1 | -1 } {
     const { opponent } = this;
+    const { bossVine } = this.config;
+    const high = opponent.attack?.group === 'bossVolley' && opponent.strike % 2 === 1;
     return {
       x: opponent.x + (opponent.facing * opponent.width) / 2,
-      y: this.data.floorY - this.config.bossVine.height,
+      y: this.data.floorY - (high ? bossVine.highHeight : bossVine.height),
       direction: opponent.facing,
     };
   }

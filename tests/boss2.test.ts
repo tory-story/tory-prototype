@@ -222,6 +222,22 @@ describe('#10의 보스전 2페이즈', () => {
     expect(run.foe.ropeLeft).toBe(boss2.ropeHits - 1);
   });
 
+  it('토리가 보스가 매달린 쪽 발판 밑에 와 있으면 다 떨어뜨려도 건너편으로 옮겨 가지 않는다(stayWhileNear, 끄면 옮겨 간다)', () => {
+    const cycle = (boss2.dropWaitSeconds + bossRock.warnSeconds) * boss2.dropsPerSide + boss2.dropWaitSeconds;
+    for (const stay of [true, false]) {
+      const run = fighting(new Duelist('B', AT_10, { ...QUIET, 'boss2.stayWhileNear': stay, 'duel.toriHealth': 10000 }, ARRIVED));
+      walkTo(run, MIDDLE);
+      hanging(run);
+      const side = run.foe.perch;
+      // 매달린 쪽 발판의 가운데 밑으로 간다. 바위 조각은 발판 위에서 부서진다
+      const x = side < 0 ? BOSS.left + boss2.platformInset - boss2.platformWidth / 2 : BOSS.right - boss2.platformInset + boss2.platformWidth / 2;
+      walkTo(run, x);
+      run.seconds(cycle + 0.5);
+      expect(run.foe.perch === side && run.foe.phase === 'hang').toBe(stay);
+      if (stay) expect(count(run, 'rock-fall')).toBeGreaterThan(boss2.dropsPerSide);
+    }
+  });
+
   it('바위 조각에 맞으면 체력이 깎이고, 대시하는 동안에는 지나간다', () => {
     // 조각을 넓히고 대시를 짧게 해, 대시하는 내내 몸이 조각이 떨어지는 자리에 있게 한다
     const settings = { ...QUIET, 'bossRock.size': 1.2, 'dash.distance': 0.5 };
@@ -461,7 +477,7 @@ describe('#10의 보스전 1페이즈에서 묶음 더에 고친 것', () => {
 
   it('몰린 채 cornerSeconds가 지났으면 공격 뒤의 빈틈을 끝까지 보이지 않고 바로 웅크린다', () => {
     // 가까이서도 덩굴을 쏘게 해 몰린 채로 공격하게 한다. 덫은 깔지 않는다
-    const settings = { 'bossShot.minRange': 0, 'bossTrap.minRange': 50, 'bossTrap.maxRange': 60, 'duel.toriHealth': 10000 };
+    const settings = { 'bossShot.minRange': 0, 'bossTrap.minRange': 50, 'bossTrap.maxRange': 60, 'bossVolley.weight': 0, 'duel.toriHealth': 10000 };
     const run = fighting(new Duelist('B', AT_10, settings, ARRIVED));
     let cornered = 0;
     let previous = run.foe.phase;

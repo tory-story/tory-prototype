@@ -106,6 +106,8 @@ const HOP_ROOM = 1.5;
 const OVER_HOP_HEIGHT = 2;
 /** 바위 조각을 떨어뜨릴 자리를 결투장 끝(벽 가운데)에서 이만큼 안으로 잡는다(m) */
 const DROP_INSET = 0.6;
+/** 디딤판 앞쪽 끝에서 이만큼 더 가까이 와 있으면 매달린 보스가 옮겨 가지 않는다(m, stayWhileNear). 디딤판으로 달려오는 걸음을 덮는다. */
+const NEAR_MARGIN = 1;
 
 /** 덩굴을 타고 가는 곡선. climb은 곧게 오른 뒤 가로로 가고, swing은 가운데가 가장 높은 호다. top은 넘어갈 때 몸 가운데의 y다. */
 interface Ride {
@@ -704,11 +706,14 @@ export class Opponent {
 
   /**
    * 거리에 맞는 공격 가운데 하나를 무게(weight)로 고른다. 방금 쓴 공격은 무게를 반으로 줄이고, maxRepeat번 이은 공격은 빼다
-   * (할로우 나이트의 호넷처럼 섞어 고르되 같은 것을 잇지 않는다, 2026-12-15). 모두 빠지면 거리에 맞는 것 전부에서 고른다.
+   * (할로우 나이트의 호넷처럼 섞어 고르되 같은 것을 잇지 않는다, 2026-12-15). 모두 빠지면 거리에 맞는 것 전부에서 고른다. 무게가 0인 공격은 고르지 않는다.
    * 무게가 모두 같고 maxRepeat가 0이면 예전처럼 고르게 고른다(보스).
    */
-  private choose(choices: readonly Attack[]): Attack {
+  private choose(all: readonly Attack[]): Attack {
     const { maxRepeat } = this.data.body;
+    // 무게가 0인 공격은 고르지 않는다(무게를 0으로 해 끈 공격이 같은 것을 잇지 않으려다 뽑히지 않게)
+    const weighted = all.filter(({ weight }) => weight > 0);
+    const choices = weighted.length > 0 ? weighted : all;
     const recent = this.history.slice(-Math.max(1, maxRepeat));
     const repeated = maxRepeat > 0 && recent.length >= maxRepeat && recent.every((group) => group === recent[0]) ? recent[0] : null;
     const allowed = choices.filter(({ group }) => group !== repeated);
@@ -1017,6 +1022,13 @@ export class Opponent {
     return { x, y: this.floorY - second.hangHeight - this.height / 2 };
   }
 
+  /** 토리가 보스가 매달린 쪽 발판 위나 그 밑, 디딤판과 그 앞(NEAR_MARGIN)에 있는지 */
+  private nearPerch(toriX: number, second: SecondPhaseConfig): boolean {
+    const { left, right } = this.arena as { left: number; right: number };
+    const reach = second.platformInset + second.stepWidth / 3 + NEAR_MARGIN;
+    return this.perch < 0 ? toriX <= left + reach : toriX >= right - reach;
+  }
+
   /** 바닥에서 덩굴을 잡고 토리에게서 먼 쪽 자리로 올라간다. 올라갈 때마다 새 줄이다. */
   private startClimb(toriX: number): void {
     const second = this.data.second as SecondPhaseConfig;
@@ -1115,8 +1127,12 @@ export class Opponent {
     this.dropWait -= FIXED_DT;
     if (this.dropWait > 1e-9) return;
     if (this.drops >= second.dropsPerSide) {
-      this.startSwing(second);
-      return;
+      // 토리가 이쪽 발판에 오르는 중이면 건너편으로 가지 않는다. 가 버리면 줄을 칠 틈 없이 발판 사이를 쫓아다니게 된다
+      if (!second.stayWhileNear || !this.nearPerch(toriX, second)) {
+        this.startSwing(second);
+        return;
+      }
+      this.drops = 0;
     }
     const { left, right } = this.arena as { left: number; right: number };
     this.dropX = Math.min(right - DROP_INSET, Math.max(left + DROP_INSET, toriX));
