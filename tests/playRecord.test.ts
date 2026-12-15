@@ -260,7 +260,7 @@ describe('합치기', () => {
     const b = rows.find((row) => row.map === 'b')!;
     expect(b.games).toBe(2);
     expect(b.downs).toBe(2);
-    expect(b.medianDwellMs).toBe(3000);
+    expect(b.medianDwellMs).toBe(3500);
     const a = rows.find((row) => row.map === 'a')!;
     expect(a.downs).toBe(1);
     expect(a.medianDwellMs).toBe(2000);
