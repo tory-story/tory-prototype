@@ -64,7 +64,7 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'guard-break': 'crumble',
   'spit-pop': 'slice',
   // 첫 전투와 보스전
-  'duel-start': 'whistle',
+  'duel-start': null,
   'foe-windup': 'tell',
   'foe-attack': 'lunge',
   'foe-leap': 'lunge',
@@ -75,6 +75,12 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'foe-crack': 'chop',
   // 첫 전투 상대가 뛰어 내려찍으면 땅이 울리며 충격파가 간다(2026-12-15)
   'foe-slam': ['thud', 'tremor'],
+  // 결투장의 장치(2026-12-16). 큰 등이 켜지고 바닥을 쓴다. 바닥이 들썩이고 가시가 솟는다. 매달리는 부분이 끝나면 발판이 떨어진다
+  'beam-charge': 'lamp-charge',
+  'beam-sweep': 'beam',
+  'bed-warn': ['tremor', 'rustle'],
+  'bed-rise': ['crumble', 'slice'],
+  'perch-fall': ['rope-snap', 'crumble'],
   'vine-shot': 'shot',
   'snare-laid': 'rustle',
   'phase-two': 'quake',
@@ -86,16 +92,16 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'rope-cut': 'rope-snap',
   'boss-crash': 'thud',
   won: null,
-  lost: 'lose',
+  lost: null,
   // 대본 사건(방 4의 시험용 결투에만 있다)
   'event-warn': 'creak',
   'event-drop': 'lunge',
   'event-land': 'thud',
   // 회귀와 돌아감
-  rewind: 'rewind',
-  'back-to-entry': 'return',
-  respawn: 'return',
-  'pit-fall': 'return',
+  rewind: null,
+  'back-to-entry': null,
+  respawn: null,
+  'pit-fall': null,
   // 끊긴 다리에 빠지면 남은 다리가 무너지며 땅이 울린다(2026-12-15). 연출 담당의 장면이 오면 그 영상의 소리를 쓴다
   'bridge-fall': ['crumble', 'tremor'],
   'no-room': null,
@@ -108,6 +114,12 @@ export const SILENT: Partial<Record<SimEvent, string>> = {
   'tail-full': '몬스터를 잡을 때마다 열쇠 소리가 나 게임과 어울리지 않아 뺐다(2026-12-16 개발 담당). 게이지가 찬 것은 토리에게서 퍼지는 고리로 보인다',
   'boss-climb': '보스가 덩굴을 타고 옮겨 다닐 때마다 삐걱이는 소리가 거슬려 뺐다(2026-12-16 개발 담당)',
   won: '이겼을 때의 오르는 세 음이 게임과 어울리지 않아 뺐다(2026-12-16 개발 담당). 전투 곡이 잦아드는 것으로 끝을 알린다',
+  'duel-start': '호루라기 소리가 유치하게 들려 뺐다(2026-12-16 개발 담당). 전투 곡이 시작되는 것으로 싸움을 알린다',
+  lost: '짐을 알리던 내려가는 세 음을 같은 까닭으로 뺐다',
+  rewind: '회귀할 때 차오르던 소리를 같은 까닭으로 뺐다. 화면이 닫히고 눈을 뜨는 연출로 보인다',
+  'back-to-entry': '회귀 소리와 닮은 차오르는 소리라 함께 뺐다',
+  respawn: 'back-to-entry와 같다',
+  'pit-fall': 'back-to-entry와 같다',
   'no-room': '디버그 키로 아직 없는 방의 출구에 들어선 알림이라 소리를 붙이지 않는다',
   'weapon-drop': '보스전의 무기가 떨어지기 시작한 때다. 싸움 시작 소리와 겹치고, 토리가 닿아 집을 때 weapon-taken이 소리를 낸다',
   'arena-entrance': '결투장에 들어서기 시작한 때다. 관중 소리(crowd)를 되풀이하는 소리로 점점 크게 낸다(heldLevels)',
@@ -127,7 +139,7 @@ export function soundsFor(events: readonly SimEvent[]): SoundName[] {
 }
 
 /** 사건이 아니라 화면의 장면에 맞춰 RoomScene이 바로 내는 소리. 카운트의 숫자, 결투장에 들어서는 장면의 발소리와 등이 켜지는 소리다 */
-export const VIEW_SOUNDS: readonly SoundName[] = ['tock', 'step-echo', 'lamp-on'];
+export const VIEW_SOUNDS: readonly SoundName[] = ['tock', 'step-echo', 'lamp-on', 'rack-hang', 'gate-lift'];
 
 /** 심판 카운트의 숫자가 새로 떴는지. 숫자 하나마다 tock을 한 번 낸다. */
 export function countTicked(shown: number | null, next: number | null): boolean {

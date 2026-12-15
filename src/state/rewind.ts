@@ -42,36 +42,15 @@ export function fillGauge(state: GameState, amount: number): boolean {
 
 /**
  * 회귀의 상태 부분. meta를 고친 뒤(회귀 횟수 +1) 체크포인트의 timeline을 복원한다. 불빛은 자르는 순간에 이미 꺼졌다(spendLight).
- * loseWeapon(설정의 weapon.loseMostUsed)이 켜져 있으면 방금 전투에서 가장 많이 맞힌 무기를 잃는다(PLAN 11.10). 꺼져 있어도 센 횟수는 비운다.
- * 다만 keys에 든 무기는 잃지 않는다. 되돌린 때에 아직 닫힌 길을 여는 무기라서, 잃으면 그 길이 영영 막힌다(sim/simulation.ts의 gateKeys).
+ * 지닌 무기는 하나도 잃지 않는다(2026-12-16 개발 담당). 접수에서 무기를 맡기고 결투장에서 다시 집기 전에는 맨꼬리인데(sim/simulation.ts의
+ * startStow와 stepBossDrop), 그때 쓰러져 회귀하면 맡긴 것을 돌려받았는데도 빈 꼬리로 눈을 떠 무기를 잃은 것처럼 보인다. 그래서 든 것이 없으면
+ * 지닌 것 가운데 처음 집은 것을 든다.
  * 그 앞의 자르기와 꿈틀거림, 그 뒤의 방 다시 만들기는 sim/simulation.ts가 한다.
  */
-export function rewindState(state: GameState, checkpoint: Checkpoint, loseWeapon = false, keys: readonly string[] = []): void {
+export function rewindState(state: GameState, checkpoint: Checkpoint): void {
   state.rewinds += 1;
-  const used = loseWeapon ? mostUsedWeapon(state.weaponHits) : null;
-  const lost = used !== null && !keys.includes(used) ? used : null;
-  if (lost !== null && !state.weaponsLost.includes(lost)) state.weaponsLost = [...state.weaponsLost, lost];
-  if (lost !== null) {
-    // 지닌 무기에서 빼고, 들고 있던 것이면 남은 것 가운데 처음 것을 든다
-    state.weaponsHeld = state.weaponsHeld.filter((kind) => kind !== lost);
-    if (state.weapon === lost) state.weapon = state.weaponsHeld[0] ?? null;
-  }
-  state.weaponHits = { duel: null, hits: {}, last: null };
   restoreCheckpoint(state, checkpoint);
-}
-
-/**
- * 가장 많이 맞힌 무기. 한 번도 맞히지 못했으면 null이다. 횟수가 같으면 마지막으로 맞힌 무기이고, 그것도 아니면 먼저 센 무기다.
- * 무기를 하나만 지니므로 한 싸움에서 둘 이상을 쓰는 일은 드물고, 같은 횟수는 거의 늘 마지막에 든 무기를 잃는 것이 된다.
- */
-export function mostUsedWeapon({ hits, last }: GameState['weaponHits']): string | null {
-  let best: string | null = null;
-  for (const [kind, count] of Object.entries(hits)) {
-    if (count <= 0) continue;
-    const top = best === null ? 0 : hits[best];
-    if (count > top || (count === top && kind === last)) best = kind;
-  }
-  return best;
+  state.weapon ??= state.weaponsHeld[0] ?? null;
 }
 
 /**

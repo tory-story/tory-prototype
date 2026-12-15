@@ -13,8 +13,7 @@ import type { Recipe } from './synth';
 
 /**
  * 크기를 함께 맞추는 묶음. 묶음마다 튜닝 패널(소리)에 크기가 있다(config의 sound.moveVolume 등).
- * move는 토리가 움직이는 소리, hit은 맞히고 맞는 소리, world는 덫과 장치와 물건과 상대의 움직임, signal은 싸움 시작과 카운트와 회귀처럼
- * 흐름을 알리는 소리다.
+ * move는 토리가 움직이는 소리, hit은 맞히고 맞는 소리, world는 덫과 장치와 물건과 상대의 움직임, signal은 심판 카운트다.
  */
 export type SoundGroup = 'move' | 'hit' | 'world' | 'signal' | 'siren';
 
@@ -611,6 +610,31 @@ const SOUND_DEFS = {
       ],
     },
   },
+  /** 결투장의 기계가 깨어나 큰 등이 차오름. 낮은 웅웅거림이 높아진다(2026-12-16) */
+  'lamp-charge': {
+    group: 'world',
+    volume: 0.55,
+    jitter: false,
+    synth: {
+      layers: [
+        { wave: 'triangle', freq: 70, to: 210, attack: 1, decay: 0.2, gain: 0.8, filter: { type: 'low', freq: 900 } },
+        { wave: 'sine', freq: 140, to: 420, attack: 1.05, decay: 0.15, gain: 0.4 },
+        { wave: 'noise', attack: 1.05, decay: 0.15, gain: 0.35, filter: { type: 'band', freq: 500, to: 2600, q: 1.8 } },
+      ],
+    },
+  },
+  /** 빛이 바닥을 쓸고 감. 지지는 소리가 길게 이어진다 */
+  beam: {
+    group: 'world',
+    volume: 0.5,
+    jitter: false,
+    synth: {
+      layers: [
+        { wave: 'noise', attack: 0.04, hold: 1.5, decay: 0.7, gain: 0.8, filter: { type: 'band', freq: 1700, to: 900, q: 1.1 } },
+        { wave: 'triangle', freq: 112, to: 96, attack: 0.03, hold: 1.5, decay: 0.7, gain: 0.6, filter: { type: 'low', freq: 700 } },
+      ],
+    },
+  },
   /** 싸움 상대가 공격의 예고를 시작함. 점점 차오르는 소리 */
   tell: {
     group: 'world',
@@ -625,20 +649,6 @@ const SOUND_DEFS = {
   },
 
   // ---- 흐름을 알리는 소리 ----
-  /** 첫 전투와 보스전이 시작됨. 심판의 호루라기 두 번 */
-  whistle: {
-    group: 'signal',
-    volume: 0.4,
-    jitter: false,
-    synth: {
-      layers: [
-        { wave: 'sine', freq: 2600, attack: 0.01, hold: 0.16, decay: 0.05, gain: 1, vibrato: { rate: 32, depth: 0.025 } },
-        { wave: 'noise', attack: 0.01, hold: 0.16, decay: 0.05, gain: 0.15, filter: { type: 'band', freq: 2600, q: 4 } },
-        { wave: 'sine', freq: 2600, attack: 0.01, hold: 0.32, decay: 0.08, gain: 1, delay: 0.3, vibrato: { rate: 32, depth: 0.025 } },
-        { wave: 'noise', attack: 0.01, hold: 0.32, decay: 0.08, gain: 0.15, delay: 0.3, filter: { type: 'band', freq: 2600, q: 4 } },
-      ],
-    },
-  },
   /** 심판 카운트의 숫자 하나 */
   tock: {
     group: 'signal',
@@ -649,54 +659,6 @@ const SOUND_DEFS = {
         { wave: 'sine', freq: 880, to: 760, attack: 0.0008, decay: 0.07, gain: 1 },
         { wave: 'noise', attack: 0.0005, decay: 0.012, gain: 0.6, filter: { type: 'band', freq: 1600, q: 2 } },
         { wave: 'sine', freq: 2350, attack: 0.0005, decay: 0.03, gain: 0.2 },
-      ],
-    },
-  },
-  /** 싸움에서 짐. 내려가는 세 음 */
-  lose: {
-    group: 'signal',
-    volume: 0.5,
-    jitter: false,
-    synth: {
-      layers: [
-        { wave: 'triangle', freq: 392, attack: 0.01, decay: 0.4, gain: 0.8, filter: { type: 'low', freq: 1500 } },
-        { wave: 'triangle', freq: 330, attack: 0.01, decay: 0.45, gain: 0.8, delay: 0.18, filter: { type: 'low', freq: 1500 } },
-        {
-          wave: 'triangle',
-          freq: 262,
-          attack: 0.01,
-          hold: 0.1,
-          decay: 0.8,
-          gain: 0.8,
-          delay: 0.38,
-          filter: { type: 'low', freq: 1500 },
-          vibrato: { rate: 5, depth: 0.01 },
-        },
-      ],
-    },
-  },
-  /** 회귀해 세상이 돌아옴. 눈을 뜨기 전 어두운 화면에서 차오르는 소리 */
-  rewind: {
-    group: 'signal',
-    volume: 0.5,
-    jitter: false,
-    synth: {
-      layers: [
-        { wave: 'noise', attack: 0.65, decay: 0.12, gain: 0.7, filter: { type: 'band', freq: 300, to: 3200, q: 2 } },
-        { wave: 'sine', freq: 220, to: 880, attack: 0.65, decay: 0.15, gain: 0.35, tremolo: { rate: 14, depth: 0.5 } },
-        { wave: 'sine', freq: 330, to: 1320, attack: 0.65, decay: 0.15, gain: 0.2 },
-      ],
-    },
-  },
-  /** 바위나 밀치기에 맞아 장면 입구로 돌아감 */
-  return: {
-    group: 'signal',
-    volume: 0.4,
-    jitter: false,
-    synth: {
-      layers: [
-        { wave: 'noise', attack: 0.32, decay: 0.1, gain: 0.8, filter: { type: 'band', freq: 500, to: 2400, q: 1.6 } },
-        { wave: 'sine', freq: 260, to: 520, attack: 0.32, decay: 0.12, gain: 0.3 },
       ],
     },
   },
@@ -723,6 +685,35 @@ const SOUND_DEFS = {
           vibrato: { rate: 1 / 2.4, depth: 0.32 },
         },
         { wave: 'triangle', freq: 1900, attack: 0, decay: 0, gain: 0.25, vibrato: { rate: 1 / 2.4, depth: 0.32 } },
+      ],
+    },
+  },
+  /** 맡긴 무기가 거치대의 고리에 걸리는 "철컥"(view/receptionView.ts). 나무에 둔하게 부딪히고 고리가 한 번 더 눌린다. 높은 쇳소리는 넣지 않는다 */
+  'rack-hang': {
+    group: 'world',
+    volume: 0.6,
+    jitter: true,
+    synth: {
+      layers: [
+        { wave: 'sine', freq: 190, to: 92, attack: 0.002, decay: 0.12, gain: 0.9 },
+        { wave: 'noise', attack: 0.002, decay: 0.04, gain: 0.8, filter: { type: 'low', freq: 1300 } },
+        { wave: 'noise', attack: 0.002, decay: 0.05, gain: 0.5, delay: 0.075, filter: { type: 'low', freq: 900 } },
+        { wave: 'sine', freq: 130, to: 80, attack: 0.002, decay: 0.16, gain: 0.5, delay: 0.075 },
+      ],
+    },
+  },
+  /** 결투장 문이 덜컥 걸렸다가 사슬에 끌려 올라가는 소리(view/receptionView.ts). 낮은 울림이 2초쯤 이어지고 끝에서 무겁게 멈춘다 */
+  'gate-lift': {
+    group: 'world',
+    volume: 0.75,
+    jitter: false,
+    synth: {
+      layers: [
+        { wave: 'sine', freq: 88, to: 40, attack: 0.002, decay: 0.4, gain: 1 },
+        { wave: 'noise', attack: 0.002, decay: 0.12, gain: 0.8, filter: { type: 'low', freq: 800 } },
+        { wave: 'noise', attack: 0.25, hold: 1.1, decay: 0.5, gain: 0.5, delay: 0.3, filter: { type: 'low', freq: 420 }, tremolo: { rate: 11, depth: 0.55 } },
+        { wave: 'triangle', freq: 46, to: 62, attack: 0.3, hold: 1, decay: 0.5, gain: 0.35, delay: 0.3, tremolo: { rate: 11, depth: 0.35 } },
+        { wave: 'sine', freq: 96, to: 44, attack: 0.002, decay: 0.45, gain: 0.8, delay: 2 },
       ],
     },
   },

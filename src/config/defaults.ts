@@ -481,6 +481,8 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     quickPassageSeconds: number;
     quickInSeconds: number;
     skipSeconds: number;
+    /** 접수를 마쳐 결투장 문이 열렸을 때 새어 나오는 관중 소리(0~1) */
+    crowdGate: number;
     crowdStart: number;
     crowdPeak: number;
     crowdFight: number;
@@ -1289,6 +1291,7 @@ export const DEFAULTS: GameConfig = {
     quickPassageSeconds: 0.75,
     quickInSeconds: 0.5,
     skipSeconds: 0.35, // 통로에서 스페이스를 누르면 이만큼 남은 때로 넘어가, 빛이 덮으며 끝난다
+    crowdGate: 0.15, // 결투장 문이 열렸을 때 관중 소리
     crowdStart: 0.15, // 통로에 들어설 때 관중 소리
     crowdPeak: 1, // 통로 끝에서 관중 소리
     crowdFight: 0.45, // 보스전 동안 이어지는 관중 소리
@@ -1348,7 +1351,7 @@ export const DEFAULTS: GameConfig = {
     moveVolume: 0.7, // 꼬리 공격, 독니, 대시, 점프, 착지, 버둥거림
     hitVolume: 0.9, // 맞힘, 맞음, 쓰러짐, 깔림, 꼬리가 끊김
     worldVolume: 0.8, // 덫, 바위 조각, 덩굴, 경비 몬스터의 예고, 상대의 공격, 무기와 열쇠, 문, 보스전 2페이즈
-    signalVolume: 0.7, // 싸움 시작, 심판 카운트, 짐, 회귀, 입구로 돌아감
+    signalVolume: 0.7, // 심판 카운트
     sirenVolume: 0.6, // 빠른 엔딩(탈락 화면)의 사이렌
     // 배경음악(src/audio/music.ts). 효과음이 묻히지 않게 작게 깐다
     musicVolume: 0.5,
@@ -1894,6 +1897,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'entrance.quickPassageSeconds': { label: '다시 볼 때 통로 시간 (초)', min: 0, max: 4, step: 0.05 },
   'entrance.quickInSeconds': { label: '다시 볼 때 드러나는 시간 (초)', min: 0, max: 4, step: 0.05 },
   'entrance.skipSeconds': { label: '통로를 넘길 때 남는 시간 (초)', min: 0, max: 2, step: 0.05 },
+  'entrance.crowdGate': { label: '문이 열렸을 때 관중 소리', min: 0, max: 1, step: 0.05 },
   'entrance.crowdStart': { label: '통로 처음의 관중 소리', min: 0, max: 1, step: 0.05 },
   'entrance.crowdPeak': { label: '통로 끝의 관중 소리', min: 0, max: 1, step: 0.05 },
   'entrance.crowdFight': { label: '보스전 동안 관중 소리', min: 0, max: 1, step: 0.05 },
@@ -1928,7 +1932,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'sound.moveVolume': { label: '토리가 움직이는 소리 크기', min: 0, max: 1.5, step: 0.05 },
   'sound.hitVolume': { label: '맞히고 맞는 소리 크기', min: 0, max: 1.5, step: 0.05 },
   'sound.worldVolume': { label: '덫, 장치, 물건 소리 크기', min: 0, max: 1.5, step: 0.05 },
-  'sound.signalVolume': { label: '싸움 시작, 카운트, 회귀 소리 크기', min: 0, max: 1.5, step: 0.05 },
+  'sound.signalVolume': { label: '심판 카운트 소리 크기', min: 0, max: 1.5, step: 0.05 },
   'sound.sirenVolume': { label: '탈락 화면 사이렌 크기', min: 0, max: 1.5, step: 0.05 },
   'sound.musicVolume': { label: '배경음악 크기', min: 0, max: 1.5, step: 0.05 },
   'sound.musicDowned': { label: '쓰러졌을 때 배경음악 줄이기 (배)', min: 0, max: 1, step: 0.05 },

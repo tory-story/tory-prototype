@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import { FRONT_SIZE, paintBeyond, paintCone, paintFar, paintFront, paintGlow, paintRim, paintShafts, paintVignette, paintWall, seeded, WALL_SPAN } from '../art/passage';
 import { isMuted } from '../audio/mute';
 import { PASSAGE, WHITE_OUT } from '../config/entranceLook';
+import { gainOf, userSettings } from '../config/userSettings';
 import { textureKey } from './backdrops';
 import { frameKeys } from './toriFrames';
 
@@ -29,6 +30,8 @@ const GLOW = 256;
 const BEYOND = { width: 460, height: 620 };
 const SHAFTS = { width: 900, height: 520 };
 const FAR_WIDTH = 2600;
+/** 미리 칠해 둘 그림 */
+const WARM = ['dot', 'glow', 'vignette', 'cone', 'shafts', 'far', 'beyond', 'wall', 'front-pillar', 'front-cables', 'front-beam'];
 
 const clamp01 = (t: number): number => Math.min(1, Math.max(0, t));
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -73,6 +76,7 @@ export class EntranceView {
   private step = 0;
   /** 토리의 테 그림을 만든 때의 자른 자리 */
   private rimCut = -1;
+  private readonly rims = new Set<string>();
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -97,6 +101,20 @@ export class EntranceView {
     if (passage !== null) this.drawPassage(passage, seconds, cut);
     if (clearing !== null) this.drawAfterglow(1 - clamp01(clearing / (quick ? WHITE_OUT.quickClearBy : WHITE_OUT.clearBy)));
     this.end();
+  }
+
+  /**
+   * 통로의 그림 가운데 아직 없는 것을 하나만 칠한다. 칠했으면 true다. 접수에 있는 동안 프레임마다 불러 나눠 칠한다.
+   * 통로가 시작될 때 한꺼번에 칠하면 배포된 주소에서 화면이 1.1초 멈췄다(2026-12-16).
+   */
+  warm(cut: number): boolean {
+    if (VIDEO) return false;
+    const missing = WARM.find((name) => !this.scene.textures.exists(KEY + name));
+    if (missing) {
+      this.texture(missing);
+      return true;
+    }
+    return this.makeRims(frameKeys('walk').filter((key) => this.scene.textures.exists(key)), cut, 1);
   }
 
   // ---- 통로 ----
@@ -317,22 +335,30 @@ export class EntranceView {
     }
   }
 
-  /** 걷기 그림마다 문 쪽(오른쪽 위)과 등 쪽(위)의 테를 만든다. 꼬리를 자른 자리가 바뀌면 다시 만든다 */
-  private makeRims(keys: readonly string[], cut: number): void {
-    if (this.rimCut === cut) return;
-    this.rimCut = cut;
-    keys.forEach((key, i) => {
-      const source = this.scene.textures.get(key).getSourceImage() as HTMLImageElement;
+  /** 걷기 그림마다 문 쪽(오른쪽 위)과 등 쪽(위)의 테를 많아야 limit장 만든다. 만든 것이 있으면 true다. 꼬리를 자른 자리가 바뀌면 다시 만든다 */
+  private makeRims(keys: readonly string[], cut: number, limit = Infinity): boolean {
+    if (this.rimCut !== cut) {
+      this.rimCut = cut;
+      this.rims.clear();
+    }
+    let made = 0;
+    for (const [i, key] of keys.entries()) {
       for (const [side, dx, dy] of [['side', -13, 8], ['top', 2, 15]] as const) {
         const name = `${KEY}rim-${side}-${i}`;
+        if (this.rims.has(name)) continue;
+        if (made >= limit) return true;
+        const source = this.scene.textures.get(key).getSourceImage() as HTMLImageElement;
         for (const [image, shown] of this.images) if (shown.texture.key === name) this.drop(image);
         if (this.scene.textures.exists(name)) this.scene.textures.remove(name);
-        const made = this.scene.textures.createCanvas(name, source.width, source.height);
-        if (!made) continue;
-        paintRim(made.getContext(), source, source.width, source.height, dx, dy, cut);
-        made.refresh();
+        const canvas = this.scene.textures.createCanvas(name, source.width, source.height);
+        this.rims.add(name);
+        made += 1;
+        if (!canvas) continue;
+        paintRim(canvas.getContext(), source, source.width, source.height, dx, dy, cut);
+        canvas.refresh();
       }
-    });
+    }
+    return made > 0;
   }
 
   private drop(name: string): void {
@@ -352,6 +378,7 @@ export class EntranceView {
       const video = document.createElement('video');
       video.src = VIDEO;
       video.muted = isMuted();
+      video.volume = gainOf(userSettings().master);
       video.playsInline = true;
       Object.assign(video.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', objectFit: 'cover', background: '#000', zIndex: '50', pointerEvents: 'none' });
       document.body.appendChild(video);

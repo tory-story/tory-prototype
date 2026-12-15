@@ -3,7 +3,10 @@ import type { Point } from '../rooms/rooms';
 import type { HintKey, HintMark } from '../sim/hints';
 import type { Simulation } from '../sim/simulation';
 import type { MoveKeys } from './inputReader';
-import { keyRow } from './keyCap';
+import { hintCode } from '../config/keys';
+import type { GameAction, KeyBindings } from '../config/keys';
+import { userSettings } from '../config/userSettings';
+import { capLabel, keyRow } from './keyCap';
 import type { KeyLabel } from './keyCap';
 
 /**
@@ -13,26 +16,18 @@ import type { KeyLabel } from './keyCap';
 
 /** 연타 표시(48)와 같은 높이에 그린다. 말풍선(45)보다 앞이고 꼬리 조준 표시(50)보다 뒤다. */
 const DEPTH = 48;
-/** 조작마다 그리는 키. 대시는 정리가 적은 Shift를 그린다(Z로도 된다, ui/controlsGuide.ts). 공격은 attackLabel이 고른다. */
-const LABELS: Record<HintKey, KeyLabel> = { interact: 'E', attack: 'J', dash: 'SHIFT', jump: 'SPACE', swap: 'K', move: 'D' };
+/** 안내하는 조작에 맞는 게임의 동작. move는 오른쪽으로 걷기다. */
+const ACTIONS: Record<HintKey, GameAction> = { interact: 'interact', attack: 'attack', dash: 'dash', jump: 'jump', swap: 'swap', move: 'right' };
 
 /**
- * 공격 키 그림. 방향키로 움직이는 사람에게는 X를, A/D로 움직이는 사람에게는 J를 그린다. 둘 다 공격 키이고, 방향키를 쥔 손에서는 X가 가깝다
- * (2026-12-15 개발 담당 결정, PLAN 10절 8단계).
+ * 조작마다 그리는 키. 설정 화면에서 바꾼 키를 따른다. 방향키로 움직이는 사람에게는 공격에 X를, 무기 바꾸기에 V를, 걷기에 →를 그리고,
+ * A/D로 움직이는 사람에게는 J, K, D를 그린다. 방향키를 쥔 손에서는 X와 V가 가깝다(2026-12-15 개발 담당 결정, PLAN 10절 8단계).
+ * 대시는 정리가 적은 Shift를 그린다(Z로도 된다).
  */
-export function attackLabel(keys: MoveKeys): KeyLabel {
-  return keys === 'arrows' ? 'X' : 'J';
+export function hintLabel(key: HintKey, moveKeys: MoveKeys, keys: KeyBindings = userSettings().keys): KeyLabel {
+  return capLabel(hintCode(keys, ACTIONS[key], moveKeys === 'arrows'));
 }
 
-/** 오른쪽으로 걷는 키 그림. 방향키로 움직이는 사람에게는 →를, 아니면 D를 그린다. 처음에는 아무것도 누르지 않았으므로 D다. */
-export function moveLabel(keys: MoveKeys): KeyLabel {
-  return keys === 'arrows' ? 'right' : 'D';
-}
-
-/** 무기 바꾸기 키 그림. 공격 키 바로 옆의 키다. A/D로 움직이면 J 옆의 K, 방향키로 움직이면 X, C, Z 옆의 V를 그린다(2026-12-15). */
-export function swapLabel(keys: MoveKeys): KeyLabel {
-  return keys === 'arrows' ? 'V' : 'K';
-}
 /**
  * 키 그림의 가운데까지의 높이(m). talker는 인물의 발밑에서 잰다. 말풍선의 위 끝이 발밑에서 1.97m라(view/roomView.ts의 drawBubble)
  * 그 위로 0.12m를 띄우고 키의 절반(0.13m)을 더했다. above는 가리킨 점에서, tori는 몸통 가운데에서 잰다.
@@ -92,15 +87,7 @@ export class HintView {
   }
 
   private draw(g: Phaser.GameObjects.Graphics, { mark, alpha }: Shown): void {
-    const labels = mark.keys.map((key) =>
-      key === 'attack'
-        ? attackLabel(this.moveKeys())
-        : key === 'swap'
-          ? swapLabel(this.moveKeys())
-          : key === 'move'
-            ? moveLabel(this.moveKeys())
-            : LABELS[key],
-    );
+    const labels = mark.keys.map((key) => hintLabel(key, this.moveKeys()));
     const { x, y } = this.spot(mark);
     const center = { x, y: y + (1 - alpha) * FADE.rise };
     keyRow(g, center, labels, pressedAt(this.time, labels.length, mark.gap ?? 0), alpha);

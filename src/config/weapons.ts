@@ -87,11 +87,6 @@ export interface WeaponCommon {
    */
   ownMoves: boolean;
   /**
-   * 꼬리를 잘라 회귀하면 방금 전투(첫 전투와 보스전)에서 상대를 가장 많이 맞힌 무기를 잃는지(PLAN 11.10의 [제안]). 잃은 무기는 꼬리에서 사라지고,
-   * 길에 놓인 것은 흐리게 그려 집지 못한다. 끄면 회귀해도 무기를 잃지 않는다. 이미 잃은 무기는 끄더라도 돌아오지 않는다.
-   */
-  loseMostUsed: boolean;
-  /**
    * 보스전에 가져가는 무기 수(2026-12-15 팀 회의의 "보스전에 가져올 수 있는 무기가 두 개 정도"). 경기 진행자 옆 거치대의 칸 수이고,
    * 이만큼 맡기면 결투장 문이 열린다. 지닌 무기가 이 수보다 적으면 지닌 것을 다 맡기면 열린다. 자리값이다.
    */
@@ -219,7 +214,6 @@ export const WEAPON_DEFAULTS: WeaponGroups = {
     range: 0.8, // m. 토리의 몸통 중심이 무기에서 가로로 이 안에 오면 E로 줍는다
     height: 1.2, // m. 몸통 중심과 무기의 발밑 사이의 높이가 이 안이어야 줍는다
     ownMoves: true,
-    loseMostUsed: true,
     bossPicks: 2,
     dropSeconds: 0.7,
     dropAhead: 1,
@@ -367,7 +361,6 @@ export const WEAPON_META: Record<string, ParamMeta> = {
   'weapon.range': { label: '무기 줍는 가로 거리 (m)', min: 0.2, max: 3, step: 0.05 },
   'weapon.height': { label: '무기 줍는 높이 (m)', min: 0.2, max: 3, step: 0.05 },
   'weapon.ownMoves': { label: '무기마다 공격 동작 따로' },
-  'weapon.loseMostUsed': { label: '회귀하면 많이 쓴 무기 잃기' },
   'weapon.bossPicks': { label: '보스전에 가져가는 무기 수', min: 1, max: 3, step: 1 },
   'weapon.dropSeconds': { label: '보스전 무기 떨어지는 시간 (초)', min: 0.1, max: 3, step: 0.05 },
   'weapon.dropAhead': { label: '보스전 무기 떨어지는 거리 (m)', min: 0.3, max: 4, step: 0.05 },

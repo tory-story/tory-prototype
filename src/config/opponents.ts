@@ -201,6 +201,42 @@ export interface RageConfig {
   hopChains: boolean;
 }
 
+/** 보스전 결투장의 장치가 언제 움직이는지(sim/arenaDevices.ts) */
+export interface StageConfig {
+  enabled: boolean;
+  /** 보스의 체력이 이 비율 밑으로 내려가면 기계가 깨어난다. 첫 공격 몇 번은 장치 없이 익히게 한다 */
+  fromHealth: number;
+  /** 싸움의 부분(바닥, 매달림, 끝)이 넘어간 뒤 첫 장치까지의 시간과, 장치가 끝난 뒤 다음 장치까지의 시간(초) */
+  firstSeconds: number;
+  restSeconds: number;
+  /** 싸움의 끝 부분에서 쉬는 시간에 곱하는 배율 */
+  lastRestScale: number;
+}
+
+/** 기계의 등이 바닥을 쓸고 가는 빛. 뛰어넘거나 대시로 지나간다 */
+export interface BeamConfig {
+  chargeSeconds: number;
+  /** 바닥을 쓸고 가는 빠르기(m/s)와 닿으면 다치는 자리의 폭과 높이(m) */
+  speed: number;
+  width: number;
+  height: number;
+  damage: number;
+  knockback: number;
+  lift: number;
+}
+
+/** 바닥에서 솟는 가시. 결투장 바닥을 zones개로 나눈 구역 가운데 토리가 선 곳에서 솟는다 */
+export interface BedConfig {
+  zones: number;
+  warnSeconds: number;
+  riseSeconds: number;
+  upSeconds: number;
+  sinkSeconds: number;
+  height: number;
+  damage: number;
+  lift: number;
+}
+
 /** 보스가 쏘는 덩굴(PLAN 2.1의 보스전). 코드가 곧게 옮긴다. 꼬리 공격이 닿으면 끊어지고, 대시하는 동안에는 지나간다. */
 export interface VineConfig {
   /** 날아가는 속도(m/s) */
@@ -242,6 +278,11 @@ export interface SecondPhaseConfig {
   enabled: boolean;
   /** 체력이 처음의 이 비율이 되면 2페이즈로 넘어간다. 1페이즈의 타는 체력을 이 밑으로 깎지 못한다. */
   atHealth: number;
+  /**
+   * 매달리는 부분이 끝나는 체력의 비율(2026-12-16). 여기까지 깎인 보스는 다시 오르지 않고 바닥에서 포효한 뒤 끝까지 싸운다(bossRage).
+   * 매달린 동안에는 체력을 이 밑으로 깎지 못한다. 0이면 예전처럼 매달린 부분에서 끝난다.
+   */
+  returnHealth: number;
   /** 넘어갈 때의 대사(DuelData.rally)가 없는 결투에서 올라가기 전에 서 있는 시간(초) */
   tauntSeconds: number;
   /**
@@ -380,6 +421,10 @@ export interface OpponentGroups {
   bossPounce: LeapAttackConfig;
   bossHop: LeapAttackConfig;
   bossWave: WaveConfig;
+  bossRage: RageConfig;
+  bossStage: StageConfig;
+  bossBeam: BeamConfig;
+  bossBed: BedConfig;
   bossShot: AttackConfig;
   bossTrap: AttackConfig;
   bossVolley: AttackConfig;
@@ -716,6 +761,46 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     leapDistance: 4.8,
     riseShare: 0.5,
   },
+  // 싸움의 끝 부분(매달림이 끝난 뒤). 예고와 쉬는 시간이 짧아지고 덮치기를 두 번 잇는다. 체력이 아니라 매달림이 끝날 때 들어선다(atHealth 0)
+  bossRage: {
+    enabled: true,
+    atHealth: 0,
+    roarSeconds: 1.4,
+    windupScale: 0.85,
+    speedScale: 1.12,
+    measureScale: 0.7,
+    damageScale: 1,
+    chargeReturns: 0,
+    slamRepeats: 1,
+    hopChains: true,
+  },
+  // 결투장의 장치. 값은 모두 자리값이다
+  bossStage: {
+    enabled: true,
+    fromHealth: 0.9,
+    firstSeconds: 2.5,
+    restSeconds: 7,
+    lastRestScale: 0.65,
+  },
+  bossBeam: {
+    chargeSeconds: 1.2,
+    speed: 5.5,
+    width: 0.8,
+    height: 0.6,
+    damage: 26,
+    knockback: 3,
+    lift: 3.5,
+  },
+  bossBed: {
+    zones: 3,
+    warnSeconds: 1.1,
+    riseSeconds: 0.1,
+    upSeconds: 0.75,
+    sinkSeconds: 0.3,
+    height: 0.95,
+    damage: 26,
+    lift: 5,
+  },
   // 덮친 자리에서 땅을 타고 번지는 가시. 첫 전투 상대의 충격파보다 느리고 짧게 간다
   bossWave: {
     speed: 5.5,
@@ -816,7 +901,8 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
   // 싸움(할로우 나이트의 노스크)을 본떴다(PLAN 7.9).
   boss2: {
     enabled: true,
-    atHealth: 0.5,
+    atHealth: 0.7, // 싸움을 셋으로 나눈다. 바닥(100~70%), 매달림(70~40%), 다시 바닥(40~0%)이다(2026-12-16)
+    returnHealth: 0.4,
     tauntSeconds: 0.8,
     wallHeight: 7,
     platformInset: 2.3,
@@ -850,7 +936,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     breakCap: 0.14,
     thornDamage: 26,
     thornReach: 0.35,
-    starFallDamage: 0.26,
+    starFallDamage: 0.3, // 매달린 부분(70~40%)을 한 번에 끝낼 수 있는 양이다. 다른 무기는 두 번 떨어뜨려야 한다
     starStunSeconds: 3.5,
   },
   bossRock: {
@@ -871,12 +957,12 @@ export const OPPONENTS = {
     body: 'boss',
     attacks: ['bossClaw', 'bossSpin', 'bossHop', 'bossPounce', 'bossShot', 'bossTrap', 'bossVolley'],
     second: 'boss2',
-    rage: null,
+    rage: 'bossRage',
     wave: 'bossWave',
   },
 } as const satisfies Record<
   string,
-  { body: FoeGroup; attacks: readonly AttackGroup[]; second: 'boss2' | null; rage: 'foe1Rage' | null; wave: 'foe1Wave' | 'bossWave' }
+  { body: FoeGroup; attacks: readonly AttackGroup[]; second: 'boss2' | null; rage: 'foe1Rage' | 'bossRage' | null; wave: 'foe1Wave' | 'bossWave' }
 >;
 
 export type OpponentKind = keyof typeof OPPONENTS;
@@ -954,7 +1040,7 @@ const WAVE_META: Record<keyof WaveConfig, ParamMeta> = {
 
 const RAGE_META: Record<keyof RageConfig, ParamMeta> = {
   enabled: { label: '2페이즈 켜기' },
-  atHealth: { label: '2페이즈로 넘어가는 체력 비율', min: 0.1, max: 0.9, step: 0.05 },
+  atHealth: { label: '2페이즈로 넘어가는 체력 비율', min: 0, max: 0.9, step: 0.05 },
   roarSeconds: { label: '넘어갈 때 포효하는 시간 (초)', min: 0, max: 3, step: 0.05 },
   windupScale: { label: '예고 시간 배율', min: 0.3, max: 1.5, step: 0.05 },
   speedScale: { label: '빠르기 배율 (걷기, 돌진, 뛰기)', min: 0.5, max: 2, step: 0.05 },
@@ -963,6 +1049,35 @@ const RAGE_META: Record<keyof RageConfig, ParamMeta> = {
   chargeReturns: { label: '돌진이 돌아서 다시 오는 횟수', min: 0, max: 3, step: 1 },
   slamRepeats: { label: '이어 내려찍는 횟수', min: 0, max: 3, step: 1 },
   hopChains: { label: '뒤로 뛴 뒤 곧바로 공격' },
+};
+
+const STAGE_META: Record<keyof StageConfig, ParamMeta> = {
+  enabled: { label: '결투장 장치 켜기' },
+  fromHealth: { label: '장치가 깨어나는 보스 체력 비율', min: 0, max: 1, step: 0.05 },
+  firstSeconds: { label: '부분이 넘어간 뒤 첫 장치까지 (초)', min: 0, max: 15, step: 0.1 },
+  restSeconds: { label: '다음 장치까지 쉬는 시간 (초)', min: 0, max: 30, step: 0.1 },
+  lastRestScale: { label: '끝 부분의 쉬는 시간 배율', min: 0.1, max: 2, step: 0.05 },
+};
+
+const BEAM_META: Record<keyof BeamConfig, ParamMeta> = {
+  chargeSeconds: { label: '등이 켜지고 쓸기까지 (초)', min: 0.2, max: 4, step: 0.05 },
+  speed: { label: '바닥을 쓰는 속도 (m/s)', min: 1, max: 15, step: 0.1 },
+  width: { label: '닿는 자리의 폭 (m)', min: 0.2, max: 3, step: 0.05 },
+  height: { label: '닿는 자리의 높이 (m)', min: 0.1, max: 3, step: 0.05 },
+  damage: { label: '피해', min: 0, max: 100, step: 1 },
+  knockback: { label: '밀려나는 속도 (m/s)', min: 0, max: 15, step: 0.1 },
+  lift: { label: '떠오르는 속도 (m/s)', min: 0, max: 10, step: 0.1 },
+};
+
+const BED_META: Record<keyof BedConfig, ParamMeta> = {
+  zones: { label: '바닥을 나누는 구역의 수', min: 1, max: 8, step: 1 },
+  warnSeconds: { label: '솟기 전 예고 (초)', min: 0.1, max: 4, step: 0.05 },
+  riseSeconds: { label: '솟는 시간 (초)', min: 0.02, max: 1, step: 0.01 },
+  upSeconds: { label: '솟아 있는 시간 (초)', min: 0.05, max: 5, step: 0.05 },
+  sinkSeconds: { label: '들어가는 시간 (초)', min: 0.02, max: 2, step: 0.02 },
+  height: { label: '가시의 높이 (m)', min: 0.1, max: 3, step: 0.05 },
+  damage: { label: '피해', min: 0, max: 100, step: 1 },
+  lift: { label: '떠오르는 속도 (m/s)', min: 0, max: 10, step: 0.1 },
 };
 
 const FOE_META: Record<keyof FoeConfig, ParamMeta> = {
@@ -1021,6 +1136,7 @@ const SNARE_META: Record<keyof SnareConfig, ParamMeta> = {
 const SECOND_META: Record<keyof SecondPhaseConfig, ParamMeta> = {
   enabled: { label: '2페이즈 켜기' },
   atHealth: { label: '2페이즈로 넘어가는 체력 비율', min: 0.1, max: 0.9, step: 0.05 },
+  returnHealth: { label: '바닥으로 내려오는 체력 비율', min: 0, max: 0.9, step: 0.05 },
   tauntSeconds: { label: '대사 없을 때 서 있기 (초)', min: 0, max: 3, step: 0.05 },
   wallHeight: { label: '2페이즈 결투장 벽 높이 (m)', min: 4, max: 10, step: 0.1, rebuild: true },
   platformInset: { label: '벽에서 발판까지 (m)', min: 1, max: 5, step: 0.05, rebuild: true },
@@ -1085,6 +1201,10 @@ export const OPPONENT_META: Record<string, ParamMeta> = {
   ...prefixed('bossPounce', LEAP_META),
   ...prefixed('bossHop', LEAP_META),
   ...prefixed('bossWave', WAVE_META),
+  ...prefixed('bossRage', RAGE_META),
+  ...prefixed('bossStage', STAGE_META),
+  ...prefixed('bossBeam', BEAM_META),
+  ...prefixed('bossBed', BED_META),
   ...prefixed('bossShot', ATTACK_META),
   ...prefixed('bossTrap', ATTACK_META),
   ...prefixed('bossVolley', ATTACK_META),
@@ -1110,6 +1230,10 @@ export const OPPONENT_LABELS: Record<keyof OpponentGroups, string> = {
   bossPounce: '보스: 뛰어 덮치기',
   bossHop: '보스: 뒤로 뛰기',
   bossWave: '보스: 번지는 가시',
+  bossRage: '보스: 싸움의 끝 부분',
+  bossStage: '결투장 장치: 움직이는 때',
+  bossBeam: '결투장 장치: 바닥을 쓰는 빛',
+  bossBed: '결투장 장치: 솟는 가시 바닥',
   bossShot: '보스: 덩굴 쏘기',
   bossTrap: '보스: 덫 깔기',
   bossVolley: '보스: 덩굴 연사',

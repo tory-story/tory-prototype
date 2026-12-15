@@ -83,10 +83,10 @@ export class SoundPlayer {
     }
   }
 
-  /** 소리를 한 번 낸다 */
-  play(name: SoundName): void {
+  /** 소리를 한 번 낸다. preview는 설정 화면에서 바꾼 크기를 들려줄 때로, 멈춰 있어도 낸다(녹음 파일이 있는 소리만). */
+  play(name: SoundName, preview = false): void {
     const settings = this.settings();
-    if (!settings.enabled || !this.audible()) return;
+    if (!settings.enabled || !(this.audible() || (preview && !this.scene.sound.locked))) return;
     const def = SOUNDS[name];
     const volume = soundVolume(def, settings);
     if (volume <= 0) return;

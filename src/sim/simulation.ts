@@ -64,6 +64,8 @@ import type { StarHits } from './shuriken';
 
 /** 엔딩이 갈리는 결투를 이긴 뒤 이긴 뒤 대사를 띄울 때까지(초). 상대가 쓰러지는 것을 보여 준다. 자리값이다. */
 const OUTRO_DELAY_SECONDS = 1;
+/** 결투장 문이 열린 뒤 관중 소리가 새어 나와 다 커지기까지(초) */
+const GATE_SOUND_SECONDS = 1.8;
 
 /**
  * 그리기 쪽이 연출과 소리를 붙일 일. 체크포인트가 생긴 것은 화면에 알리지 않으므로 없다(PLAN 7.8).
@@ -144,6 +146,8 @@ export class Simulation {
    * elapsed는 지난 시간이다. 다 걸면 문이 열리고 null이 된다.
    */
   private stow: { kinds: string[]; from: Point; elapsed: number } | null = null;
+  /** 진행자의 문이 열린 정도(0~1). 문 너머의 관중 소리가 이만큼 새어 나온다. 모습은 view/receptionView.ts가 따로 그린다 */
+  private gateOpen = 0;
   /** 결투장에 들어서는 연출(sim/arenaEntrance.ts). 토리를 옆문으로 옮기며 방을 다시 만들 때는 그치지 않는다(arriving). */
   private readonly entrance = new ArenaEntrance();
   private arriving = false;
@@ -933,6 +937,8 @@ export class Simulation {
   }
 
   private stepStow(): void {
+    const open = this.room.talkers.some(({ data, doorClosed }) => data.role === 'host' && !doorClosed);
+    this.gateOpen = open ? Math.min(1, this.gateOpen + FIXED_DT / GATE_SOUND_SECONDS) : 0;
     const stow = this.stow;
     if (!stow) return;
     stow.elapsed += FIXED_DT;
@@ -1103,9 +1109,11 @@ export class Simulation {
 
   /** 관중 소리의 크기(0~1). 결투장에 들어서는 동안 커지고, 보스전 동안 이어지며, 끝나면 그친다. */
   get crowdLevel(): number {
-    if (this.entrance.active) return this.entrance.crowd(this.config);
+    const { crowdGate, crowdFight } = this.config.entrance;
+    if (this.entrance.active) return Math.max(this.entrance.phase === 'out' ? crowdGate * this.gateOpen : 0, this.entrance.crowd(this.config));
     const boss = this.bossDuel;
-    return boss && boss.active && boss.data.entrance ? this.config.entrance.crowdFight : 0;
+    if (boss?.phase === 'waiting') return crowdGate * this.gateOpen;
+    return boss && boss.active && boss.data.entrance ? crowdFight : 0;
   }
 
   /** 말을 건다. 문이 있으면 열고 첫 줄을 띄운다. 저장하지 않는다(저장은 passSavePoints가 맡는다). */
@@ -1376,7 +1384,7 @@ export class Simulation {
     this.sequence.stop();
     const back = this.bridgeBack;
     this.bridgeBack = null;
-    rewindState(this.state, this.checkpoint, this.config.weapon.loseMostUsed, this.gateKeys());
+    rewindState(this.state, this.checkpoint);
     this.roadHealth = this.config.road.health;
     if (back) this.backToBridge(back);
     else this.backToCheckpoint();
@@ -1520,23 +1528,11 @@ export class Simulation {
     this.rebuildWorld(exit.arrive ?? next.spawn);
   }
 
-  /**
-   * 되돌릴 때에 아직 닫힌 가시덤불을 여는 무기. 회귀해도 잃지 않는다(state/rewind.ts). 덤불은 불로만 타므로(PLAN 2.10),
-   * 첫 전투에서 불 무기로 싸우다 져 그 무기를 잃으면 덤불 너머의 고리와 독니에 영영 가지 못했다(2026-12-14 사용자 지적).
-   * 저장한 뒤에 태운 덤불은 되돌리면 다시 닫히므로, 체크포인트의 timeline으로 본다.
-   */
-  private gateKeys(): string[] {
-    const opened = this.checkpoint.timeline.wallsOpened;
-    // 2026-12-15부터 독니와 표창으로만 여는 문도 있다(rooms.ts의 opensWith). 닫힌 문을 여는 무기는 모두 지킨다
-    const keys = (this.roomData.vineWalls ?? []).flatMap((wall) => (opened.includes(wall.id) ? [] : [wallKey(wall)]));
-    return [...new Set(keys)].filter((key): key is 'heavy' | 'hidden' | 'cutter' => key !== null && (key !== 'heavy' || this.config.weaponHeavy.flame));
-  }
-
   /** 연출 중에 방을 옮기면, 남은 연출을 건너뛰고 회귀의 상태 부분만 마친다 */
   private settleRewind(): void {
     if (!this.sequence.active) return;
     this.sequence.stop();
-    rewindState(this.state, this.checkpoint, this.config.weapon.loseMostUsed, this.gateKeys());
+    rewindState(this.state, this.checkpoint);
   }
 
   /** 설정의 구간 수가 바뀌었으면 자른 횟수를 그대로 두고 남은 구간을 맞춘다 */

@@ -9,6 +9,8 @@ import type { PhysicsWorld } from '../physics/world';
 import type { DuelData, ScriptedEventData } from '../rooms/rooms';
 import type { GameState } from '../state/gameState';
 import type { Tori } from '../tori/body';
+import { ArenaDevices } from './arenaDevices';
+import type { DeviceSignal } from './arenaDevices';
 import type { InputState } from './inputState';
 import { boxOverlaps, Opponent } from './opponent';
 import type { Box, FoeOrder, FoePhase } from './opponent';
@@ -16,7 +18,6 @@ import { ScriptedEvent } from './scripted';
 import type { EventContext, EventSignal } from './scripted';
 import { StruggleGauge } from './struggle';
 import { Rock, Snare, Vine } from './vines';
-import { countWeaponHits } from './weapons';
 
 /**
  * 결투의 단계(PLAN 7.6). 결투 밖(waiting) → 시작(starting) → 싸움(fighting) → 끝.
@@ -51,6 +52,8 @@ export type DuelEvent =
   | 'foe-break'
   | 'foe-crack'
   | 'foe-slam'
+  | 'perch-fall'
+  | DeviceSignal
   | 'foe-hit'
   | 'foe-block'
   | EventSignal;
@@ -172,6 +175,8 @@ export class Duel {
   perches: Perch[] = [];
   /** 위쪽 발판으로 오르는 디딤판(boss2.stepHeight). 발판과 같은 차례로 놓이고, 발판과 함께 나타난다. */
   steps: Perch[] = [];
+  /** 결투장의 장치(보스전). 바닥을 쓸고 가는 빛과 솟는 가시다 */
+  readonly devices: ArenaDevices | null;
 
   private readonly world: RAPIER.World;
   private readonly config: GameConfig;
@@ -184,8 +189,6 @@ export class Duel {
   private deflectedSeen = 0;
   /** 마지막으로 본 상대의 cracked. 바뀌었으면 맞는 무기로 칸을 채운 것이라 'foe-crack'을 알린다 */
   private crackedSeen = 0;
-  /** 마지막으로 본 상대의 struck(몸과 매달린 줄을 맞힌 횟수). 늘어난 만큼 무기마다의 횟수에 더한다(PLAN 11.10). */
-  private struckSeen = 0;
   /** 방을 만들 때의 회귀 횟수 */
   private readonly rewinds: number;
   private walls: RAPIER.RigidBody[] = [];
@@ -222,6 +225,7 @@ export class Duel {
     this.toriMaxHealth = config.duel.toriHealth * abilities.maxHealth;
     this.toriHealth = this.toriMaxHealth;
     this.opponent = new Opponent(physics, data.opponent, data.opponentX, data.floorY, config, { left: data.left, right: data.right });
+    this.devices = data.opponent === 'boss' ? new ArenaDevices(config, data.left + WALL_WIDTH / 2, data.right - WALL_WIDTH / 2) : null;
   }
 
   /** 벽이 닫혀 있는지 */
@@ -401,6 +405,7 @@ export class Duel {
       this.stepVines(tori, input);
       this.stepRocks();
       this.stepWaves();
+      this.stepDevices(tori, talking);
     } else this.clearVines();
     return full;
   }
@@ -414,6 +419,14 @@ export class Duel {
   private stepSecond(tori: Tori, talking: boolean): void {
     const { opponent } = this;
     const second = opponent.data.second;
+    // 매달리는 부분이 끝나면(boss2.returnHealth) 발판의 덩굴이 끊겨 떨어진다. 그 위에 선 토리도 바닥으로 내려온다
+    if (opponent.finale && this.perches.length > 0) {
+      for (const { body } of [...this.perches, ...this.steps]) if (body) this.world.removeRigidBody(body);
+      this.perches = [];
+      this.steps = [];
+      this.rocks = [];
+      this.emit('perch-fall');
+    }
     if (!second || !opponent.second) return;
     if (this.perches.length === 0) {
       this.clearVines();
@@ -514,6 +527,44 @@ export class Duel {
     }
   }
 
+  /** 결투장의 장치를 진행한다. 보스가 굳거나 포효하거나 대사를 하는 동안과 토리가 묶인 동안에는 새로 움직이지 않는다 */
+  private stepDevices(tori: Tori, talking: boolean): void {
+    const { devices, opponent } = this;
+    if (!devices) return;
+    const { phase } = opponent;
+    const calm = talking || this.holding || this.bound || phase === 'stunned' || phase === 'grounded' || phase === 'taunt' || phase === 'roar' || phase === 'plunge';
+    devices.step({ part: opponent.part, health: opponent.health / opponent.maxHealth, toriX: tori.torso.translation().x, calm });
+    for (const signal of devices.takeSignals()) this.emit(signal);
+  }
+
+  /** 바닥을 쓸고 가는 빛에 닿거나 솟은 가시를 밟으면 다친다. 뛰어넘거나 대시로 지나간다 */
+  private hitDevices(tori: Tori): void {
+    const { devices } = this;
+    if (!devices || tori.dashing) return;
+    const { bossBeam, bossBed } = this.config;
+    const { floorY } = this.data;
+    const touches = (box: Box): boolean => tori.colliders.some((collider) => boxOverlaps(collider, box));
+    const beam = devices.beams.find((each) => each.sweeping && touches(each.box(floorY)));
+    if (beam) this.hurtTori(tori, bossBeam.damage, beam.direction, bossBeam.knockback, bossBeam.lift);
+    const bed = devices.beds.find((each) => each.sharp && touches(each.box(floorY)));
+    if (!bed) return;
+    // 가까운 쪽 끝으로 튕겨 나간다
+    const { x } = tori.torso.translation();
+    this.hurtTori(tori, bossBed.damage, x - bed.left < bed.right - x ? -1 : 1, bossBed.lift * 0.6, bossBed.lift);
+  }
+
+  /** 토리가 장치에 다친다. 다시 맞지 않는 동안이면 아무 일도 없다 */
+  private hurtTori(tori: Tori, damage: number, direction: 1 | -1, knockback: number, lift: number): void {
+    if (this.invulnerable > 0) return;
+    const { duel } = this.config;
+    this.toriHealth = Math.max(this.guarding ? GUARD_HEALTH : 0, this.toriHealth - damage);
+    this.stagger = duel.hurtStaggerSeconds;
+    this.invulnerable = duel.hurtInvulnSeconds;
+    tori.motion.stopDash();
+    tori.knockback(direction, knockback / Math.max(this.abilities.poise, 1e-3), lift);
+    this.emit('tori-hurt');
+  }
+
   /** 보스가 이번 스텝에 떨어뜨린 바위 조각을 만들고, 떨어지는 조각을 진행한다 */
   private stepRocks(): void {
     const { bossRock } = this.config;
@@ -585,6 +636,7 @@ export class Duel {
     this.rocks = [];
     this.waves = [];
     this.vineBind = 0;
+    this.devices?.clear();
   }
 
   /**
@@ -724,10 +776,6 @@ export class Duel {
 
   /** 물리 스텝 직후. 꼬리 타격(sim/strike.ts)으로 상대가 쓰러졌는지, 상대의 공격이 토리에 닿았는지를 본다. */
   afterStep(tori: Tori, state: GameState): void {
-    if (this.opponent.struck !== this.struckSeen) {
-      countWeaponHits(state, this.data.id, tori.weapon.id, this.opponent.struck - this.struckSeen);
-      this.struckSeen = this.opponent.struck;
-    }
     if (this.opponent.wounds !== this.woundsSeen) {
       const fresh = Math.max(0, this.opponent.wounds - this.woundsSeen);
       const share = (this.opponent.woundDamage - this.woundDamageSeen) / Math.max(1, fresh * this.opponent.maxHealth);
@@ -754,6 +802,9 @@ export class Duel {
     this.hitWaves(tori);
     // 보스에게 맞으면 무너뜨리려고 쌓은 칸이 비고, 하던 공격 뒤의 빈틈도 없다(Opponent.mend). 밟은 덫은 stepVines에서 본다
     if (this.toriHealth < before && this.opponent.kind === 'boss') this.opponent.mend();
+    const left = this.toriHealth;
+    this.hitDevices(tori);
+    if (this.toriHealth < left) this.opponent.mend(false);
     if (this.toriHealth > 0) return;
     this.clearVines();
     this.enter('downed');
@@ -844,8 +895,6 @@ export class Duel {
     this.openWalls();
     for (const collider of this.vanishing) collider.setEnabled(true);
     if (!state.duelsWon.includes(this.data.id)) state.duelsWon.push(this.data.id);
-    // 이긴 싸움에서 센 횟수는 비운다. 이긴 뒤 길에서 쓰러져 회귀했을 때 이긴 싸움의 무기를 잃지 않게 한다(PLAN 11.10)
-    state.weaponHits = { duel: null, hits: {}, last: null };
     this.emit('won');
   }
 

@@ -3,7 +3,9 @@ import { countTicked, heldLevels, sirenLevel, soundsFor } from '../audio/cues';
 import { musicLevels } from '../audio/music';
 import { isMuted } from '../audio/mute';
 import type { SoundName } from '../audio/sounds';
+import { PPM } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
+import { bitesWith } from '../config/moves';
 import { MAP_VIEW } from '../config/mapView';
 import { DEFAULT_ROOM, withAt, withoutAt, withScene } from '../config/share';
 import type { Session } from '../config/share';
@@ -26,6 +28,7 @@ import { TuningPanel } from '../ui/tuningPanel';
 import { queueBackdrops, releaseBackdrops } from '../view/backdrops';
 import { duelHold, FollowCamera } from '../view/camera';
 import { DebugDraw } from '../view/debugDraw';
+import { ArenaView } from '../view/arenaView';
 import { DuelView } from '../view/duelView';
 import { EventView } from '../view/eventView';
 import { HazardView } from '../view/hazardView';
@@ -41,7 +44,9 @@ import { InputReader } from '../view/inputReader';
 import { PixelFilter } from '../view/pixelFilter';
 import type { SystemCommands } from '../view/inputReader';
 import { RoomView } from '../view/roomView';
+import { IDLE_EVENT } from '../ui/idleReset';
 import { MusicPlayer } from '../view/musicPlayer';
+import { onSettingsChange, withUserVolume } from '../config/userSettings';
 import { SoundPlayer } from '../view/soundPlayer';
 import { TailOverlay } from '../view/tailOverlay';
 import { ToriView } from '../view/toriView';
@@ -51,6 +56,8 @@ import { resetNaruActs } from '../view/naruTalk';
 import { IntroCaption } from '../ui/introCaption';
 import { ArenaRevealView } from '../view/arenaRevealView';
 import { EntranceView } from '../view/entranceView';
+import { ReceptionView } from '../view/receptionView';
+import { RECEPTION } from '../config/receptionLook';
 import { cutLine } from '../view/toriFrames';
 import type { MapSceneData } from './MapScene';
 
@@ -107,9 +114,13 @@ export class RoomScene extends Phaser.Scene {
   private roomView?: RoomView;
   private toriView?: ToriView;
   private duelView?: DuelView;
+  /** 보스전 결투장의 장치와 분위기(2026-12-16) */
+  private arenaView?: ArenaView;
   private eventView?: EventView;
   private hazardView?: HazardView;
   private guardView?: GuardView;
+  /** 보스전 접수의 거치대와 결투장 문(view/receptionView.ts) */
+  private receptionView?: ReceptionView;
   private scarecrowView?: ScarecrowView;
   private breakableView?: BreakableView;
   private hintView?: HintView;
@@ -164,7 +175,7 @@ export class RoomScene extends Phaser.Scene {
     this.sim = new Simulation(session.config, roomByNumber(session.room), session.scheme);
     // 오프닝의 되감기 뒤에는 회귀한 뒤처럼 깜깜한 데서 눈을 뜨며 첫 장면이 열린다(config cut.wakeAfterOpening)
     if (data?.fromOpening && session.config.cut.wakeAfterOpening) this.sim.wakeUp();
-    this.soundPlayer = new SoundPlayer(this, () => session.config.sound);
+    this.soundPlayer = new SoundPlayer(this, () => withUserVolume(session.config.sound));
     this.musicPlayer = new MusicPlayer(this);
     this.silenced = false;
     if (isMuted()) this.silence();
@@ -223,6 +234,13 @@ export class RoomScene extends Phaser.Scene {
     };
     this.hud = new Hud(document.getElementById('hud') as HTMLElement, commands, session.debug);
     this.hud.onEndingChosen = (id) => this.log.chooseEnding(id);
+    // 설정 화면이 열려 있는 동안에는 키를 설정 화면이 받고, 바꾼 크기를 들을 수 있게 음악만 다시 튼다
+    this.hud.onSettings = (open) => {
+      this.reader.suspended = open;
+      this.reader.clear();
+      this.musicPlayer.pause(!open && (this.paused || this.mapOpen));
+    };
+    this.hud.onVolume = (name) => name !== 'music' && this.soundPlayer.play('swing', true);
     this.panel = new TuningPanel(session, {
       // 몸의 치수를 바꿔도 자른 꼬리와 회귀 횟수는 그대로 둔다
       onParamChange: (meta) => (meta.rebuild ? this.sim.rebuild() : this.sim.applyConfig()),
@@ -240,7 +258,15 @@ export class RoomScene extends Phaser.Scene {
     if (missing !== null) this.notifyMissing(missing);
     this.startAtAddress();
 
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanUp());
+    // 키를 바꾸면 도움말의 키도 바뀐다
+    const offSettings = onSettingsChange(() => this.showStatus());
+    // 전시용 주소에서 오래 입력이 없으면 첫 화면으로 돌아간다(ui/idleReset.ts)
+    this.game.events.on(IDLE_EVENT, commands.toStart);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      offSettings();
+      this.game.events.off(IDLE_EVENT, commands.toStart);
+      this.cleanUp();
+    });
     // 브라우저 콘솔에서 상태를 들여다보는 용도. 팀용 주소의 빌드에는 디버그 키를 켤 때(주소 끝의 ?debug=1)만 넣는다.
     // 브랜치가 main 하나가 된 뒤로 배포된 주소에서 확인하려면 이것이 있어야 한다(known-issues 7번).
     if (!__BUILD_VERSION__.startsWith('main') || session.debug) {
@@ -280,6 +306,7 @@ export class RoomScene extends Phaser.Scene {
     const { tori } = this.sim;
     this.roomView?.update(view.backdropShade, this.paused ? 0 : dt, this.session.config);
     this.duelView?.update(this.paused ? 0 : dt);
+    this.arenaView?.update(this.paused ? 0 : dt);
     this.eventView?.update(this.paused ? 0 : dt);
     this.hazardView?.update(this.paused ? 0 : dt);
     this.breakableView?.update(this.paused ? 0 : dt);
@@ -321,19 +348,49 @@ export class RoomScene extends Phaser.Scene {
     const screenY = (y: number): number => (toPx(y) - camera.scrollY - camera.height / 2) * camera.zoom + camera.height / 2;
     const center = { x: screenX(torso.x), y: screenY(torso.y) };
     this.wake.update(this.sim.blackout, screenY(head.y), center, this.sim.vignette);
+    this.showReception(this.paused ? 0 : dt);
     this.showEntrance(this.paused ? 0 : dt);
     this.pixels.update(view.pixelSize);
     this.debugDraw.draw(this.sim);
     this.panel.setFps(this.game.loop.actualFps);
   }
 
+  /** 보스전 접수. 맡긴 무기가 걸리는 소리와 문이 들리는 소리도 여기서 낸다. 접수에 있는 동안 통로의 그림을 한 장씩 미리 칠한다 */
+  private showReception(dt: number): void {
+    const { receptionView: view, sim } = this;
+    if (!view) return;
+    const camera = this.cameras.main;
+    const { head, tail, torso } = sim.toriLook();
+    const { ownMoves } = this.session.config.weapon;
+    view.update(
+      {
+        from: (kind) => (bitesWith(kind, ownMoves) ? head : (this.toriView?.frameTailTip()?.tip ?? tail[tail.length - 1] ?? torso)),
+        viewX: (camera.scrollX + camera.width / 2) / PPM,
+      },
+      dt,
+    );
+    for (let i = 0; i < view.hangs; i += 1) this.soundPlayer.play('rack-hang');
+    if (view.hangs > 0) camera.shake(RECEPTION.shake.ms, RECEPTION.shake.intensity);
+    if (view.jolts > 0) {
+      this.soundPlayer.play('gate-lift');
+      camera.shake(RECEPTION.gate.shake.ms, RECEPTION.gate.shake.intensity);
+    }
+    if (view.active && !this.entranceView.warm(this.tailCut())) this.revealView.warm();
+  }
+
+  /** 꼬리를 자른 자리(걷기 그림 px). 자르지 않았으면 0이다 */
+  private tailCut(): number {
+    const { config } = this.session;
+    const { links } = this.sim.tori.tail;
+    const cuts = links.length > 0 ? Math.max(0, config.tail.sections - links[links.length - 1].section) : 0;
+    return cutLine(config.frames, cuts) ?? 0;
+  }
+
   /** 결투장에 들어서는 통로와, 빛이 걷히며 드러나는 결투장. 통로를 걷는 발소리도 여기서 낸다(view/entranceView.ts) */
   private showEntrance(dt: number): void {
     const { reveal, walked, seconds, quick } = this.sim.entranceReveal;
     const { config } = this.session;
-    const { links } = this.sim.tori.tail;
-    const cuts = links.length > 0 ? Math.max(0, config.tail.sections - links[links.length - 1].section) : 0;
-    this.entranceView.update({ passage: this.sim.entrancePassage, clearing: reveal, quick, seconds, cut: cutLine(config.frames, cuts) ?? 0 }, dt);
+    this.entranceView.update({ passage: this.sim.entrancePassage, clearing: reveal, quick, seconds, cut: this.tailCut() }, dt);
     if (this.entranceView.footfalls > 0) this.soundPlayer.play('step-echo');
     this.hud.setCinema(this.sim.entering);
     const boss = this.sim.bossDuel;
@@ -472,7 +529,7 @@ export class RoomScene extends Phaser.Scene {
   /** 길과 싸움의 배경음악을 바꾼다. 어느 때 어느 곡인지는 audio/music.ts가 정한다. */
   private playMusic(seconds: number, ended: boolean): void {
     const { sim } = this;
-    const { sound } = this.session.config;
+    const sound = withUserVolume(this.session.config.sound);
     const levels = musicLevels(
       {
         // 꼬리를 자르는 동안(cut)에도 길의 곡으로 넘어가지 않고 전투 곡을 줄인 채 둔다
@@ -636,9 +693,11 @@ export class RoomScene extends Phaser.Scene {
   private rebuildViews(): void {
     this.roomView?.destroy();
     this.duelView?.destroy();
+    this.arenaView?.destroy();
     this.eventView?.destroy();
     this.hazardView?.destroy();
     this.guardView?.destroy();
+    this.receptionView?.destroy();
     this.scarecrowView?.destroy();
     this.breakableView?.destroy();
     this.hintView?.destroy();
@@ -651,10 +710,12 @@ export class RoomScene extends Phaser.Scene {
     this.loadBackdrops(backdrop);
     this.roomView = new RoomView(this, this.sim, backdrop, this.session.config.look.detail);
     this.duelView = new DuelView(this, this.sim, this.session.config, this.roomView.silhouette);
+    this.arenaView = new ArenaView(this, this.sim, this.session.config, backdrop);
     this.eventView = new EventView(this, this.sim, this.session.config, this.roomView.silhouette);
     this.hazardView = new HazardView(this, this.sim, this.session.config);
     this.breakableView = new BreakableView(this, this.sim, this.session.config);
     this.scarecrowView = new ScarecrowView(this, this.sim, this.session.config);
+    this.receptionView = new ReceptionView(this, this.sim, this.session.config);
     this.guardView = new GuardView(this, this.sim, this.session.config, () => this.toriView?.frameTailTip() ?? null);
     // 배경 그림이 없는 자리는 검게 둔다(PLAN 9.1). 그림이 없는 방은 게임의 기본 배경색 그대로다.
     this.cameras.main.setBackgroundColor(this.roomView.silhouette ? '#000000' : 'rgba(0,0,0,0)');
@@ -714,9 +775,11 @@ export class RoomScene extends Phaser.Scene {
     this.sim.free();
     this.roomView = undefined;
     this.duelView = undefined;
+    this.arenaView = undefined;
     this.eventView = undefined;
     this.hazardView = undefined;
     this.guardView = undefined;
+    this.receptionView = undefined;
     this.breakableView = undefined;
     this.toriView = undefined;
     this.overlay = undefined;

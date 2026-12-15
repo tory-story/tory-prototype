@@ -2,7 +2,9 @@ import type Phaser from 'phaser';
 import type { GameConfig } from '../config/defaults';
 import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
-import { keyRow } from './keyCap';
+import { hintCode } from '../config/keys';
+import { userSettings } from '../config/userSettings';
+import { capLabel, keyRow } from './keyCap';
 import type { KeyLabel } from './keyCap';
 
 /**
@@ -32,9 +34,9 @@ export interface MashLook {
   time: number;
 }
 
-/** 어느 키를 그릴지. E 연타가 기본이고, 끈 때(duel.struggleOneKey)는 좌우 화살표 둘이 번갈아 눌린다. */
+/** 어느 키를 그릴지. E(설정 화면에서 바꿨으면 그 키)가 기본이고, 끈 때(duel.struggleOneKey)는 좌우 화살표 둘이 번갈아 눌린다. */
 export function mashKeys({ duel }: GameConfig): readonly KeyLabel[] {
-  return duel.struggleOneKey ? ['E'] : ['left', 'right'];
+  return duel.struggleOneKey ? [capLabel(hintCode(userSettings().keys, 'interact', false))] : ['left', 'right'];
 }
 
 export function drawMashMark(g: Phaser.GameObjects.Graphics, config: GameConfig, look: MashLook): void {

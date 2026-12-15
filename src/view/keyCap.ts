@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { keyName } from '../config/keys';
 import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
 
@@ -8,8 +9,15 @@ import type { Point } from '../rooms/rooms';
  * 키의 이름은 5×7 점 글자로 찍는다. 화살표 둘은 E 연타를 끈 때(duel.struggleOneKey)의 좌우 번갈아 누르기에 쓴다.
  */
 
-/** 키 그림에 찍는 것. 글자는 키보드에 적힌 이름 그대로다. */
-export type KeyLabel = 'E' | 'J' | 'X' | 'K' | 'V' | 'D' | 'SHIFT' | 'SPACE' | 'left' | 'right';
+/** 키 그림에 찍는 것. 글자는 키보드에 적힌 이름 그대로이고(GLYPHS에 있는 글자만), 방향키는 화살표로 그린다. */
+export type KeyLabel = string;
+
+const ARROWS: Record<string, { x: number; y: number }> = { left: { x: -1, y: 0 }, right: { x: 1, y: 0 }, up: { x: 0, y: -1 }, down: { x: 0, y: 1 } };
+
+/** 키 자리(KeyboardEvent.code)에 맞는 키 그림. 설정 화면에서 고를 수 있는 키(config/keys.ts의 assignable)를 모두 그린다. */
+export function capLabel(code: string): KeyLabel {
+  return code.startsWith('Arrow') ? code.slice(5).toLowerCase() : keyName(code).toUpperCase();
+}
 
 /** 치수는 m. size는 글자 하나짜리 키의 한 변, depth는 옆면이 보이는 높이, dot은 점 글자의 점 하나, pad는 긴 키의 글자 양옆 여백이다. */
 export const KEY = {
@@ -40,12 +48,40 @@ const GLYPHS: Record<string, readonly string[]> = {
   T: ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..'],
   V: ['#...#', '#...#', '#...#', '#...#', '#...#', '.#.#.', '..#..'],
   X: ['#...#', '#...#', '.#.#.', '..#..', '.#.#.', '#...#', '#...#'],
+  // 설정 화면에서 고를 수 있는 나머지 키(2026-12-16)
+  B: ['####.', '#...#', '#...#', '####.', '#...#', '#...#', '####.'],
+  G: ['.###.', '#...#', '#....', '#.###', '#...#', '#...#', '.###.'],
+  L: ['#....', '#....', '#....', '#....', '#....', '#....', '#####'],
+  M: ['#...#', '##.##', '#.#.#', '#.#.#', '#...#', '#...#', '#...#'],
+  N: ['#...#', '##..#', '##..#', '#.#.#', '#..##', '#..##', '#...#'],
+  O: ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
+  Q: ['.###.', '#...#', '#...#', '#...#', '#.#.#', '#..#.', '.##.#'],
+  R: ['####.', '#...#', '#...#', '####.', '#.#..', '#..#.', '#...#'],
+  U: ['#...#', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
+  W: ['#...#', '#...#', '#...#', '#.#.#', '#.#.#', '##.##', '#...#'],
+  Y: ['#...#', '#...#', '.#.#.', '..#..', '..#..', '..#..', '..#..'],
+  Z: ['#####', '....#', '...#.', '..#..', '.#...', '#....', '#####'],
+  '0': ['.###.', '#...#', '#..##', '#.#.#', '##..#', '#...#', '.###.'],
+  '1': ['..#..', '.##..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+  '2': ['.###.', '#...#', '....#', '...#.', '..#..', '.#...', '#####'],
+  '3': ['.###.', '#...#', '....#', '..##.', '....#', '#...#', '.###.'],
+  '4': ['...#.', '..##.', '.#.#.', '#..#.', '#####', '...#.', '...#.'],
+  '5': ['#####', '#....', '####.', '....#', '....#', '#...#', '.###.'],
+  '6': ['.###.', '#....', '#....', '####.', '#...#', '#...#', '.###.'],
+  '7': ['#####', '....#', '...#.', '..#..', '..#..', '.#...', '.#...'],
+  '8': ['.###.', '#...#', '#...#', '.###.', '#...#', '#...#', '.###.'],
+  '9': ['.###.', '#...#', '#...#', '.####', '....#', '....#', '.###.'],
+  ';': ['...', '.#.', '.#.', '...', '.#.', '.#.', '#..'],
+  ',': ['...', '...', '...', '...', '.#.', '.#.', '#..'],
+  '.': ['...', '...', '...', '...', '...', '.#.', '.#.'],
+  '/': ['....#', '....#', '...#.', '..#..', '.#...', '#....', '#....'],
 };
 const GLYPH_ROWS = 7;
 
-function isArrow(label: KeyLabel): label is 'left' | 'right' {
-  return label === 'left' || label === 'right';
-}
+const isArrow = (label: KeyLabel): boolean => label in ARROWS;
+
+/** 이 키를 그릴 수 있는지(테스트) */
+export const drawable = (label: KeyLabel): boolean => isArrow(label) || [...label].every((letter) => letter in GLYPHS);
 
 /** 글자 줄의 폭(점의 수). 글자 사이는 점 하나다. */
 function textDots(text: string): number {
@@ -83,10 +119,13 @@ export function keyCap(g: Phaser.GameObjects.Graphics, center: Point, pressed: b
   const [cx, cy] = [left + width / 2, top + sink + size / 2];
   g.fillStyle(KEY.mark, alpha);
   if (isArrow(label)) {
-    const dir = label === 'left' ? -1 : 1;
+    const { x: dx, y: dy } = ARROWS[label];
     const [head, stem, thick] = [size * 0.2, size * 0.2, size * 0.1];
-    g.fillTriangle(cx + dir * head, cy, cx - dir * head * 0.1, cy - head, cx - dir * head * 0.1, cy + head);
-    g.fillRect(dir > 0 ? cx - head * 0.1 - stem : cx + head * 0.1, cy - thick / 2, stem, thick);
+    // 촉의 밑변 가운데. 밑변은 가리키는 쪽과 직각이고, 자루는 밑변에서 반대쪽으로 뻗는다
+    const [bx, by] = [cx - dx * head * 0.1, cy - dy * head * 0.1];
+    g.fillTriangle(cx + dx * head, cy + dy * head, bx - dy * head, by - dx * head, bx + dy * head, by + dx * head);
+    const [ex, ey] = [bx - dx * stem, by - dy * stem];
+    g.fillRect(Math.min(bx, ex) - (dy ? thick / 2 : 0), Math.min(by, ey) - (dx ? thick / 2 : 0), dx ? stem : thick, dy ? stem : thick);
     return;
   }
   const dot = toPx(KEY.dot);

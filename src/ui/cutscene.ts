@@ -1,4 +1,5 @@
 import { isMuted } from '../audio/mute';
+import { gainOf, userSettings } from '../config/userSettings';
 import type { CutsceneData } from '../config/cutscenes';
 import { element } from './dom';
 
@@ -25,7 +26,7 @@ export function playCutscene(data: CutsceneData): Promise<void> {
     Object.assign(box.style, { position: 'fixed', inset: '0', background: '#000', zIndex: '45', cursor: 'none', opacity: '0' });
     box.style.transition = `opacity ${data.fadeInSeconds}s linear`;
     const video = element('video', '');
-    Object.assign(video, { playsInline: true, preload: 'auto', src: url, volume: Math.max(0, Math.min(1, data.volume)), muted: isMuted() });
+    Object.assign(video, { playsInline: true, preload: 'auto', src: url, volume: Math.max(0, Math.min(1, data.volume * gainOf(userSettings().master))), muted: isMuted() });
     Object.assign(video.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', objectFit: data.fit });
     box.append(video);
     document.body.append(box);

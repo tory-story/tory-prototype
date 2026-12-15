@@ -1,4 +1,7 @@
 import type Phaser from 'phaser';
+import { actionOf } from '../config/keys';
+import type { KeyBindings } from '../config/keys';
+import { userSettings } from '../config/userSettings';
 import { toMeters } from '../physics/world';
 import { clearMomentary, createInputState } from '../sim/inputState';
 import type { Action } from '../sim/inputState';
@@ -43,37 +46,25 @@ const DEBUG_CODES = new Set(['KeyQ', 'KeyR', ...Object.keys(ROOM_KEYS)]);
 /** 브라우저가 Esc로 포인터 잠금을 풀면서 Esc 키도 보낼 수 있어, 이 시간 안의 Esc는 버린다(ms) */
 const UNLOCK_ESCAPE_MS = 300;
 
+/** 대사를 넘기는 키. Space도 넘긴다(actionsOf). E로는 말만 건다(2026-12-14 팀 회의). 설정 화면에서 바꾸지 않는다. */
+const NEXT_KEYS = new Set(['Enter', 'NumpadEnter']);
+
 /**
- * 키 위치(KeyboardEvent.code) → 동작. 글자로 받으면 한글 입력 상태에서 달라질 수 있다.
- * X, C, Z는 Skul의 기본 배치다(공격, 점프, 대시). 2026-11-30 밤에 사용자가 지금 키와 함께 받기로 했다(PLAN 8절).
- * 대시는 Shift와 Z다(PLAN 10절 묶음 타). 그 전에 K와 Z에 묶여 있던 잡기는 꼬리를 공격에만 쓰기로 해서(PLAN 2.9) 뗐다.
- * 대사는 Space와 Enter로 넘기고 E로는 말만 건다(2026-12-14 팀 회의). Space는 점프와 대사 넘기기를 함께 누르고,
- * 대사를 넘기는 데 쓴 Space는 시뮬레이션이 점프로 쓰지 않는다(sim/simulation.ts의 handleTalk).
+ * 키 위치(KeyboardEvent.code) → 동작. 게임의 키는 설정 화면에서 바꿀 수 있어 config/keys.ts의 표(userSettings().keys)를 본다.
+ * Space는 점프와 대사 넘기기를 함께 누르고, 대사를 넘기는 데 쓴 Space는 시뮬레이션이 점프로 쓰지 않는다(sim/simulation.ts의 handleTalk).
+ * Space를 점프가 아닌 동작에 묶으면 대사는 Enter로만 넘긴다.
  */
-const ACTION_KEYS: Record<string, readonly Action[]> = {
-  Space: ['jump', 'nextLine'],
-  KeyC: ['jump'],
-  KeyE: ['interact'],
-  Enter: ['nextLine'],
-  NumpadEnter: ['nextLine'],
-  KeyQ: ['cutTail'],
-  KeyJ: ['attack'],
-  KeyX: ['attack'],
-  ShiftLeft: ['dash'],
-  ShiftRight: ['dash'],
-  KeyZ: ['dash'],
-  // 지닌 무기 바꾸기(2026-12-15 팀 회의). 공격 키 바로 옆이다. A/D로 움직이면 J 옆의 K, 방향키로 움직이면 X, C, Z 옆의 V를 누른다
-  KeyK: ['swap'],
-  KeyV: ['swap'],
-  Mouse0: ['pointerGrab'],
-};
+export function actionsOf(code: string, keys: KeyBindings): readonly Action[] {
+  const bound = actionOf(keys, code);
+  const actions: Action[] = bound && bound !== 'left' && bound !== 'right' ? [bound] : [];
+  if (NEXT_KEYS.has(code) || (code === 'Space' && (bound === null || bound === 'jump'))) actions.push('nextLine');
+  if (code === 'KeyQ' && !bound) actions.push('cutTail');
+  if (code === 'Mouse0') actions.push('pointerGrab');
+  return actions;
+}
 
 /** 단추에 초점이 있으면 브라우저가 이 키로 단추를 누르게 두고 게임 입력으로 받지 않는다(엔딩의 선택지, 일시정지 창의 단추) */
 const BUTTON_KEYS = new Set(['Space', 'Enter', 'NumpadEnter']);
-
-const LEFT_KEYS = ['KeyA', 'ArrowLeft'];
-const RIGHT_KEYS = ['KeyD', 'ArrowRight'];
-const GAME_KEYS = new Set([...Object.keys(ACTION_KEYS), ...LEFT_KEYS, ...RIGHT_KEYS]);
 
 /** 키보드와 마우스를 읽어 InputState에 적는다 */
 /** 움직이는 데 쓰는 키의 묶음. A/D면 letters, 방향키면 arrows다. 공격 키 그림을 여기에 맞춘다(view/hintView.ts의 attackLabel). */
@@ -91,6 +82,8 @@ export class InputReader {
   private readonly wantsLock: () => boolean;
   private readonly debugKeys: boolean;
   private unlockedAt = -Infinity;
+  /** 설정 화면이 열려 있는 동안 참이다. 그동안 누른 키는 설정 화면이 받는다(ui/settingsPanel.ts). */
+  suspended = false;
 
   /** wantsLock은 지금 포인터를 잠가야 하는지(상대 커서)를 알려 준다. debugKeys가 거짓이면 Q, R, 숫자 키를 받지 않는다. */
   constructor(canvas: HTMLCanvasElement, commands: SystemCommands, wantsLock: () => boolean, debugKeys: boolean) {
@@ -119,7 +112,8 @@ export class InputReader {
   poll(camera: Phaser.Cameras.Scene2D.Camera): void {
     if (this.locked && !this.wantsLock()) document.exitPointerLock();
     const isDown = (code: string): boolean => this.down.has(code);
-    this.state.moveX = Number(RIGHT_KEYS.some(isDown)) - Number(LEFT_KEYS.some(isDown));
+    const { keys } = userSettings();
+    this.state.moveX = Number(keys.right.some(isDown)) - Number(keys.left.some(isDown));
 
     // 마우스가 가만히 있어도 카메라가 움직이면 가리키는 자리가 바뀐다
     const rect = this.canvas.getBoundingClientRect();
@@ -155,6 +149,7 @@ export class InputReader {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
+    if (this.suspended) return;
     // Ctrl+R 같은 브라우저 단축키는 건드리지 않는다
     if (event.ctrlKey || event.metaKey || event.altKey) return;
 
@@ -167,8 +162,14 @@ export class InputReader {
 
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest('input, textarea, select')) return;
-    if (!this.debugKeys && DEBUG_CODES.has(event.code)) return;
     if (BUTTON_KEYS.has(event.code) && target?.closest('button')) return;
+    // 플레이어가 게임 키로 고른 키는 디버그 키(Q, R, 숫자)보다 먼저다
+    if (actionOf(userSettings().keys, event.code)) {
+      event.preventDefault();
+      this.press(event.code);
+      return;
+    }
+    if (!this.debugKeys && DEBUG_CODES.has(event.code)) return;
 
     const room = ROOM_KEYS[event.code];
     if (room) {
@@ -183,7 +184,7 @@ export class InputReader {
       return;
     }
 
-    if (!GAME_KEYS.has(event.code)) return;
+    if (actionsOf(event.code, userSettings().keys).length === 0) return;
     event.preventDefault();
     this.press(event.code);
   }
@@ -217,9 +218,10 @@ export class InputReader {
     // 누르고 있으면 keydown이 반복해서 온다. 눌린 순간은 한 번만 센다.
     if (this.down.has(code)) return;
     this.down.add(code);
-    if (code === 'KeyA' || code === 'KeyD') this.moveKeys = 'letters';
-    else if (code === 'ArrowLeft' || code === 'ArrowRight') this.moveKeys = 'arrows';
-    for (const action of ACTION_KEYS[code] ?? []) {
+    const { keys } = userSettings();
+    const bound = actionOf(keys, code);
+    if (bound === 'left' || bound === 'right') this.moveKeys = code.startsWith('Arrow') ? 'arrows' : 'letters';
+    for (const action of actionsOf(code, keys)) {
       this.state.pressed[action] = true;
       this.state.held[action] = true;
     }
@@ -227,8 +229,9 @@ export class InputReader {
 
   private release(code: string): void {
     if (!this.down.delete(code)) return;
-    for (const action of ACTION_KEYS[code] ?? []) {
-      this.state.held[action] = [...this.down].some((other) => ACTION_KEYS[other]?.includes(action) ?? false);
+    const { keys } = userSettings();
+    for (const action of actionsOf(code, keys)) {
+      this.state.held[action] = [...this.down].some((other) => actionsOf(other, keys).includes(action));
     }
   }
 
