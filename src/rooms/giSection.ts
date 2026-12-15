@@ -325,7 +325,16 @@ const DUEL_8 = 'scene-8-duel';
  * 처음에는 임시 땅의 주황 빗금으로 칠했는데, 오프닝 씬이 들어온 뒤 첫 화면에서 가장 눈에 띄는 임시 무늬라 판돌을 쌓은 돌담으로 그린다
  * (2026-12-15, art/stoneWall.ts). 충돌 상자는 그대로다.
  */
-const VILLAGE_LEDGE = { left: -7380, right: -7200, height: 120 };
+const VILLAGE_LEDGE = { left: -7404, right: -7198, height: 120 };
+/**
+ * 2026-12-16 연출 담당: #1의 턱을 이끼 낀 바위 그림(assets/traps/ledge-rock.png)으로 바꿨다. 바위의 꼭대기가 턱의 높이(120px)에 오게 그리고,
+ * 충돌 선은 바위 윗변을 따른다. 왼쪽의 낮은 돌 무더기(-7534~-7404)는 그림에만 있고, 바위가 0.53m(79px)로 높아지는 자리에서 곧게 서서
+ * 걸어 오를 수 없는 턱(torso.stepHeight 0.25m보다 높다)이 된다. [피그마 x, 바닥에서의 높이(px)]이고 바위 그림에서 잰 자리값이다.
+ */
+const VILLAGE_ROCK_TOP: readonly [number, number][] = [
+  [-7404, 79], [-7386, 86], [-7368, 87], [-7349, 99], [-7331, 108], [-7312, 108],
+  [-7294, 112], [-7275, 119], [-7257, 113], [-7239, 88], [-7220, 51], [-7202, 26],
+];
 /** 마을 첫째 장의 바닥 선 */
 const VILLAGE_FLOOR = 1813;
 /**
@@ -341,7 +350,11 @@ const TERRAIN: readonly TerrainData[] = [
   // 마을 첫째 장. 맨 아래 검은 띠의 윗변이다.
   // 2026-12-15에 마을 그림을 바꾼 뒤 평지는 예전 바닥 선 그대로이고, 새 그림의 길이 평평한 -5094까지 이어진다(연출 담당 결정)
   ...floor([[-7939, VILLAGE_FLOOR], [-5094, VILLAGE_FLOOR]], 2013, 'picture'),
-  block(VILLAGE_LEDGE.left, VILLAGE_LEDGE.right, VILLAGE_FLOOR - VILLAGE_LEDGE.height, VILLAGE_FLOOR, 'stonewall'),
+  {
+    points: [at(VILLAGE_LEDGE.left, VILLAGE_FLOOR), ...VILLAGE_ROCK_TOP.map(([x, h]) => at(x, VILLAGE_FLOOR - h)), at(VILLAGE_LEDGE.right, VILLAGE_FLOOR)],
+    surface: 'normal',
+    look: 'rock',
+  },
   // 마을 비탈. 2026-12-15에 새 마을 그림의 비탈 윗변에 맞춰 다시 그었다(연출 담당 결정, 그 전에는 -5150의 이음매 오르막과 -4741부터의
   // 10~35도 오르막이었다). 큰 나무 밑에서 완만하게 오르기 시작해 다리 그림의 땅(690)까지 3~38도로 오른다. 돌부리는 건너뛴 매끈한 선이다.
   // 큰 나무와 비탈 사이(나루가 서는 자리)는 2026-12-15 밤에 연출 담당의 말대로 0.1m쯤 낮췄다. 더 낮추면 덩굴 덫을 대시 점프로 넘는 시험(hazards)이 어긋난다.

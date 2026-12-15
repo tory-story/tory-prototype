@@ -86,8 +86,14 @@ export const VINE_MOVE: readonly ArtPiece[] = Array.from({ length: 8 }, (_, i) =
 
 export const VINE_MOVE_SECONDS = 0.12;
 
+/**
+ * #1의 턱에 쓰는 이끼 낀 바위(연출 담당, 2026-12-16). 바위의 키가 0.8m가 되게 줄였다(1m가 200px). hold는 오른쪽 아래 끝이고,
+ * 땅(look 'rock')의 오른쪽 아래 끝에 붙인다(view/roomView.ts)
+ */
+export const ROCK_ART: ArtPiece = { key: 'traps/ledge-rock.png', width: 445, height: 160, hold: { x: 445, y: 160 } };
+
 /** 게임에서 쓰는 그림 전부 */
-export const ART_PIECES: readonly ArtPiece[] = [...Object.values(WEAPON_ART), ...FLAME_ART, ...BUSH_ART, ...VINE_MOVE];
+export const ART_PIECES: readonly ArtPiece[] = [...Object.values(WEAPON_ART), ...FLAME_ART, ...BUSH_ART, ...VINE_MOVE, ROCK_ART];
 
 /** 그림의 파일 주소. 없으면 null이다. */
 export function artUrl(piece: ArtPiece): string | null {

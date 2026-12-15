@@ -24,10 +24,11 @@ export interface TerrainData {
    * 'picture'면 배경 그림에 그려진 땅이라 그림을 깔 때 따로 칠하지 않는다. 'temporary'면 그림에 길이 없어 개발 쪽이 임시로 놓은 땅이라
    * 그림을 깔든 말든 임시 무늬로 칠한다(roomView의 TEMPORARY). 'black'이면 그림에는 길이 끊겨 있지만 팀이 이어 달라고 한 땅이라
    * 그림을 깔 때 그림의 땅과 같은 검정으로 칠한다(2026-12-12, #5 바닥의 구멍). 'grate'면 아래에서 밀고 올라오는 격자 뚜껑이라
-   * 쇠 격자로 그린다(PLAN 5절, art/grate.ts). 'stonewall'이면 판돌을 쌓은 낮은 돌담으로 그린다(2026-12-15, #1의 턱, art/stoneWall.ts).
+   * 쇠 격자로 그린다(PLAN 5절, art/grate.ts). 'stonewall'이면 판돌을 쌓은 낮은 돌담으로 그린다(2026-12-15, art/stoneWall.ts).
+   * 'rock'이면 연출 담당의 바위 그림(ROCK_ART)을 땅의 오른쪽 아래 끝에 맞춰 그린다(2026-12-16, #1의 턱).
    * 없으면 늘 칠한다.
    */
-  look?: 'picture' | 'temporary' | 'black' | 'grate' | 'stonewall';
+  look?: 'picture' | 'temporary' | 'black' | 'grate' | 'stonewall' | 'rock';
   /**
    * 이 결투(DuelData.id)가 시작되면 사라졌다가 이기면 다시 생기는 땅. 이긴 결투는 방에 만들지 않으므로 늘 있다.
    * #8의 임시 발판 5개가 이랬는데, 10절 6단계에서 리프트(LiftData.duel)로 바꿔 지금은 쓰는 방이 없다.

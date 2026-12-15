@@ -12,6 +12,7 @@ import { drawBackdrops, hasBackdrops, shadeColor, SILHOUETTE } from './backdrops
 import { NaruTalkView, drawsNaruTalk } from './naruTalk';
 import { ParallaxView } from './parallax';
 import { PropSurface } from './propSurface';
+import { ART_PX_PER_M, ROCK_ART } from './weaponArt';
 
 /** 도형 색(자리값) */
 const SURFACE_COLORS: Record<Surface, number> = { normal: 0x3b4652, slippery: 0x6f9fb8 };
@@ -122,6 +123,7 @@ export class RoomView {
   private liftDrawnAt: number[] = [];
   /** 코드로 그리는 땅(격자 뚜껑 'grate', 돌담 'stonewall')마다의 캔버스와 그림. 가만히 있으므로 한 번 칠한 뒤 다시 칠하지 않는다 */
   private readonly grates: { surface: PropSurface; center: Point; paints: () => Paint[]; stamp: string }[];
+  private readonly rocks: Phaser.GameObjects.Image[];
   private readonly detail: number;
   private time = 0;
   private readonly backdrops: Phaser.GameObjects.Image[];
@@ -191,6 +193,19 @@ export class RoomView {
       const size = Math.max(width, thick) + (look === 'grate' ? 0.2 : 0.4);
       return [{ surface: new PropSurface(scene, size, DEPTH.grate), center: { x: left + width / 2, y: top + thick / 2 }, paints, stamp: look }];
     });
+    // 바위 그림의 땅(look 'rock', 2026-12-16 연출 담당). 그림을 땅의 오른쪽 아래 끝에 붙여 1m가 ART_PX_PER_M px인 크기로 그린다
+    this.rocks = roomData.terrain.flatMap(({ points, look }) => {
+      if (look !== 'rock' || !scene.textures.exists(ROCK_ART.key)) return [];
+      const right = Math.max(...points.map(({ x }) => x));
+      const bottom = Math.max(...points.map(({ y }) => y));
+      return [
+        scene.add
+          .image(toPx(right), toPx(bottom), ROCK_ART.key)
+          .setOrigin(ROCK_ART.hold.x / ROCK_ART.width, ROCK_ART.hold.y / ROCK_ART.height)
+          .setScale(toPx(1) / ART_PX_PER_M)
+          .setDepth(DEPTH.grate),
+      ];
+    });
   }
 
   /** shade는 배경 그림의 밝기(설정의 view.backdropShade)다. config가 있으면 패럴랙스 배경의 먼 층을 그 설정에 맞춘다 */
@@ -249,6 +264,7 @@ export class RoomView {
     this.naruTalk.destroy();
     this.naruStandIn.destroy();
     for (const { surface } of this.grates) surface.destroy();
+    for (const image of this.rocks) image.destroy();
   }
 }
 
@@ -362,7 +378,7 @@ function drawTerrain(
   const g = scene.add.graphics().setDepth(DEPTH.terrain);
   for (const { points, surface, look } of terrain) {
     // 격자 뚜껑과 돌담은 RoomView가 캔버스로 따로 그린다(art/grate.ts, art/stoneWall.ts)
-    if ((pictureDrawn && look === 'picture') || look === 'grate' || look === 'stonewall') continue;
+    if ((pictureDrawn && look === 'picture') || look === 'grate' || look === 'stonewall' || look === 'rock') continue;
     if (look === 'temporary') {
       drawTemporary(g, points);
       continue;
