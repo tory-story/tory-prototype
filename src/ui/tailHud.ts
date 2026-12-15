@@ -56,10 +56,10 @@ const ART_GRADE = 'saturate(0.72) sepia(0.2) hue-rotate(20deg) brightness(0.9)';
 const GAUGE_BOX = { left: 152, top: 241, right: 1839, bottom: 499 };
 
 /**
- * 덩굴 장식의 자리와 폭(원본 px, 틀의 왼쪽 위에서 잰다). 틀의 위쪽 끝에 걸쳐 꼬리 칸(위 끝 241) 위에 두고, 위로는 화면 밖으로 나가도 된다.
- * 눈으로 맞춘 자리값이다
+ * 덩굴 장식의 자리와 폭(원본 px, 틀의 왼쪽 위에서 잰다). 그림을 위아래로 뒤집어 HP 칸 아래에서 시작해 틀의 오른쪽 옆을 감고
+ * 올라가게 왼쪽 끝을 축으로 rotate(도)만큼 돌린다(2026-12-15 밤 연출 담당). 눈으로 맞춘 자리값이다
  */
-const VINE = { x: 450, y: -175, width: 1100 };
+const VINE = { x: 1640, y: 820, width: 880, rotate: -74 };
 
 /**
  * 색. 꼬리 칸은 영혼 빛으로 흰색이 차오르고(색은 style.css의 .tail-soul), 차오른 끝에는 밝은 띠가 있다. 체력은 채도가 낮은 와인색이다(연출 담당).
@@ -190,6 +190,8 @@ export class TailHud {
       top: pct(VINE.y, SOURCE.height),
       width: pct(VINE.width, SOURCE.width),
       filter: ART_GRADE,
+      transformOrigin: '0% 50%',
+      transform: `rotate(${VINE.rotate}deg) scaleY(-1)`,
     });
     this.frame.prepend(back, this.soulFill, this.front, this.bar, picture, vine);
     this.root.append(this.frame);
