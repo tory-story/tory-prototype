@@ -179,6 +179,12 @@ describe('대사의 분량과 말투', () => {
     }
   });
 
+  it('드라코 게임에서 우승하면 날개를 받는다는 것이 첫 전투(#8) 전에 나온다', () => {
+    // 2026-12-16에 #2의 글이 바뀌며 이 말이 게임에서 통째로 사라졌다. 어느 자리로 옮기든 한 번은 나와야 왜 싸우는지 안다
+    const early = CONVERSATIONS.filter(([key]) => /^scene-[1-7]-/.test(key)).flatMap(([, lines]) => lines.map(({ text }) => text)).join(' ');
+    for (const word of ['드라코 게임', '우승', '날개']) expect(early).toContain(word);
+  });
+
   it('기계가 쓴 티가 나는 말버릇이 없다', () => {
     const texts = [
       ...OPENING_LINES,

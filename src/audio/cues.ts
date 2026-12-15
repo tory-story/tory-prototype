@@ -79,7 +79,7 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   // 바닥이 들썩이고 가시가 한꺼번에 솟는다. 매달리는 부분이 끝나면 발판이 떨어진다
   'machine-wake': 'quake',
   'machine-lamp': 'lamp-on',
-  'beam-charge': 'lamp-charge',
+  'beam-charge': 'lamp-hum',
   'beam-sweep': 'thorn-run',
   'bed-warn': ['tremor', 'rustle'],
   'bed-rise': ['crumble', 'slice'],

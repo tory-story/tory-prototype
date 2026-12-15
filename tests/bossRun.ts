@@ -1,7 +1,9 @@
 import { expect } from 'vitest';
 import { DEFAULTS, FIXED_DT } from '../src/config/defaults';
+import { weaponStats } from '../src/config/weapons';
 import { GI_SECTION } from '../src/rooms/giSection';
 import type { RoomData } from '../src/rooms/rooms';
+import type { FoeHitRules } from '../src/sim/opponent';
 import type { GameState } from '../src/state/gameState';
 import type { Duelist } from './duelist';
 
@@ -64,8 +66,10 @@ export const above = (y: number): number => BOSS.floorY - y;
  */
 const UNDER = 0.3;
 
-/** 보스가 1페이즈에 공격하지 않고 거리만 재게 하는 설정. 튜닝 패널의 범위를 넘지만 테스트에서는 그대로 쓴다. */
-export const QUIET = { 'boss.measureMinSeconds': 600, 'boss.measureMaxSeconds': 600 };
+/** 보스가 1페이즈에 공격하지 않고 거리만 재게 하고 결투장의 장치도 끄는 설정. 튜닝 패널의 범위를 넘지만 테스트에서는 그대로 쓴다. */
+export const QUIET = { 'boss.measureMinSeconds': 600, 'boss.measureMaxSeconds': 600, 'bossStage.enabled': false };
+/** 토리가 3.5m 안에 들어오면 물러나고, 벽에 몰리면 뛰어넘어 빠져나오는 옛 움직임. 2026-12-16부터 게임에서는 꺼 두었다(boss.keepAwayGap이 0) */
+export const KEEP_AWAY = { 'boss.keepAwayGap': 3.5, 'boss.prowlSpeed': 0 };
 /** 매달린 보스가 바위 조각을 떨어뜨리지 않게 하는 설정 */
 export const NO_ROCKS = { 'boss2.dropWaitSeconds': 600 };
 
@@ -83,6 +87,13 @@ export function hanging(run: Duelist): Duelist {
   run.closeLines();
   run.until(() => run.foe.phase === 'hang', DEFAULTS.boss2.tauntSeconds + DEFAULTS.boss2.climbSeconds + 1);
   expect(run.foe.phase).toBe('hang');
+  return run;
+}
+
+/** 매달린 보스의 줄을 끊어 떨어뜨린다. 표창은 한 번에 ropeHits의 절반을 끊는다 */
+export function cutRope(run: Duelist, rules: FoeHitRules = weaponStats(DEFAULTS, 'cutter')): Duelist {
+  for (let i = 0; i < 20 && run.foe.phase === 'hang'; i += 1) run.foe.hurt(10, 0, run.center.x, rules);
+  expect(run.foe.phase).toBe('plunge');
   return run;
 }
 

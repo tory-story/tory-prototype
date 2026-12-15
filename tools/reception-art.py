@@ -9,6 +9,7 @@
 - props/chain.png: 벽걸이 갈고리의 고리 하나를 위아래로 이어 붙인 사슬. 결투장 문과 벽걸이를 매단다
 - props/hall-lamp.png: 통로 벽에 그려진 등 하나를 잘라 접수의 천장 등으로 쓴다. 붉은빛을 등불 색으로 바꾼다
 - props/arena-gate.png: 결투장 문. 가장 위와 가장 아래의 가로 보강대에서 자르고, 보강대 바깥의 철판은 지워 쇠발 둘만 남긴다
+- props/arena-doorway.png: 결투장의 옆문. 통로 벽에 그려진 밝은 문의 쇠 문틀을 잘라, 안쪽에 통로의 벽과 붉은 등을 어둡게 비춘다
 - arena-entrance/wall.jpg: 통로의 벽. 자르지 않는다
 
 구석의 별 표시는 지운다. 투명한 자리의 별은 물건 밖이라 그대로 버려지고, 벽 그림의 별은 거치대 그림에서 별의 짙기를 읽어
@@ -51,6 +52,15 @@ GATE_ERASE = [
     [(196, 430), (250, 494), (250, 514), (452, 514), (452, 494), (506, 430)],
     [(250, 5123), (452, 5123), (452, 5139), (510, 5210), (192, 5210), (250, 5139)],
 ]
+
+# 결투장 옆문: 통로 벽의 밝은 문에서 쇠 문틀의 오른쪽 반만 쓴다(왼쪽 반은 붉은 등에 물들었다). 원본 px로 둥근 부분의 중심,
+# 문틀의 바깥과 안쪽 반지름, 아래 끝이고, 곧은 부분에서 리벳 셋만큼(DOORWAY_CUT의 두 줄 사이)을 들어내 높이를 줄인다
+DOORWAY_CENTER, DOORWAY_OUTER, DOORWAY_INNER, DOORWAY_FOOT = (1932.5, 464), 211, 171, 1033
+DOORWAY_CUT, DOORWAY_BLEND = (700, 891), 26
+# 문틀의 폭이 1.1m가 되게 줄인다. 둘레에는 벽에 드리우는 그늘(원본 px)을 두른다
+DOORWAY_PX_PER_M, DOORWAY_SHADE = 422 / 1.1, 26
+# 문 안으로 비치는 통로: 통로 벽의 가운데 등이 오는 x, 문 위 끝에 오는 y(원본 px), 줄이는 배율, 어둡기
+DOORWAY_VIEW, DOORWAY_VIEW_SCALE, DOORWAY_VIEW_LIGHT = (1220, 236), 0.62, 0.62
 
 
 def load(path):
@@ -121,6 +131,48 @@ def lamp(wall):
     return np.dstack([np.round(warm).astype(np.uint8), alpha])
 
 
+def doorway(wall):
+    """결투장 옆문. 쇠 문틀의 오른쪽 반을 좌우로 뒤집어 잇고, 안쪽에 통로를 비춘다."""
+    (cx, cy), outer, inner = DOORWAY_CENTER, DOORWAY_OUTER, DOORWAY_INNER
+    cut = DOORWAY_CUT[1] - DOORWAY_CUT[0]
+    pad = DOORWAY_SHADE
+    top = cy - outer - pad
+    height, half = DOORWAY_FOOT - cut - top, outer + pad
+    rows, cols = np.mgrid[0:height, 0:2 * half].astype(np.float32)
+    dx, y = np.abs(cols + 0.5 - half), rows + top + 0.5
+    rgb = wall[:, :, :3].astype(np.float32)
+
+    def sample(ys, xs):
+        ys, xs = np.clip(ys, 0, rgb.shape[0] - 1.001), np.clip(xs, 0, rgb.shape[1] - 1.001)
+        y0, x0 = ys.astype(int), xs.astype(int)
+        fy, fx = (ys - y0)[:, :, None], (xs - x0)[:, :, None]
+        return (rgb[y0, x0] * (1 - fx) + rgb[y0, x0 + 1] * fx) * (1 - fy) + (rgb[y0 + 1, x0] * (1 - fx) + rgb[y0 + 1, x0 + 1] * fx) * fy
+
+    # 들어낸 줄의 아래쪽은 문에서 쏟아진 빛을 받아 밝다. 이음매 위아래 문틀의 평균 색이 같아지게 눌러 잇는다
+    x0, x1 = int(cx + inner + 8), int(cx + outer - 8)
+    above, below = rgb[DOORWAY_CUT[0] - 34:DOORWAY_CUT[0], x0:x1], rgb[DOORWAY_CUT[1]:DOORWAY_CUT[1] + 34, x0:x1]
+    gain = above.mean(axis=(0, 1)) / below.mean(axis=(0, 1))
+    lower = np.clip((y - DOORWAY_CUT[0]) / DOORWAY_BLEND + 0.5, 0, 1)[:, :, None]
+    frame = sample(y - 0.5, cx + dx - 0.5) * (1 - lower) + sample(y + cut - 0.5, cx + dx - 0.5) * gain * lower
+    # 문틀의 가운데 줄에서 잰 거리. 둥근 부분은 중심에서, 곧은 부분은 옆으로 잰다
+    reach = np.where(y < cy, np.hypot(dx, y - cy), dx)
+    # 안쪽: 통로의 벽을 작게 비추고, 위와 옆의 가장자리로 갈수록 어둡게 누른다
+    vx, vy = DOORWAY_VIEW
+    inside = sample(vy + (y - (cy - inner)) / DOORWAY_VIEW_SCALE, vx + (cols + 0.5 - half) / DOORWAY_VIEW_SCALE)
+    deep = 1 - 0.85 * np.exp(-np.clip(inner - reach, 0, None) / 34)
+    # 붉은빛은 옆의 붉은 창과 견줄 만큼 살린다
+    red = np.clip((inside[:, :, 0] - inside[:, :, 1:].max(axis=2)) / np.maximum(inside[:, :, 0], 1), 0, 1)
+    inside[:, :, 0] *= 1 + 1.1 * red
+    inside = inside * (DOORWAY_VIEW_LIGHT * deep)[:, :, None]
+    band = np.clip(reach - inner + 0.5, 0, 1)[:, :, None]
+    color = inside * (1 - band) + frame * band
+    # 바깥: 벽에 드리운 그늘
+    out = np.clip(reach - outer + 0.5, 0, 1)
+    color = color * (1 - out)[:, :, None]
+    alpha = np.where(out > 0, (1 - out) + out * 0.6 * np.clip(1 - (reach - outer) / pad, 0, 1) ** 1.6, 1)
+    return np.round(np.dstack([np.clip(color, 0, 255), alpha * 255])).astype(np.uint8)
+
+
 def erase(rgba, polygons):
     """여러 각형의 자리를 지운다. 가장자리는 4배로 그려 줄여 매끈하게 한다."""
     h, w = rgba.shape[:2]
@@ -174,6 +226,8 @@ def main():
     clean_wall(wall, star)
     shade = lamp(wall)
     save(shade, (0, 0, shade.shape[1], shade.shape[0]), LAMP_PX_PER_M, 'props/hall-lamp.png')
+    door = doorway(wall)
+    save(door, (0, 0, door.shape[1], door.shape[0]), DOORWAY_PX_PER_M, 'props/arena-doorway.png')
     path = os.path.join(OUT, 'arena-entrance', 'wall.jpg')
     Image.fromarray(wall[:, :, :3]).save(path, quality=87, subsampling=0, optimize=True)
     print(f'arena-entrance/wall.jpg: {wall.shape[1]}x{wall.shape[0]}px, {os.path.getsize(path) // 1024}KB')

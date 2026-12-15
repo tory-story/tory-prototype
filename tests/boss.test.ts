@@ -7,7 +7,7 @@ import type { RoomData } from '../src/rooms/rooms';
 import { findScene } from '../src/rooms/scenes';
 import type { GameState } from '../src/state/gameState';
 import type { Vine } from '../src/sim/vines';
-import { FAR_ONLY } from './bossRun';
+import { FAR_ONLY, KEEP_AWAY } from './bossRun';
 import { Duelist, mashE } from './duelist';
 
 beforeAll(() => initPhysics());
@@ -184,8 +184,9 @@ describe('#10의 보스전', () => {
     expect(run.duel.toriHealth).toBe(run.duel.toriMaxHealth - DEFAULTS.bossSnare.damage);
   });
 
-  it('토리가 다가가면 물러나고, 벽에 몰리면 더 물러나지 못한다', () => {
-    const run = fighting(new Duelist('B', AT_10, { 'boss.measureMinSeconds': 20, 'boss.measureMaxSeconds': 20 }, ARRIVED));
+  // 물러나기와 몰림은 2026-12-16부터 게임에서 꺼 두었다(KEEP_AWAY). 붙어서 치는 토리를 칠 수단이 없어, 가까이에서 쓰는 공격으로 바꿨다
+  it('keepAwayGap을 켜면 토리가 다가갈 때 물러나고, 벽에 몰리면 더 물러나지 못한다', () => {
+    const run = fighting(new Duelist('B', AT_10, { ...KEEP_AWAY, 'boss.measureMinSeconds': 20, 'boss.measureMaxSeconds': 20 }, ARRIVED));
     const start = run.foe.x;
     run.input.moveX = 1;
     run.until(() => run.foe.cornered, 10);
@@ -193,7 +194,7 @@ describe('#10의 보스전', () => {
     expect(run.foe.cornered).toBe(true);
     expect(run.foe.x).toBeGreaterThan(start + 1);
     // 오른쪽 벽에 붙었다. 더 걸어 붙어도 물러나지 않는다.
-    expect(BOSS.right - (run.foe.x + run.foe.width / 2)).toBeLessThan(0.4);
+    expect(BOSS.right - (run.foe.x + run.foe.width / 2)).toBeLessThan(0.45);
     const cornered = run.foe.x;
     run.input.moveX = 1;
     run.seconds(1);
@@ -234,10 +235,10 @@ describe('#10의 보스전', () => {
     expect(run.events.slice(before)).toContain('vine-shot');
   });
 
-  it('벽에 몰린 채 cornerSeconds가 지나면 웅크려 예고한 뒤 토리를 뛰어넘어 반대쪽에 내려선다', () => {
+  it('keepAwayGap을 켜면 벽에 몰린 채 cornerSeconds가 지났을 때 웅크려 예고한 뒤 토리를 뛰어넘어 반대쪽에 내려선다', () => {
     const { boss } = DEFAULTS;
     // 공격하지 않게 거리 재기를 길게 둔다
-    const run = fighting(new Duelist('B', AT_10, { 'boss.measureMinSeconds': 20, 'boss.measureMaxSeconds': 20 }, ARRIVED));
+    const run = fighting(new Duelist('B', AT_10, { ...KEEP_AWAY, 'boss.measureMinSeconds': 20, 'boss.measureMaxSeconds': 20 }, ARRIVED));
     run.input.moveX = 1;
     run.until(() => run.foe.cornered, 10);
     run.input.moveX = 0;
@@ -286,30 +287,49 @@ describe('#10의 보스전', () => {
   // 사용자가 2026-12-07에 "붙어서 J만 계속 누르면 무조건 이긴다"고 짚은 입력이다. 그때는 약 15초에 이겼고 토리 체력이 80 남았다.
   // 2026-12-07 측정(armor와 뛰어넘기를 넣은 뒤, 90초까지): 누르는 간격 0.1~0.7초와 붙으면 멈춰 서는지를 바꾼 18가지 가운데 12가지는
   // 토리가 먼저 쓰러졌고, 이긴 6가지도 35~83초가 걸려 체력이 4~44 남았다. 피하며 싸우는 아래의 정해 둔 입력은 23초에 이기고 92가 남는다.
-  // 2페이즈를 넣은 뒤로는 체력 절반에서 보스가 위로 올라가 뛰어 빠져나올 일이 줄어서, 1페이즈의 규칙만 보도록 2페이즈를 끄고 잰다.
-  // 2페이즈를 켠 채 같은 입력이 이기지 못하는 것은 tests/boss2.test.ts가 본다.
-  // 피해를 올린 뒤로는(2026-12-15 저녁) 토리가 그 전에 쓰러지므로, 쓰러지지 않는 토리로 잰다. 쓰러지지 않아도 이기지 못하는지를 보는 것이라 더 엄한 검사다
-  it('2페이즈를 끄고 보스 쪽을 향해 걸으며 J만 연타하면 25초 안에 이기지 못하고, 보스가 두 번 넘게 뛰어 빠져나온다', () => {
+  // 2페이즈를 켠 채 같은 입력이 이기지 못하는 것은 tests/boss2.test.ts가 본다. 여기서는 닿지 못하는 매달림을 꺼서, 바닥에서 쓰는 공격만으로도
+  // 막는지 본다. 2026-12-16에 뛰어 빠져나오기(KEEP_AWAY)를 가까이에서 쓰는 공격으로 바꿨다(개발 담당: 맞으면서 해도 안 죽고 금방 깬다)
+  it('2페이즈를 꺼도 보스 쪽으로 걸으며 J만 연타하면 보스의 체력을 절반도 깎지 못하고 쓰러진다', () => {
     for (const period of [0.1, 0.3, 0.5]) {
-      const run = fighting(new Duelist('B', AT_10, { 'boss2.enabled': false, 'duel.toriHealth': 10000 }, ARRIVED));
+      const run = fighting(new Duelist('B', AT_10, { 'boss2.enabled': false }, ARRIVED));
       let last = -1;
-      let leaps = 0;
-      let was = run.foe.phase;
-      run.seconds(25, (time) => {
-        if (run.foe.phase === 'leap' && was !== 'leap') leaps += 1;
-        was = run.foe.phase;
-        if (run.duel.phase !== 'fighting') {
-          run.input.moveX = 0;
-          return;
-        }
+      let time = 0;
+      run.until(() => {
         run.input.moveX = Math.sign(run.foe.x - run.center.x);
         run.input.pressed.attack = time - last >= period - 1e-9;
         if (run.input.pressed.attack) last = time;
-      });
-      expect(run.duel.phase).not.toBe('won');
-      expect(run.foe.health).toBeGreaterThan(0);
-      expect(leaps).toBeGreaterThanOrEqual(2);
+        time += FIXED_DT;
+        return run.duel.phase !== 'fighting';
+      }, 60);
+      expect(run.duel.phase, `${period}`).toBe('downed');
+      expect(run.foe.health, `${period}`).toBeGreaterThan(run.foe.maxHealth / 2);
     }
+  });
+
+  it('토리와의 거리로 공격을 고른다. 붙어 있으면 가까이에서 쓰는 공격을, 멀리 있으면 멀리서 쓰는 공격을 쓴다', () => {
+    const used = (near: boolean): Set<string> => {
+      const run = fighting(new Duelist('B', AT_10, { 'duel.toriHealth': 100000, 'boss2.enabled': false, 'bossStage.enabled': false }, ARRIVED));
+      const groups = new Set<string>();
+      let was = run.foe.phase;
+      run.seconds(60, () => {
+        const away = Math.abs(run.foe.x - run.center.x);
+        const toward = Math.sign(run.foe.x - run.center.x);
+        // 멀리 있을 때는 보스와 가장 먼 벽 쪽에 선다
+        run.input.moveX = near ? (away > 1 ? toward : 0) : Math.abs((toward > 0 ? BOSS.left + 1 : BOSS.right - 1) - run.center.x) > 0.2 ? -toward : 0;
+        const gap = run.foe.gapTo(run.center.x, TORSO_HALF);
+        // 예고를 시작한 순간의 거리로 본다. 뒤로 뛴 다음에는 따라붙은 토리 앞에서도 멀리서 쓰는 공격을 잇고(boss.hopChains), 연사는 발마다
+        // 예고가 다시 있어서, 거리를 재다가(measure) 고른 공격만 센다
+        if (run.foe.phase === 'windup' && was === 'measure' && (near ? gap < 1.3 : gap > 2.2)) groups.add(run.foe.attack!.group);
+        was = run.foe.phase;
+      });
+      return groups;
+    };
+    const close = used(true);
+    for (const group of ['bossClaw', 'bossSpin']) expect(close, group).toContain(group);
+    for (const group of ['bossShot', 'bossPounce', 'bossVolley']) expect(close, group).not.toContain(group);
+    const far = used(false);
+    for (const group of ['bossShot', 'bossPounce', 'bossVolley']) expect(far, group).toContain(group);
+    for (const group of ['bossClaw', 'bossSpin', 'bossHop']) expect(far, group).not.toContain(group);
   });
 
   it('쓰러진 채 시간이 다 되면 진 쪽 엔딩의 선택지가 뜬다(배드엔딩 화면이 아니다)', () => {

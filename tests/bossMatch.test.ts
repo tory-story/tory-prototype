@@ -11,9 +11,9 @@ import { Duelist } from './duelist';
 beforeAll(() => initPhysics());
 
 /**
- * 보스전의 무기 상성(2026-12-15, config/opponents.ts의 MatchConfig). 덫 깔기는 갈색 가시덤불 갑옷이 되어 불에 무너지고,
- * 덩굴 연사는 분홍 꽃망울 줄기가 되어 독니에 시들고, 2페이즈의 매달리기는 하늘색 매듭 밧줄이라 표창으로 끊으면 더 크게 다친다.
- * 맞지 않는 무기는 그 패턴 동안 피해가 bossMatch.guard배다.
+ * 보스전의 무기 상성(2026-12-15, config/opponents.ts의 MatchConfig). 덫 깔기는 빨간 가시 갑옷이 되어 불에 무너지고,
+ * 덩굴 연사는 분홍으로 빛나며 독니에 끊기고, 2페이즈의 매달리기는 하늘색 매듭 밧줄이라 표창으로 끊으면 더 크게 다친다.
+ * 맞지 않는 무기는 그 패턴 동안 피해가 bossMatch.guard배다. 2026-12-16부터는 맞는 무기로도 여러 번 쳐야 무너지고, 그사이 맞으면 처음부터다.
  */
 const { bossMatch, boss2 } = DEFAULTS;
 const fire: FoeHitRules = { ...weaponStats(DEFAULTS, 'heavy'), burns: true };
@@ -30,8 +30,18 @@ function only(group: 'bossTrap' | 'bossVolley', extra: Record<string, ParamValue
   return run;
 }
 
+/** 맞는 무기로 need번 쳐 무너뜨린다. 마지막 타 앞까지는 무너지지 않는 것도 본다 */
+function crack(run: Duelist, rules: FoeHitRules, need = bossMatch.breakHits): void {
+  for (let hit = 1; hit <= need; hit += 1) {
+    expect(run.foe.crackMeter).toMatchObject({ filled: hit - 1, need });
+    run.foe.hurt(1, 0, run.center.x, rules);
+    if (hit < need) expect(run.foe.phase).not.toBe('stunned');
+  }
+  expect(run.foe.phase).toBe('stunned');
+}
+
 describe('보스전의 무기 상성', () => {
-  it('가시덤불 갑옷은 불에 무너져 굳고, 다른 무기는 피해가 guard배로 준다', () => {
+  it('가시덤불 갑옷은 불로 breakHits번 치면 무너져 굳고, 다른 무기는 피해가 guard배로 준다', () => {
     const run = only('bossTrap');
     expect(run.foe.weakness).toBe('fire');
     run.until(() => run.foe.thorny, 2);
@@ -45,8 +55,7 @@ describe('보스전의 무기 상성', () => {
     expect(run.foe.thorny).toBe(true);
     // 불에 타면 무너져 굳고(무너지는 순간 breakDamage가 깎인다) 그 타는 다 받는다
     health = run.foe.health;
-    run.foe.hurt(1, 0, run.center.x, fire);
-    expect(run.foe.phase).toBe('stunned');
+    crack(run, fire);
     expect(run.foe.thorny).toBe(false);
     expect(health - run.foe.health).toBeGreaterThan(run.foe.maxHealth * bossMatch.breakDamage + 0.9);
     run.seconds(0.05);
@@ -69,7 +78,31 @@ describe('보스전의 무기 상성', () => {
     expect(health - run.duel.toriHealth).toBeGreaterThanOrEqual(bossMatch.thornDamage - 1e-6);
   });
 
-  it('덩굴 연사는 독니에 물리면 끊기고 굳는다. 다른 무기는 거의 들지 않는다', () => {
+  it('무너질 때마다 한 번씩 더 쳐야 하고 breakHitsMax에서 멈춘다. 토리가 맞으면 쌓은 칸이 빈다', () => {
+    const run = only('bossTrap', { 'boss.maxHealth': 100000, 'duel.toriHealth': 100000, 'bossStage.enabled': false, 'boss2.enabled': false });
+    const windup = (): void => {
+      run.until(() => run.foe.phase === 'windup', 20);
+      expect(run.foe.crackMeter).not.toBeNull();
+    };
+    const needs: number[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      windup();
+      const { need } = run.foe.crackMeter!;
+      needs.push(need);
+      crack(run, fire, need);
+      run.until(() => run.foe.phase !== 'stunned', bossMatch.breakSeconds + 0.5);
+    }
+    const { breakHits, breakHitsGrow, breakHitsMax } = bossMatch;
+    expect(needs).toEqual([0, 1, 2, 3].map((times) => Math.min(breakHitsMax, breakHits + breakHitsGrow * times)));
+
+    windup();
+    run.foe.hurt(1, 0, run.center.x, fire);
+    expect(run.foe.crackMeter!.filled).toBe(1);
+    run.foe.mend();
+    expect(run.foe.crackMeter!.filled).toBe(0);
+  });
+
+  it('덩굴 연사는 독니로 breakHits번 물리면 끊기고 굳는다. 다른 무기는 거의 들지 않는다', () => {
     const run = only('bossVolley');
     expect(run.foe.weakness).toBe('fang');
     // 맨꼬리는 거의 들지 않는다
@@ -77,8 +110,7 @@ describe('보스전의 무기 상성', () => {
     run.foe.hurt(10, 0, run.center.x, bare);
     expect(health - run.foe.health).toBeLessThanOrEqual(10 * bossMatch.guard + 1e-6);
     health = run.foe.health;
-    run.foe.hurt(1, 0, run.center.x, fang);
-    expect(run.foe.phase).toBe('stunned');
+    crack(run, fang);
     expect(run.foe.weakness).toBeNull();
     expect(health - run.foe.health).toBeGreaterThan(run.foe.maxHealth * bossMatch.breakDamage + 0.9);
     // 굳은 동안은 쏘지 않는다
@@ -90,8 +122,11 @@ describe('보스전의 무기 상성', () => {
   it('한 번 무너진 동안 breakCap만큼 깎이면 일찍 일어나고, 일어난 뒤에는 다시 깎인다', () => {
     const run = only('bossTrap');
     run.until(() => run.foe.thorny, 2);
+    for (let hit = 1; hit < bossMatch.breakHits; hit += 1) run.foe.hurt(1, 0, run.center.x, fire);
+    // 상한은 무너진 순간부터 센다
     const start = run.foe.health;
     run.foe.hurt(1, 0, run.center.x, fire);
+    expect(run.foe.phase).toBe('stunned');
     for (let i = 0; i < 10; i += 1) run.foe.hurt(10, 0, run.center.x, fang);
     expect(start - run.foe.health).toBeCloseTo(run.foe.maxHealth * bossMatch.breakCap, 5);
     run.seconds(0.05);

@@ -177,12 +177,14 @@ describe('표창이 맞히는 것', () => {
   });
 
   // 매달린 보스는 바닥에서 뛰어 쳐서는 닿지 않는다(tests/boss2.test.ts가 표창을 켠 채로 본다). 발판 위에서는 꼬리가 닿지 않는 안쪽에서도 맞힌다
-  it('발판 위에서 꼬리가 닿지 않는 안쪽에서 던져도 매달린 보스의 덩굴 줄을 한 번에 끊는다', () => {
+  it('발판 위에서 꼬리가 닿지 않는 안쪽에서 던져도 매달린 보스의 덩굴 줄을 두 번에 끊는다', () => {
     const cut = (throwStar: boolean): SimEvent[] => {
       const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, ...NO_ROCKS, 'weaponCutter.throwStar': throwStar }, withWeapon('cutter'))));
       mount(run, 1, 2);
-      run.input.pressed.attack = true;
-      run.seconds(1.3);
+      for (let i = 0; i < 2; i += 1) {
+        run.input.pressed.attack = true;
+        run.seconds(1.3);
+      }
       return run.events;
     };
     expect(cut(true)).toContain('rope-cut');

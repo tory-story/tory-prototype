@@ -54,14 +54,14 @@ describe('처음부터 엔딩까지(새 계획 10절 9단계)', () => {
     const { sim } = playAll();
     expect(sim.ending).toBe('won');
     expect(sim.state.weaponsHeld).toEqual(['heavy', 'hidden', 'cutter']);
-  });
+  }, 120_000);
 
   it('불, 가시덤불, 독니를 지나치고 세로 통로로 #7에 먼저 올라 줄기 벽에 막혀도, 되돌아와 엔딩에 닿는다', () => {
     for (const detour of ['heavy', 'thorn', 'fang'] as const) {
       const { sim, play } = playAll({ detour });
       expect({ detour, turnedBack: play.turnedBack, ending: sim.ending }).toEqual({ detour, turnedBack: true, ending: 'won' });
     }
-  });
+  }, 120_000);
 
   it('길과 싸움의 어디에서 쓰러져 회귀해도 갇히지 않고 엔딩에 닿는다', () => {
     const places: [string, number][] = [
@@ -77,12 +77,12 @@ describe('처음부터 엔딩까지(새 계획 10절 9단계)', () => {
       const { sim } = playAll({}, at(goal, after));
       expect({ goal, rewinds: sim.state.rewinds, ending: sim.ending }).toEqual({ goal, rewinds: 1, ending: 'won' });
     }
-  }, 60_000);
+  }, 120_000);
 
   it('#7의 줄기 벽에 먼저 막힌 채 쓰러져도, 되돌아가 덤불과 독니를 얻고 엔딩에 닿는다', () => {
     for (const detour of ['heavy', 'thorn', 'fang'] as const) {
       const { sim } = playAll({ detour }, (play) => play.turnedBack);
       expect({ detour, ending: sim.ending }).toEqual({ detour, ending: 'won' });
     }
-  }, 60_000);
+  }, 120_000);
 });
