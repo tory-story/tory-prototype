@@ -278,7 +278,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
   road: {
     health: number;
     guardDamage: number;
-    boulderDamage: number;
+    boulderDamageShare: number;
     pitDamage: number;
     pitSafeMargin: number;
     cutWhenDown: boolean;
@@ -857,7 +857,7 @@ export const DEFAULTS: GameConfig = {
     lingerSeconds: 1, // 빗나간 구조물이 바닥에 남아 있다가 사라질 때까지
   },
   // 길의 위험(PLAN 2.3, 10절 묶음 타). 덫과 바위마다의 자리, 크기, 빠르기는 방 데이터(rooms.ts의 traps, boulders)에 있다. 모두 자리값이다.
-  // 덫은 묶기만 하고 길의 체력을 깎지 않는다. 바위는 밀어내고 길의 체력을 깎는다(road.boulderDamage)
+  // 덫은 묶기만 하고 길의 체력을 깎지 않는다. 바위는 밀어내고 길의 체력을 깎는다(road.boulderDamageShare)
   hazard: {
     trapSeconds: 2.5, // 덩굴 덫에 묶여 움직이지 못하는 시간
     trapAttackCut: 0.4, // 묶인 동안 꼬리 공격을 한 번 누를 때마다 줄어드는 시간
@@ -892,8 +892,9 @@ export const DEFAULTS: GameConfig = {
   road: {
     health: 8, // 길에서 맞아도 되는 횟수. 0이면 길에 체력이 없다(2026-12-07까지의 동작. 묶이거나 밀려나기만 한다)
     guardDamage: 1, // 경비 몬스터의 밀치기에 맞으면 깎이는 양
-    // 구르는 바위에 맞으면 깎이는 양. 맞으면 그 위험 앞의 자리로 돌아간다(PLAN 6.1)
-    boulderDamage: 1,
+    // 구르는 바위에 맞으면 깎이는 양. 길의 체력 전체(health)에 견준 비율이라 칸으로 딱 떨어지지 않는다(2026-12-15 팀 회의의
+    // "처음에 돌 굴러가서 HP 30퍼 깎이는 거"). 가득 찬 체력에서 세 번까지 버티고 네 번째에 쓰러진다. 맞으면 그 위험 앞의 자리로 돌아간다(PLAN 6.1). 자리값이다
+    boulderDamageShare: 0.3,
     // 구덩이에 떨어지면 깎이는 양(PLAN 2.10). 마지막으로 디딘 자리로 돌아간다(할로우 나이트의 가시와 같은 규칙). 자리값이다
     pitDamage: 1,
     // m. 구덩이에서 가로로 이만큼 넘게 떨어진 땅을 디뎌야 마지막으로 디딘 자리로 적는다. 구덩이 끝에 서서 다시 떨어지지 않게 한다
@@ -1625,7 +1626,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'hazard.startShakeSeconds': { label: '움직이기 시작할 때 흔들림 (초)', min: 0, max: 1, step: 0.05 },
   'road.health': { label: '길에서 맞아도 되는 횟수', min: 0, max: 20, step: 1 },
   'road.guardDamage': { label: '밀치기에 깎이는 양', min: 0, max: 20, step: 1 },
-  'road.boulderDamage': { label: '바위에 깎이는 양', min: 0, max: 20, step: 1 },
+  'road.boulderDamageShare': { label: '바위에 깎이는 체력 (전체에 견준 비율)', min: 0, max: 1, step: 0.05 },
   'road.pitDamage': { label: '구덩이에 깎이는 양', min: 0, max: 20, step: 1 },
   'road.pitSafeMargin': { label: '구덩이 끝에서 돌아갈 자리까지 (m)', min: 0.3, max: 4, step: 0.1 },
   'road.cutWhenDown': { label: '쓰러지면 연타로 자르기' },

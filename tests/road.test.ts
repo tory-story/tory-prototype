@@ -200,7 +200,7 @@ describe('길의 체력(2026-12-08)', () => {
     expect(sim.danger).toBe(0);
   });
 
-  it('회귀한 뒤 #2의 바위에 맞으면 한 칸 깎이고 덫 앞의 안전한 자리에 다시 선다(새 계획 6.1). 마지막 칸이면 돌아가지 않고 쓰러진다', () => {
+  it('회귀한 뒤 #2의 바위에 맞으면 체력의 30%가 깎이고 덫 앞의 안전한 자리에 다시 선다(새 계획 6.1). 남은 체력이 그보다 적으면 돌아가지 않고 쓰러진다', () => {
     const entry = findScene(GI_SECTION, 2)!.entry;
     const walkIn = (health: number): { sim: Simulation; events: SimEvent[] } => {
       const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', AFTER_CUT);
@@ -216,7 +216,7 @@ describe('길의 체력(2026-12-08)', () => {
     expect(tally(hit.events, 'road-hurt')).toBe(1);
     expect(tally(hit.events, 'respawn')).toBe(1);
     expect(tally(hit.events, 'back-to-entry')).toBe(0);
-    expect(hit.sim.roadHealth).toBe(HEALTH - 1);
+    expect(hit.sim.roadHealth).toBeCloseTo(HEALTH * 0.7);
     expect(hit.sim.state).toMatchObject({ rewinds: 1, lights: FULL - 1 });
 
     const last = walkIn(1);
@@ -228,10 +228,10 @@ describe('길의 체력(2026-12-08)', () => {
     expect(last.sim.hazards.count).not.toBeNull();
   });
 
-  it('road.boulderDamage를 체력만큼 올리고 cutWhenDown을 끄면 회귀한 뒤 바위에 다시 맞자마자 탈락한다(기획 담당의 글대로)', () => {
+  it('road.boulderDamageShare를 1로 올리고 cutWhenDown을 끄면 회귀한 뒤 바위에 다시 맞자마자 탈락한다(기획 담당의 글대로)', () => {
     const entry = findScene(GI_SECTION, 2)!.entry;
     const config = cloneConfig(DEFAULTS);
-    Object.assign(config.road, { boulderDamage: HEALTH, cutWhenDown: false });
+    Object.assign(config.road, { boulderDamageShare: 1, cutWhenDown: false });
     const sim = new Simulation(config, GI_SECTION, 'B', AFTER_CUT);
     sim.enterRoom(GI_SECTION, { x: entry.x, y: entry.y - 0.5 });
     run(sim, 30, (input) => (input.moveX = 1), () => sim.eliminated);

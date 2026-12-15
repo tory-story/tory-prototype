@@ -606,9 +606,9 @@ export class Simulation {
     this.duelLines();
     if (!this.sequence.active) {
       this.room.hazards.afterStep(tori);
-      // 구르는 바위에 맞았으면 길의 체력이 깎인다(road.boulderDamage). 다 깎이면 돌아가지 않고 쓰러진다
+      // 구르는 바위에 맞았으면 길의 체력이 깎인다(road.boulderDamageShare). 다 깎이면 돌아가지 않고 쓰러진다
       const struck = this.room.hazards.takeStruck();
-      if (struck !== null) this.hurtOnRoad(config.road.boulderDamage, struck);
+      if (struck !== null) this.hurtOnRoad(config.road.health * config.road.boulderDamageShare, struck);
     }
     if (!this.sequence.active) this.room.keys.step(tori.position, this.state, config);
     if (!this.sequence.active && !this.room.hazards.collapsed) this.watchPits();
@@ -897,7 +897,9 @@ export class Simulation {
   private hurtOnRoad(amount: number, side: number): void {
     const { road } = this.config;
     if (road.health <= 0 || amount <= 0 || this.room.hazards.collapsed) return;
-    this.roadHealth = Math.max(0, Math.min(this.roadHealth, road.health) - amount);
+    const left = Math.min(this.roadHealth, road.health) - amount;
+    // 비율로 깎은 뒤에 남는 계산 오차로, 막대가 비었는데 쓰러지지 않는 일이 없게 한다
+    this.roadHealth = left < 1e-6 ? 0 : left;
     this.events.push('road-hurt');
     if (this.roadHealth <= 0) this.room.hazards.collapse(this.tori, side);
   }

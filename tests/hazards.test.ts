@@ -181,7 +181,9 @@ describe('#2의 눕은 덩굴', () => {
     expect(run.until(15, () => run.sim.hazards.bound)).toBe(true);
     expect(run.sim.hazards.mashing).toBe(false);
     expect(run.until(5, () => run.events.includes('boulder-hit'))).toBe(true);
-    expect(run.sim.roadHealth).toBe(health - DEFAULTS.road.boulderDamage);
+    // 바위는 길의 체력의 30%를 깎는다. 왼쪽 위의 체력 막대가 읽는 비율도 그만큼 줄어든다
+    expect(run.sim.roadHealth).toBeCloseTo(health - DEFAULTS.road.health * DEFAULTS.road.boulderDamageShare);
+    expect(run.sim.healthRatio).toBeCloseTo(0.7);
     // 맞은 뒤 다시 설 때까지 화면은 어두워지지 않는다
     let darkest = 0;
     expect(
