@@ -122,6 +122,13 @@ export class PaintSurface {
     else this.image.clearTint().setTintMode(normal);
   }
 
+  /** 그림 전체에 색을 곱하거나(color) 지운다(null). 불에 타는 몬스터를 붉게 번쩍일 때 쓴다(view/burnMarks.ts) */
+  tint(color: number | null): void {
+    if (!this.image) return;
+    if (color === null) this.image.clearTint();
+    else this.image.setTint(color);
+  }
+
   /** 그림 전체의 투명도(0~1) */
   setAlpha(alpha: number): void {
     this.image?.setAlpha(alpha);

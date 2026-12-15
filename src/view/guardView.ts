@@ -17,6 +17,7 @@ import { HealthBars } from './healthBar';
 import { PropSurface } from './propSurface';
 import { ShurikenView } from './shurikenView';
 import { ART_PX_PER_M, type ArtPiece, FLAME_ART, FLAME_STEP_SECONDS, NOZZLE, WEAPON_ART } from './weaponArt';
+import { BURN_TINT, BurnMarks } from './burnMarks';
 
 /**
  * 경비 몬스터와 무기를 그린다(PLAN 10절 묶음 거). 디자인 담당의 그림이 올 때까지의 자리표시다.
@@ -99,6 +100,8 @@ export class GuardView {
   private readonly bars: HealthBars;
   /** 날아가는 침 방울의 캔버스. 침의 수만큼 돌려 쓴다. */
   private readonly spits: PropSurface[] = [];
+  /** 불에 타는 몬스터의 1초마다의 붉은 번쩍임과 떠오르는 숫자(view/burnMarks.ts) */
+  private readonly burns: BurnMarks;
 
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig, frameTip: () => { tip: Point; back: Point } | null = () => null) {
     this.sim = sim;
@@ -109,6 +112,7 @@ export class GuardView {
     this.tip = scene.add.graphics().setDepth(DEPTH.tip);
     this.shots = new ShurikenView(scene, sim, config);
     this.bars = new HealthBars(scene);
+    this.burns = new BurnMarks(scene);
   }
 
   update(dt: number): void {
@@ -117,6 +121,13 @@ export class GuardView {
     for (const image of [...this.groundArt.values(), this.tipArt, this.flameArt]) image?.setVisible(false);
     this.sim.guards.list.forEach((guard, index) => this.drawGuard(guard, index));
     this.drawSpits();
+    this.burns.begin(dt);
+    for (const guard of this.sim.guards.list) {
+      const { left, right, top } = guard.box;
+      const on = this.burns.mark(guard, guard.burning > 0 && guard.phase !== 'down', guard.health, (left + right) / 2, top - 0.2, dt);
+      this.bodies.get(guard)?.tint(on ? BURN_TINT : null);
+    }
+    this.burns.end();
     // 처음 맞은 뒤부터 머리 위에 체력바가 뜬다. 한 번에 쓰러지는 몬스터(체력 1)에는 띄우지 않는다(PLAN 6.3).
     // 목도리 방패의 갑옷은 막대 대신 목도리에 가는 금으로 보인다(art/guard.ts).
     this.bars.begin();
@@ -136,6 +147,7 @@ export class GuardView {
     for (const g of [this.ground, this.tip]) g.destroy();
     this.shots.destroy();
     this.bars.destroy();
+    this.burns.destroy();
     for (const image of [...this.groundArt.values(), this.tipArt, this.flameArt]) image?.destroy();
     this.groundArt.clear();
     for (const surface of this.bodies.values()) surface.destroy();

@@ -15,6 +15,7 @@ import { drawMashMark, PULSE_SECONDS } from './mashMark';
 import { NARU_IDLE_KEY } from './naruArt';
 import { FALL_SECONDS } from './naruPose';
 import { NaruPuppet } from './naruView';
+import { BURN_TINT, BurnMarks } from './burnMarks';
 import { drawTemporary } from './roomView';
 
 /**
@@ -164,6 +165,9 @@ export class DuelView {
   private readonly scene: Phaser.Scene;
   /** 결투마다 나루의 그림(view/naruView.ts). 보스가 아니거나 그림이 없으면 만들지 않는다 */
   private readonly naru = new Map<Duel, NaruPuppet>();
+  /** 불에 타는 상대의 1초마다의 붉은 번쩍임과 떠오르는 숫자(view/burnMarks.ts). 이번 프레임에 번쩍일 상대 */
+  private burnMarks: BurnMarks | null = null;
+  private readonly burnFlash = new Set<Duel>();
 
   /** silhouette이면 벽을 배경 그림에 맞춘 어두운 색으로 그린다(RoomView.silhouette) */
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig, silhouette: boolean) {
@@ -185,6 +189,16 @@ export class DuelView {
     this.foes.clear();
     this.gauge.clear();
     this.bars.begin();
+    this.burnMarks ??= new BurnMarks(this.scene);
+    this.burnMarks.begin(dt);
+    this.burnFlash.clear();
+    for (const duel of this.sim.duels) {
+      const burning = duel.opponent;
+      const at = this.sim.poseOf(burning.body);
+      const on = burning.poisoned > 0 && burning.burning && !burning.defeated;
+      if (this.burnMarks.mark(duel, on, burning.health, at.x, at.y - burning.height / 2 - 0.25, dt)) this.burnFlash.add(duel);
+    }
+    this.burnMarks.end();
     for (const duel of this.sim.duels) {
       for (const box of duel.wallBoxes) drawWall(this.walls, box, this.wallColors);
       this.drawPerches(duel, dt);
@@ -204,6 +218,7 @@ export class DuelView {
 
   destroy(): void {
     for (const object of [this.walls, this.foes, this.gauge, ...this.naru.values()]) object.destroy();
+    this.burnMarks?.destroy();
     this.bars.destroy();
   }
 
@@ -326,8 +341,10 @@ export class DuelView {
     const [ew, eh] = [w / 2 + FOE_EDGE, h / 2 + FOE_EDGE];
     g.fillStyle(colors.edge);
     fillPolygon(g, [place(-ew, eh), place(ew, eh), place(ew, -eh), place(-ew, -eh)]);
-    const poisonOn = foe.poisoned > 0 && color !== colors.warn && (this.time * POISON.hz) % 1 < POISON.share;
-    const fill = flash.left > 0 ? colors.hurt : poisonOn ? (foe.burning ? BURN_COLOR : POISON.color) : color;
+    // 독은 1초에 POISON.hz번 초록으로, 불은 1초에 한 번 붉게 번쩍인다(view/burnMarks.ts, 2026-12-15 밤 연출 담당)
+    const poisonOn = foe.poisoned > 0 && !foe.burning && color !== colors.warn && (this.time * POISON.hz) % 1 < POISON.share;
+    const burnOn = this.burnFlash.has(duel) && color !== colors.warn;
+    const fill = flash.left > 0 ? colors.hurt : burnOn ? BURN_COLOR : poisonOn ? POISON.color : color;
     g.fillStyle(fill);
     fillPolygon(g, [place(-w / 2, h / 2), place(w / 2, h / 2), place(w / 2, -h / 2), place(-w / 2, -h / 2)]);
     // 방어구를 두른 가슴
@@ -365,13 +382,17 @@ export class DuelView {
       this.naru.set(duel, naru);
     }
     const { color } = this.look(foe, BOSS_COLORS, 0);
-    const poisonOn = foe.poisoned > 0 && (this.time * POISON.hz) % 1 < POISON.share;
+    // 독은 1초에 POISON.hz번 초록으로, 불은 1초에 한 번 붉게 번쩍인다(view/burnMarks.ts, 2026-12-15 밤 연출 담당)
+    const poisonOn = foe.poisoned > 0 && !foe.burning && (this.time * POISON.hz) % 1 < POISON.share;
+    const burnOn = this.burnFlash.has(duel);
     const tint = flash.left > 0
       ? flash.blocked ? NARU_TINT.block : NARU_TINT.hurt
       : color === BOSS_COLORS.warn
         ? NARU_TINT.warn
-        : poisonOn
-          ? { color: foe.burning ? BURN_COLOR : POISON.color, alpha: NARU_TINT.poison }
+        : burnOn
+          ? { color: BURN_TINT, alpha: 0.55 }
+          : poisonOn
+          ? { color: POISON.color, alpha: NARU_TINT.poison }
           : color === BOSS_COLORS.open
             ? NARU_TINT.open
             : color === BOSS_COLORS.fallen

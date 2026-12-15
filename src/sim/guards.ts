@@ -133,6 +133,12 @@ export class Guard {
   private open = true;
   /** 다시 칠 수 있을 때까지(초). A 방식처럼 칠 수 있는 구간이 길 때 한 번 휘두르기를 여러 번으로 세지 않게 한다. */
   private wait = 0;
+  /**
+   * 불에 타는 남은 시간(초)과 1초에 깎는 체력. 근접 강타 무기의 불에 맞으면 결투 상대처럼 탄다(config/weapons.ts의 burnSeconds, burnDamage,
+   * 2026-12-15 밤 연출 담당). 다시 맞으면 처음부터 다시 탄다. 그리기 쪽은 이 동안 붉게 번쩍이고 깎인 체력을 숫자로 띄운다.
+   */
+  burning = 0;
+  private burnRate = 0;
 
   constructor(physics: PhysicsWorld, data: GuardData, armorPoints = 0) {
     this.data = data;
@@ -614,6 +620,11 @@ export class Guard {
     }
     this.health -= damage;
     this.flash = config.guard.flashSeconds;
+    const burn = rules as HitRules & { burns?: boolean };
+    if (burn.burns && rules.poisonSeconds > 0 && rules.poisonDamage > 0) {
+      this.burning = rules.poisonSeconds;
+      this.burnRate = rules.poisonDamage;
+    }
     if (this.health <= 1e-6) {
       this.fall();
       return 'hit';
@@ -632,6 +643,18 @@ export class Guard {
       this.enter('recover');
     }
     return 'hit';
+  }
+
+  /** 불에 타는 한 스텝. 이번 스텝에 타서 쓰러졌으면 true다 */
+  burn(): boolean {
+    if (this.phase === 'down' || this.burning <= 0) return false;
+    const seconds = Math.min(FIXED_DT, this.burning);
+    this.burning = Math.max(0, this.burning - FIXED_DT);
+    this.health -= this.burnRate * seconds;
+    if (this.health > 1e-6) return false;
+    this.burning = 0;
+    this.fall();
+    return true;
   }
 
   /** 쓰러진다. 벽이 사라져 길이 열린다. 뛰어오른 채 쓰러지면 땅에 내려놓는다. */
@@ -766,6 +789,12 @@ export class Guards {
     rules: HitRules = NO_RULES,
     from?: Point,
   ): void {
+    // 불에 타는 몬스터는 스텝마다 체력이 깎이고, 다 깎이면 맞아서 쓰러질 때처럼 기록한다
+    for (const guard of this.list) {
+      if (!guard.burn()) continue;
+      if (!state.guardsDown.includes(guard.data.id)) state.guardsDown.push(guard.data.id);
+      this.emit('guard-down');
+    }
     for (const guard of this.list) {
       if (guard.phase === 'down') continue;
       const touching = swinging && touches(guard.box);

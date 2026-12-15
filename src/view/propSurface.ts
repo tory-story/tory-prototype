@@ -45,6 +45,11 @@ export class PropSurface {
     this.surface.setAlpha(Math.min(1, alpha));
   }
 
+  /** 그림 전체에 색을 곱하거나(color) 지운다(null) */
+  tint(color: number | null): void {
+    this.surface.tint(color);
+  }
+
   hide(): void {
     this.surface.hide();
     this.drawn = null;
