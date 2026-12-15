@@ -570,7 +570,7 @@ export interface ScarecrowData {
 
 /**
  * 대시 점프를 알려 주는 자리(PLAN 2.2, 2.5). 정리는 회귀한 뒤 토리가 "덫의 기능을 기억해서 경사로 중앙에 멈춰서" 대시와 점프가 열린다고 적었다.
- * 대시가 열린 뒤 scene 장면에서 trap의 앞에 오면 토리가 잠깐 멈춰 서고 머리 위에 대시와 점프의 키 그림이 뜬다.
+ * 대시가 열린 뒤 scene 장면에서 trap의 앞에 오면 토리가 잠깐 멈춰 서고 머리 위에 점프와 대시의 키 그림이 뜬다. 바위가 굴러오면 점프만 뜬다.
  * 몸통 중심이 doneX를 넘어 땅에 서면 배운 것으로 치고 더 띄우지 않는다(sim/hints.ts). 멈추는 자리와 시간은 config의 hint에 있다.
  */
 export interface DashLessonData {

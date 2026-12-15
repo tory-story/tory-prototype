@@ -8,8 +8,8 @@ import type { SimEvent } from '../src/sim/simulation';
 import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
 
-// #3의 끊긴 다리(2026-12-15 개발 담당, 새 계획 6.1과 8.2의 #3). 끊긴 자리는 폭 5m(750px)이고, 보통 점프로는 넘지 못하며 #2에서 익힌
-// 대시 점프로 넘는다. 빠지면 남은 다리가 무너지는 장면 뒤에 꼬리 게이지가 차 있으면 불빛 하나를 써서 다리 앞에 다시 서고, 덜 찼으면 탈락한다.
+// #3의 끊긴 다리(2026-12-15 개발 담당, 새 계획 6.1과 8.2의 #3). 끊긴 자리는 폭 4m(600px)이고, 보통 점프로는 넘지 못하며 #2에서 익힌
+// 대시 점프(점프에 대시를 붙인 것)로 넘는다. 빠지면 남은 다리가 무너지는 장면 뒤에 꼬리 게이지가 차 있으면 불빛 하나를 써서 다리 앞에 다시 서고, 덜 찼으면 탈락한다.
 
 beforeAll(async () => {
   await initPhysics();
@@ -54,14 +54,15 @@ class Run {
     return false;
   }
 
-  /** 오른쪽으로 걸어 x가 at을 넘으면 first를 누르고, after 스텝 뒤에 second를 누른다(없으면 하나만). 점프는 꾹 누른다 */
+  /** 오른쪽으로 걸어 x가 at을 넘으면 first를 누르고, after 스텝 뒤에 second를 누른다(없으면 하나만, 0이면 함께). 점프는 꾹 누른다 */
   leap(at: number, first: 'jump' | 'dash', second: 'jump' | 'dash' | null, after = 4): void {
     this.input.moveX = 1;
     this.until(10, () => this.x >= at);
     this.input.held.jump = true;
     this.input.pressed[first] = true;
+    if (second && after === 0) this.input.pressed[second] = true;
     this.step();
-    if (second) {
+    if (second && after > 0) {
       this.wait((after - 1) * FIXED_DT);
       this.input.pressed[second] = true;
       this.step();
@@ -80,10 +81,10 @@ class Run {
 }
 
 describe('#3 끊긴 다리: 대시 점프로 넘는다', () => {
-  it('끊긴 자리는 다리 그림의 왼쪽 끝에서 1025~1775px, 폭 750px이다(기획 담당에게 전한 숫자)', () => {
+  it('끊긴 자리는 다리 그림의 왼쪽 끝에서 1100~1700px, 폭 600px이다(그림을 그리는 팀원에게 전하는 숫자)', () => {
     const picture = GI_SECTION.backdrops!.find(({ file }) => file === 'gi-hall-1')!;
-    expect(Math.round((LEFT - picture.x) * 150)).toBe(1025);
-    expect(Math.round((RIGHT - picture.x) * 150)).toBe(1775);
+    expect(Math.round((LEFT - picture.x) * 150)).toBe(1100);
+    expect(Math.round((RIGHT - picture.x) * 150)).toBe(1700);
     expect(PIT.x).toBeCloseTo(LEFT, 6);
     expect(PIT.width).toBeCloseTo(RIGHT - LEFT, 6);
   });
@@ -96,15 +97,25 @@ describe('#3 끊긴 다리: 대시 점프로 넘는다', () => {
     }
   });
 
-  it('대시 점프는 끝에서 0.5~3m 앞에서 대시를 눌러도 넘는다(여유 약 0.6초)', () => {
-    const config = cloneConfig(DEFAULTS);
-    for (let d = 0.5; d <= 3 + 1e-9; d += 0.5) {
-      const run = new Run({}, config);
-      run.leap(LEFT - d, 'dash', 'jump');
+  it('점프에 대시를 붙이면 끝의 0.9m 앞부터 끝을 0.6m 지난 자리까지 어디서 뛰어도 넘는다(걸어서 0.4초)', () => {
+    const { maxSpeed } = DEFAULTS.move;
+    // 함께 누르거나, 뛰고 0.5초 안의 어느 때에 대시를 눌러도 된다. 끝을 지난 자리는 떨어진 직후의 점프(코요테 시간)다
+    for (const after of [0, 6, 18, 30]) {
+      for (let d = -0.6; d <= 0.9 + 1e-9; d += 0.3) {
+        const run = new Run();
+        run.leap(LEFT - d, 'jump', 'dash', after);
+        expect(run.outcome(), `끝에서 ${d.toFixed(1)}m 앞, ${after}스텝 뒤 대시`).toBe('across');
+      }
+    }
+    expect((0.9 + 0.6) / maxSpeed).toBeGreaterThan(0.4);
+  });
+
+  it('대시를 먼저 누르고 0.1초 뒤에 뛰어도 끝의 0.2~1.2m 앞에서는 넘는다', () => {
+    for (let d = 0.2; d <= 1.2 + 1e-9; d += 0.2) {
+      const run = new Run();
+      run.leap(LEFT - d, 'dash', 'jump', 6);
       expect(run.outcome(), `끝에서 ${d.toFixed(1)}m 앞`).toBe('across');
     }
-    // 걸음(4m/s)으로 2.5m를 가는 시간이다
-    expect(2.5 / config.move.maxSpeed).toBeGreaterThan(0.6);
   });
 });
 

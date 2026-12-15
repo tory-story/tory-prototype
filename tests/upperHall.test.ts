@@ -126,7 +126,7 @@ describe('둘째 장치와 그 앞의 덫', () => {
   it('덫은 세로 통로 왼쪽 방의 덫과 같은 줄기이고, 둘째 장치의 덩굴이 지나가는 줄 위에 있다', () => {
     const twin = (GI_SECTION.traps ?? []).find(({ id }) => id === 'scene-7-trap')!;
     expect([TRAP.width, TRAP.height]).toEqual([twin.width, twin.height]);
-    expect(TRAP.x).toBeCloseTo(m(10450), 6);
+    expect(TRAP.x).toBeCloseTo(m(10500), 6);
     expect(shooter.x - TRAP.x).toBeLessThan(shooter.range);
     // 첫째 장치 둘레에는 덫이 없어 덩굴만 먼저 만난다
     expect((GI_SECTION.traps ?? []).filter(({ x, y }) => y === TRAP.y && Math.abs(x - LAUNCHERS[0].x) < LAUNCHERS[0].range)).toEqual([]);

@@ -299,12 +299,13 @@ describe('#9의 덩굴을 쏘는 장치', () => {
     expect(cut.events).toContain('vine-cut');
     expect(cut.events).not.toContain('vine-bind');
 
+    // 장치의 3.7m 앞에 서서 덩굴이 0.9m 앞까지 오기를 기다렸다가 그쪽으로 대시한다
     const dash = Run.on(GI_SECTION, { x: m(8500), y: m(-1889) });
-    dash.wait(1.5);
-    dash.input.moveX = 1;
-    const coming = (): Vine | undefined => dash.sim.hazards.vines.find(({ tipX }) => tipX - dash.x - TORSO_HALF < 0.9);
+    const coming = (): Vine | undefined => dash.sim.hazards.vines.find(({ tipX }) => tipX > dash.x && tipX - dash.x - TORSO_HALF < 0.9);
     expect(dash.until(4, () => coming() !== undefined)).toBe(true);
     const vine = coming()!;
+    expect(dash.events).not.toContain('vine-bind');
+    dash.input.moveX = 1;
     dash.input.pressed.dash = true;
     dash.wait(0.6);
     expect(dash.events).not.toContain('vine-bind');

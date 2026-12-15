@@ -440,7 +440,7 @@ describe('기 구간(방 5)', () => {
       run.walk(1, 2, () => false);
       expect({ lead, onLoop: run.center.x > landing.left && run.center.y < landing.top }).toEqual({ lead, onLoop: false });
     }
-    expect(landing.top).toBeLessThan(m(GI_LOOP.hallFloor) - DEFAULTS.dash.jumpHeight - 0.3);
+    expect(landing.top).toBeLessThan(m(GI_LOOP.hallFloor) - DEFAULTS.jump.height - 0.3);
     expect(lift.low).toBe(landing.top);
   });
 
