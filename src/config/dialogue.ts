@@ -127,7 +127,7 @@ export const ENDINGS: readonly EndingData[] = [
     side: 'won',
     title: '날개 없는 도주',
     choice: '안 가져. 같이 도망가자.',
-    reply: '바보야, 다 이겨 놓고. ...그래, 가자.',
+    reply: '바보야, 다 이겨 놓고... 그래, 가자.',
     scene: ['토리가 날개 제단을 부수자 사이렌이 울렸다.', '둘은 환풍구로 뛰어내려 나란히 황야를 달렸다.'],
   },
   {

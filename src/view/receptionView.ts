@@ -1,21 +1,24 @@
 import type Phaser from 'phaser';
 import { paintCone, paintGlow, seeded } from '../art/passage';
-import { ART_PX, paintBeyondDark, paintChain, paintDim, paintGate, paintGateLight, paintRack, paintShade, paintStore } from '../art/reception';
+import { CHAIN_PICTURE, GATE_PICTURE, HALL_LAMP_PICTURE, HANGER_PICTURE, HOOK_PICTURE, PICTURE_PX_PER_M, RACK_PICTURE } from '../art/propPictures';
+import type { PropPicture } from '../art/propPictures';
+import { paintBeyondDark, paintDim, paintGateLight } from '../art/reception';
 import type { GameConfig } from '../config/defaults';
-import { RECEPTION } from '../config/receptionLook';
+import { RECEPTION, WEAPON_GRIP } from '../config/receptionLook';
 import { isWeaponId } from '../config/weapons';
 import type { WeaponId } from '../config/weapons';
 import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
 import type { Simulation } from '../sim/simulation';
-import { hostOf, rackSlots, storeSlots } from '../sim/weapons';
+import { hostOf, RACK, rackSlots, storeSlots } from '../sim/weapons';
 import { drawWeapon, WEAPON_LOOK, weaponGroup } from './guardView';
 import { WEAPON_ART } from './weaponArt';
 
 /**
  * 보스전 접수와 결투장 문(2026-12-16). 천장의 등이 흔들리며 진행자와 거치대만 비추고, E로 건넨 무기는 토리에게서 거치대로 포물선을 그리며
  * 날아가 고리에 걸려 흔들리다 멈춘다. 걸리는 순간 그 칸의 등이 무기의 색으로 켜진다. 진행자가 남은 무기를 보관 걸이에 거는 것도 같은 손맛이다.
- * 다 맡기면 문이 덜컥 걸렸다가 들리고, 문 너머의 빛이 바닥을 따라 길게 들어온다. 숫자는 config/receptionLook.ts, 그림은 art/reception.ts에 있다.
+ * 다 맡기면 문이 덜컥 걸렸다가 들리고, 문 너머의 빛이 바닥을 따라 길게 들어온다. 거치대, 쇠갈고리, 벽걸이, 문, 사슬, 등은 그림 파일이고
+ * (art/propPictures.ts), 빛과 어둠만 코드로 칠한다(art/reception.ts). 숫자는 config/receptionLook.ts에 있다.
  *
  * 무엇이 어디 걸렸는지는 시뮬레이션이 정하고, 여기서는 새로 걸린 것을 보고 날아가는 모습만 만든다. 방을 다시 만들면 새로 만든다.
  */
@@ -29,6 +32,9 @@ const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 const smooth = (t: number): number => clamp01(t) ** 2 * (3 - 2 * clamp01(t));
 /** 등이 켜지는 밝기. 번쩍 켜졌다가 한 번 꺼질 듯 흔들린 뒤 자리 잡는다 */
 const strike = (since: number): number => (since <= 0 ? 0 : since < 0.05 ? 1 : since < 0.11 ? 0.3 : Math.min(1, 0.7 + (since - 0.11) * 1.5));
+const turned = ({ x, y }: Point, angle: number): Point => ({ x: x * Math.cos(angle) - y * Math.sin(angle), y: x * Math.sin(angle) + y * Math.cos(angle) });
+/** 그림의 px을 m로 */
+const PX = 1 / PICTURE_PX_PER_M;
 
 /** 맡긴 무기 하나. since는 걸린 뒤 지난 시간이고, 날아가는 동안에는 음수다. from은 날기 시작한 자리다(null이면 날지 않고 걸린다) */
 interface Hung {
@@ -46,6 +52,8 @@ interface Spot {
   alpha?: number;
   add?: boolean;
   turn?: number;
+  /** (x, y)에 오는 그림의 점(0~1). 없으면 가운데다 */
+  origin?: Point;
 }
 
 export interface ReceptionInput {
@@ -75,6 +83,8 @@ export class ReceptionView {
   private opened: number | null = null;
   /** 천장 등의 기울기와 빠르기. 무기가 걸리거나 문이 덜컥하면 밀린다 */
   private readonly lamp = { angle: 0, speed: 0 };
+  /** 마지막으로 무기가 걸리거나 문이 덜컥한 뒤 지난 시간과 세기. 빈 쇠갈고리가 따라 떨린다 */
+  private quake = { since: 99, power: 0 };
 
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig) {
     this.scene = scene;
@@ -100,6 +110,7 @@ export class ReceptionView {
     const boss = sim.bossDuel;
     if (host && boss) {
       this.time += dt;
+      this.quake.since += dt;
       const before = boss.phase === 'waiting';
       const closed = sim.talkers.some(({ data, doorClosed }) => data.role === 'host' && doorClosed);
       this.follow(before, closed, from, dt);
@@ -138,7 +149,8 @@ export class ReceptionView {
       const { jolt } = RECEPTION.gate;
       if (this.opened < jolt && this.opened + dt >= jolt) {
         this.jolts += 1;
-        this.lamp.speed += RECEPTION.lamp.kick * 3;
+        this.quake = { since: 0, power: 1.5 };
+        this.push(RECEPTION.lamp.kick * 1.4);
       }
       this.opened += dt;
     }
@@ -148,13 +160,20 @@ export class ReceptionView {
   /** 무기가 고리에 걸렸다. 먼지가 튀고 천장의 등이 흔들린다 */
   private land({ x, y }: Point, kind: WeaponId): void {
     this.hangs += 1;
-    this.lamp.speed += RECEPTION.lamp.kick * (this.rnd() < 0.5 ? -3.4 : 3.4);
+    this.quake = { since: 0, power: 1 };
+    this.push(RECEPTION.lamp.kick * (this.lamp.angle > 0 ? 1 : -1));
     const { color } = this.config[weaponGroup(kind)];
     for (let i = 0; i < RECEPTION.dust.count; i += 1) {
       const turn = this.rnd() * Math.PI * 2;
       const speed = 0.3 + this.rnd() * 1.1;
       this.puffs.push({ x, y: y + 0.12, vx: Math.cos(turn) * speed, vy: Math.sin(turn) * speed * 0.7 - 0.2, age: 0, color: i % 3 === 0 ? color : 0xd8b48c });
     }
+  }
+
+  /** 천장의 등을 민다. 무기가 잇따라 걸려도 비추는 자리가 거치대와 진행자를 벗어나지 않게 빠르기를 묶는다 */
+  private push(speed: number): void {
+    const { max } = RECEPTION.lamp;
+    this.lamp.speed = Math.min(max, Math.max(-max, this.lamp.speed + speed));
   }
 
   /** 문이 바닥에서 올라간 높이(m). 덜컥 걸린 뒤 무겁게 떼어져 빨라지고, 오르는 동안 사슬이 감기는 대로 조금씩 멈칫한다 */
@@ -171,7 +190,7 @@ export class ReceptionView {
     this.drawGate(lift, clamp01(lift / RECEPTION.gate.up), before);
     if (before) this.drawLamp(host, dt);
     this.drawRack(host, before);
-    this.drawStore();
+    this.drawStore(before);
     this.drawPuffs(dt);
   }
 
@@ -181,16 +200,18 @@ export class ReceptionView {
     this.lamp.speed += (-this.lamp.angle * 11 - this.lamp.speed * 0.9) * dt;
     this.lamp.angle += this.lamp.speed * dt;
     const angle = this.lamp.angle + lamp.sway * Math.sin(this.time * 1.1);
-    const pivot = { x: host.x + lamp.x, y: host.y - lamp.up - lamp.cord };
-    const bulb = { x: pivot.x - Math.sin(angle) * lamp.cord, y: pivot.y + Math.cos(angle) * lamp.cord };
+    const drop = (HALL_LAMP_PICTURE.bulb.y - HALL_LAMP_PICTURE.neck.y) * PX;
+    const pivot = { x: host.x + lamp.x, y: host.y - lamp.up - lamp.cord - drop };
+    const down = (length: number): Point => ({ x: pivot.x - Math.sin(angle) * length, y: pivot.y + Math.cos(angle) * length });
+    const [neck, bulb] = [down(lamp.cord), down(lamp.cord + drop)];
     const flicker = 0.94 + 0.04 * Math.sin(this.time * 13) + 0.02 * Math.sin(this.time * 37);
     const reach = lamp.up * 1.02;
     const pool = bulb.x - Math.sin(angle) * reach;
     this.put('dim', this.paint('dim', 160, 110, (g) => paintDim(g, 160, 110)), { x: host.x + lamp.x, y: host.y - 1.7, w: 13, h: 9.4, depth: DEPTH.dim, alpha: dark.around });
-    this.put('cord', this.dot(), { x: (pivot.x + bulb.x) / 2, y: (pivot.y + bulb.y) / 2, w: 0.025, h: lamp.cord, depth: DEPTH.gateLight, tint: 0x050505, turn: angle });
-    this.put('shade', this.paint('shade', 64, 32, paintShade), { x: bulb.x, y: bulb.y - 0.02, w: 0.42, h: 0.21, depth: DEPTH.gateLight, turn: angle });
+    this.put('cord', this.dot(), { x: (pivot.x + neck.x) / 2, y: (pivot.y + neck.y) / 2, w: 0.025, h: lamp.cord, depth: DEPTH.gateLight, tint: 0x0a0908, turn: angle });
+    this.picture('shade', HALL_LAMP_PICTURE, HALL_LAMP_PICTURE.neck, neck, DEPTH.gateLight, RECEPTION.tint.lamp, angle);
     this.put('cone', this.cone(), { x: (bulb.x + pool) / 2, y: bulb.y + reach / 2, w: lamp.width, h: reach, depth: DEPTH.light, tint: lamp.color, alpha: lamp.alpha * flicker, add: true, turn: angle });
-    this.put('bulb', this.glow(), { x: bulb.x, y: bulb.y + 0.08, w: 1.1, h: 0.8, depth: DEPTH.light, tint: lamp.color, alpha: 0.8 * flicker, add: true });
+    this.put('bulb', this.glow(), { x: bulb.x, y: bulb.y + 0.04, w: 1.1, h: 0.8, depth: DEPTH.light, tint: lamp.color, alpha: 0.6 * flicker, add: true });
     this.put('pool', this.glow(), { x: pool, y: host.y + 0.04, w: lamp.width * 1.5, h: 0.42, depth: DEPTH.light, tint: lamp.color, alpha: 0.5 * flicker, add: true });
     this.drawMotes(bulb, pool, host.y, dt);
   }
@@ -206,11 +227,9 @@ export class ReceptionView {
     if (before && open < 1) {
       this.put('beyond', this.paint('beyond', 128, 4, (g) => paintBeyondDark(g, 128, 4)), { x: door.x + 7.4, y: door.y - 1.4, w: 15, h: 11, depth: DEPTH.dim, alpha: dark.beyond * (1 - smooth(open * 1.3)) });
     }
-    for (const side of [-0.13, 0.13]) {
-      this.put(`chain${side}`, this.paint('chain', 16, 512, (g) => paintChain(g, 512)), { x: x + side, y: bottom - door.height - 1.28, w: 0.08, h: 2.56, depth: DEPTH.gate });
-    }
-    const gateKey = this.paint('gate', gate.width * ART_PX, door.height * ART_PX, (g) => paintGate(g, gate.width, door.height));
-    this.put('gate', gateKey, { x, y: bottom - door.height / 2, w: gate.width, h: door.height, depth: DEPTH.gate });
+    const top = bottom - GATE_PICTURE.height * PX;
+    for (const foot of GATE_PICTURE.feet) this.chain(`gate-chain${foot}`, { x: x + (foot - GATE_PICTURE.foot.x) * PX, y: top + 0.04 }, 2.6, DEPTH.gate - 0.1);
+    this.picture('gate', GATE_PICTURE, GATE_PICTURE.foot, { x, y: bottom }, DEPTH.gate, RECEPTION.tint.gate);
     if (!before) return;
     // 닫혀 있을 때도 문 밑의 틈으로 빛이 조금 샌다
     const light = Math.max(0.16 + 0.04 * Math.sin(this.time * 2.1), smooth(open * 1.8));
@@ -227,66 +246,80 @@ export class ReceptionView {
   /** 거치대와 맡긴 무기. 빈칸의 등은 건네기를 기다리는 동안 숨 쉬듯 깜빡이고, 걸리면 무기의 색으로 켜진다. 싸움이 시작되면 결투장으로 던져 빈다 */
   private drawRack(host: { id: string; x: number; y: number }, before: boolean): void {
     const { sim, config } = this;
-    const { rack } = RECEPTION;
-    const slots = rackSlots(sim.roomData, sim.state, config);
-    if (slots.length === 0) return;
-    const left = slots[0].x - rack.margin;
-    const width = slots[slots.length - 1].x + rack.margin - left;
-    const height = rack.height + 0.1;
-    const key = this.paint(`rack-${slots.length}`, width * ART_PX, height * ART_PX, (g) => paintRack(g, width, height, 0.1, rack.post, slots.map(({ x }) => x - left)));
-    this.put('rack', key, { x: left + width / 2, y: host.y - height / 2, w: width, h: height, depth: DEPTH.prop });
-    if (!before) return;
-    const waiting = sim.state.talkedTo.includes(host.id) && sim.state.weapon !== null;
-    slots.forEach((slot, i) => {
-      const lamp = { x: slot.x, y: host.y - rack.height - rack.lampUp };
-      const item = slot.kind === null ? undefined : this.hung.get(slot.kind);
-      if (item && slot.kind !== null && isWeaponId(slot.kind)) this.drawItem(slot.kind, item, slot, lamp, 1, `slot${i}`);
-      else this.drawBulb(`slot${i}`, lamp, 0xffe2b0, waiting ? 0.4 + 0.35 * Math.sin(this.time * 4.4) : 0.1, 0);
+    const { tint, lampUp } = RECEPTION;
+    const x = host.x + RACK.ahead;
+    for (const side of [-0.61, 0.61]) {
+      this.put(`rack-foot${side}`, this.glow(), { x: x + side, y: host.y + 0.01, w: 0.75, h: 0.14, depth: DEPTH.prop - 0.1, tint: 0x000000, alpha: 0.8 });
+    }
+    this.picture('rack', RACK_PICTURE, RACK_PICTURE.foot, { x, y: host.y }, DEPTH.prop, tint.rack);
+    const waiting = before && sim.state.talkedTo.includes(host.id) && sim.state.weapon !== null;
+    rackSlots(sim.roomData, sim.state, config).forEach((slot, i) => {
+      const lamp = { x: slot.x, y: slot.y - lampUp.rack };
+      const kind = before ? slot.kind : null;
+      if (!this.drawSlot(`slot${i}`, i, slot, kind, lamp, 1) && before) this.drawBulb(`slot${i}`, lamp, 0xffe2b0, waiting ? 0.4 + 0.35 * Math.sin(this.time * 4.4) : 0.1, 0);
     });
   }
 
-  /** 진행자가 남은 무기를 거는 벽의 걸이. 결투장에 가져가지 않는 것이라 등은 흐리게 켜진다 */
-  private drawStore(): void {
+  /** 진행자가 남은 무기를 거는 걸이. 천장에서 사슬로 내려온 판이다. 결투장에 가져가지 않는 것이라 등은 흐리게 켜진다 */
+  private drawStore(before: boolean): void {
     const { sim, config } = this;
+    const { tint, lampUp } = RECEPTION;
     const moving = sim.stowingWeapons;
-    const slots = storeSlots(sim.roomData, sim.state, config, moving.map(({ kind }) => kind));
-    if (slots.length === 0) return;
-    const { store } = RECEPTION;
-    const left = Math.min(...slots.map(({ x }) => x)) - store.margin;
-    const width = Math.max(...slots.map(({ x }) => x)) + store.margin - left;
-    const height = store.board + 0.12;
-    const key = this.paint(`store-${slots.length}`, width * ART_PX, height * ART_PX, (g) => paintStore(g, width, store.board, slots.map(({ x }) => x - left)));
-    this.put('store', key, { x: left + width / 2, y: slots[0].y - store.board + height / 2, w: width, h: height, depth: DEPTH.prop });
-    slots.forEach((slot, i) => {
-      const item = slot.kind === null ? undefined : this.hung.get(slot.kind);
-      if (item && slot.kind !== null && isWeaponId(slot.kind)) this.drawItem(slot.kind, item, slot, { x: slot.x, y: slot.y - store.board - 0.06 }, 0.4, `peg${i}`);
+    storeSlots(sim.roomData, sim.state, config, moving.map(({ kind }) => kind)).forEach((slot, i) => {
+      const { foot, bolts } = HANGER_PICTURE;
+      this.picture(`board${i}`, HANGER_PICTURE, foot, slot, DEPTH.prop, tint.store);
+      for (const bolt of bolts) this.chain(`board${i}-chain${bolt.x}`, { x: slot.x + (bolt.x - foot.x) * PX, y: slot.y + (bolt.y - foot.y) * PX + 0.02 }, 5.2, DEPTH.prop + 0.1);
+      this.drawSlot(`peg${i}`, i + 3, slot, slot.kind, { x: slot.x, y: slot.y - lampUp.store }, before ? 0.4 : 0.2);
     });
     for (const { kind, x, y } of moving) if (isWeaponId(kind)) this.placeWeapon(kind, x, y, Math.sin(this.time * 9) * 0.25, DEPTH.flying);
   }
 
-  /** 날아가거나 걸려 흔들리는 무기와 그 칸의 등. slot은 고리가 달린 가로대의 자리다 */
-  private drawItem(kind: WeaponId, item: Hung, slot: Point, lamp: Point, power: number, name: string): void {
-    const { flight, swing } = RECEPTION;
+  /**
+   * 쇠갈고리 하나와 거기 걸린 무기, 그 칸의 등. 걸린 무기가 있으면(날아오는 것도) true다. 무기는 갈고리에 걸렸을 때의 자리로 날아와
+   * 날던 쪽으로 밀리며 갈고리와 함께 흔들리고, 빈 갈고리는 다른 칸에 무기가 걸리거나 문이 덜컥할 때 따라 떨린다.
+   */
+  private drawSlot(name: string, order: number, slot: Point, kind: string | null, lamp: Point, power: number): boolean {
+    const { flight, swing, tint } = RECEPTION;
+    const item = kind === null ? undefined : this.hung.get(kind);
+    const { quake } = this;
+    const tremble = swing.others * quake.power * Math.exp(-quake.since * 2.6) * Math.sin(quake.since * (13 + order * 1.7)) + 0.012 * Math.sin(this.time * 1.2 + order * 2);
+    let turn = tremble;
+    if (item && item.since >= 0) {
+      const side = item.from && item.from.x > slot.x ? 1 : -1;
+      turn = tremble * 0.3 + side * swing.angle * Math.exp(-item.since * swing.damp) * Math.sin(item.since * swing.speed);
+    }
+    this.picture(`${name}-hook`, HOOK_PICTURE, HOOK_PICTURE.loop, slot, DEPTH.weapon + 0.2, tint.hook, turn);
+    if (!item || kind === null || !isWeaponId(kind)) return false;
     const { color } = this.config[weaponGroup(kind)];
-    const hook = { x: slot.x, y: slot.y + 0.12 };
     const { from } = item;
     if (item.since < 0 && from) {
-      const path = (t: number): Point => ({ x: lerp(from.x, hook.x, t), y: lerp(from.y, hook.y + swing.hook, t) - flight.arc * 4 * t * (1 - t) });
+      const to = this.hanging(kind, slot, turn);
+      const path = (t: number): Point => ({ x: lerp(from.x, to.x, t), y: lerp(from.y, to.y, t) - flight.arc * 4 * t * (1 - t) });
       const t = clamp01(1 + item.since / flight.seconds);
       for (let k = 1; k <= flight.trail && t - k * 0.045 > 0; k += 1) {
         const fade = 1 - k / (flight.trail + 1);
         this.put(`${name}-trail${k}`, this.glow(), { ...path(t - k * 0.045), w: 0.5 * fade, h: 0.5 * fade, depth: DEPTH.flying - 0.1, tint: color, alpha: 0.55 * fade, add: true });
       }
       const at = path(t);
-      this.placeWeapon(kind, at.x, at.y, (t - 1) * flight.turns * Math.PI * 2 * (hook.x >= from.x ? 1 : -1), DEPTH.flying);
-      return;
+      this.placeWeapon(kind, at.x, at.y, to.turn + (t - 1) * flight.turns * Math.PI * 2 * (to.x >= from.x ? 1 : -1), DEPTH.flying);
+      return true;
     }
     const since = Math.max(0, item.since);
-    const turn = since > 3 ? 0 : swing.angle * Math.exp(-since * swing.damp) * Math.cos(since * swing.speed);
-    this.placeWeapon(kind, hook.x - Math.sin(turn) * swing.hook, hook.y + Math.cos(turn) * swing.hook, turn, DEPTH.weapon);
+    const at = this.hanging(kind, slot, turn);
+    this.placeWeapon(kind, at.x, at.y, at.turn, DEPTH.weapon);
     this.drawBulb(name, lamp, color, strike(since) * power, Math.exp(-since * 5) * power);
     // 등 아래로 무기를 비추는 짧은 빛
-    this.put(`${name}-beam`, this.cone(), { x: lamp.x, y: lamp.y + 0.5, w: 0.75, h: 1, depth: DEPTH.light, tint: color, alpha: 0.75 * strike(since) * power, add: true });
+    this.put(`${name}-beam`, this.cone(), { x: lamp.x, y: lamp.y + 0.42, w: 0.7, h: 0.84, depth: DEPTH.light, tint: color, alpha: 0.6 * strike(since) * power, add: true });
+    return true;
+  }
+
+  /** 쇠갈고리가 turn만큼 기울었을 때 거기 걸린 무기의 가운데와 기울기 */
+  private hanging(kind: WeaponId, slot: Point, turn: number): Point & { turn: number } {
+    const grip = WEAPON_GRIP[kind];
+    const { loop, hang } = HOOK_PICTURE;
+    const held = turned(grip, grip.turn);
+    const at = turned({ x: (hang.x - loop.x) * PX - held.x, y: (hang.y - loop.y) * PX - held.y }, turn);
+    return { x: slot.x + at.x, y: slot.y + at.y, turn: turn + grip.turn };
   }
 
   private drawBulb(name: string, { x, y }: Point, color: number, level: number, burst: number): void {
@@ -300,7 +333,7 @@ export class ReceptionView {
   private placeWeapon(kind: WeaponId, x: number, y: number, turn: number, depth: number): void {
     const art = WEAPON_ART[kind];
     if (art && this.config.frames.weaponArt && this.scene.textures.exists(art.key)) {
-      this.put(`weapon-${kind}`, art.key, { x, y, w: art.width / ART_PX, h: art.height / ART_PX, depth, turn });
+      this.put(`weapon-${kind}`, art.key, { x, y, w: art.width * PX, h: art.height * PX, depth, turn });
       return;
     }
     const length = WEAPON_LOOK.groundLength;
@@ -351,14 +384,26 @@ export class ReceptionView {
 
   // ---- 그림 놓기 ----
 
+  /** 그림 파일을 1m가 200px인 크기 그대로 놓는다. pin은 at에 오는 그림의 점(그림 px)이고, 이 점을 축으로 돈다 */
+  private picture(name: string, { key, width, height }: PropPicture, pin: Point, { x, y }: Point, depth: number, tint: number, turn = 0): void {
+    this.put(name, key, { x, y, w: width * PX, h: height * PX, depth, tint, turn, origin: { x: pin.x / width, y: pin.y / height } });
+  }
+
+  /** 아래 끝이 at에 걸리는 사슬. 그림 한 장으로 모자라면 위로 이어 붙인다(아래 끝의 고리 하나가 겹친다) */
+  private chain(name: string, at: Point, length: number, depth: number): void {
+    const step = CHAIN_PICTURE.repeat * PX;
+    for (let i = 0; i * step < length; i += 1) this.picture(`${name}-${i}`, CHAIN_PICTURE, CHAIN_PICTURE.foot, { x: at.x, y: at.y - i * step }, depth, RECEPTION.tint.chain);
+  }
+
   /** 방의 자리와 크기(m)로 놓는다 */
-  private put(name: string, texture: string, { x, y, w, h, depth, tint = 0xffffff, alpha = 1, add = false, turn = 0 }: Spot): void {
+  private put(name: string, texture: string, { x, y, w, h, depth, tint = 0xffffff, alpha = 1, add = false, turn = 0, origin }: Spot): void {
     let image = this.images.get(name);
     if (!image) {
       image = this.scene.add.image(0, 0, texture).setBlendMode(add ? 'ADD' : 'NORMAL');
       this.images.set(name, image);
     }
     if (image.texture.key !== texture) image.setTexture(texture);
+    if (origin) image.setOrigin(origin.x, origin.y);
     image.setDepth(depth).setPosition(toPx(x), toPx(y)).setDisplaySize(toPx(w), toPx(h)).setRotation(turn).setTint(tint).setAlpha(clamp01(alpha)).setVisible(alpha > 0.004);
     this.shown.add(name);
   }
