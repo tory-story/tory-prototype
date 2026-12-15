@@ -130,7 +130,8 @@ describe('#8의 첫 전투', () => {
     expect(() => readOpponent(dash, 'opponent-1')).not.toThrow();
   });
 
-  // 2026-12-15 측정: 체력 85에서 잘하는 입력은 맨꼬리로 21~29초, 숨은 무기로 12초쯤에 이긴다. 사람은 그 두 배쯤 걸린다고 본다
+  // 2026-12-15 측정: 체력 140과 걷는 속도 3.6m/s에서 잘하는 입력은 맨꼬리로 37~47초, 숨은 무기로 24초쯤에 이긴다. 길에서는 숨은 무기를
+  // 얻어야 첫 전투에 오므로 맨꼬리로 싸우는 일은 없다
   for (const weapon of [null, ...WEAPON_IDS]) {
     for (const aggressive of [false, true]) {
       it(`예고를 보고 0.2초 뒤에 대응하는 입력은 ${weapon ?? '맨꼬리'}로 체력을 절반 넘게 남기고 이긴다(${aggressive ? '쉬는 동안에도 붙어서 친다' : '빈틈에만 친다'})`, () => {
@@ -144,7 +145,7 @@ describe('#8의 첫 전투', () => {
         expect(moves).toContain('roar');
         if (weapon === null) {
           expect(seconds).toBeGreaterThan(15);
-          expect(seconds).toBeLessThan(40);
+          expect(seconds).toBeLessThan(55);
         }
       });
     }

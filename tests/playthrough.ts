@@ -319,14 +319,20 @@ export class Playthrough {
     return true;
   }
 
-  *dashJump(dashAt: number, jumpAt: number): Walk {
-    yield* this.until(() => this.center.x >= dashAt, 15, () => (this.out.moveX = 1));
-    this.out.pressed.dash = true;
-    yield* this.until(() => this.center.x >= jumpAt, 2);
-    this.jump();
-    yield* this.rest(0);
-    this.out.moveX = 1;
-    yield* this.until(() => this.sim.tori.grounded, 3, () => (this.out.moveX = 1));
+  /** 오른쪽으로 걷다가 jumpAt을 지나면 뛰고, dashAfter가 있으면 그만큼의 스텝 뒤에 대시를 붙인다(대시 점프). 내려설 때까지 기다린다 */
+  *hop(jumpAt: number, dashAfter: number | null): Walk {
+    yield* this.until(() => this.center.x >= jumpAt, 15, () => (this.out.moveX = 1));
+    let steps = 0;
+    yield* this.until(
+      () => steps > 3 && this.sim.tori.grounded,
+      3,
+      () => {
+        this.out.moveX = 1;
+        if (steps === 0) this.jump();
+        if (steps === dashAfter) this.out.pressed.dash = true;
+        steps += 1;
+      },
+    );
     this.out.held.jump = false;
   }
 
@@ -452,7 +458,8 @@ function* tryFangWall(play: Playthrough): Walk {
   if (play.center.x > 33) {
     // 마지막 턱에서 두 몬스터가 앞을 막는다. 싸우지 않고 지나치면 둘 사이에 끼어 나아가지 못하므로 먼저 쓰러뜨린다
     if (play.center.x > 44.3) yield* play.walkTo(44, 5);
-    yield* clearWest(play);
+    // 싸우다 세로 통로의 마지막 판으로 떨어졌으면 다시 올라와 이어 싸운다
+    if (!(yield* clearWest(play))) return;
   }
   if (!(yield* play.walk(-1, 30, () => play.center.x < FANG_WALL.x + 1.1))) throw play.stuck('#7의 지붕에 닿지 못했다');
   yield* play.swing(-1, () => false, 2);
@@ -460,12 +467,12 @@ function* tryFangWall(play: Playthrough): Walk {
   play.turnedBack = true;
 }
 
-/** #7의 바닥에 서 있으면 서 있는 몬스터를 쓰러뜨린다. 회귀하면 둘 사이의 입구에 선다 */
-function* clearWest(play: Playthrough): Walk {
+/** #7의 바닥에 서 있으면 서 있는 몬스터를 쓰러뜨린다. 회귀하면 둘 사이의 입구에 선다. 바닥(-17.27)의 오른쪽 끝에서 떨어졌으면 거짓이다 */
+function* clearWest(play: Playthrough): Walk<boolean> {
   const left = ['scene-7-guard', 'scene-7-guard-2'].filter((id) => !play.sim.state.guardsDown.includes(id));
   const { x, y } = play.center;
-  if (left.length === 0 || y < -19 || y > -16 || x < 32 || x > 44.6) return;
-  yield* play.clear(left, [32.5, 44.3], -16, bestWeapon(play));
+  if (left.length === 0 || y < -19 || y > -16 || x < 32 || x > 44.6) return true;
+  return yield* play.clear(left, [32.5, 44.3], -17, bestWeapon(play));
 }
 
 /** 큰 방 바닥에서 승강장과 리프트로 고리의 윗부분에 선다 */
@@ -520,11 +527,11 @@ const GOALS: readonly Goal[] = [
     },
   },
   {
-    name: '#2 덩굴과 바위를 대시 점프로 넘기',
+    name: '#2 덩굴을 대시 점프로, 바위를 점프로 넘기',
     done: past(-13),
     *go(play) {
       const left = TRAP_2.x - TRAP_2.width / 2;
-      if (play.center.x < left) yield* play.dashJump(left - 1.5, left - 0.8);
+      if (play.center.x < left) yield* play.hop(left - 0.7, 8);
       const [boulder] = play.sim.hazards.boulders;
       yield* play.until(() => boulder.phase === 'rolling' || boulder.phase === 'gone', 4);
       if (boulder.phase === 'rolling' && play.options.human?.fumbles('boulder', 0.6, 0.15)) {
@@ -532,8 +539,9 @@ const GOALS: readonly Goal[] = [
         yield* play.until(() => boulder.phase !== 'rolling' || boulder.x < play.center.x - 1, 4);
         yield* play.rest(0.6);
       } else if (boulder.phase === 'rolling') {
-        yield* play.until(() => boulder.x - play.center.x < 3.2, 5);
-        yield* play.dashJump(-Infinity, play.center.x + 0.12);
+        // 서서 기다리다가 바위가 1.9m 앞에 오면 뛰어넘는다
+        yield* play.until(() => boulder.x - play.center.x < 1.9, 5, () => (play.out.moveX = 0));
+        yield* play.hop(-Infinity, null);
       }
       yield* play.walk(1, 10, () => play.center.x > -12.5 || play.center.x < -28);
     },
@@ -545,7 +553,7 @@ const GOALS: readonly Goal[] = [
       const left = m(GI_BRIDGE_GAP.left);
       // 실수하면 끝에서 보통 점프만 하거나 늦게 뛰어 빠진다
       if (play.options.human?.fumbles('bridge', 0.5, 0.08)) yield* play.walk(1, 10, () => play.sim.bridgeFall.active || play.center.x > m(GI_BRIDGE_GAP.right));
-      else yield* play.dashJump(left - 2, left - 1.2);
+      else yield* play.hop(left - 0.3, 8);
     },
   },
   {

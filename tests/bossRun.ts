@@ -245,7 +245,7 @@ export function pilot(run: Duelist): (time: number) => void {
       else if (flee?.at !== threat) flee = { at: threat, dir: (outer - threat) * -inward > ROCK_CLEAR ? -inward : inward };
       const away = flee ? flee.at + flee.dir * ROCK_CLEAR - x : dx;
       input.moveX = Math.abs(away) > 0.12 ? Math.sign(away) : 0;
-      if (threat === undefined && foe.phase === 'hang' && Math.abs(dx) < 0.5) swing();
+      if (threat === undefined && foe.phase === 'hang' && Math.abs(dx) < 0.3) swing();
       return;
     }
     if (threat !== undefined && grounded) {

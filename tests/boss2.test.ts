@@ -375,7 +375,7 @@ describe('#10의 보스전 2페이즈', () => {
       });
       run.input.moveX = 0;
       // 대시 점프가 제대로 뛰어졌는지 본다
-      expect(peak).toBeGreaterThan(boss2.platformHeight + DEFAULTS.dash.jumpHeight * 0.9);
+      expect(peak).toBeGreaterThan(boss2.platformHeight + DEFAULTS.jump.height * 0.9);
       expect(run.center.x).toBeGreaterThan(BOSS.left);
       expect(run.center.x).toBeLessThan(BOSS.right);
     }
