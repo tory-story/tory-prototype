@@ -40,6 +40,11 @@ export class Talker {
   readonly y: number;
   private readonly world: RAPIER.World;
   private door: RAPIER.Collider | null = null;
+  /**
+   * 인물이 떠나 이 자리에 없는지. 그리기 쪽이 정한다(#2의 나루가 달려 나간 뒤, view/naruTalk.ts, 2026-12-15 밤 연출 담당).
+   * 떠난 인물에게는 말을 걸 수 없고 E 키 그림도 뜨지 않는다.
+   */
+  away = false;
 
   constructor(physics: PhysicsWorld, data: TalkerData, doorOpen: boolean) {
     this.data = data;

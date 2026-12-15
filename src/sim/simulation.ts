@@ -391,7 +391,7 @@ export class Simulation {
   get nearTalker(): Talker | null {
     if (this.dialogue || this.sequence.active || this.waking) return null;
     const center = this.tori.position;
-    return this.room.talkers.find((talker) => talker.hears(center, this.config)) ?? null;
+    return this.room.talkers.find((talker) => !talker.away && talker.hears(center, this.config)) ?? null;
   }
 
   /** 지금 띄울 조작 안내의 키 그림(PLAN 2.5). 조작을 그대로 받는 때에만 있다(대화 중, 회귀 연출 중, 묶였거나 쓰러진 때에는 없다). */
@@ -668,7 +668,9 @@ export class Simulation {
     const lowFlame = flame && { ...flame, bottom: flame.bottom + config.weaponHeavy.flameReachDown };
     const touchesGuard = (box: Box): boolean =>
       bite ? boxesOverlap(bite, box) : (lowFlame !== null && boxesOverlap(lowFlame, box)) || this.strikes.touches(tori, config, box, lashing);
-    this.room.guards.strike(touchesGuard, swinging, power, this.state, config, guardMark, tori.weapon, tori.position);
+    // 불을 뿜는 동안 맞으면 결투 상대처럼 불에 탄다(sim/flame.ts와 같은 값, 2026-12-15 밤 연출 담당)
+    const guardRules = flame ? { ...tori.weapon, poisonSeconds: config.weaponHeavy.burnSeconds, poisonDamage: config.weaponHeavy.burnDamage, burns: true } : tori.weapon;
+    this.room.guards.strike(touchesGuard, swinging, power, this.state, config, guardMark, guardRules, tori.position);
     this.strikeScarecrows(touches, swinging, mark);
     this.room.breakables.tick();
     // 가시덤불은 불이 닿아야 타고, 꼬리나 다른 무기로 치면 튕긴다(PLAN 2.10)

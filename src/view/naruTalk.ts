@@ -77,6 +77,12 @@ export class NaruTalkView {
         moved: 0,
       };
     });
+    for (const figure of this.figures) if (figure.act === 'gone') this.leave(figure.data.id);
+  }
+
+  /** 떠난 인물에게 말을 걸 수 없게 한다(E 키 그림도 사라진다) */
+  private leave(id: string): void {
+    for (const talker of this.sim.talkers) if (talker.id === id) talker.away = true;
   }
 
   /** 이 인물의 그림이 떠나 없는지. 없으면 말풍선을 띄우지 않는다 */
@@ -137,6 +143,7 @@ export class NaruTalkView {
       if (!this.onScreen(figure.x - 1.5, figure.y, 0)) {
         figure.act = 'gone';
         gone.add(data.id);
+        this.leave(data.id);
       }
     }
   }
