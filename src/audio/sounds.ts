@@ -610,29 +610,33 @@ const SOUND_DEFS = {
       ],
     },
   },
-  /** 결투장 기계의 큰 등이 바닥을 비추기 시작함. 낮은 웅웅거림이 높아진다(2026-12-16) */
-  'lamp-charge': {
+  /**
+   * 결투장 기계의 큰 등이 바닥을 비춤. lamp-on의 전기가 도는 소리를 낮고 고르게 잇는다(2026-12-16). 처음에는 높이가 70Hz에서 420Hz로 올라가는
+   * 소리라 레이저를 충전하는 것처럼 들렸고, 때리는 소리보다 7dB쯤 컸다. 빛은 다치지 않는 예고라 조용해야 한다
+   */
+  'lamp-hum': {
     group: 'world',
-    volume: 0.4,
+    volume: 0.45,
     jitter: false,
     synth: {
       layers: [
-        { wave: 'triangle', freq: 70, to: 210, attack: 1, decay: 0.2, gain: 0.8, filter: { type: 'low', freq: 900 } },
-        { wave: 'sine', freq: 140, to: 420, attack: 1.05, decay: 0.15, gain: 0.4 },
-        { wave: 'noise', attack: 1.05, decay: 0.15, gain: 0.35, filter: { type: 'band', freq: 500, to: 2600, q: 1.8 } },
+        { wave: 'triangle', freq: 60, attack: 0.35, hold: 0.5, decay: 0.8, gain: 0.7, tremolo: { rate: 24, depth: 0.35 } },
+        { wave: 'sine', freq: 120, attack: 0.45, hold: 0.4, decay: 0.75, gain: 0.35 },
+        { wave: 'noise', attack: 0.4, hold: 0.5, decay: 0.75, gain: 0.4, filter: { type: 'low', freq: 320 } },
       ],
     },
   },
-  /** 빛이 지나간 길을 따라 가시가 줄지어 솟음. 땅이 우두두 갈라지는 낮은 소리가 이어진다 */
+  /** 빛이 지나간 길을 따라 가시가 줄지어 솟음. 땅이 우두두 갈라지는 소리다. 고르게 떨리면 기계 소리로 들려서 조각을 흩뿌린다 */
   'thorn-run': {
     group: 'world',
     volume: 0.5,
     jitter: false,
     synth: {
       layers: [
-        { wave: 'noise', attack: 0.04, hold: 1.7, decay: 0.7, gain: 1, filter: { type: 'low', freq: 620 }, tremolo: { rate: 13, depth: 0.9 } },
-        { wave: 'noise', attack: 0.04, hold: 1.7, decay: 0.6, gain: 0.35, filter: { type: 'band', freq: 1500, q: 1.2 }, tremolo: { rate: 13, depth: 0.95 } },
-        { wave: 'sine', freq: 62, attack: 0.06, hold: 1.6, decay: 0.7, gain: 0.5, tremolo: { rate: 13, depth: 0.6 } },
+        { wave: 'noise', attack: 0.002, decay: 0.07, gain: 1, filter: { type: 'low', freq: 800 }, grains: { count: 22, spread: 2 } },
+        { wave: 'noise', attack: 0.001, decay: 0.045, gain: 0.5, filter: { type: 'band', freq: 1300, q: 1 }, grains: { count: 26, spread: 2.05 } },
+        { wave: 'sine', freq: 95, to: 60, attack: 0.003, decay: 0.12, gain: 0.8, grains: { count: 14, spread: 1.95 } },
+        { wave: 'noise', attack: 0.1, hold: 1.5, decay: 0.7, gain: 0.45, filter: { type: 'low', freq: 180, q: 0.9 } },
       ],
     },
   },
