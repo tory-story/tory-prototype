@@ -27,8 +27,8 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   pinned: 'crush',
   down: 'down',
   cut: 'snap',
-  // 꼬리 게이지가 다 차서 불빛 하나가 다시 켜짐(PLAN 6.2). 소리가 따로 오기 전까지 열쇠를 주운 소리를 함께 쓴다
-  'light-on': 'key',
+  // 꼬리 게이지가 가득 차 다음 불빛을 쓸 수 있게 됨(PLAN 6.2). 소리가 따로 오기 전까지 열쇠를 주운 소리를 함께 쓴다
+  'tail-full': 'key',
   // 길의 덫과 장치
   'trap-caught': 'bind',
   'vine-bind': 'bind',

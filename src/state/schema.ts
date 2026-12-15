@@ -56,12 +56,15 @@ export const SCHEMA = {
   /** 버릇 기록(3단계, PLAN 7.9) */
   habits: timeline<Record<string, number>>({}),
   /**
-   * 켜진 꼬리 불빛의 수(PLAN 6.2). 남은 회귀 수다. 새 판의 값은 설정의 tail.sections(꼬리 가시 수)다.
-   * 쓰러진 뒤 E 연타로 자르면 하나가 꺼지고, 꼬리 게이지(gauge)가 다 차면 꺼진 것 하나가 다시 켜진다. 꼬리는 짧아지지 않는다.
+   * 켜진 꼬리 불빛의 수(PLAN 6.2). 남은 목숨이다. 새 판의 값은 설정의 tail.sections(꼬리 가시 수)다.
+   * 쓰러진 뒤 꼬리를 자르면 하나가 꺼지고, 꺼진 것은 다시 켜지지 않는다. 꼬리는 짧아지지 않는다.
    */
   lights: meta<number>(3),
-  /** 꼬리 게이지(0~1, PLAN 6.2). 적을 쓰러뜨리거나 나무상자를 부수면 찬다(config의 tailGauge). 다 차면 불빛 하나가 켜지고 빈다. */
-  gauge: meta<number>(0),
+  /**
+   * 꼬리 게이지(0~1, PLAN 6.2). 꼬리 전체가 하나의 그릇이다. 새 판에는 가득 차 있고, 자르면 빈다.
+   * 공격이 맞은 자리에서 나온 영혼 빛이 토리에 닿을 때 찬다(config의 tailGauge, sim/souls.ts). 가득 차야 다음 불빛을 쓸 수 있다.
+   */
+  gauge: meta<number>(1),
   /** 회귀한 횟수 */
   rewinds: meta<number>(0),
   /**

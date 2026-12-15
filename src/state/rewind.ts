@@ -3,26 +3,37 @@ import { restoreCheckpoint } from './checkpoints';
 import type { Checkpoint } from './checkpoints';
 import type { GameState } from './schema';
 
-/** 켜진 꼬리 불빛이 없으면 자를 수 없다(PLAN 6.1의 "더 자를 수 없을 때"). 자르기 계기가 와도 아무 일도 일어나지 않는다. */
+/** 꼬리 게이지가 가득 찼다고 볼 값. 빛 여러 줄기로 나눠 더하면 0.9999...에서 멈출 수 있다. */
+const FULL = 1 - 1e-6;
+
+/**
+ * 자를 수 있는지(PLAN 6.2, 2026-12-15 개발 담당 결정). 켜진 꼬리 불빛이 남아 있고 꼬리 게이지가 가득 차 있어야 한다.
+ * 어느 하나라도 아니면 자르기 계기가 와도 아무 일도 일어나지 않고, 쓰러진 채 다 세면 탈락한다.
+ */
 export function canCut(state: GameState): boolean {
-  return state.lights > 0;
+  return state.lights > 0 && state.gauge >= FULL;
 }
 
-/** 자르는 순간 꼬리 불빛 하나가 꺼진다(PLAN 6.2). 꼬리는 짧아지지 않는다. */
+/** 자르는 순간 꼬리 불빛 하나가 꺼지고 꼬리 게이지가 빈다(PLAN 6.2). 꺼진 불빛은 다시 켜지지 않는다. 꼬리는 짧아지지 않는다. */
 export function spendLight(state: GameState): void {
   state.lights = Math.max(0, state.lights - 1);
+  state.gauge = 0;
+}
+
+/** 꼬리 게이지에 빛을 더 받을 자리가 있는지. 켜진 불빛이 없으면 다음 회귀가 없으므로 받지 않는다. */
+export function gaugeOpen(state: GameState): boolean {
+  return state.lights > 0 && state.gauge < FULL;
 }
 
 /**
- * 꼬리 게이지를 amount(게이지 전체가 1)만큼 채운다(PLAN 6.2). 다 차면 꺼진 불빛 하나가 켜지고 게이지가 빈다.
- * 불빛이 maxLights개 모두 켜져 있으면 차지 않는다. 불빛이 켜졌으면 true를 준다.
+ * 꼬리 게이지를 amount(게이지 전체가 1)만큼 채운다(PLAN 6.2). 영혼 빛이 토리에 닿을 때 부른다(sim/souls.ts).
+ * 켜진 불빛이 없으면 차지 않는다. 이번에 가득 찼으면 true를 준다. 넘친 양은 버린다.
  */
-export function fillGauge(state: GameState, amount: number, maxLights: number): boolean {
-  if (amount <= 0 || state.lights >= maxLights) return false;
+export function fillGauge(state: GameState, amount: number): boolean {
+  if (amount <= 0 || !gaugeOpen(state)) return false;
   state.gauge = Math.min(1, state.gauge + amount);
-  if (state.gauge + 1e-9 < 1) return false;
-  state.lights += 1;
-  state.gauge = 0;
+  if (state.gauge < FULL) return false;
+  state.gauge = 1;
   return true;
 }
 

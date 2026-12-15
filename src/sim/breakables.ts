@@ -140,8 +140,8 @@ export class Breakables {
   readonly walls: readonly VineWall[];
   readonly crates: readonly Crate[];
   private readonly emit: (event: BreakableEvent) => void;
-  /** 지난번에 꺼낸 뒤 부서진 나무상자 수. 꼬리 게이지를 채우려고 Simulation이 꺼낸다(takeBroken, PLAN 6.2). */
-  private broken = 0;
+  /** 지난번에 꺼낸 뒤 부서진 나무상자의 가운데. 그 자리에서 영혼 빛을 내려고 Simulation이 꺼낸다(takeBroken, PLAN 6.2). */
+  private broken: Point[] = [];
 
   constructor(physics: PhysicsWorld, room: RoomData, state: GameState, emit: (event: BreakableEvent) => void) {
     this.walls = (room.vineWalls ?? []).filter(({ id }) => !state.wallsOpened.includes(id)).map((wall) => new VineWall(physics, wall));
@@ -149,11 +149,9 @@ export class Breakables {
     this.emit = emit;
   }
 
-  /** 지난번에 꺼낸 뒤 부서진 나무상자 수를 꺼낸다 */
-  takeBroken(): number {
-    const count = this.broken;
-    this.broken = 0;
-    return count;
+  /** 지난번에 꺼낸 뒤 부서진 나무상자의 가운데를 꺼낸다 */
+  takeBroken(): Point[] {
+    return this.broken.splice(0);
   }
 
   /** 스텝마다 부른다 */
@@ -201,8 +199,9 @@ export class Breakables {
       if (crate.broken) continue;
       if (!crate.strike(swinging && touches(crate.hitBox(config.breakable.crateReach)), swinging, config)) continue;
       const { left, right, top, bottom } = crate.box;
-      hit({ x: (left + right) / 2, y: (top + bottom) / 2 });
-      this.broken += 1;
+      const center = { x: (left + right) / 2, y: (top + bottom) / 2 };
+      hit(center);
+      this.broken.push(center);
       this.emit('crate-break');
     }
   }

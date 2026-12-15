@@ -144,11 +144,15 @@ describe('회귀', () => {
     expect(run.sim.dialogue).toBeNull();
   });
 
-  it('불빛 셋을 다 쓴 뒤에는 더 자르지 못한다', () => {
+  it('불빛 셋을 다 쓴 뒤에는 더 자르지 못한다. 자를 때마다 꼬리 게이지가 비고, 다시 차야 다음 불빛을 쓴다(PLAN 6.2)', () => {
     const run = new Run('A').seconds(0.5);
     for (let i = 0; i < sections; i += 1) {
       expect(run.sim.cutTail()).toBe(true);
       run.seconds(REWIND_AND_WAKE + 0.1);
+      expect(run.sim.state.gauge).toBe(0);
+      expect(run.sim.cutTail()).toBe(false);
+      // 영혼 빛을 모아 다시 채운 것으로 친다
+      run.sim.state.gauge = 1;
     }
     expect(run.links).toBe(FULL_LINKS);
     expect(run.sim.cutTail()).toBe(false);
@@ -168,6 +172,7 @@ describe('회귀', () => {
       [25, 33, 35],
       [25, 33],
     ]) {
+      run.sim.state.gauge = 1;
       run.sim.cutTail();
       run.seconds(REWIND_AND_WAKE + 0.1);
       expect(present()).toEqual(expected);

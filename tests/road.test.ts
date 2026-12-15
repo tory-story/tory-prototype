@@ -161,6 +161,17 @@ describe('길의 체력(2026-12-08)', () => {
     expect(spent.eliminated).toBe(true);
   });
 
+  it('켜진 불빛이 남아도 꼬리 게이지가 덜 찬 채 쓰러지면 E를 눌러도 자르지 못하고 탈락한다(PLAN 6.2, 2026-12-15)', () => {
+    const half = inFront(SMALL, 0.9, { ...AFTER_CUT, gauge: 0.5 });
+    half.roadHealth = 1;
+    run(half, 5, undefined, () => half.hazards.collapsed);
+    expect(half.hazards.collapsed).toBe(true);
+    const events = run(half, COUNT_SECONDS + 0.5, mashE);
+    expect(events).not.toContain('cut');
+    expect(half.eliminatedOn).toBe('road');
+    expect(half.state).toMatchObject({ rewinds: 1, lights: FULL - 1 });
+  });
+
   it('road.cutWhenDown을 끄면 쓰러지자마자 탈락한다', () => {
     const sim = inFront(SMALL, 0.9, AFTER_CUT, { cutWhenDown: false });
     sim.roadHealth = 1;

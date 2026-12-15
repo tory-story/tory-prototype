@@ -98,28 +98,43 @@ describe('체크포인트와 회귀', () => {
     expect(parseCheckpoint('[]')).toBeNull();
   });
 
-  it('켜진 불빛이 없으면 자를 수 없다', () => {
+  it('새 판에는 꼬리 게이지가 가득 차 있다', () => {
+    expect(createGameState({ lights: 3 }).gauge).toBe(1);
+  });
+
+  it('켜진 불빛이 없거나 꼬리 게이지가 덜 찼으면 자를 수 없다(PLAN 6.2)', () => {
     expect(canCut(createGameState({ lights: 1 }))).toBe(true);
     expect(canCut(createGameState({ lights: 0 }))).toBe(false);
+    expect(canCut(createGameState({ lights: 2, gauge: 0.99 }))).toBe(false);
   });
 
-  it('자르면 불빛 하나가 꺼지고, 0 아래로 내려가지 않는다', () => {
+  it('자르면 불빛 하나가 꺼지고 게이지가 빈다. 불빛은 0 아래로 내려가지 않는다', () => {
     const state = createGameState({ lights: 1 });
     spendLight(state);
-    expect(state.lights).toBe(0);
+    expect(state).toMatchObject({ lights: 0, gauge: 0 });
     spendLight(state);
     expect(state.lights).toBe(0);
   });
 
-  it('꼬리 게이지가 다 차면 꺼진 불빛 하나가 켜지고 게이지가 빈다. 셋이 다 켜져 있으면 차지 않는다', () => {
+  it('꼬리 게이지가 가득 차면 true를 주고, 넘친 양은 버린다. 꺼진 불빛은 다시 켜지지 않는다', () => {
     const state = createGameState({ lights: 1, gauge: 0 });
-    expect(fillGauge(state, 0.5, 3)).toBe(false);
+    expect(fillGauge(state, 0.5)).toBe(false);
     expect(state).toMatchObject({ lights: 1, gauge: 0.5 });
-    expect(fillGauge(state, 0.5, 3)).toBe(true);
-    expect(state).toMatchObject({ lights: 2, gauge: 0 });
-    const full = createGameState({ lights: 3, gauge: 0 });
-    expect(fillGauge(full, 0.9, 3)).toBe(false);
-    expect(full).toMatchObject({ lights: 3, gauge: 0 });
+    expect(fillGauge(state, 0.7)).toBe(true);
+    expect(state).toMatchObject({ lights: 1, gauge: 1 });
+    expect(fillGauge(state, 0.3)).toBe(false);
+    // 빛 여러 줄기로 나눠 더해도 가득 찬다
+    const parts = createGameState({ lights: 2, gauge: 0 });
+    let full = false;
+    for (let k = 0; k < 10; k += 1) full = fillGauge(parts, 0.1) || full;
+    expect(full).toBe(true);
+    expect(canCut(parts)).toBe(true);
+  });
+
+  it('켜진 불빛이 없으면 꼬리 게이지가 차지 않는다', () => {
+    const state = createGameState({ lights: 0, gauge: 0 });
+    expect(fillGauge(state, 1)).toBe(false);
+    expect(state.gauge).toBe(0);
   });
 
   it('꼬리 불빛과 게이지는 회귀해도 남는다(meta)', () => {

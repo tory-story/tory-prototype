@@ -17,7 +17,9 @@ import { restoreCheckpoint, takeCheckpoint } from '../state/checkpoints';
 import type { Checkpoint } from '../state/checkpoints';
 import { createGameState } from '../state/gameState';
 import type { GameState } from '../state/gameState';
-import { canCut, CLEAR, eyeOpening, fadeDarkness, fillGauge, irisBlackout, rewindState, RewindSequence, spendLight, wakeTotal } from '../state/rewind';
+import { canCut, CLEAR, eyeOpening, fadeDarkness, fillGauge, gaugeOpen, irisBlackout, rewindState, RewindSequence, spendLight, wakeTotal } from '../state/rewind';
+import { Souls } from './souls';
+import type { SoulMote, SoulSource } from './souls';
 import type { Blackout } from '../state/rewind';
 import { Tori } from '../tori/body';
 import type { TailController } from '../tori/controllers/aim';
@@ -65,7 +67,7 @@ const OUTRO_DELAY_SECONDS = 1;
  */
 export type SimEvent =
   | 'cut'
-  | 'light-on'
+  | 'tail-full'
   | 'rewind'
   | 'no-room'
   | 'back-to-entry'
@@ -160,6 +162,8 @@ export class Simulation {
   private fullSections: number;
   private cutHold = 0;
   private cutLatched = false;
+  /** 영혼 빛(PLAN 6.2). 방을 다시 만들어도 이어진다. 자르거나 처음부터 하면 지운다. */
+  private readonly soulMotes = new Souls();
   private physics!: PhysicsWorld;
   private room!: Room;
   /** 조작 안내(PLAN 2.5). 방을 만들 때마다 새로 만든다. */
@@ -367,6 +371,8 @@ export class Simulation {
    */
   enterRoom(roomData: RoomData, at: Point = roomData.spawn): void {
     this.settleRewind();
+    // 날아가던 영혼 빛은 다른 방까지 따라가지 않고 바로 흡수된다
+    this.absorb(this.soulMotes.absorbAll());
     this.knownRooms.set(roomData.number, roomData);
     this.roomData = roomData;
     this.state.room = roomData.number;
@@ -383,6 +389,7 @@ export class Simulation {
     const arrival = arrivalState(this.roomData, number, this.config.tail.sections);
     if (!scene || !arrival) return false;
     this.sequence.stop();
+    this.soulMotes.clear();
     this.fullSections = this.config.tail.sections;
     this.state = createGameState(arrival);
     const saved = savedArrival(this.roomData, number, this.fullSections);
@@ -401,6 +408,7 @@ export class Simulation {
   /** 처음부터(R). 방을 처음 배치로 다시 만들고 상태와 체크포인트도 새 판으로 돌린다(PLAN 7.10). */
   reset(): void {
     this.sequence.stop();
+    this.soulMotes.clear();
     this.perilLevel = 0;
     this.fullSections = this.config.tail.sections;
     this.state = createGameState({ lights: this.fullSections, room: this.roomData.number });
@@ -426,12 +434,14 @@ export class Simulation {
   }
 
   /**
-   * 자르기 계기. 꼬리 불빛 하나를 끄고 회귀 연출을 시작한다(PLAN 6.2). 꼬리는 짧아지지 않는다. 디버그 키 Q와 버둥거림 게이지(묶음 나)가 부른다.
-   * 켜진 불빛이 없거나 이미 연출 중이면 아무 일도 일어나지 않고 false를 준다.
+   * 자르기 계기. 꼬리 불빛 하나를 끄고 꼬리 게이지를 비운 뒤 회귀 연출을 시작한다(PLAN 6.2). 꼬리는 짧아지지 않는다.
+   * 디버그 키 Q와 버둥거림 게이지(묶음 나)가 부른다. 켜진 불빛이 없거나 게이지가 덜 찼거나 이미 연출 중이면 아무 일도 일어나지 않고 false를 준다.
    */
   cutTail(): boolean {
     if (this.sequence.active || this.waking || !canCut(this.state)) return false;
     spendLight(this.state);
+    // 꼬리 게이지가 비었으니 날아가던 빛도 함께 사라진다
+    this.soulMotes.clear();
     this.dialogue = null;
     this.dialogueRest = [];
     this.sequence.start();
@@ -939,18 +949,47 @@ export class Simulation {
   // ---- 자르기와 회귀 ----
 
   /**
-   * 꼬리 게이지(PLAN 6.2). 이번 스텝에 공격이 경비 몬스터, 첫 전투 상대, 보스, 나무상자에 맞을 때마다 정해진 양(config의 tailGauge)만큼
-   * 채우고, 다 차면 꺼진 불빛 하나를 켠다. 불빛이 켜지면 'light-on'을 알린다. 2026-12-15 전에는 쓰러뜨리거나 이기거나 부술 때만 찼다.
-   * 나무상자는 한 번 맞으면 부서지므로 부서진 수가 맞힌 수다.
+   * 꼬리 게이지(PLAN 6.2, 2026-12-15 개발 담당 결정). 이번 스텝에 공격이 경비 몬스터, 첫 전투 상대, 보스, 나무상자에 맞을 때마다
+   * 맞은 자리에서 영혼 빛을 내고(releaseSoul), 날아가던 빛이 토리에 닿으면 그 값만큼 채운다. 가득 차면 'tail-full'을 알린다.
+   * 나무상자는 한 번 맞으면 부서지므로 부서진 상자가 맞힌 상자다.
    */
   private chargeGauge(): void {
-    const { tailGauge, tail } = this.config;
-    let amount = 0;
-    for (const guard of this.room.guards.takeHits()) amount += isBigGuard(guard) ? tailGauge.bigGuard : tailGauge.smallGuard;
-    for (const duel of this.room.duels) amount += duel.takeHits() * (duel.data.finale ? tailGauge.boss : tailGauge.firstFight);
-    amount += this.room.breakables.takeBroken() * tailGauge.crate;
-    // 다 차면 넘친 양은 버리고 빈 게이지에서 다시 시작한다(PLAN 6.2의 "게이지는 빈다")
-    if (fillGauge(this.state, amount, tail.sections)) this.events.push('light-on');
+    const { guards, duels, breakables } = this.room;
+    for (const data of guards.takeHits()) {
+      const guard = guards.list.find((each) => each.data === data);
+      const box = guard?.box;
+      const at = box ? { x: (box.left + box.right) / 2, y: box.top + (box.bottom - box.top) * 0.4 } : this.tori.position;
+      this.releaseSoul(at, isBigGuard(data) ? 'bigGuard' : 'smallGuard');
+    }
+    for (const duel of duels) {
+      const hits = duel.takeHits();
+      if (hits <= 0) continue;
+      const { x, y } = duel.opponent.body.translation();
+      for (let k = 0; k < hits; k += 1) this.releaseSoul({ x, y }, duel.data.finale ? 'boss' : 'firstFight');
+    }
+    for (const at of breakables.takeBroken()) this.releaseSoul(at, 'crate');
+    this.absorb(this.soulMotes.step(this.tori.position, FIXED_DT, this.config.soul));
+  }
+
+  /**
+   * at에서 source 갈래만큼(config의 tailGauge)의 영혼 빛을 낸다. 꼬리 게이지에 자리가 남았으면(날아가는 빛까지 세어) 토리에게
+   * 날아가고, 가득 찼거나 켜진 불빛이 없으면 그 자리에서 떠올라 사라진다. #1의 허수아비처럼 Simulation 밖에서 맞는 것도 이것을 부른다.
+   */
+  releaseSoul(at: Point, source: SoulSource): void {
+    const amount = this.config.tailGauge[source];
+    const room = gaugeOpen(this.state) && this.state.gauge + this.soulMotes.pending < 1 - 1e-6;
+    const side = this.tori.position.x >= at.x ? 1 : -1;
+    this.soulMotes.release(at, amount, room, side, this.config.soul);
+  }
+
+  /** 흡수한 빛만큼 게이지를 채운다. 이번에 가득 찼으면 알린다. */
+  private absorb(gained: number): void {
+    if (fillGauge(this.state, gained)) this.events.push('tail-full');
+  }
+
+  /** 떠 있거나 날아가는 영혼 빛(PLAN 6.2). 그리기 쪽이 읽는다. */
+  get souls(): readonly SoulMote[] {
+    return this.soulMotes.motes;
   }
 
   /** 디버그 키 Q를 cut.holdSeconds만큼 누르고 있으면 자른다. 한 번 자르면 키를 뗄 때까지 다시 자르지 않는다. */

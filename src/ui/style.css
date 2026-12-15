@@ -444,8 +444,8 @@ kbd {
   }
 }
 
-/* 왼쪽 위의 꼬리 그림(128×64px)과 체력 칸(칸마다 12×18px, 4px 간격). 꼬리 그림의 불빛이 남은 회귀 수이고, 다음 불빛이 아래부터
-   차오르는 것이 꼬리 게이지다(PLAN 6.2). 체력 칸은 길에서는 한 칸이 한 번 맞는 양이다(PLAN 6.3). 숫자는 띄우지 않는다. */
+/* 왼쪽 위의 꼬리 그림(128×64px)과 체력 막대. 꼬리 그림의 불빛이 남은 목숨이고, 꼬리 몸이 푸르게 차오르는 것이 꼬리 게이지다(PLAN 6.2).
+   숫자는 띄우지 않는다. */
 .tail-hud {
   position: fixed;
   top: 10px;
@@ -459,9 +459,37 @@ kbd {
 
 .tail-picture {
   display: block;
+  transition: filter 0.3s;
   /* 자를 때 끊긴 꼬리 끝이 그림 아래로 떨어지고, 그림이 왼쪽 위를 기준으로 커진다(10절 3단계) */
   overflow: visible;
   transform-origin: 0 0;
+}
+
+/* 꼬리 게이지가 가득 차 다음 회귀를 쓸 수 있을 때. 꼬리가 1.4초마다 푸르게 부풀듯 빛난다 */
+.tail-hud.ready .tail-picture {
+  animation: tail-ready 1.4s ease-in-out infinite;
+}
+
+@keyframes tail-ready {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 2px rgb(127 214 255 / 55%));
+  }
+  50% {
+    filter: drop-shadow(0 0 9px rgb(127 214 255 / 95%)) brightness(1.15);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tail-hud.ready .tail-picture {
+    animation: none;
+    filter: drop-shadow(0 0 6px rgb(127 214 255 / 85%));
+  }
+}
+
+/* 켜진 불빛이 없어 더 회귀할 수 없을 때. 꼬리 그림이 흐려진다 */
+.tail-hud.spent .tail-picture {
+  filter: saturate(0.4) brightness(0.75);
 }
 
 .health-bar {

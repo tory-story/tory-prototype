@@ -421,8 +421,10 @@ describe('길의 경비 몬스터(2026-12-15 다시 짬)', () => {
     });
 
     it(`${guard.id}: 쓰러뜨리면 벽이 사라져 지나간다. 꼬리 게이지는 맞힐 때마다 큰 몬스터의 양만큼 찬다`, () => {
-      const sim = inFront(guard, 2, guard === GUARD_2 ? SOLO_2 : AFTER_CUT, NO_HAZARDS);
+      const sim = inFront(guard, 2, { ...(guard === GUARD_2 ? SOLO_2 : AFTER_CUT), gauge: 0 }, NO_HAZARDS);
       const { hits } = fight(sim, guard);
+      // 영혼 빛이 토리에 닿을 때까지 기다린다
+      hold(sim, Math.round(1.5 / FIXED_DT), () => {});
       expect(sim.state.guardsDown).toContain(guard.id);
       expect(guardIn(sim, guard.id).blocking).toBe(false);
       expect(sim.state.gauge).toBeCloseTo(hits * DEFAULTS.tailGauge.bigGuard, 6);
@@ -435,8 +437,10 @@ describe('길의 경비 몬스터(2026-12-15 다시 짬)', () => {
 
   it('작은 몬스터에 맞히면 작은 몬스터의 양만큼 꼬리 게이지가 찬다', () => {
     const { sim, guard } = facing('scene-4-guard-1', 2);
+    sim.state.gauge = 0;
     const result = clearGroup(sim, [guard.data.id], { ground: GROUPS[0].ground });
     expect(result.seconds).toBeLessThan(15);
+    hold(sim, Math.round(1.5 / FIXED_DT), () => {});
     expect(sim.state.gauge).toBeCloseTo(result.hits * DEFAULTS.tailGauge.smallGuard, 6);
   });
 

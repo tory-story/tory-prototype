@@ -25,6 +25,7 @@ import { DuelView } from '../view/duelView';
 import { EventView } from '../view/eventView';
 import { HazardView } from '../view/hazardView';
 import { HintView } from '../view/hintView';
+import { SoulView } from '../view/soulView';
 import { GuardView } from '../view/guardView';
 import { BreakableView } from '../view/breakableView';
 import { InputReader } from '../view/inputReader';
@@ -82,6 +83,7 @@ export class RoomScene extends Phaser.Scene {
   private guardView?: GuardView;
   private breakableView?: BreakableView;
   private hintView?: HintView;
+  private soulView?: SoulView;
   /** 도움말에 대시 키를 넣었는지 */
   private shownDash = false;
   private overlay?: TailOverlay;
@@ -220,6 +222,7 @@ export class RoomScene extends Phaser.Scene {
     // 꼬리 끝 무기는 이번 장의 토리 그림에 붙이므로 토리 다음에 그린다
     this.guardView?.update(this.paused ? 0 : dt);
     this.hintView?.update(this.paused ? 0 : dt);
+    this.soulView?.update(this.paused ? 0 : dt);
     this.overlay?.update(this.usesRelativeCursor());
     const { torso, head } = this.sim.toriLook();
     this.updateSceneChange(this.paused ? 0 : dt, torso);
@@ -489,6 +492,7 @@ export class RoomScene extends Phaser.Scene {
     this.guardView?.destroy();
     this.breakableView?.destroy();
     this.hintView?.destroy();
+    this.soulView?.destroy();
     this.toriView?.destroy();
     this.overlay?.destroy();
     const { backdrop } = this.session.config.view;
@@ -503,6 +507,7 @@ export class RoomScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(this.roomView.silhouette ? '#000000' : 'rgba(0,0,0,0)');
     this.toriView = new ToriView(this, this.sim, this.session.config);
     this.hintView = new HintView(this, this.sim, () => this.reader.moveKeys);
+    this.soulView = new SoulView(this, this.sim, this.session.config);
     this.overlay = new TailOverlay(this, this.sim);
     this.follow.enterRoom(this.sim.roomData);
     this.viewAreas = viewAreas(this.sim.roomData);

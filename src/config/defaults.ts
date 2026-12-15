@@ -288,6 +288,19 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     firstFight: number;
     boss: number;
     crate: number;
+    scarecrow: number;
+  };
+  soul: {
+    perMote: number;
+    minMotes: number;
+    maxMotes: number;
+    burstSpeed: number;
+    lingerSeconds: number;
+    accel: number;
+    maxSpeed: number;
+    steer: number;
+    catchRadius: number;
+    fadeSeconds: number;
   };
   key: {
     pickupRange: number;
@@ -878,21 +891,36 @@ export const DEFAULTS: GameConfig = {
     foeWornBelow: 2 / 3,
     foeBrokenBelow: 1 / 3,
   },
-  // 꼬리 게이지(PLAN 6.2). 공격이 적이나 나무상자에 한 번 맞을 때마다 이만큼 찬다(게이지 전체가 1, 2026-12-15 개발 담당 결정).
-  // 다 차면 꺼진 꼬리 불빛 하나가 켜지고 빈다. 불빛이 다 켜져 있으면 차지 않는다. 확률로 주는 것은 없다. 모두 플레이테스트에서 맞출 자리값이다.
+  // 꼬리 게이지(PLAN 6.2, 2026-12-15 개발 담당 결정). 꼬리 전체가 하나의 그릇이고(게이지 전체가 1), 새 판에는 가득 차 있다.
+  // 자르면 비고, 다시 가득 차야 다음 불빛을 쓸 수 있다. 꺼진 불빛은 다시 켜지지 않는다.
+  // 공격이 맞을 때마다 맞은 자리에서 영혼 빛이 새어 나와 토리에게 날아가고, 닿을 때 아래 값만큼 찬다(sim/souls.ts).
   // 큰 경비 몬스터는 목도리 방패와 방어구를 두른 제자리 몬스터(sim/guards.ts의 isBigGuard)이고, 나머지(돌진, 뛰어들기, 침,
-  // 방어구 없는 제자리)가 작은 경비 몬스터다(2026-12-15). 아래의 타 수는 역할을 나누기 전에 잰 것이다. 나눈 뒤에는 작은 몬스터가 1~2타,
-  // 목도리 방패가 맨꼬리로 목도리 3타와 몸 3~4타라서 한 무리에서 차는 양이 예전과 비슷하다.
-  // 방어구에 튕긴 타, 보스가 매달린 줄을 친 타, 독으로 깎인 체력은 세지 않는다. 2026-12-15 전에는 쓰러뜨리면 작은 몬스터 0.25,
-  // 큰 몬스터 0.5, 첫 전투를 이기면 1, 상자 0.2가 찼고 보스전은 차지 않았다. 맨꼬리로 이기는 데 드는 타 수(2026-12-15 측정:
-  // 작은 몬스터 1, 큰 몬스터 1은 6과 2는 3, 첫 전투 6, 보스 10)로 나눠 한 싸움에서 차는 양이 예전과 비슷하게 잡았다.
-  // 무기로 치면 타 수가 줄어 덜 찬다(첫 전투 3~6타, 보스 4~10타).
+  // 방어구 없는 제자리)가 작은 경비 몬스터다. 허수아비는 #1에 세울 것이다(다른 세션이 Simulation.releaseSoul로 잇는다).
+  // 방어구에 튕긴 타, 보스가 매달린 줄을 친 타, 독으로 깎인 체력은 세지 않는다. 확률로 주는 것은 없다.
+  // 처음 값은 "회귀 뒤 #3에서 #7까지의 상자와 몬스터를 거의 다 치면 한 번 찬다"로 잡았다(tests/soulGauge.test.ts가 잰다).
+  // 첫 전투와 보스는 맨꼬리로 이기는 데 드는 타 수(첫 전투 6, 보스 10)를 다 치면 한 번 차게 잡았다. 모두 플레이테스트에서 맞출 자리값이다.
   tailGauge: {
-    smallGuard: 0.25,
-    bigGuard: 0.1,
+    smallGuard: 0.12,
+    bigGuard: 0.06,
     firstFight: 0.17,
     boss: 0.1,
-    crate: 0.2,
+    crate: 0.08,
+    scarecrow: 0.05,
+  },
+  // 영혼 빛(PLAN 6.2). 맞은 자리에서 새어 나와 잠깐 떠 있다가 토리의 몸통으로 빨려 들어간다. 캐릭터가 아니라 코드가 옮기는 빛이다.
+  // 할로우 나이트의 소울, 오리의 영혼 빛 구슬, 세키로의 회생을 본떴다. 게이지가 가득 찼거나 켜진 불빛이 없으면 날아가지 않고
+  // 그 자리에서 옅게 떠올라 사라진다. 모두 자리값이다.
+  soul: {
+    perMote: 0.04, // 빛 한 줄기가 채우는 양. 맞힌 양을 이것으로 나눈 수만큼 줄기가 나온다
+    minMotes: 2, // 한 번 맞힐 때 나오는 줄기 수의 하한
+    maxMotes: 5, // 상한
+    burstSpeed: 2.4, // m/s. 맞은 자리에서 튀어 나오는 빠르기
+    lingerSeconds: 0.16, // 튀어 나온 뒤 토리 쪽으로 꺾이기 전까지
+    accel: 34, // m/s². 토리 쪽으로 빨라지는 정도
+    maxSpeed: 15, // m/s
+    steer: 9, // 1/s. 클수록 곧장 토리 쪽으로 꺾인다
+    catchRadius: 0.32, // m. 몸통 중심에서 이 안에 들어오면 흡수된다
+    fadeSeconds: 0.8, // 날아가지 않는 빛이 떠올라 사라지는 시간
   },
   // 열쇠와 열쇠 문(PLAN 2.4, 10절 묶음 파). 열쇠와 문의 자리는 방 데이터(rooms.ts의 keys, keyDoors)에 있다. 모두 자리값이다.
   key: {
@@ -1581,6 +1609,17 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'tailGauge.firstFight': { label: '첫 전투 상대를 맞힐 때', min: 0, max: 1, step: 0.01 },
   'tailGauge.boss': { label: '보스를 맞힐 때', min: 0, max: 1, step: 0.01 },
   'tailGauge.crate': { label: '나무상자를 맞힐 때', min: 0, max: 1, step: 0.01 },
+  'tailGauge.scarecrow': { label: '허수아비를 맞힐 때', min: 0, max: 1, step: 0.01 },
+  'soul.perMote': { label: '빛 한 줄기가 채우는 양', min: 0.01, max: 0.5, step: 0.01 },
+  'soul.minMotes': { label: '한 번에 나오는 줄기 수 (최소)', min: 1, max: 10, step: 1 },
+  'soul.maxMotes': { label: '한 번에 나오는 줄기 수 (최대)', min: 1, max: 12, step: 1 },
+  'soul.burstSpeed': { label: '튀어 나오는 빠르기 (m/s)', min: 0, max: 8, step: 0.1 },
+  'soul.lingerSeconds': { label: '떠 있다가 꺾이기까지 (초)', min: 0, max: 1, step: 0.01 },
+  'soul.accel': { label: '토리 쪽으로 빨라지는 정도 (m/s²)', min: 1, max: 100, step: 1 },
+  'soul.maxSpeed': { label: '가장 빠른 빠르기 (m/s)', min: 1, max: 40, step: 0.5 },
+  'soul.steer': { label: '토리 쪽으로 꺾이는 정도', min: 0.5, max: 30, step: 0.5 },
+  'soul.catchRadius': { label: '흡수되는 거리 (m)', min: 0.05, max: 1, step: 0.01 },
+  'soul.fadeSeconds': { label: '안 쓰이는 빛이 사라지는 시간 (초)', min: 0.1, max: 3, step: 0.05 },
   'ground.friction': { label: '물건의 바닥 마찰', min: 0, max: 2, step: 0.01 },
   'ground.slipperyAccel': { label: '미끄러운 바닥 가속 배율', min: 0.02, max: 1, step: 0.02 },
   'ground.slipperyDecel': { label: '미끄러운 바닥 감속 배율', min: 0.02, max: 1, step: 0.02 },
@@ -1708,6 +1747,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   road: '길의 체력',
   crisis: '위기 표현 (붉은 화면)',
   tailGauge: '꼬리 게이지',
+  soul: '영혼 빛',
   key: '열쇠와 열쇠 문',
   lift: '리프트',
   guard: '경비 몬스터',

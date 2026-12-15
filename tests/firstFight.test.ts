@@ -148,12 +148,12 @@ function dashThrough(run: Duelist): void {
 
 describe('#8의 첫 전투', () => {
   it('상대를 맞혀 체력을 깎을 때마다 꼬리 게이지가 tailGauge.firstFight만큼 찬다(PLAN 6.2, 2026-12-15)', () => {
-    const run = fighting(new Duelist('B', AT_8, {}, ARRIVED));
+    const run = fighting(new Duelist('B', AT_8, {}, { ...ARRIVED, gauge: 0 }));
     run.foe.hurt(10, 0, run.center.x);
-    run.seconds(0.1);
+    run.seconds(1.5);
     expect(run.sim.state.gauge).toBeCloseTo(DEFAULTS.tailGauge.firstFight, 6);
     run.foe.hurt(10, 0, run.center.x);
-    run.seconds(0.1);
+    run.seconds(1.5);
     expect(run.sim.state.gauge).toBeCloseTo(2 * DEFAULTS.tailGauge.firstFight, 6);
   });
 

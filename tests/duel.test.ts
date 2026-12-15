@@ -235,6 +235,14 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
     expect(run.foe.gapTo(run.center.x, TORSO_HALF)).toBeGreaterThan(2);
   });
 
+  it('켜진 불빛이 남아도 꼬리 게이지가 덜 찼으면 자르지 못하고 탈락한다(PLAN 6.2, 2026-12-15)', () => {
+    const run = knockedDown('B', { rewinds: 1, lights: DEFAULTS.tail.sections - 1, gauge: 0.4 });
+    run.seconds(COUNT_SECONDS + 0.5, (time) => mashE(run)(time));
+    expect(run.sim.eliminated).toBe(true);
+    expect(run.sim.state).toMatchObject({ rewinds: 1, lights: DEFAULTS.tail.sections - 1 });
+    expect(run.events).not.toContain('cut');
+  });
+
   it('켜진 꼬리 불빛이 없으면 버둥거려도 게이지가 차지 않아 자르지 못하고 탈락한다', () => {
     const run = knockedDown('B', { lights: 0 });
     let fullest = 0;
