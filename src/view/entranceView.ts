@@ -154,9 +154,12 @@ export class EntranceView {
     this.drawWall(frame);
     // 어두운 둘레는 빛보다 먼저 깔아, 등과 문의 빛을 흐리지 않는다
     this.put('vignette', 'vignette', { x: width / 2, y: height / 2, w: width, h: height, alpha: 0.85 });
-    // 창밖의 빛이 창을 차례로 훑고 지나가며 창과 바닥을 밝힌다
+    // 창밖으로 거대한 것이 지나간다. 창이 차례로 어두워졌다가, 가렸던 빛이 쏟아져 들어와 바닥까지 밝힌다
     windows.x.forEach((x, i) => {
-      const sweep = Math.exp(-(((passage - windows.at[i]) / windows.width) ** 2));
+      const pulse = (at: number): number => Math.exp(-(((passage - at) / windows.width) ** 2));
+      const sweep = pulse(windows.at[i] + windows.lag);
+      // 빛 그림은 가운데만 짙으므로, 창보다 훨씬 크게 놓아 창과 그 아래 바닥이 고르게 어두워지게 한다
+      this.place(`hidden${i}`, 'glow', frame, { x: x - 10, y: windows.y + 40, w: 760, h: 1080, tint: 0x06100f, alpha: 0.82 * pulse(windows.at[i]) });
       const breath = 0.1 + 0.03 * Math.sin(this.time * 1.9 + i * 2.1);
       this.place(`haze${i}`, 'glow', frame, { x, y: windows.y, w: 430, h: 470, tint: 0x8fe8cf, alpha: breath + 0.55 * sweep, add: true });
       this.place(`patch${i}`, 'glow', frame, { x: this.onFloor(frame, x - 40, 646), y: 646, w: 400, h: 74, tint: PASSAGE.light, alpha: 0.42 * sweep, add: true });
