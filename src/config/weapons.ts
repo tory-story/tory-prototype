@@ -123,6 +123,12 @@ export interface ThrowParams {
   starDamage: number;
   /** m. 판정 네모의 반폭. 그림의 긴 변(0.3m)의 절반이다 */
   starRadius: number;
+  /**
+   * m. 경비 몬스터와 결투 상대, 보스를 맞힐 때만 판정 네모의 아랫변을 이만큼 더 내린다. 표창은 꼬리의 휘두르는 자세에 따라 바닥에서
+   * 0.55~0.70m 높이로 날아가는데, 2026-12-15에 길의 몬스터를 키 0.5m(돌진)와 0.6m(뛰어들기)로 낮추자 두 번에 한 번은 돌진 몬스터의
+   * 머리 위로 지나갔다(known-issues 141번). 덩굴과 밧줄 발은 내리지 않는다. 자리값이다.
+   */
+  starReachDown: number;
   /** 1초에 도는 바퀴 수. 그림만 돈다 */
   starSpin: number;
   /** 켜면 표창이 날아가는 동안 꼬리 끝에 표창을 그리지 않는다 */
@@ -277,6 +283,7 @@ export const WEAPON_DEFAULTS: WeaponGroups = {
     starCooldown: 0.4,
     starDamage: 1,
     starRadius: 0.15,
+    starReachDown: 0.3,
     starSpin: 3,
     starHidesTip: true,
   },
@@ -354,6 +361,7 @@ export const WEAPON_META: Record<string, ParamMeta> = {
   'weaponCutter.starCooldown': { label: '표창 다시 날리는 간격 (초)', min: 0, max: 3, step: 0.05 },
   'weaponCutter.starDamage': { label: '표창 피해 (꼬리 한 타에 곱함)', min: 0, max: 3, step: 0.05 },
   'weaponCutter.starRadius': { label: '표창 맞는 크기 반폭 (m)', min: 0.03, max: 0.5, step: 0.01 },
+  'weaponCutter.starReachDown': { label: '표창이 몬스터를 맞히는 아래쪽 여유 (m)', min: 0, max: 0.8, step: 0.05 },
   'weaponCutter.starSpin': { label: '표창 도는 빠르기 (바퀴/초)', min: 0, max: 10, step: 0.5 },
   'weaponCutter.starHidesTip': { label: '날아가는 동안 꼬리 끝 표창 숨기기' },
 };

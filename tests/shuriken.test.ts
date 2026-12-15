@@ -232,3 +232,37 @@ describe('표창이 맞히는 것', () => {
     expect(armored.moved).toBeLessThan(0.3);
   });
 });
+
+/**
+ * 키가 낮은 길의 몬스터(돌진 0.5m, 뛰어들기 0.6m)도 연달아 던진 표창이 모두 맞힌다(known-issues 141번).
+ * 표창은 휘두르는 자세에 따라 바닥에서 0.55~0.70m로 날아가, 2026-12-15에 몬스터를 낮추자 두 번에 한 번은 돌진 몬스터의 머리 위로 지나갔다.
+ */
+describe('키가 낮은 몬스터와 표창', () => {
+  for (const [kind, height] of [['charger', 0.5], ['leaper', 0.6]] as const) {
+    it(`${kind === 'charger' ? '돌진' : '뛰어들기'} 몬스터(키 ${height}m)를 2.5m 앞에서 J를 연타해 던진 표창이 모두 맞힌다`, () => {
+      const guard: GuardData = { id: 'low', kind, x: 14, y: 0, width: 0.8, height, health: 100, facing: -1, armor: false };
+      const data: RoomData = { ...room([ground(0, 40)]), guards: [guard], spawn: { x: 14 - 2.5 - 0.4, y: -0.5 } };
+      const config: GameConfig = cloneConfig(DEFAULTS);
+      // 알아보지 못하게 해서 제자리에 선 몬스터를 잰다
+      config.guard.noticeRange = 0.1;
+      config.foeCharge.sight = 0.1;
+      config.foeLeap.sight = 0.1;
+      const sim = new Simulation(config, data, 'B', { rewinds: 1, lights: DEFAULTS.tail.sections - 1, weapon: 'cutter', weaponsHeld: ['cutter'] });
+      const input = createInputState();
+      const events: SimEvent[] = [];
+      let thrown = 0;
+      for (let i = 0; i < Math.round(5 / FIXED_DT); i += 1) {
+        input.pressed = createInputState().pressed;
+        input.moveX = i < 2 ? 1 : 0;
+        if (i > 20 && i % 30 === 0) input.pressed.attack = true;
+        const before = sim.shurikens.stars.length;
+        sim.step(input);
+        if (sim.shurikens.stars.length > before) thrown += 1;
+        events.push(...sim.drainEvents());
+      }
+      const hits = events.filter((event) => event === 'guard-hit').length;
+      expect(thrown).toBeGreaterThanOrEqual(4);
+      expect(hits).toBe(thrown);
+    });
+  }
+});

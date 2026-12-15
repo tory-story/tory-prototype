@@ -711,8 +711,10 @@ export class Simulation {
       for (const fight of this.room.duels) fight.cutVines(cutting);
       this.room.hazards.cutVines(cutting);
       const at = { x: star.x, y: star.y };
+      // 몬스터와 상대는 아래로 더 너그럽게 맞힌다(weaponCutter.starReachDown, 키 0.5m인 돌진 몬스터 위로 지나가지 않게)
+      const low: Box = { ...sweep, bottom: sweep.bottom + weaponCutter.starReachDown };
       for (const foe of foes) {
-        if (foe.defeated || !boxOverlaps(foe.collider, sweep)) continue;
+        if (foe.defeated || !boxOverlaps(foe.collider, low)) continue;
         const push = Math.min(duel.maxPush, duel.strikePush * weaponCutter.starSpeed);
         this.strikes.shoot(tori, foe, duel.maxDamage * weaponCutter.starDamage * power, push, star.x - star.direction, at, this.stepCount, config);
         return 'stop';
@@ -724,7 +726,7 @@ export class Simulation {
       // 표창으로만 끊는 밧줄 발(2026-12-15)
       if (this.room.breakables.shoot(sweep, this.state, mark)) return 'stop';
       const starPower = power * weaponCutter.starDamage;
-      if (this.room.guards.shoot(sweep, starPower, this.state, config, guardHit, tori.weapon)) return 'stop';
+      if (this.room.guards.shoot(low, starPower, this.state, config, guardHit, tori.weapon)) return 'stop';
       return cut ? 'pass' : null;
     };
   }
