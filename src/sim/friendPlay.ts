@@ -19,7 +19,7 @@ import type { Talker } from './talker';
  * 1. start: 처음 자리에서 토리를 보고 서 있다. 토리가 움직이거나 말을 걸면 달려 나간다. 말은 이때만 걸 수 있다.
  * 2. lead → call: 돌담을 뛰어넘고 돌아서서 손짓으로 부른다. 토리가 돌담을 넘으면 반긴다.
  * 3. demoCrate → crate: 바로 앞의 상자를 꼬리로 깨 보이고, 남은 상자 너머에 서서 본다. 토리가 그 상자를 깨면 반긴다.
- * 4. toScarecrow → demoScarecrow → scarecrow: 허수아비를 1타와 2타로 쳐 보이고 물러나 본다. 토리가 2타까지 이어 치면 반긴다.
+ * 4. toScarecrow → demoScarecrow → scarecrow: 허수아비를 두 번 쳐 보이고 물러나 본다. 토리가 friendPlay.scarecrowHits만큼 치면 반긴다.
  * 5. foes: 허수아비 곁에서 토리가 몬스터 둘과 싸우는 것을 본다. 둘 다 쓰러뜨리면 반긴다.
  * 6. leave → gone: #2 쪽으로 달려 나가 옅어지며 사라진다. 떠난 것은 상태의 memory에 적어 회귀하거나 돌아와도 다시 나오지 않는다.
  *
@@ -165,8 +165,7 @@ export class FriendPlay {
       case 'scarecrow': {
         if (!scarecrow || Math.abs(scarecrow.data.x - x) > hint.range) return [];
         const top = { x: scarecrow.data.x, y: scarecrow.data.y - scarecrow.data.height - 0.05 };
-        // 1타와 2타. 앞 키를 누르고 0.3초 뒤에 같은 키를 누르는 모습이다. 1타의 이어 치기 구간(config/moves.ts의 chain) 안이다
-        return [{ keys: ['attack', 'attack'], gap: COMBO_GAP, at: { kind: 'above', ...top } }];
+        return [{ keys: ['attack'], at: { kind: 'above', ...top } }];
       }
       default:
         return [];
@@ -287,7 +286,7 @@ export class FriendPlay {
   }
 
   private scarecrowDone(scarecrow: Scarecrow): boolean {
-    return scarecrow.comboLanded || scarecrow.hits >= this.config.friendPlay.comboHits;
+    return scarecrow.hits >= this.config.friendPlay.scarecrowHits;
   }
 
   /** 토리가 돌담을 넘어 그 너머 땅에 섰는지 */
@@ -448,5 +447,3 @@ const PASSED = 1;
 const BACK_HOP = 0.35;
 /** 땅을 찾는 레이를 발밑보다 이만큼(m) 위에서 쏜다 */
 const GROUND_PROBE = 0.6;
-/** 허수아비의 1타와 2타 키 그림에서 두 키 사이(초) */
-const COMBO_GAP = 0.3;

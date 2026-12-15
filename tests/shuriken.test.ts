@@ -39,7 +39,7 @@ function throwStars(run: Duelist, times = 1, seconds = 2): { star: Star; tipY: n
   const seen = new Map<Star, number>();
   run.seconds(seconds, (time) => {
     for (const star of run.sim.shurikens.stars) if (!seen.has(star)) seen.set(star, (run.sim.tori.tail.cutPoint ?? run.sim.tori.tail.tip).y);
-    for (let i = 0; i < times; i += 1) if (Math.abs(time - i * 0.6) < FIXED_DT / 2) run.input.pressed.attack = true;
+    for (let i = 0; i < times; i += 1) if (Math.abs(time - i * 1) < FIXED_DT / 2) run.input.pressed.attack = true;
   });
   return [...seen].map(([star, tipY]) => ({ star, tipY }));
 }
@@ -54,7 +54,7 @@ function trackY(run: Duelist, seconds: number): number[] {
 }
 
 describe('표창 날리기', () => {
-  it('1타와 이어 친 2타가 표창을 한 번씩 가장 바깥 가시 높이에서 날리고, 곧게 6m를 가서 사라진다', () => {
+  it('1타를 두 번 치면 표창을 한 번씩 가장 바깥 가시 높이에서 날리고, 곧게 6m를 가서 사라진다', () => {
     const run = onFlat('cutter');
     const thrown = throwStars(run, 2, 2.5);
     expect(thrown).toHaveLength(2);
@@ -96,7 +96,7 @@ describe('표창 날리기', () => {
   });
 
   it('다시 날리는 간격 안에 시작한 공격은 날리지 않는다', () => {
-    expect(throwStars(onFlat('cutter', { 'weaponCutter.starCooldown': 1 }), 2, 2.5)).toHaveLength(1);
+    expect(throwStars(onFlat('cutter', { 'weaponCutter.starCooldown': 1.5 }), 2, 2.5)).toHaveLength(1);
   });
 
   it('날리는 때를 늦추면 그만큼 늦게 나온다', () => {

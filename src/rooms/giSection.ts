@@ -816,7 +816,7 @@ const CRATES: readonly CrateData[] = [
 ];
 
 /**
- * #1의 허수아비(2026-12-15). 토리의 상자(-6640)에서 2.6m 오른쪽이다. 친구 인물이 왼쪽에서 1타와 2타로 쳐 보이고 물러난다.
+ * #1의 허수아비(2026-12-15). 토리의 상자(-6640)에서 2.6m 오른쪽이다. 친구 인물이 왼쪽에서 두 번 쳐 보이고 물러난다.
  * 키 1.1m(165px)와 폭 0.5m는 연출 팀원에게 부탁한 그림의 크기다. 자리값이다.
  */
 const SCARECROWS: readonly ScarecrowData[] = [{ id: 'scene-1-scarecrow', ...onGround(-6250, VILLAGE_FLOOR), height: 1.1, width: 0.5 }];

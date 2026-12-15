@@ -332,20 +332,9 @@ describe('B 방식 공격은 몸 전체로 한다', () => {
     expect(span(looks.map((look) => look.arch)) / DEG).toBeGreaterThan(10);
   });
 
-  it('1타 중에 다시 누르면 2타로 이어져 엉덩이를 들고(몸이 8도 넘게 기움) 꼬리를 치켜들었다가 내려찍는다', () => {
-    const { looks, moves } = attack([0, 18], 90);
-    const chop = moves.map((move, i) => (move === 'rearChop' ? i : -1)).filter((i) => i >= 0);
-    expect(chop.length).toBeGreaterThan(20);
-    const during = chop.map((i) => looks[i]);
-    expect(span(during.map((look) => look.torso.angle)) / DEG).toBeGreaterThan(8);
-    const tipY = during.map((look) => look.tail[look.tail.length - 1].y);
-    const highest = tipY.indexOf(Math.min(...tipY));
-    expect(Math.max(...tipY.slice(highest)) - tipY[highest]).toBeGreaterThan(0.3);
-  });
-
-  it('2타 구간 밖에서 누르면 2타로 잇지 않는다', () => {
-    const { moves } = attack([0, 2], 60);
-    expect(moves.includes('rearChop')).toBe(false);
+  it('1타 중에 다시 눌러도 다른 동작으로 잇지 않고 1타만 끝까지 친다(2타는 2026-12-15에 뺐다)', () => {
+    const { moves } = attack([0, 18], 90);
+    expect(new Set(moves.filter((move) => move !== null))).toEqual(new Set(['spinLash']));
   });
 });
 

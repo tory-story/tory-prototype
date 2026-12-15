@@ -65,7 +65,7 @@ export function playSeconds(move: Move, config: GameConfig): number {
 
 /**
  * 공격 동작(src/config/moves.ts)을 재생한다(PLAN 7.3). Phaser도 Rapier도 쓰지 않는다.
- * 값마다 키 사이를 최소 저크 곡선(처음과 끝이 느린 곡선)으로 잇고, 받는 쪽(pose.ts, tail.ts)이 2차 추종으로 한 번 더 고른다. 콤보 구간에 공격 키를 다시 누르면 지금 동작의 잇는 자리에서 다음 동작으로 넘어간다.
+ * 값마다 키 사이를 최소 저크 곡선(처음과 끝이 느린 곡선)으로 잇고, 받는 쪽(pose.ts, tail.ts)이 2차 추종으로 한 번 더 고른다.
  */
 export class MovePlayer {
   readonly side: 1 | -1;
@@ -75,8 +75,6 @@ export class MovePlayer {
   private startTurn: number;
   /** 다 돌아서는 데 쓰는 시간(초). 그동안 time은 음수다. */
   private lead: number;
-  /** 콤보 구간에 공격 키를 다시 눌렀는지 */
-  private queued = false;
   /** 동작의 hold에서 멈추는 시간(초). 스텝마다 설정(auto.lashHoldSeconds)에서 읽는다. */
   private holdSeconds = 0;
   private fired = new Set<number>();
@@ -97,21 +95,13 @@ export class MovePlayer {
   }
 
   /**
-   * 꼬리가 방어구에 튕겼다. 남은 내밀기(push)와 예약한 다음 동작을 지워, 튕겨 밀려난 몸이 다시 앞으로 나가지 않게 한다.
+   * 꼬리가 방어구에 튕겼다. 남은 내밀기(push)를 지워, 튕겨 밀려난 몸이 다시 앞으로 나가지 않게 한다.
    * 꼬리 자세는 끝까지 이어 그린다. 내밀기가 남아 있으면 튕겨 밀려난 속도를 덮어써 토리가 0.06m밖에 밀리지 않았다(2026-12-07).
    */
   recoil(): void {
-    this.queued = false;
     this.move.keys.forEach((key, i) => {
       if (key.push) this.fired.add(i);
     });
-  }
-
-  /** 공격 키를 다시 눌렀다. 콤보 구간이면 다음 동작을 예약한다. */
-  press(): void {
-    const { chain } = this.move;
-    const time = this.keyTime();
-    if (chain && time >= chain.from && time <= chain.to) this.queued = true;
   }
 
   /** 스텝 하나를 진행한다. rate는 단 무기의 빠르기 배율이다(config/weapons.ts). 동작이 끝났으면 null이다. */
@@ -119,19 +109,6 @@ export class MovePlayer {
     const speed = Math.max(config.auto.attackSpeed * rate * lashRateOf(this.move, config), 0.05);
     this.time += dt * speed;
     this.holdSeconds = holdOf(this.move, config);
-    const { chain } = this.move;
-    if (this.queued && chain && this.keyTime() >= chain.at) {
-      // 앞 동작의 잇는 자리에서 다음 동작의 첫 키로 넘어간다. 다음 동작의 첫 키가 그 자세와 같게 적혀 있다.
-      const over = this.keyTime() - chain.at;
-      this.startTurn = this.turnAt(chain.at);
-      this.lead = 0;
-      this.name = chain.next;
-      this.move = MOVES[chain.next];
-      this.time = over;
-      this.queued = false;
-      this.fired = new Set();
-      this.holdSeconds = holdOf(this.move, config);
-    }
     const time = this.keyTime();
     const keys = this.move.keys;
     const last = keys[keys.length - 1];

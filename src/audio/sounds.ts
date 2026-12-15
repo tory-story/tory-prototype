@@ -36,7 +36,7 @@ export interface SoundDef {
 
 const SOUND_DEFS = {
   // ---- 토리의 움직임 ----
-  /** 꼬리 공격(맨꼬리 1타와 2타, 빠른 무기) */
+  /** 꼬리 공격(맨꼬리 1타, 빠른 무기) */
   swing: {
     group: 'move',
     volume: 0.55,

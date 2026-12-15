@@ -19,8 +19,6 @@ export class Scarecrow {
   flash = 0;
   /** 토리의 꼬리에 맞은 수 */
   hits = 0;
-  /** 토리의 2타(뒤로 내려치기)에 맞았는지 */
-  comboLanded = false;
   /** 이번 휘두르기에서 아직 치지 않았는지. 꼬리를 쉬면 다시 열린다(sim/breakables.ts의 SwingGate와 같은 규칙). */
   private open = true;
   private wait = 0;
@@ -64,16 +62,15 @@ export class Scarecrow {
   }
 
   /**
-   * 토리의 꼬리. touching은 꼬리가 맞는 네모에 닿았는지, swinging은 칠 수 있는 구간인지, combo는 지금 휘두르는 것이 2타인지다.
+   * 토리의 꼬리. touching은 꼬리가 맞는 네모에 닿았는지, swinging은 칠 수 있는 구간인지다.
    * 한 번 휘두를 때 한 번 맞는다. 맞았으면 true다.
    */
-  strike(touching: boolean, swinging: boolean, combo: boolean, from: Point, config: GameConfig): boolean {
+  strike(touching: boolean, swinging: boolean, from: Point, config: GameConfig): boolean {
     if (!swinging) this.open = true;
     if (!swinging || !this.open || this.wait > 0 || !touching) return false;
     this.open = false;
     this.wait = config.duel.strikeCooldownSeconds;
     this.hits += 1;
-    if (combo) this.comboLanded = true;
     this.jolt(this.data.x - from.x, config);
     return true;
   }

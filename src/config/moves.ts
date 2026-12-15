@@ -1,6 +1,7 @@
 /**
  * B 방식의 공격 동작(PLAN 7.3). 동작 하나는 시간마다 몸과 꼬리의 자세를 적은 키의 목록이고, src/tori/moves.ts가 이 목록을 재생한다.
- * 2026-11-30 밤에 사용자가 "몸 돌려 후려치기"와 그 2타 "엉덩이 들어 내려찍기"를 골랐다. 무기는 꼬리 끝에 달고,
+ * 2026-11-30 밤에 사용자가 "몸 돌려 후려치기"와 그 2타 "엉덩이 들어 내려찍기"를 골랐다.
+ * 2타는 2026-12-15에 개발 담당이 없앴고, 빠른 무기의 이어 치기도 함께 뺐다. 공격 중에 다시 누른 키는 버린다. 무기는 꼬리 끝에 달고,
  * 무기마다 움직임이 달라야 하므로(사용자) 무기가 생기면 무기마다 이 목록을 따로 둔다. 숫자는 모두 자리값이다.
  * 숨은 무기(독니)만 입에 끼워 물어서 친다(2026-12-10 사용자 결정). 그 동작(fang)은 꼬리가 아니라 입 앞의 판정이 친다(Move.mouth).
  *
@@ -27,11 +28,9 @@ export interface Move {
   keys: readonly MoveKey[];
   /** 꼬리로 칠 수 있는 구간(초). 이 밖에서는 꼬리가 빨리 움직여도 치지 않는다. */
   strike: readonly [number, number];
-  /** from~to 사이에 공격 키를 누르면, at에 이르렀을 때 next로 넘어간다(콤보) */
-  chain?: { from: number; to: number; at: number; next: MoveName };
   /**
    * 이 시간(초)의 자세에서 설정의 auto.lashHoldSeconds만큼 멈췄다가 이어 간다. 1타만 쓴다.
-   * keys, strike, chain의 시간은 멈추는 시간을 뺀 것이라, 이 시간 뒤의 것은 모두 멈춘 만큼 늦게 온다(src/tori/moves.ts의 MovePlayer).
+   * keys와 strike의 시간은 멈추는 시간을 뺀 것이라, 이 시간 뒤의 것은 모두 멈춘 만큼 늦게 온다(src/tori/moves.ts의 MovePlayer).
    */
   hold?: number;
   /**
@@ -40,7 +39,7 @@ export interface Move {
   mouth?: boolean;
 }
 
-export type MoveName = 'spinLash' | 'rearChop' | 'heavyChop' | 'quickFlick' | 'quickFlick2' | 'fang';
+export type MoveName = 'spinLash' | 'heavyChop' | 'quickFlick' | 'fang';
 
 /**
  * 무기마다 공격 키를 눌렀을 때 시작하는 동작(PLAN 2.4, 7.9). 키는 무기의 종류(config/weapons.ts의 WeaponId)이고 bare는 맨꼬리다.
@@ -94,27 +93,12 @@ export const MOVES: Record<MoveName, Move> = {
     ],
     hold: 0.12,
     strike: [0.3, 0.58],
-    chain: { from: 0.1, to: 0.68, at: 0.54, next: 'rearChop' },
-  },
-  // 2타. 1타로 등을 돌린 채 엉덩이를 들어 등을 휘고, 꼬리를 치켜들었다가 칠 쪽 바닥으로 내려찍은 뒤 되돌아선다.
-  rearChop: {
-    keys: [
-      { at: 0, face: -1, dy: 0.025, pitch: 0, arch: 4, head: 5, root: -2, curl: 0 },
-      { at: 0.1, dy: 0.042, pitch: 5, arch: -5, head: 6, root: 20, curl: -2 },
-      { at: 0.26, dy: 0, pitch: -12, arch: 15, head: -8, root: 60, curl: -6 },
-      { at: 0.36, dy: 0.025, pitch: -6, head: -4, root: -12, curl: 0.5, push: 1.2 },
-      { at: 0.4, arch: 6 },
-      { at: 0.46, face: -1, root: -10 },
-      { at: 0.7, face: 1, dy: 0.008, pitch: 0, arch: 0, head: 0, root: -18, curl: 2 },
-      { at: 0.78, dy: 0 },
-    ],
-    strike: [0.28, 0.48],
   },
   // 근접 강타 무기(2026-12-07, PLAN 10절 "싸움의 압박과 손맛" 2단계). 왕도마뱀이 한 번 크게 후려치듯, 느리게 한 번 내려친다. 콤보는 없다.
-  // 1타처럼 웅크리며 반 바퀴 돌고, 2타처럼 엉덩이를 들어 꼬리를 치켜드는데, 2타보다 높이 들어 잠깐 멈췄다가(0.34~0.4초) 칠 쪽 바닥으로
+  // 1타처럼 웅크리며 반 바퀴 돌고, 엉덩이를 들어 꼬리를 높이 치켜들어 잠깐 멈췄다가(0.34~0.4초) 칠 쪽 바닥으로
   // 내려찍고 꼬리를 바닥에 붙인 채 버틴 뒤 되돌아선다. 빠르기 배율(0.9)을 곱하면 누르고 약 0.55초 뒤에 내려찍고, 1.1초 뒤에 끝난다.
   // 내려찍는 동안(0.66초까지)은 등을 돌린 채로 둔다. 키 사이를 돌게 두었더니 내려찍는 중에 되돌아서며 꼬리 끝이 초속 6.8m밖에 나지 않았다.
-  // 엉덩이를 드는 자세는 2타처럼 0.16초에 걸쳐 바꾼다. 0.08초에 바꾸면 몸이 한 프레임에 4도 넘게 기울었다(tests/motion.test.ts).
+  // 엉덩이를 드는 자세는 0.16초에 걸쳐 바꾼다. 0.08초에 바꾸면 몸이 한 프레임에 4도 넘게 기울었다(tests/motion.test.ts).
   heavyChop: {
     keys: [
       { at: 0, ...REST_KEY },
@@ -131,8 +115,9 @@ export const MOVES: Record<MoveName, Move> = {
     ],
     strike: [0.4, 0.62],
   },
-  // 빠른 무기의 첫 타(2026-12-07, 2단계). 왕도마뱀이 꼬리를 좌우로 빠르게 휘둘러 여러 번 치듯, 반 바퀴 돌며 꼬리를 짧게 내리쳤다가 곧바로 든다.
-  // 1타보다 덜 웅크리고 덜 휜다. 다시 누르면 등을 돌린 채 짧게 다시 친다(quickFlick2). 이을 자리(0.4초)까지는 등을 돌린 채 꼬리를 40도로 치켜든다.
+  // 빠른 무기(2026-12-07, 2단계). 반 바퀴 돌며 꼬리를 짧게 내리쳤다가 곧바로 든다.
+  // 1타보다 덜 웅크리고 덜 휜다. 0.4초까지 등을 돌린 채 꼬리를 40도로 치켜든다. 다시 눌러 이어 치던 동작(quickFlick2)은 2타와 함께 2026-12-15에 뺐다.
+  // 그 뒤로 연타하면 끝나자마자 새로 시작해 꼬리 끝이 튀어서, 되돌아서는 키를 0.64초에서 0.7초로 늦췄다(tests/motion.test.ts).
   quickFlick: {
     keys: [
       { at: 0, ...REST_KEY },
@@ -140,27 +125,10 @@ export const MOVES: Record<MoveName, Move> = {
       { at: 0.07, root: 24, curl: -1 },
       { at: 0.24, face: -1, dy: 0.018, pitch: 0, arch: 5, head: 3, root: -5, curl: 0, push: 0.6 },
       { at: 0.4, face: -1, root: 40, curl: -2 },
-      { at: 0.64, face: 1, dy: 0.005, arch: 0, head: 0, root: -18, curl: 2 },
-      { at: 0.7, dy: 0 },
+      { at: 0.7, face: 1, dy: 0.005, arch: 0, head: 0, root: -18, curl: 2 },
+      { at: 0.76, dy: 0 },
     ],
     strike: [0.1, 0.3],
-    chain: { from: 0.06, to: 0.46, at: 0.4, next: 'quickFlick2' },
-  },
-  // 빠른 무기의 이어 치기. 등을 돌린 채 든 꼬리를 짧게 내리쳤다가 다시 든다. 다시 누르면 같은 동작으로 이어진다.
-  // 처음에는 꼬리를 16도에서 -6도로 내리치고 치는 동안 되돌아섰더니, 꼬리 끝이 초속 3.2~5.4m라 맞는 빠르기(hit.minSpeed 4)를 넘지 못했다.
-  // 40도에서 -8도로 내리치고 0.4초까지 등을 돌린 채로 두어 초속 13m쯤 낸다(2026-12-07).
-  // 한 번에 0.4초라 빠르기 배율(1.3)을 곱하면 약 0.31초마다 친다. 같은 상대를 다시 때리는 간격(duel.strikeCooldownSeconds 0.3초)보다 길어야 타마다 맞는다.
-  quickFlick2: {
-    keys: [
-      { at: 0, face: -1, dy: 0.018, pitch: 0, arch: 5, head: 3, root: 40, curl: -2 },
-      { at: 0.12, root: -8, curl: 0.3, push: 0.4 },
-      { at: 0.22, root: -6 },
-      { at: 0.4, face: -1, root: 40, curl: -2 },
-      { at: 0.64, face: 1, dy: 0.005, arch: 0, head: 0, root: -18, curl: 2 },
-      { at: 0.7, dy: 0 },
-    ],
-    strike: [0.04, 0.22],
-    chain: { from: 0, to: 0.46, at: 0.4, next: 'quickFlick2' },
   },
   // 숨은 무기의 독니 공격(2026-12-10). 디자인 담당의 그림 여덟 장(1초에 10장, view/toriFrames.ts의 FANG_ORDER)을 따라 몸을 낮췄다가
   // 세우며 입을 크게 벌리고, 벌린 채 0.1초 멈춘 뒤 입을 다물고(8번 장, 12-14에 받음) 0.3초 머문 뒤 돌아온다. 무는 판정은 입을 다무는 8번 장(0.5~0.6초) 동안 몸 앞의 사각형이다(설정의 fang, 2026-12-14 사용자 결정).

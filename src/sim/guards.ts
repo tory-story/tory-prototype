@@ -127,7 +127,7 @@ export class Guard {
   private readonly world: RAPIER.World;
   private body: RAPIER.RigidBody | null = null;
   private collider: RAPIER.Collider | null = null;
-  /** 이번 휘두르기에서 아직 치지 않았는지. 꼬리를 쉬면(칠 수 있는 구간이 끝나면) 다시 열린다. 1타와 2타는 따로 센다. */
+  /** 이번 휘두르기에서 아직 치지 않았는지. 꼬리를 쉬면(칠 수 있는 구간이 끝나면) 다시 열린다. */
   private open = true;
   /** 다시 칠 수 있을 때까지(초). A 방식처럼 칠 수 있는 구간이 길 때 한 번 휘두르기를 여러 번으로 세지 않게 한다. */
   private wait = 0;

@@ -176,11 +176,11 @@ describe('#1 친구와 놀기', () => {
     expect(run.sim.scarecrows[0].hits).toBe(0);
     run.wait(1);
     expect(run.friend.position.x).toBeCloseTo(PLAY.scarecrowWatchX, 1);
-    // 토리가 허수아비 앞에서 1타 뒤 0.3초에 다시 눌러 2타까지 잇는다
+    // 토리가 허수아비 앞에서 두 번 친다
     run.walkTo(SCARECROW.x - 0.75);
-    run.attack(0.3);
     run.attack(1.2);
-    expect(run.sim.scarecrows[0].comboLanded).toBe(true);
+    run.attack(1.2);
+    expect(run.sim.scarecrows[0].hits).toBe(friendPlay.scarecrowHits);
     expect(run.until(friendPlay.cheerSeconds + 0.5, () => run.friend.stage === 'foes')).toBe(true);
     // 허수아비를 치는 동안 몬스터는 토리를 알아보지 못해 구역 왼쪽 끝을 넘지 않았다
     for (const guard of run.sim.guards.list) expect(guard.phase).toBe('idle');
@@ -192,7 +192,7 @@ describe('#1 친구와 놀기', () => {
     run.walkTo(PLAY.wall.left - 1);
     run.leap();
     run.walkTo(SCARECROW.x - 0.75);
-    run.attack(0.3);
+    run.attack(1.2);
     run.attack(1.2);
     run.until(6, () => run.friend.stage === 'foes');
     expect(run.friend.stage).toBe('foes');

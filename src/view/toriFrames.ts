@@ -71,19 +71,17 @@ export function queueToriFrames(scene: Phaser.Scene): void {
 export const STRIKE_MOVE: MoveName = 'spinLash';
 
 /**
- * 1타 그림으로 그리는 꼬리 동작과 그림을 넘기는 방식(2026-12-12). 받은 꼬리 공격 그림은 1타 여섯 장뿐인데, 2타와 무기의 동작을
- * 코드로 그렸더니 2타와 #5의 스프레이 공격이 옛 그림으로 나왔다(known-issues 106번).
+ * 1타 그림으로 그리는 꼬리 동작과 그림을 넘기는 방식(2026-12-12). 받은 꼬리 공격 그림은 1타 여섯 장뿐인데, 무기의 동작을
+ * 코드로 그렸더니 #5의 스프레이 공격이 옛 그림으로 나왔다(known-issues 106번).
  * spin은 1타처럼 웅크렸다가 돌아 치는 동작이라 여섯 장을 차례로 넘긴다. 판정이 시작되는 5번 장이 그 동작의 칠 수 있는 때에 오도록
- * 앞의 네 장을 고르게 늘이거나 줄인다. turned는 등을 돌린 채 치는 동작이라 등을 돌린 마지막 장에 있다가 칠 때 4~6번 장을 넘긴다.
+ * 앞의 네 장을 고르게 늘이거나 줄인다. 등을 돌린 채 치던 2타(turned)는 2026-12-15에 뺐다.
  * 독니 공격(fang)은 따로 받은 그림으로 그린다.
  */
-export type StrikeTrack = 'spin' | 'turned';
+export type StrikeTrack = 'spin';
 export const STRIKE_TRACKS: Readonly<Record<Exclude<MoveName, 'fang'>, StrikeTrack>> = {
   spinLash: 'spin',
   heavyChop: 'spin',
   quickFlick: 'spin',
-  rearChop: 'turned',
-  quickFlick2: 'turned',
 };
 
 /** 1타 그림에서 판정이 시작되는 장(0부터). 그림을 그린 팀원이 5번 장부터로 정했다(2026-12-09). */
@@ -247,19 +245,12 @@ export function strikeIndex(elapsed: number, fps: number, count: number, backTur
  * 1타 그림으로 그리는 동작에서 지금 보일 장(0부터). strikeIndex처럼 다 넘긴 뒤에는 몸이 칠 쪽을 등진 동안만 마지막 장에 머물고, 아니면 null이다.
  * elapsed는 동작이 시작된 뒤 지난 시간, strikeAt은 그 동작이 칠 수 있게 되는 때(strikeStartOf)다.
  * spin은 판정이 시작되는 장(STRIKE_HIT_INDEX)이 strikeAt에 오도록 그 앞의 장들을 고르게 늘이거나 줄이고, 그 뒤로는 1초에 fps장씩 넘긴다.
- * 1타는 그 장이 원래 strikeAt에 와서 strikeIndex와 같다. turned는 strikeAt보다 한 장 앞의 때까지 마지막 장에 머물다가
- * 판정이 시작되는 장의 앞 장부터 넘긴다. 4~6번 장은 몸과 꼬리가 같고 휘두른 자국만 달라, 등을 돌린 채 휘두르는 모습이 된다.
+ * 1타는 그 장이 원래 strikeAt에 와서 strikeIndex와 같다.
  */
-export function strikeShown(track: StrikeTrack, elapsed: number, strikeAt: number, fps: number, count: number, backTurned: boolean): number | null {
+export function strikeShown(_track: StrikeTrack, elapsed: number, strikeAt: number, fps: number, count: number, backTurned: boolean): number | null {
   const rate = Math.max(0, fps);
   if (count <= 0 || rate === 0) return strikeIndex(elapsed, rate, count, backTurned);
   const hit = Math.min(STRIKE_HIT_INDEX, count - 1);
-  if (track === 'turned') {
-    const index = hit + Math.floor((elapsed - strikeAt) * rate);
-    if (index < hit - 1) return count - 1;
-    if (index < count) return index;
-    return backTurned ? count - 1 : null;
-  }
   const lead = hit / rate;
   const time = elapsed >= strikeAt || strikeAt <= 0 ? lead + (elapsed - strikeAt) : (Math.max(0, elapsed) / strikeAt) * lead;
   return strikeIndex(time, rate, count, backTurned);

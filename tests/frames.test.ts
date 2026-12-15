@@ -391,7 +391,7 @@ describe('꼬리 공격 1타의 프레임', () => {
     expect(drawsStrike(frames, { manualTail: true, cuts: 0 })).toBe(false);
     expect(drawsStrike({ ...frames, attack1: false }, FULL_TAIL)).toBe(false);
     expect(drawsStrike({ ...frames, enabled: false }, FULL_TAIL)).toBe(false);
-    // 2타와 무기의 동작도 1타 그림으로 그린다. 독니 공격(숨은 무기)은 따로 받은 그림이 있다. 끄면 1타로 치는 맨꼬리와 덩굴을 끊는 무기만 그린다
+    // 무기의 동작도 1타 그림으로 그린다. 독니 공격(숨은 무기)은 따로 받은 그림이 있다. 끄면 1타로 치는 맨꼬리와 덩굴을 끊는 무기만 그린다
     const drawn = (all: boolean) =>
       Object.entries(WEAPON_MOVES)
         .filter(([, move]) => strikeTrack({ ...frames, attack1AllMoves: all }, move) !== null)
@@ -399,11 +399,10 @@ describe('꼬리 공격 1타의 프레임', () => {
     expect(drawn(true)).toEqual(['bare', 'heavy', 'quick', 'cutter']);
     expect(drawn(false)).toEqual(['bare', 'cutter']);
     expect(strikeTrack(frames, STRIKE_MOVE)).toBe('spin');
-    expect(strikeTrack(frames, 'rearChop')).toBe('turned');
-    expect(strikeTrack({ ...frames, attack1AllMoves: false }, 'rearChop')).toBeNull();
+    expect(strikeTrack({ ...frames, attack1AllMoves: false }, 'quickFlick')).toBeNull();
   });
 
-  it('2타와 무기의 동작도 판정이 시작되는 5번 장이 그 동작의 칠 수 있는 때에 오고, 등을 돌린 채 치는 동작은 등을 돌린 마지막 장에서 시작한다', () => {
+  it('무기의 동작도 판정이 시작되는 5번 장이 그 동작의 칠 수 있는 때에 온다', () => {
     const fps = 10;
     // 1타는 원래의 장 넘기기와 같다
     const lash = strikeStartOf('spinLash', DEFAULTS);
@@ -422,14 +421,6 @@ describe('꼬리 공격 1타의 프레임', () => {
     // 근접 강타 무기는 칠 수 있는 때가 1타와 같은 0.4초라 장도 1타와 같다
     const heavy = strikeStartOf('heavyChop', DEFAULTS);
     expect(strikeShown('spin', heavy + 0.01, heavy, fps, 6, true)).toBe(4);
-    // 2타는 등을 돌린 마지막 장에 있다가, 칠 수 있는 때의 한 장 앞부터 4~6번 장을 넘기고, 되돌아서면 평소의 프레임이다
-    const chop = strikeStartOf('rearChop', DEFAULTS);
-    expect(strikeShown('turned', 0, chop, fps, 6, true)).toBe(5);
-    expect(strikeShown('turned', chop - 0.05, chop, fps, 6, true)).toBe(3);
-    expect(strikeShown('turned', chop + 0.01, chop, fps, 6, true)).toBe(4);
-    expect(strikeShown('turned', chop + 0.11, chop, fps, 6, true)).toBe(5);
-    expect(strikeShown('turned', chop + 0.5, chop, fps, 6, true)).toBe(5);
-    expect(strikeShown('turned', chop + 0.5, chop, fps, 6, false)).toBeNull();
   });
 
   it('자른 꼬리를 끊는 자리는 장마다 세 번까지 있고, 자르지 않은 꼬리 끝을 덮고 몸 안의 점은 비키며, 자를수록 넓다', () => {
@@ -524,32 +515,6 @@ describe('꼬리 공격 1타의 프레임', () => {
     expect(shown.length * FIXED_DT).toBeCloseTo(playSeconds(MOVES[STRIKE_MOVE], DEFAULTS), 1);
     // 판정은 그림을 그린 팀원이 정한 5번 장부터다(2026-12-09)
     expect(striking).toEqual(new Set([4, 5]));
-  });
-
-  it('1타에 이어 2타를 치면 2타도 1타 그림으로 그리고, 2타가 칠 수 있는 동안은 휘두른 자국이 있는 5번과 6번 장이다', () => {
-    const sim = new Simulation(cloneConfig(DEFAULTS), { ...room([ground(0, 12)]), spawn: { x: 6, y: -0.5 } }, 'B');
-    const input = createInputState();
-    for (let step = 0; step < 60; step += 1) sim.step(input);
-    const controller = sim.controller as AutoTail;
-    const shown: (number | null)[] = [];
-    const striking = new Set<number | null>();
-    for (let step = 0; step < 160; step += 1) {
-      // 1타의 이을 자리 전에 다시 누르면 2타로 넘어간다(config/moves.ts의 chain)
-      input.pressed.attack = step === 0 || step === 20;
-      sim.step(input);
-      const swing = controller.playing;
-      if (!swing) break;
-      if (swing.name !== 'rearChop') continue;
-      expect(strikeTrack(DEFAULTS.frames, swing.name)).toBe('turned');
-      const backTurned = sim.toriLook().turn * swing.side < 0;
-      const index = strikeShown('turned', swing.elapsed, strikeStartOf(swing.name, DEFAULTS), DEFAULTS.frames.attack1Fps, ATTACK1_TIPS.length, backTurned);
-      shown.push(index);
-      if (controller.swinging) striking.add(index);
-    }
-    const order = shown.filter((index, i) => i === 0 || index !== shown[i - 1]);
-    expect(order.slice(0, 4)).toEqual([5, 3, 4, 5]);
-    expect(striking.size).toBeGreaterThan(0);
-    for (const index of striking) expect([4, 5]).toContain(index);
   });
 });
 

@@ -561,14 +561,11 @@ export class Simulation {
 
   /**
    * 허수아비를 친다(#1). 한 번 휘두를 때 한 번 맞고, 맞으면 크게 휘청이며 영혼 빛을 낸다(tailGauge.scarecrow).
-   * 2타(뒤로 내려치기)에 맞았는지 적어, 친구 인물이 1타와 2타를 이어 쳤는지 본다(sim/friendPlay.ts).
    */
   private strikeScarecrows(touches: (box: Box) => boolean, swinging: boolean, mark: (at: Point) => void): void {
-    const playing = this.controller instanceof AutoTail ? this.controller.playing : null;
-    const combo = playing?.name === 'rearChop';
     for (const scarecrow of this.room.scarecrows) {
       const box = scarecrow.hitBox(this.config);
-      if (!scarecrow.strike(swinging && touches(box), swinging, combo, this.tori.position, this.config)) continue;
+      if (!scarecrow.strike(swinging && touches(box), swinging, this.tori.position, this.config)) continue;
       const at = scarecrow.chest;
       mark(at);
       this.releaseSoul(at, 'scarecrow');

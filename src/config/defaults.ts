@@ -309,7 +309,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     swingGap: number;
     watchRange: number;
     hintSeconds: number;
-    comboHits: number;
+    scarecrowHits: number;
     foeSight: number;
     fadeDistance: number;
   };
@@ -754,7 +754,7 @@ export const DEFAULTS: GameConfig = {
     attackSpeed: 1, // 공격 동작을 재생하는 빠르기 배율. 1보다 크면 빨리 친다. 능력표의 swingSpeed가 여기에 곱해질 자리다
     // 1타(몸 돌려 후려치기)만 더 빨리 재생하는 배율. 위 배율에 곱한다. 1타 그림도 이 배율로 넘어가 1초에 frames.attack1Fps × 이 값만큼 넘긴다.
     // 1이었는데, 2026-12-09에 1타 그림 여섯 장을 본 팀이 공격을 조금 빠르게 해 달라고 해서 1.2로 올렸다. 그림은 1초에 12장(그린 팀원이
-    // 처음에 낸 12장과 8장 가운데 하나)이 되고, 판정은 그대로 5번 장(누르고 약 0.36초)이며, 1타 전체는 0.8초다. 2타와 무기 동작은 그대로다
+    // 처음에 낸 12장과 8장 가운데 하나)이 되고, 판정은 그대로 5번 장(누르고 약 0.36초)이며, 1타 전체는 0.8초다. 무기 동작은 그대로다
     lashSpeed: 1.2,
     // 1타(몸 돌려 후려치기)에서 웅크린 채 멈췄다가 도는 시간(초, 위 배율들을 곱하기 전). 1타 그림이 1초에 10장일 때 0.1이면 5번 장에서,
     // 0이면 4번 장에서 맞는다. 판정을 5번 장부터로 한 것은 그림을 그린 팀원의 답이고(2026-12-09), 어색하면 4번 장으로 하자고 했다(config/moves.ts의 spinLash)
@@ -973,10 +973,10 @@ export const DEFAULTS: GameConfig = {
     cheerSeconds: 0.9, // 토리가 해내면 친구가 폴짝이며 반기는 시간
     swingSeconds: 0.6, // 친구가 꼬리를 한 번 휘두르는 시간. 토리의 1타 그림 여섯 장을 1초에 10장 넘기는 길이다
     swingHitAt: 0.4, // 휘두르기 시작에서 꼬리가 상자나 허수아비에 닿는 때(초). 토리의 1타 그림에서 다섯째 장이다
-    swingGap: 0.12, // 친구가 1타와 2타 사이에 쉬는 시간
+    swingGap: 0.12, // 친구가 허수아비를 두 번 칠 때 사이에 쉬는 시간
     watchRange: 3.5, // m. 토리가 친구에게 이만큼 가까이 와야 상자나 허수아비를 쳐 보인다(토리가 보는 앞에서)
     hintSeconds: 4, // 친구가 해 보인 뒤 이 시간 동안 따라 하지 않으면 키 그림을 띄운다
-    comboHits: 3, // 2타를 잇지 못해도 허수아비를 이만큼 치면 해낸 것으로 친다
+    scarecrowHits: 2, // 토리가 허수아비를 이만큼 치면 해낸 것으로 친다
     foeSight: 2.5, // m. #1의 몬스터 둘이 토리를 알아보는 거리. 허수아비를 치는 토리에게 오지 않게 짧게 잡았다
     fadeDistance: 1.2, // m. 친구가 #2 쪽으로 달려 나가며 이 거리 동안 옅어져 사라진다
   },
@@ -1291,7 +1291,7 @@ export const DEFAULTS: GameConfig = {
     walk: true, // 걷기. 받은 프레임을 순서대로 돌린다
     idle: true, // 서 있기. 그림이 아직 없어, 마지막에 보인 걷기 프레임에서 멈춘다
     air: true, // 점프와 떨어짐. 그림이 아직 없어, 마지막에 보인 걷기 프레임에서 멈춘다
-    attack: false, // 공격처럼 꼬리가 일하는 동안. 1타는 아래 attack1이 정하고, 그림이 없는 2타와 무기의 동작, 자른 꼬리의 1타는 코드로 그린다. 켜면 걷기 프레임에 멈춘 채로 친다
+    attack: false, // 공격처럼 꼬리가 일하는 동안. 1타는 아래 attack1이 정하고, 그림이 없는 무기의 동작, 자른 꼬리의 1타는 코드로 그린다. 켜면 걷기 프레임에 멈춘 채로 친다
     // 쓰러진 모습과 깔린 모습. 그림이 아직 없어 마지막에 보인 걷기 프레임에 멈춘다. 코드로 그린 몸이 버둥거리는 모습은 2026-12-14에
     // 개발 담당이 없앴다(10절 3단계). 위기는 느려지는 세상과 비네트가 알린다. 끄면 예전처럼 코드로 그린다
     downed: true,
@@ -1347,7 +1347,7 @@ export const DEFAULTS: GameConfig = {
     // 4~6번 장은 칠 쪽을 등지고 꼬리를 칠 쪽 위로 뻗은 모습이다(세 장의 몸과 꼬리는 같고 휘두른 자국만 다르다).
     // 꼬리를 자른 뒤에는 장마다 재 둔 자리에서 그림의 꼬리를 끊어 그린다(view/toriFrames.ts의 ATTACK1_CUTS, 2026-12-12). 자른 뒤의 1타 그림을 따로 받으면 그것으로 바꾼다. 그림 속 꼬리 끝(무기를 다는 자리)은 view/toriFrames.ts의 ATTACK1_TIPS에 있다
     attack1: true,
-    // 2타(rearChop), 근접 강타 무기(heavyChop), 빠른 무기(quickFlick, quickFlick2)도 1타 그림으로 그린다(2026-12-12). 이 동작들의 그림은
+    // 근접 강타 무기(heavyChop), 빠른 무기(quickFlick)도 1타 그림으로 그린다(2026-12-12). 이 동작들의 그림은
     // 아직 받지 않아서, 끄면 예전처럼 코드로 그린다. 넘기는 방식은 view/toriFrames.ts의 STRIKE_TRACKS에 있다
     attack1AllMoves: true,
     // 1타를 1초에 몇 장 넘기는지. 그림을 그린 팀원이 10으로 정했고, 판정은 5번 장(0.4~0.5초)부터라고 했다(2026-12-09, auto.lashHoldSeconds).
@@ -1715,10 +1715,10 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'friendPlay.cheerSeconds': { label: '해내면 반기는 시간 (초)', min: 0, max: 3, step: 0.05 },
   'friendPlay.swingSeconds': { label: '친구의 휘두르기 (초)', min: 0.2, max: 2, step: 0.05 },
   'friendPlay.swingHitAt': { label: '친구의 꼬리가 닿는 때 (초)', min: 0, max: 2, step: 0.05 },
-  'friendPlay.swingGap': { label: '친구의 1타와 2타 사이 (초)', min: 0, max: 1, step: 0.02 },
+  'friendPlay.swingGap': { label: '친구가 두 번 칠 때 사이 (초)', min: 0, max: 1, step: 0.02 },
   'friendPlay.watchRange': { label: '해 보이기 전 토리를 기다리는 거리 (m)', min: 1, max: 8, step: 0.1 },
   'friendPlay.hintSeconds': { label: '키 그림이 뜨기까지 (초)', min: 0, max: 15, step: 0.5 },
-  'friendPlay.comboHits': { label: '허수아비를 해낸 것으로 칠 타 수', min: 1, max: 10, step: 1 },
+  'friendPlay.scarecrowHits': { label: '허수아비를 해낸 것으로 칠 타 수', min: 1, max: 10, step: 1 },
   'friendPlay.foeSight': { label: '첫 맵 몬스터가 알아보는 거리 (m)', min: 0.5, max: 8, step: 0.1 },
   'friendPlay.fadeDistance': { label: '떠나는 친구가 사라지는 거리 (m)', min: 0.2, max: 4, step: 0.1 },
   'scarecrow.swayDeg': { label: '맞으면 기우는 각 (도)', min: 0, max: 40, step: 1 },
@@ -1838,7 +1838,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'frames.landSeconds': { label: '뛰고 내려앉을 때 옮기기 (초)', min: 0.02, max: 0.5, step: 0.01 },
   'frames.tiltSeconds': { label: '뛰고 내려앉을 때 돌기 (초)', min: 0.02, max: 1, step: 0.01 },
   'frames.attack1': { label: '1타 프레임 사용' },
-  'frames.attack1AllMoves': { label: '2타와 무기 공격도 1타 그림' },
+  'frames.attack1AllMoves': { label: '무기 공격도 1타 그림' },
   'frames.attack1Fps': { label: '1타 1초에 몇 장', min: 1, max: 30, step: 1 },
   'frames.attack1CenterX': { label: '1타 몸통 가운데 (그림 px)', min: 0, max: 1030, step: 1 },
   'frames.attack1FootY': { label: '1타 발 줄 (그림 px)', min: 0, max: 425, step: 1 },
