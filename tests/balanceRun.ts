@@ -28,19 +28,11 @@ export interface GameResult {
   why?: string;
 }
 
-/** 회귀한 횟수마다 상대의 피해에 곱할 값(--ease). 게임에는 아직 없는 규칙이라 재 보기만 한다 */
-const EASED = ['foe1Dash', 'foe1Shove', 'foe1Slam', 'foe1Wave', 'bossVine', 'bossSnare', 'bossRock'] as const;
-
 const pick = <T>(list: readonly T[], at: number): T => list[Math.min(list.length - 1, Math.floor(at * list.length))];
 
-export function playOne(skill: number, seed: number, values: Record<string, ParamValue> = {}, ease: readonly number[] = []): GameResult {
+export function playOne(skill: number, seed: number, values: Record<string, ParamValue> = {}): GameResult {
   const config = cloneConfig(DEFAULTS);
   for (const [path, value] of Object.entries(values)) setParam(config, path, value);
-  const damages = EASED.map((group) => config[group].damage);
-  const soften = (times: number): void => {
-    if (ease.length > 0) EASED.forEach((group, i) => (config[group].damage = damages[i] * ease[Math.min(times, ease.length - 1)]));
-  };
-  soften(0);
   const sim = new Simulation(config, GI_SECTION, 'B');
   const human = new Human(skill, seed * 7919 + 13);
   // 첫 전투 바로 앞의 줄기 벽을 독니로 열고 들어가므로 그대로 독니를 들고 싸우는 사람이 많다. 셋에 한 사람은 불로 바꿔 든다고 본다
@@ -56,7 +48,6 @@ export function playOne(skill: number, seed: number, values: Record<string, Para
       sim.step(play.out);
       if (sim.state.rewinds !== rewinds) {
         rewinds = sim.state.rewinds;
-        soften(rewinds);
         result.places.push(play.log.at(-1)?.goal ?? '처음');
       }
       for (const duel of sim.duels) {
