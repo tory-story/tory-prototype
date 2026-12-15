@@ -117,10 +117,12 @@ export class ParallaxView {
    * 세트의 네모가 화면에 들어올 때만 보인다. 그러지 않으면 다른 방의 그림이 없는 자리에 비친다(known-issues 154번).
    */
   update({ parallax }: GameConfig): void {
+    // 카메라를 당겨도(zoom, 오프닝 뒤 첫 판) 스크롤은 당기지 않은 화면의 왼쪽 위로 잰다(centerOn). 그래서 기준 카메라도 당기지 않은 크기로 잰다
     const camera = this.scene.cameras.main;
-    const [viewW, viewH] = [camera.width / camera.zoom, camera.height / camera.zoom];
-    const view = { x: camera.scrollX, y: camera.scrollY, width: viewW, height: viewH };
-    for (const { image, area } of this.placed) image.setVisible(parallax.enabled && overlaps(area, view));
+    const [viewW, viewH] = [camera.width, camera.height];
+    // 보일지는 실제로 화면에 담긴 자리(당긴 배율을 넣은 worldView)로 잰다
+    const { x, y, width, height } = camera.worldView;
+    for (const { image, area } of this.placed) image.setVisible(parallax.enabled && overlaps(area, { x, y, width, height }));
     const key = `${JSON.stringify(parallax)}|${viewW}|${viewH}`;
     if (key === this.shown) return;
     this.shown = key;

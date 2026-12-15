@@ -12,8 +12,19 @@ import { element } from './dom';
 
 const FILES = import.meta.glob<string>('../assets/opening/*', { eager: true, query: '?url&no-inline', import: 'default' });
 /** 대사 글꼴. 송명(Song Myung, SIL OFL 1.1, src/assets/opening/song-myung-OFL.txt)에서 KS X 1001 한글 2350자와 영문, 문장부호만 남겼다 */
-const CAPTION_FONT = 'ToryOpeningCaption';
+export const CAPTION_FONT = 'ToryOpeningCaption';
 const file = (name: string): string => FILES[`../assets/opening/${name}`] ?? '';
+
+/** 대사 글꼴을 문서에 더하고 불러온다. 이미 더했으면 다시 더하지 않는다. 불러오지 못해도 멈추지 않는다 */
+export function loadCaptionFont(): Promise<void> {
+  const added = [...document.fonts].find((face) => face.family === CAPTION_FONT);
+  const font = added ?? new FontFace(CAPTION_FONT, `url(${file('song-myung.woff2')})`);
+  if (!added) document.fonts.add(font);
+  return font.load().then(
+    () => undefined,
+    () => undefined,
+  );
+}
 
 /** 영상마다 파일과 채우는 방법. 그림체 영상은 화면을 꽉 채우고, 실사 영상은 잘리지 않게 넣는다 */
 const CLIPS = {
@@ -443,12 +454,7 @@ class OpeningPlayer {
             video.addEventListener('canplaythrough', () => resolve(), { once: true });
             video.addEventListener('error', () => resolve(), { once: true });
           });
-    const font = new FontFace(CAPTION_FONT, `url(${file('song-myung.woff2')})`);
-    document.fonts.add(font);
-    const fontLoaded = font.load().then(
-      () => undefined,
-      () => undefined,
-    );
+    const fontLoaded = loadCaptionFont();
     await Promise.race([Promise.all([...Object.values(this.videos).map(loaded), fontLoaded]), this.wait(4)]);
   }
 

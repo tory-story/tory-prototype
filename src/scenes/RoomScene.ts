@@ -44,6 +44,8 @@ import { SoundPlayer } from '../view/soundPlayer';
 import { TailOverlay } from '../view/tailOverlay';
 import { ToriView } from '../view/toriView';
 import { WakeView } from '../view/wakeView';
+import { IntroZoom } from '../view/introView';
+import { IntroCaption } from '../ui/introCaption';
 import { EntranceView } from '../view/entranceView';
 import type { MapSceneData } from './MapScene';
 
@@ -76,6 +78,9 @@ export class RoomScene extends Phaser.Scene {
   private hud!: Hud;
   private debugDraw!: DebugDraw;
   private follow!: FollowCamera;
+  /** 오프닝 뒤 첫 판의 줌과 아래 검은 띠의 속말(2026-12-15 연출 담당). 오프닝을 거치지 않고 열린 판에는 없다 */
+  private introZoom: IntroZoom | null = null;
+  private introCaption: IntroCaption | null = null;
   private pixels!: PixelFilter;
   /** 맵 사이의 장면 전환(PLAN 10절 묶음 차) */
   private sceneChange!: SceneChange;
@@ -153,6 +158,9 @@ export class RoomScene extends Phaser.Scene {
     this.silenced = false;
     if (isMuted()) this.silence();
     this.follow = new FollowCamera(this.cameras.main);
+    this.cameras.main.setZoom(1);
+    this.introZoom = data?.fromOpening ? new IntroZoom(this.cameras.main) : null;
+    this.introCaption = data?.fromOpening ? new IntroCaption(document.body) : null;
     this.pixels = new PixelFilter(this.cameras.main);
     this.sceneChange = new SceneChange();
     // 화면 좌표에 고정한 검은 판. 창 크기가 바뀌어도 덮이도록 화면의 세 배로 둔다.
@@ -278,6 +286,9 @@ export class RoomScene extends Phaser.Scene {
     const anchor = { x: torso.x, y: this.standY };
     // 끊긴 다리에 빠지면 카메라는 빠진 자리에 멈추고, 토리는 화면 아래로 떨어져 사라진다(sim/bridgeFall.ts). 회귀하면 방을 다시 그리며 풀린다
     if (this.sim.bridgeFall.active && !this.fallView) this.fallView = { ...this.sim.bridgeFall.at };
+    this.introZoom?.update(torso.x, config);
+    if (this.introZoom?.finished) this.introZoom = null;
+    this.introCaption?.update(this.paused ? 0 : dt, config);
     this.follow.update(dt, this.fallView ?? torso, tori.facing, config, {
       grounded: tori.grounded,
       clampX: (x, half) => clampViewX(cuts, shown, torso.y, x, half),
@@ -287,8 +298,11 @@ export class RoomScene extends Phaser.Scene {
     // 눈꺼풀은 카메라를 옮긴 뒤의 토리 머리 높이에서 만난다
     // 자를 때 화면은 토리 몸통을 가운데로 동그랗게 모이고, 위기의 비네트도 그 자리를 가운데로 한다(10절 3단계)
     const camera = this.cameras.main;
-    const center = { x: toPx(torso.x) - camera.scrollX, y: toPx(torso.y) - camera.scrollY };
-    this.wake.update(this.sim.blackout, toPx(head.y) - camera.scrollY, center, this.sim.vignette);
+    // 화면의 자리. 오프닝 뒤 첫 판에는 카메라를 화면 가운데를 중심으로 당기므로(view/introView.ts) 배율을 넣어 잰다
+    const screenX = (x: number): number => (toPx(x) - camera.scrollX - camera.width / 2) * camera.zoom + camera.width / 2;
+    const screenY = (y: number): number => (toPx(y) - camera.scrollY - camera.height / 2) * camera.zoom + camera.height / 2;
+    const center = { x: screenX(torso.x), y: screenY(torso.y) };
+    this.wake.update(this.sim.blackout, screenY(head.y), center, this.sim.vignette);
     this.entranceView.update(this.sim.entrancePassage, this.paused ? 0 : dt);
     this.pixels.update(view.pixelSize);
     this.debugDraw.draw(this.sim);
@@ -614,6 +628,10 @@ export class RoomScene extends Phaser.Scene {
 
   /** 첫 화면으로 나갈 때. Phaser 물체는 씬이 스스로 지운다. */
   private cleanUp(): void {
+    this.introCaption?.destroy();
+    this.introCaption = null;
+    this.introZoom = null;
+    this.cameras.main.setZoom(1);
     if (this.mapOpen) this.scene.stop('Map');
     this.mapOpen = false;
     window.removeEventListener('pagehide', this.onPageHide);
