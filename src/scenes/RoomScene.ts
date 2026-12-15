@@ -360,7 +360,6 @@ export class RoomScene extends Phaser.Scene {
       health: this.sim.healthRatio,
       cells: config.road.health,
       cut: this.sim.tailCut,
-      regrow: this.sim.waking ? this.sim.blackout.eyes : 1,
     });
   }
 

@@ -22,8 +22,6 @@ export interface TailStatus {
    * lights는 이미 하나 꺼진 수라서, 깜깜해지기 전에는 하나 더 켜 보이다가 깜깜해진 뒤 꺼진다(10절 3단계).
    */
   cut?: { seconds: number; darkAt: number } | null;
-  /** 회귀한 뒤 눈을 뜨는 정도(0~1). 자를 때 키운 그림이 이만큼 원래 크기로 돌아온다. 평소에는 1이다. */
-  regrow?: number;
 }
 
 /**
@@ -68,8 +66,20 @@ const EASE = { rate: 9, gulpSeconds: 0.35 };
 /** 차오른 끝의 밝은 띠 폭(원본 px) */
 const FRONT_WIDTH = 60;
 
-/** 자를 때 깜깜해진 뒤의 시간표(초). 그림이 떨고 커지며, 그 사이에 불빛 하나가 번쩍이고 꺼진다 */
-const BREAK = { shakeSeconds: 0.5, offAt: 0.35, fadeSeconds: 0.35, zoomSeconds: 0.2, zoom: 1.35 };
+/** 자를 때 깜깜해진 뒤의 시간표(초). 그림이 떨고 커지며, 그 사이에 불빛 하나가 번쩍이고 꺼진다. 불빛이 꺼지면 backAt부터 원래 크기로 돌아온다 */
+const BREAK = { shakeSeconds: 0.5, offAt: 0.35, fadeSeconds: 0.35, zoomSeconds: 0.2, zoom: 1.35, backAt: 0.8, backSeconds: 0.4 };
+
+/**
+ * 자를 때 그림을 키우는 배율. since는 깜깜해진 뒤 지난 시간(초)이고, 자르는 중이 아니면 null이다.
+ * 한 번 커졌다가 아직 깜깜할 때 원래 크기로 돌아온다. 눈을 깜빡이며 깨는 동안에는 늘 1이라 그림이 눈꺼풀을 따라 울렁이지 않는다(known-issues 149번).
+ */
+export function cutZoom(since: number | null): number {
+  if (since === null || since <= 0) return 1;
+  const grown = Math.min(1, since / BREAK.zoomSeconds);
+  const back = Math.max(0, Math.min(1, (since - BREAK.backAt) / BREAK.backSeconds));
+  const p = Math.min(grown, 1 - back);
+  return 1 + (BREAK.zoom - 1) * p * p * (3 - 2 * p);
+}
 
 const pct = (value: number, whole: number): string => `${(value / whole) * 100}%`;
 
@@ -163,7 +173,6 @@ export class TailHud {
   /** 프레임마다 불러도 바뀔 때만 고친다 */
   show(status: TailStatus): void {
     const since = status.cut ? status.cut.seconds - status.cut.darkAt : null;
-    const regrow = status.regrow ?? 1;
     // 자른 뒤 꺼지는 불빛(이미 꺼진 수의 자리)은 깜깜해진 뒤 offAt까지 켜 있다가 번쩍이며 꺼진다
     const dying = status.cut ? status.lights : -1;
     const fade = since === null || since < BREAK.offAt ? 0 : Math.min(1, (since - BREAK.offAt) / BREAK.fadeSeconds);
@@ -173,10 +182,10 @@ export class TailHud {
     const ready = status.lights > 0 && status.gauge >= 1 - 1e-6 && !status.cut;
     const spent = status.lights <= 0 && !status.cut;
     const gulp = Math.max(0, 1 - this.gulp / EASE.gulpSeconds);
-    const key = `${status.lights}|${status.maxLights}|${level.toFixed(3)}|${gulp.toFixed(2)}|${ready}|${status.health?.toFixed(3) ?? '-'}|${status.cells}|${since?.toFixed(3) ?? '-'}|${regrow.toFixed(3)}`;
+    const key = `${status.lights}|${status.maxLights}|${level.toFixed(3)}|${gulp.toFixed(2)}|${ready}|${status.health?.toFixed(3) ?? '-'}|${status.cells}|${since?.toFixed(3) ?? '-'}`;
     if (key === this.shown) return;
     this.shown = key;
-    this.showBreak(since, regrow);
+    this.showBreak(since);
     this.root.classList.toggle('ready', ready);
     this.root.classList.toggle('spent', spent);
     this.showFill(level, gulp);
@@ -224,18 +233,11 @@ export class TailHud {
 
   /**
    * 자를 때의 그림. since는 깜깜해진 뒤 지난 시간(초)이고, 자른 뒤가 아니면 null이다.
-   * 깜깜해지면 그림이 커지며 떨고, 회귀한 뒤 눈을 뜨는 만큼(regrow) 원래 크기로 돌아온다.
+   * 깜깜해지면 그림이 커지며 떨고, 눈을 뜨기 전에 원래 크기로 돌아온다(cutZoom).
    */
-  private showBreak(since: number | null, regrow: number): void {
-    let zoom = 0;
-    let shake = 0;
-    if (since !== null && since >= 0) {
-      zoom = Math.min(1, since / BREAK.zoomSeconds);
-      shake = since < BREAK.shakeSeconds ? Math.sin(since * 90) * 2 : 0;
-    } else if (since === null && regrow < 1) {
-      zoom = 1 - regrow;
-    }
-    const scale = 1 + (BREAK.zoom - 1) * zoom * zoom * (3 - 2 * zoom);
+  private showBreak(since: number | null): void {
+    const shake = since !== null && since >= 0 && since < BREAK.shakeSeconds ? Math.sin(since * 90) * 2 : 0;
+    const scale = cutZoom(since);
     this.frame.style.transform = scale > 1.0001 || shake ? `translateX(${shake.toFixed(2)}px) scale(${scale.toFixed(4)})` : '';
   }
 
