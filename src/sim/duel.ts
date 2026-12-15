@@ -175,6 +175,7 @@ export class Duel {
   private readonly emit: (event: DuelEvent) => void;
   /** 마지막으로 본 상대의 wounds. 바뀌면 'foe-hit'을 알린다. */
   private woundsSeen = 0;
+  private woundDamageSeen = 0;
   /** 마지막으로 본 상대의 struck(몸과 매달린 줄을 맞힌 횟수). 늘어난 만큼 무기마다의 횟수에 더한다(PLAN 11.10). */
   private struckSeen = 0;
   /** 방을 만들 때의 회귀 횟수 */
@@ -186,8 +187,8 @@ export class Duel {
   private retrying = false;
   /** 이번 스텝에 켜진 꼬리 불빛이 남았는지(자를 수 있는지) */
   private canCut = true;
-  /** Simulation이 아직 꺼내지 않은, 상대를 맞혀 체력을 깎은 횟수. 맞힐 때마다 꼬리 게이지가 찬다(takeHits, PLAN 6.2). */
-  private hitsPending = 0;
+  /** Simulation이 아직 꺼내지 않은, 상대를 맞힌 타마다 깎은 체력의 몫(최대 체력이 1). 맞힐 때마다 꼬리 게이지가 찬다(takeHits, PLAN 6.2). */
+  private hitsPending: number[] = [];
   /** 깐 덫에 붙이는 번호 */
   private snareCount = 0;
   /** 떨어뜨린 바위 조각에 붙이는 번호. 그림의 모양을 정한다. */
@@ -495,7 +496,7 @@ export class Duel {
     for (const flying of this.waves) {
       if (this.invulnerable > 0) return;
       if (!tori.colliders.some((collider) => boxOverlaps(collider, flying.box(wave)))) continue;
-      this.toriHealth = Math.max(this.guarding ? GUARD_HEALTH : 0, this.toriHealth - wave.damage);
+      this.toriHealth = Math.max(this.guarding ? GUARD_HEALTH : 0, this.toriHealth - wave.damage * (this.opponent.rage?.damageScale ?? 1));
       this.stagger = duel.hurtStaggerSeconds;
       this.invulnerable = duel.hurtInvulnSeconds;
       tori.motion.stopDash();
@@ -715,8 +716,11 @@ export class Duel {
       this.struckSeen = this.opponent.struck;
     }
     if (this.opponent.wounds !== this.woundsSeen) {
-      this.hitsPending += Math.max(0, this.opponent.wounds - this.woundsSeen);
+      const fresh = Math.max(0, this.opponent.wounds - this.woundsSeen);
+      const share = (this.opponent.woundDamage - this.woundDamageSeen) / Math.max(1, fresh * this.opponent.maxHealth);
+      for (let k = 0; k < fresh; k += 1) this.hitsPending.push(share);
       this.woundsSeen = this.opponent.wounds;
+      this.woundDamageSeen = this.opponent.woundDamage;
       this.emit('foe-hit');
     }
     if (this.phase !== 'fighting') return;
@@ -797,7 +801,7 @@ export class Duel {
     const { duel } = this.config;
     opponent.landed = true;
     opponent.landedAny = true;
-    this.toriHealth = Math.max(this.guarding ? GUARD_HEALTH : 0, this.toriHealth - attack.damage);
+    this.toriHealth = Math.max(this.guarding ? GUARD_HEALTH : 0, this.toriHealth - attack.damage * (opponent.rage?.damageScale ?? 1));
     this.stagger = duel.hurtStaggerSeconds;
     this.invulnerable = duel.hurtInvulnSeconds;
     const away = Math.sign(tori.torso.translation().x - opponent.x) || opponent.facing;
@@ -806,10 +810,10 @@ export class Duel {
     this.emit('tori-hurt');
   }
 
-  /** 지난번에 꺼낸 뒤 상대를 맞혀 체력을 깎은 횟수를 꺼낸다. 매달린 줄을 친 것과 독으로 깎인 것은 세지 않는다 */
-  takeHits(): number {
+  /** 지난번에 꺼낸 뒤 상대를 맞힌 타마다 깎은 체력의 몫(0~1)을 꺼낸다. 매달린 줄을 친 것과 독으로 깎인 것은 세지 않는다 */
+  takeHits(): readonly number[] {
     const hits = this.hitsPending;
-    this.hitsPending = 0;
+    this.hitsPending = [];
     return hits;
   }
 

@@ -6,6 +6,7 @@ import { createInputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
 import type { WeaponId } from '../src/config/weapons';
+import { Duelist } from './duelist';
 import { clearGroup } from './foeBot';
 
 beforeAll(() => initPhysics());
@@ -14,9 +15,10 @@ beforeAll(() => initPhysics());
  * 회귀한 뒤 길에서 꼬리 게이지가 얼마나 차는지 잰다(PLAN 6.2, 2026-12-15). 처음 값은 "회귀 뒤 #3에서 #7까지의 상자와 몬스터를
  * 거의 다 치면 한 번 찬다"로 잡았다. 빈 게이지로 #3의 나무상자 더미를 열고, 큰 방 아래층과 고리(#4), 등이 달린 방(#5), 위층 왼쪽 방(#7)의
  * 몬스터 무리를 보통 실력 흉내(tests/foeBot.ts)로 쓰러뜨린 뒤, 영혼 빛이 다 닿을 때까지 기다려 게이지를 읽는다.
- * #8의 첫 전투는 맞힐 때마다 tailGauge.firstFight만큼 차고, 맨꼬리로 이기는 데 6타쯤 든다(config/defaults.ts의 tailGauge 주석).
+ * #8의 첫 전투는 맞힐 때마다 tailGauge.firstFight만큼 차고, 세게 친 타는 깎은 체력의 몫만큼 찬다(tailGauge.byDamage, known-issues 150번).
  */
 const FULL = DEFAULTS.tail.sections;
+const TORSO_HALF = DEFAULTS.torso.length / 2;
 const m = (px: number): number => px / 150;
 /** 첫 회귀 뒤에 #2의 입구에서 저장한 상태. 게이지는 비었다 */
 const AFTER_CUT: Partial<GameState> = { rewinds: 1, lights: FULL - 1, gauge: 0, checkpoints: [2] };
@@ -78,5 +80,53 @@ describe('회귀 뒤 길에서 차는 꼬리 게이지', () => {
       expect(total, `${weapon}`).toBeLessThan(1.65);
     }
     console.log(rows.join('\n'));
+  });
+});
+
+describe('첫 전투에서 차는 꼬리 게이지', () => {
+  const [DUEL] = GI_SECTION.duels;
+  const AT_8 = { ...GI_SECTION, spawn: { x: DUEL.startX + 0.5, y: DUEL.floorY - 0.5 } };
+
+  /** 굳은 상대에게 붙어서 체력을 다 깎을 때까지 친다. 게이지가 가득 찼을 때 남아 있던 상대 체력의 몫(0이면 이기고서야 찼다)과 친 횟수를 준다 */
+  function beat(weapon: WeaponId | null, byDamage: number): { left: number; hits: number } {
+    const run = new Duelist('B', AT_8, { 'tailGauge.byDamage': byDamage }, {
+      checkpoints: [2, 7],
+      talkedTo: ['scene-4-boss'],
+      rewinds: 1,
+      lights: FULL - 1,
+      gauge: 0,
+      ...(weapon ? { weaponsHeld: [weapon], weapon } : {}),
+    });
+    run.closeIntro();
+    run.until(() => run.duel.phase === 'fighting', DEFAULTS.duel.startSeconds + 1);
+    const { foe } = run;
+    let left = 0;
+    let hits = 0;
+    for (let i = 0; i < Math.round(60 / FIXED_DT) && !foe.defeated; i += 1) {
+      foe.phase = 'stunned';
+      foe.elapsed = -60;
+      const before = foe.wounds;
+      const gap = foe.gapTo(run.center.x, TORSO_HALF);
+      // 몸이 서로 닿으면 틈이 0.46이다. 닿기 조금 전에 멈춰 서서 친다
+      run.input.moveX = gap > 0.55 ? Math.sign(foe.x - run.center.x) : 0;
+      run.input.pressed.attack = gap <= 0.6 && i % 20 === 0;
+      run.seconds(FIXED_DT);
+      hits += foe.wounds - before;
+      if (left === 0 && run.sim.state.gauge >= 1) left = foe.health / foe.maxHealth;
+    }
+    expect(foe.defeated, `${weapon}`).toBe(true);
+    for (let i = 0; i < Math.round(2 / FIXED_DT) && run.sim.souls.length > 0; i += 1) run.seconds(FIXED_DT);
+    if (run.sim.state.gauge < 1) left = Number.NaN;
+    return { left, hits };
+  }
+
+  it('독니처럼 몇 번 만에 이기는 무기로도, 상대를 쓰러뜨릴 만큼 치면 게이지가 한 번 찬다', () => {
+    for (const weapon of [null, 'hidden', 'heavy'] as const) expect(beat(weapon, DEFAULTS.tailGauge.byDamage).left, `${weapon}`).not.toBeNaN();
+  });
+
+  it('맞힌 횟수로만 차게 하면(byDamage 0) 독니로는 이길 때까지 쳐도 차지 않는다', () => {
+    const fang = beat('hidden', 0);
+    expect(fang.hits).toBeLessThan(beat(null, 0).hits);
+    expect(fang.left).toBeNaN();
   });
 });

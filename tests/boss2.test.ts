@@ -19,6 +19,8 @@ const SCREEN_TOP = 6.2;
 const feet = (run: Duelist): number => above(run.foe.body.translation().y + run.foe.height / 2);
 const count = (run: Duelist, event: SimEvent): number => run.events.filter((seen) => seen === event).length;
 const withWeapon = (weapon: WeaponId | null) => ({ ...ARRIVED, weapon });
+/** 쓰러지지 않는 토리. 정해 둔 입력(pilot)은 덩굴을 끊기만 하고 피하지 않아, 실제 피해로는 끝까지 가지 못한다 */
+const STURDY = { 'duel.toriHealth': 10000 };
 
 /**
  * #10의 보스전 2페이즈(PLAN 7.9와 10절 묶음 더). 체력 절반에서 대사를 하고 위로 올라가는 것, 위쪽 발판, 바위 조각, 줄 끊기,
@@ -450,7 +452,8 @@ describe('#10의 보스전 2페이즈', () => {
   });
 
   it('정해 둔 입력으로 이기면 이긴 뒤 대사가 뜨고, 닫으면 이긴 쪽 엔딩의 선택지가 뜬다', () => {
-    const run = fighting(new Duelist('B', AT_10, {}, ARRIVED));
+    // 이긴 뒤의 차례만 본다. 이길 만한지는 실수하지 않는 플레이어로 tests/bossPicks.test.ts가 본다
+    const run = fighting(new Duelist('B', AT_10, STURDY, ARRIVED));
     const fly = pilot(run);
     run.seconds(150, (time) => (run.duel.phase === 'fighting' ? fly(time) : undefined));
     expect(run.duel.phase).toBe('won');
@@ -468,7 +471,7 @@ describe('#10의 보스전 2페이즈', () => {
   // 2026-12-09 측정(시드 셋): 맨꼬리 35~64초(줄 3~4번), 숨은 무기 14~23초(1번), 근접 강타 무기 54~59초(3번), 덩굴을 끊는 무기 28~32초(3번)
   it('무기를 달고도 정해 둔 입력으로 이긴다. 덩굴을 끊는 무기는 맨꼬리보다 빨리 이긴다', () => {
     const seconds = (weapon: WeaponId | null): number => {
-      const run = fighting(new Duelist('B', AT_10, {}, withWeapon(weapon)));
+      const run = fighting(new Duelist('B', AT_10, STURDY, withWeapon(weapon)));
       const fly = pilot(run);
       let time = 0;
       run.until(() => {

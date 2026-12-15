@@ -183,6 +183,8 @@ export interface RageConfig {
   speedScale: number;
   /** 공격 사이에 거리를 재는 시간에 곱하는 배율 */
   measureScale: number;
+  /** 토리가 받는 피해에 곱하는 배율. 처음 보는 공격이 이어지는 때라, 앞의 공격보다 아프게 해서 몰라서 진 것을 알고 다시 하게 한다(새 계획 6.5) */
+  damageScale: number;
   /** 돌진이 벽에 닿으면 돌아서 다시 돌진하는 횟수. 마지막 돌진이 벽에 닿아야 굳는다 */
   chargeReturns: number;
   /** 내려찍은 뒤 쉬지 않고 한 번 더 뛰어 내려찍는 횟수 */
@@ -392,9 +394,10 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
   // 거리에 따라 네 동작을 섞는다. 멀면 돌진(대시로 지나간다)과 내려찍기(충격파를 뛰어넘는다), 붙으면 세 번 베기(물러선다)와 뒤로 뛰기다.
   // 동작마다 대응이 달라서 외운 한 가지로는 이기지 못한다. 체력을 늘리는 대신 동작과 2페이즈(foe1Rage)를 늘렸다. 값은 모두 자리값이다.
   foe1: {
-    // 잘하는 입력(예고를 보고 0.2초 뒤에 대응하고 빈틈마다 친다)이 맨꼬리로 21~29초에 이기고, 다가가 연타만 하는 입력은 어느 무기로도
-    // 체력을 40 넘게 남기고 이기지 못하는 값이다(2026-12-15 측정, tests/firstFight.test.ts). 사람은 그 두 배쯤 걸린다고 본다.
-    maxHealth: 85,
+    // 체력과 아래 공격들의 피해는 한 판의 회귀 횟수로 맞춘 자리값이다(2026-12-15 저녁, 새 계획 6.5). 회귀 없이 끝나는 판이 열에 하나를 넘지 않고
+    // 가장 많은 사람이 두 번쯤 회귀하는 것을 목표로, 체력을 85에서, 피해를 돌진 22, 베기 9, 내려찍기 18, 충격파 12에서 올렸다.
+    // 여기서 지면 처음부터 다시 해야 하므로 보스보다 쉽게 둔다. 사람처럼 늦고 틀리는 플레이어가 처음에 이기는 비율은 npm run balance로 잰다
+    maxHealth: 140,
     width: 0.9, // 토리 몸통(길이 1m, 굵기 0.4m)보다 크다
     height: 1.6,
     mass: 12, // kg. 토리(약 4.2kg)가 밀어도 밀리지 않는다
@@ -437,7 +440,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     reach: 0.15,
     hitBottom: 0,
     hitTop: 1.6,
-    damage: 22,
+    damage: 36,
     knockback: 7,
     lift: 3,
     recoverSeconds: 1,
@@ -451,19 +454,21 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
   foe1Shove: {
     minRange: 0,
     maxRange: 1.1,
-    windupSeconds: 0.45,
+    // 사람이 예고를 알아보고 움직이기까지는 0.35~0.5초가 걸린다. 첫 예고가 0.45초, 이어 베는 예고가 0.3초일 때는 보고 물러서도 늦어서, 실력과
+    // 상관없이 한 싸움에 두세 번씩 베였다(2026-12-15 저녁에 잼, 새 계획 6.5). 보고 물러설 수 있게 늘리고 그만큼 피해를 올렸다
+    windupSeconds: 0.6,
     activeSeconds: 0.15,
     lungeSpeed: 2,
     reach: 0.7,
     hitBottom: 0.15,
     hitTop: 1.3,
-    damage: 9,
+    damage: 14,
     knockback: 3.5,
     lift: 1.5,
     recoverSeconds: 0.9,
     stopOnHit: false,
     strikes: 3,
-    strikeWindupSeconds: 0.3,
+    strikeWindupSeconds: 0.4,
     wallStunSeconds: 0,
     weight: 3,
   },
@@ -478,7 +483,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     reach: 0.1,
     hitBottom: 0,
     hitTop: 1.6,
-    damage: 18,
+    damage: 34,
     knockback: 6,
     lift: 3,
     recoverSeconds: 1.1,
@@ -523,7 +528,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     height: 0.5, // 서 있는 토리의 몸통에 닿고 보통 점프(1.3m)로 넘는다
     width: 0.5,
     range: 15,
-    damage: 12,
+    damage: 20,
     knockback: 4,
     lift: 4,
     // 대시로는 지나가지 못한다. 대시로 지나가는 돌진과 대응을 나누려는 것이다
@@ -535,6 +540,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     windupScale: 0.75,
     speedScale: 1.2,
     measureScale: 0.6,
+    damageScale: 1.6,
     chargeReturns: 1,
     slamRepeats: 1,
     hopChains: true,
@@ -544,7 +550,10 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
   // 예고와 공격은 맞아도 끊기지 않고(armor), 몰린 채 cornerSeconds가 지나면 토리를 뛰어넘어 빠져나온다(2026-12-07, PLAN 7.9).
   // 할로우 나이트의 보스가 칼에 맞을 때마다 움찔하지 않고, 멀리서 쏘는 보스가 붙어 오면 몸을 빼는 것을 본떴다.
   boss: {
-    maxHealth: 100,
+    // 체력, 공격 사이의 쉬는 시간, 덩굴과 덫과 가시와 바위 조각의 피해도 한 판의 회귀 횟수로 맞춘 자리값이다(2026-12-15 저녁, 새 계획 6.5).
+    // 체력 100에 피해가 8~12이던 때는 사람처럼 늦고 틀리는 플레이어가 게임을 거의 하지 않는 사람까지 모두 첫 판에 이겼다. 1페이즈가 9~18초에 끝나
+    // 세 패턴을 한 번씩밖에 보지 못했다. 실수하지 않는 플레이어는 어느 무기 하나만 남아도 맞지 않고 이긴다
+    maxHealth: 260,
     width: 0.8,
     height: 1.7,
     mass: 10,
@@ -559,8 +568,8 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     windupBreakCooldownSeconds: 2.5,
     guardDamage: 0.25,
     staggerOpens: true, // 경직(0.3초)이 다시 때리는 간격(0.3초)과 같아 경직 중에 둘째 타가 들어가는 일이 거의 없다(묶음 하 세션이 잼)
-    measureMinSeconds: 0.6,
-    measureMaxSeconds: 1.2,
+    measureMinSeconds: 0.35,
+    measureMaxSeconds: 0.7,
     retreatGap: 3.5,
     seed: 7,
     stunDamage: 1,
@@ -648,13 +657,13 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     // 연사(bossVolley)의 둘째 발. 서 있는 토리의 머리 위(0.55m)를 지나고, 뛰면 맞는다
     highHeight: 1,
     range: 16,
-    damage: 10,
+    damage: 44,
     bindSeconds: 0.6,
   },
   bossSnare: {
     width: 1.8,
     lifeSeconds: 4,
-    damage: 8,
+    damage: 36,
     bindSeconds: 1.5,
   },
   // 2페이즈. 값은 모두 자리값이다. 결투장(폭 14m)의 양쪽에 발판이 하나씩 서고, 가운데 4.2m가 대시 점프를 뛰는 자리가 된다.
@@ -677,7 +686,9 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     swingSeconds: 1.4,
     dropsPerSide: 3,
     stayWhileNear: true,
-    dropWaitSeconds: 0.9,
+    // 예고(0.7초)와 떨어지는 시간(0.59초)을 더한 것보다 조금 길게 돌아와, 비킨 뒤 줄을 칠 틈이 남는다. 0.6~0.7초로 줄이면 불 하나만 가진 토리는
+    // 실수가 없어도 줄을 칠 틈이 없어 졌다(2026-12-15에 잼)
+    dropWaitSeconds: 0.8,
     ropeHits: 3,
     fallSeconds: 0.45,
     stunSeconds: 3, // 2026-12-15 무기 상성을 넣으며 2.5에서 올렸다. 불 하나만 가진 토리가 줄을 상하게 해 네 번 떨어뜨리다 세 판에 한 판 졌다
@@ -690,7 +701,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     breakDamage: 0.05,
     breakCap: 0.15,
     bloomHeal: 1.5,
-    thornDamage: 8,
+    thornDamage: 30,
     thornReach: 0.35,
     starFallDamage: 0.3,
     starStunSeconds: 3.5,
@@ -700,7 +711,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     dropHeight: 6.4,
     gravity: 25, // 바닥까지 0.72초, 발판까지 0.59초
     size: 0.6,
-    damage: 12,
+    damage: 62,
     knockback: 3,
     lift: 1.5,
   },
@@ -793,6 +804,7 @@ const RAGE_META: Record<keyof RageConfig, ParamMeta> = {
   windupScale: { label: '예고 시간 배율', min: 0.3, max: 1.5, step: 0.05 },
   speedScale: { label: '빠르기 배율 (걷기, 돌진, 뛰기)', min: 0.5, max: 2, step: 0.05 },
   measureScale: { label: '공격 사이 쉬는 시간 배율', min: 0, max: 2, step: 0.05 },
+  damageScale: { label: '피해 배율', min: 0.5, max: 3, step: 0.05 },
   chargeReturns: { label: '돌진이 돌아서 다시 오는 횟수', min: 0, max: 3, step: 1 },
   slamRepeats: { label: '이어 내려찍는 횟수', min: 0, max: 3, step: 1 },
   hopChains: { label: '뒤로 뛴 뒤 곧바로 공격' },

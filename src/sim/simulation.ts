@@ -1239,7 +1239,7 @@ export class Simulation {
   /**
    * 꼬리 게이지(PLAN 6.2, 2026-12-15 개발 담당 결정). 이번 스텝에 공격이 경비 몬스터, 첫 전투 상대, 보스, 나무상자에 맞을 때마다
    * 맞은 자리에서 영혼 빛을 내고(releaseSoul), 날아가던 빛이 토리에 닿으면 그 값만큼 채운다. 가득 차면 'tail-full'을 알린다.
-   * 나무상자는 한 번 맞으면 부서지므로 부서진 상자가 맞힌 상자다.
+   * 나무상자는 한 번 맞으면 부서지므로 부서진 상자가 맞힌 상자다. 첫 전투 상대와 보스는 세게 친 타일수록 더 찬다(tailGauge.byDamage).
    */
   private chargeGauge(): void {
     const { guards, duels, breakables } = this.room;
@@ -1251,9 +1251,9 @@ export class Simulation {
     }
     for (const duel of duels) {
       const hits = duel.takeHits();
-      if (hits <= 0) continue;
+      if (hits.length === 0) continue;
       const { x, y } = duel.opponent.body.translation();
-      for (let k = 0; k < hits; k += 1) this.releaseSoul({ x, y }, duel.data.finale ? 'boss' : 'firstFight');
+      for (const share of hits) this.releaseSoul({ x, y }, duel.data.finale ? 'boss' : 'firstFight', share * this.config.tailGauge.byDamage);
     }
     for (const at of breakables.takeBroken()) this.releaseSoul(at, 'crate');
     this.absorb(this.soulMotes.step(this.tori.position, FIXED_DT, this.config.soul));
@@ -1262,9 +1262,10 @@ export class Simulation {
   /**
    * at에서 source 갈래만큼(config의 tailGauge)의 영혼 빛을 낸다. 꼬리 게이지에 자리가 남았으면(날아가는 빛까지 세어) 토리에게
    * 날아가고, 가득 찼거나 켜진 불빛이 없으면 그 자리에서 떠올라 사라진다. #1의 허수아비처럼 Simulation 밖에서 맞는 것도 이것을 부른다.
+   * 세게 친 타는 갈래의 값 대신 atLeast만큼 낸다.
    */
-  releaseSoul(at: Point, source: SoulSource): void {
-    const amount = this.config.tailGauge[source];
+  releaseSoul(at: Point, source: SoulSource, atLeast = 0): void {
+    const amount = Math.max(this.config.tailGauge[source], atLeast);
     const room = gaugeOpen(this.state) && this.state.gauge + this.soulMotes.pending < 1 - 1e-6;
     const side = this.tori.position.x >= at.x ? 1 : -1;
     this.soulMotes.release(at, amount, room, side, this.config.soul);

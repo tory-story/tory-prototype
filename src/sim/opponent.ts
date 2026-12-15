@@ -196,6 +196,8 @@ export class Opponent {
   struck = 0;
   /** 꼬리나 독니에 맞아 체력이 준 횟수. struck과 달리 매달린 줄이 상한 것(fray)은 세지 않는다. 결투가 바뀐 것을 보고 'foe-hit'을 알린다. */
   wounds = 0;
+  /** 타로 깎인 체력의 합. 독과 불에 타서 깎인 것은 세지 않는다. 세게 친 타일수록 꼬리 게이지가 더 차게 하는 데 쓴다(duel.ts의 takeHits) */
+  woundDamage = 0;
   /** 이번 스텝에 시작한 쏘기나 덫 깔기. 결투(sim/duel.ts)가 takeFired로 꺼내 덩굴이나 덫을 만든다. */
   private fired: Attack | null = null;
   /** 맞는 무기에 무너진 굳기의 길이(초). 벽에 부딪혀 굳은 것은 공격의 wallStunSeconds를 쓴다 */
@@ -638,6 +640,7 @@ export class Opponent {
     if (dealt > 0) {
       this.struck += 1;
       this.wounds += 1;
+      this.woundDamage += dealt;
     }
     const away = Math.sign(this.x - fromX) || -this.facing;
     if (rules.poisonSeconds > 0 && rules.poisonDamage > 0) {

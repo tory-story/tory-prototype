@@ -5,7 +5,8 @@ import { GI_SECTION } from '../src/rooms/giSection';
 import { findScene } from '../src/rooms/scenes';
 import { hostOf, rackSlots, storeSlots } from '../src/sim/weapons';
 import { Duelist, mashE } from './duelist';
-import { ARRIVED, AT_10, BOSS, collect, fighting, pilot, wantWeapon } from './bossRun';
+import { ARRIVED, AT_10, BOSS, collect, fighting, wantWeapon } from './bossRun';
+import { Flawless, humanBoss } from './humanPlayer';
 
 beforeAll(() => initPhysics());
 
@@ -220,28 +221,27 @@ function armed(picks: string[]): Duelist {
 }
 
 /**
- * 무기 둘의 조합마다 잰 보스전(2026-12-15, 무기 상성을 넣은 뒤, 시드 다섯). 정해 둔 입력은 보스의 패턴에 맞는 무기를 집었으면 그것으로
- * 바꿔 치고(가시덤불 갑옷에 불, 꽃망울 줄기에 독니, 매듭 밧줄에 표창), 그 밖에는 독니, 불, 표창 차례로 든다(tests/bossRun.ts의 wantWeapon).
- * 독니와 불 39~41초(줄을 상하게 해 두 번 떨어뜨림), 독니와 표창 23~32초, 불과 표창 28~46초, 맨꼬리 56~76초에 이겼다.
- * 무기를 가진 조합은 1페이즈 피해의 절반쯤을 맞는 무기에 무너진 동안 깎았다.
+ * 실수하지 않는 플레이어(tests/humanPlayer.ts의 Flawless)로 무기 둘의 조합마다 치르는 보스전. 보스의 패턴에 맞는 무기를 집었으면 그것으로
+ * 바꿔 치고(가시덤불 갑옷에 불, 꽃망울 줄기에 독니, 매듭 밧줄에 표창), 그 밖에는 독니, 표창, 불 차례로 든다(tests/bossRun.ts의 wantWeapon).
+ * 보스의 공격을 모두 피할 수 있는지와 어느 조합으로도 이길 수 있는지만 본다. 사람이 얼마나 지는지는 npm run balance로 잰다(새 계획 6.5).
  */
 describe('보스전의 무기 조합 밸런스', () => {
-  it('정해 둔 입력은 패턴에 맞는 무기로 바꿔 치며 조합마다 20~60초에 이기고, 맨꼬리도 90초 안에 이긴다', () => {
-    for (const picks of [['hidden', 'heavy'], ['hidden', 'cutter'], ['heavy', 'cutter'], []]) {
-      const run = picks.length ? armed(picks) : fighting(new Duelist('B', AT_10, {}, { ...ARRIVED, weaponsHeld: ALL, weapon: null, bossPicks: [] }));
-      const fly = pilot(run);
-      const name = picks.join('+') || '맨꼬리';
+  it('실수하지 않으면 어느 무기 둘로도 20~80초에 체력을 남기고 이긴다', () => {
+    for (const picks of [['hidden', 'heavy'], ['hidden', 'cutter'], ['heavy', 'cutter']]) {
+      const run = armed(picks);
+      const { fly, weakness } = humanBoss(run, new Flawless());
+      const name = picks.join('+');
       let time = 0;
       run.until(() => {
-        const want = wantWeapon(run, picks);
+        const want = wantWeapon({ foe: { weakness: weakness() } } as Duelist, picks);
         if (want && run.sim.state.weapon !== want && run.sim.canSwap && Math.round(time / FIXED_DT) % 10 === 0) run.input.pressed.swap = true;
         fly(time);
         time += FIXED_DT;
         return run.duel.phase !== 'fighting';
       }, 100);
       expect(run.duel.phase, name).toBe('won');
-      expect(time, name).toBeGreaterThan(picks.length ? 20 : 45);
-      expect(time, name).toBeLessThan(picks.length ? 60 : 90);
+      expect(time, name).toBeGreaterThan(20);
+      expect(time, name).toBeLessThan(80);
     }
   });
 

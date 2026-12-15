@@ -253,7 +253,9 @@ export const WEAPON_DEFAULTS: WeaponGroups = {
     color: 0xf4f1e8,
     // 불 뿜기(PLAN 11.10의 기본값, 2026-12-12). 자리값이다. 한 번 피해 0.6, 1초에 4로 두었더니 첫 전투 상대와 1~2m 떨어져 서서 0.25초마다
     // 공격만 눌러도 체력을 55 남기고 이겨서(known-issues 81번의 기준은 절반 이하) 0.5와 3으로 줄였다. 줄인 값으로 걷기, 0.5~2m에서 멈추기와
-    // 0.1~0.7초 간격을 섞은 16가지 입력 가운데 4가지만 이기고 가장 많이 남긴 체력이 46이다. 2페이즈가 있는 보스전은 연타로 이기지 못한다
+    // 0.1~0.7초 간격을 섞은 16가지 입력 가운데 4가지만 이기고 가장 많이 남긴 체력이 46이다. 2페이즈가 있는 보스전은 연타로 이기지 못한다.
+    // 2026-12-15 저녁에 첫 전투 상대와 보스를 세게 바꾸며(새 계획 6.5) 0.8과 5로 올렸다. 0.5와 3으로는 사람처럼 늦고 틀리는 플레이어가 첫 전투에서
+    // 불로 처음에 이기는 비율이 독니의 절반이 되지 않았다. 올린 값으로도 연타만 해서는 체력을 절반 넘게 남기고 이기지 못한다(tests/firstFight.test.ts)
     flame: true,
     flameFrom: 1.13,
     flameRange: 1.2,
@@ -261,10 +263,10 @@ export const WEAPON_DEFAULTS: WeaponGroups = {
     flameHeight: 0.77,
     flameThickness: 0.4,
     flameReachDown: 0.35,
-    flameStrength: 0.5,
+    flameStrength: 0.8,
     flameFreezeSeconds: 0.6,
     burnSeconds: 2,
-    burnDamage: 3,
+    burnDamage: 5,
   },
   // 정리의 말 "독침 느낌, 원거리와 속도형". 쏘지 않고 멀리 닿으며, 짧고 빠르게 여러 번 친다(moves.ts의 quickFlick). 닿는 거리는 0.3m에서 늘렸다
   weaponQuick: {

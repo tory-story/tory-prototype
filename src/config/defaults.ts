@@ -312,6 +312,8 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     boss: number;
     crate: number;
     scarecrow: number;
+    /** 첫 전투 상대와 보스는 한 타로 깎은 체력의 몫(최대 체력이 1)에 이 값을 곱한 만큼도 찬다. 위의 값과 견줘 큰 쪽을 쓴다. 0이면 맞힌 횟수로만 찬다 */
+    byDamage: number;
   };
   scarecrow: {
     swayDeg: number;
@@ -982,7 +984,9 @@ export const DEFAULTS: GameConfig = {
   // 방어구에 튕긴 타, 보스가 매달린 줄을 친 타, 독으로 깎인 체력은 세지 않는다. 확률로 주는 것은 없다.
   // 처음 값은 "회귀 뒤 #3에서 #7까지의 상자와 몬스터를 거의 다 치면 한 번 찬다"로 잡았다. #3의 나무상자 더미, 큰 방 아래층과 고리(#4),
   // 등이 달린 방(#5), 위층 왼쪽 방(#7)을 다 치면 맨꼬리 1.46, 무기로 1.29~1.46이 찬다(2026-12-15, tests/soulGauge.test.ts).
-  // 첫 전투와 보스는 맨꼬리로 이기는 데 드는 타 수(첫 전투 6, 보스 10)를 다 치면 한 번 차게 잡았다. 모두 플레이테스트에서 맞출 자리값이다.
+  // 첫 전투와 보스는 한 타에 아래 값만큼 차고, 세게 친 타는 깎은 체력의 몫만큼 찬다(byDamage). 상대의 체력을 다 깎을 만큼 치면 어느 무기로든 한 번은 찬다.
+  // 2026-12-15 저녁까지는 맞힌 횟수로만 찼다. 독니는 한 번에 49를 깎아 첫 전투를 세 타에 이기는데 게이지는 반밖에 차지 않아, 센 무기를 든 사람일수록
+  // 두 번째로 쓰러졌을 때 자르지 못하고 탈락했다(known-issues 150번). 모두 플레이테스트에서 맞출 자리값이다.
   tailGauge: {
     smallGuard: 0.09,
     bigGuard: 0.06,
@@ -990,6 +994,7 @@ export const DEFAULTS: GameConfig = {
     boss: 0.1,
     crate: 0.05,
     scarecrow: 0.05,
+    byDamage: 1.5,
   },
   // 허수아비(#1). 공격하지 않고 쓰러지지 않는다. 맞으면 맞은 쪽 반대로 크게 휘청였다가 흔들리며 선다. 모두 자리값이다
   scarecrow: {
@@ -1738,6 +1743,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'tailGauge.boss': { label: '보스를 맞힐 때', min: 0, max: 1, step: 0.01 },
   'tailGauge.crate': { label: '나무상자를 맞힐 때', min: 0, max: 1, step: 0.01 },
   'tailGauge.scarecrow': { label: '허수아비를 맞힐 때', min: 0, max: 1, step: 0.01 },
+  'tailGauge.byDamage': { label: '깎은 체력만큼 더 차기 (배)', min: 0, max: 3, step: 0.1 },
   'scarecrow.swayDeg': { label: '맞으면 기우는 각 (도)', min: 0, max: 40, step: 1 },
   'scarecrow.swayHz': { label: '흔들리는 빠르기 (Hz)', min: 0.3, max: 5, step: 0.1 },
   'scarecrow.swayDamping': { label: '흔들림이 잦아드는 정도', min: 0, max: 1, step: 0.01 },

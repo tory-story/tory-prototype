@@ -95,9 +95,9 @@ describe('#10의 보스전', () => {
   it('날아오는 덩굴을 꼬리로 치면 끊어지고 맞지 않는다', () => {
     const run = fighting(new Duelist('B', AT_10, SHOT_ONLY, ARRIVED));
     run.until(() => run.duel.vines.length > 0, 10);
-    // 1타는 누르고 0.4초 뒤(그림의 5번 장)부터 맞아(2026-12-09), 덩굴이 몸 앞 2.8~3.6m에 있을 때 눌러야 끊긴다(1초에 7m라 약 0.1초 폭).
-    // 예전에는 0.9~2.0m였다
-    run.until(() => nearestVine(run) < 3.2, 4);
+    // 1타는 누르고 조금 뒤(그림의 5번 장)부터 맞아, 덩굴이 몸 앞 2.2~2.9m에 있을 때 누르면 늘 끊긴다(1초에 7m라 약 0.1초 폭, 2026-12-15에 잼).
+    // 3.0~3.2m에서는 꼬리의 흔들림에 따라 끊기기도 하고 안 끊기기도 하므로 가운데에서 누른다
+    run.until(() => nearestVine(run) < 2.6, 4);
     run.input.pressed.attack = true;
     run.seconds(0.7);
     expect(run.events).toContain('vine-cut');
@@ -287,9 +287,10 @@ describe('#10의 보스전', () => {
   // 토리가 먼저 쓰러졌고, 이긴 6가지도 35~83초가 걸려 체력이 4~44 남았다. 피하며 싸우는 아래의 정해 둔 입력은 23초에 이기고 92가 남는다.
   // 2페이즈를 넣은 뒤로는 체력 절반에서 보스가 위로 올라가 뛰어 빠져나올 일이 줄어서, 1페이즈의 규칙만 보도록 2페이즈를 끄고 잰다.
   // 2페이즈를 켠 채 같은 입력이 이기지 못하는 것은 tests/boss2.test.ts가 본다.
+  // 피해를 올린 뒤로는(2026-12-15 저녁) 토리가 그 전에 쓰러지므로, 쓰러지지 않는 토리로 잰다. 쓰러지지 않아도 이기지 못하는지를 보는 것이라 더 엄한 검사다
   it('2페이즈를 끄고 보스 쪽을 향해 걸으며 J만 연타하면 25초 안에 이기지 못하고, 보스가 두 번 넘게 뛰어 빠져나온다', () => {
     for (const period of [0.1, 0.3, 0.5]) {
-      const run = fighting(new Duelist('B', AT_10, { 'boss2.enabled': false }, ARRIVED));
+      const run = fighting(new Duelist('B', AT_10, { 'boss2.enabled': false, 'duel.toriHealth': 10000 }, ARRIVED));
       let last = -1;
       let leaps = 0;
       let was = run.foe.phase;
