@@ -306,7 +306,7 @@ export class RoomScene extends Phaser.Scene {
     if (video) this.playBridgeScene();
     for (const event of events) {
       if (event === 'cut') camera.shake(CUT_SHAKE.ms, CUT_SHAKE.intensity);
-      else if (event === 'tori-hurt' || event === 'boulder-hit' || event === 'road-hurt') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
+      else if (event === 'tori-hurt' || event === 'boulder-hit' || event === 'rock-hit' || event === 'road-hurt') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
       else if (event === 'heavy-hit') camera.shake(HEAVY_HIT_SHAKE.ms, HEAVY_HIT_SHAKE.intensity);
       else if (event === 'down') camera.shake(DOWN_SHAKE.ms, DOWN_SHAKE.intensity);
       else if (event === 'pinned' || event === 'event-land' || event === 'guard-down' || event === 'wall-open' || event === 'boss-crash')

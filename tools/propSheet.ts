@@ -8,6 +8,8 @@ import { guardPaints } from '../src/art/guard';
 import type { GuardPose } from '../src/art/guard';
 import { critterPaints, spitPaints } from '../src/art/critter';
 import type { CritterKind, CritterPose } from '../src/art/critter';
+import { BUSH_WALL, bushWallLayout, SHOOTER_HEIGHT } from '../src/view/bushWall';
+import { ART_PX_PER_M, BUSH_ART } from '../src/view/weaponArt';
 import { creeperPaints, dartPaints, plantPaints, podPaints, wrapPaints } from '../src/art/plant';
 import { PICTURE_PX_PER_M, ropeBandHeight, ropeCurtainPlaces, scarecrowPlace, stemWallPlace } from '../src/art/propPictures';
 import type { PicturePlace } from '../src/art/propPictures';
@@ -41,7 +43,18 @@ interface Cell {
   /** 도형 목록(back) 다음, 토리보다 먼저 얹을 그림 파일 */
   pictures?: readonly PicturePlace[];
   /** 맨 앞에 얹을 그림 파일(src/assets 아래의 경로)과 그 가운데(방 좌표, m)와 크기(m) */
-  sprites?: readonly { href: string; center: Point; width: number; height: number }[];
+  sprites?: readonly Sprite[];
+}
+
+/** 그림 파일 하나. angle은 돌린 각(라디안), flip은 좌우 뒤집기, shade는 어둡게 하는 곱(0~1)이다. */
+interface Sprite {
+  href: string;
+  center: Point;
+  width: number;
+  height: number;
+  angle?: number;
+  flip?: boolean;
+  shade?: number;
 }
 
 interface Sheet {
@@ -164,7 +177,11 @@ function cellSvg(cell: Cell): { svg: string; width: number; height: number } {
     .join('');
   const pictures = (cell.pictures ?? []).map((place) => pictureSvg(place, S)).join('');
   const sprites = (cell.sprites ?? [])
-    .map(({ href, center, width, height }) => `<image href="../src/assets/${href}" x="${(center.x - width / 2) * S}" y="${(center.y - height / 2) * S}" width="${width * S}" height="${height * S}"/>`)
+    .map(
+      ({ href, center, width, height, angle = 0, flip = false, shade = 1 }) =>
+        `<g transform="translate(${center.x * S} ${center.y * S}) rotate(${(angle * 180) / Math.PI}) scale(${flip ? -1 : 1} 1)" style="filter:brightness(${shade})">` +
+        `<image href="../src/assets/${href}" x="${(-width / 2) * S}" y="${(-height / 2) * S}" width="${width * S}" height="${height * S}"/></g>`,
+    )
     .join('');
   const layers = [toSvg(cell.back ?? [], S), pictures, toSvg(cell.tori ? standIn(cell.tori) : [], S), cell.frame ? frameSvg(cell.frame, S) : '', toSvg(cell.front ?? [], S), sprites].join('');
   const svg =
@@ -636,7 +653,51 @@ function artSheet(): Sheet {
   return { name: 'art', cells, columns: 4 };
 }
 
-export const SHEETS: Record<string, () => Sheet> = { plant: plantSheet, rock: rockSheet, guard: guardSheet, 'guard-motion': guardMotionSheet, critter: critterSheet, wood: woodSheet, art: artSheet };
+/** 초록 덤불 무더기 하나(길의 덫과 덩굴을 쏘는 장치). 배치와 배율은 게임과 같다(src/view/bushWall.ts). */
+function bushSprites(id: string, root: Point, height: number): Sprite[] {
+  return bushWallLayout(id, height, 0).map((piece) => {
+    const { key, width, height: tall } = BUSH_ART[piece.art];
+    const scale = BUSH_WALL.scale / ART_PX_PER_M;
+    return { href: key, center: { x: root.x + piece.x, y: root.y + piece.y }, width: width * scale, height: tall * scale, angle: piece.angle, flip: piece.flip, shade: piece.back ? 0.7 : 1 };
+  });
+}
+
+/**
+ * 보스 앞 위층 복도(새 계획 8.2의 #9). 덩굴을 쏘는 장치와 덫의 덤불, 날아오는 덩굴, 떨어지는 바위 조각을 실제 자리와 크기로 놓고 토리와 견준다.
+ * 예고의 깜빡임과 점선은 게임에서 본다.
+ */
+function hallSheet(): Sheet {
+  const cells: Cell[] = [];
+  const shooters = GI_SECTION.launchers ?? [];
+  const traps = (GI_SECTION.traps ?? []).filter(({ id }) => id.startsWith('scene-9'));
+  const bushes = [...shooters.flatMap(({ id, x, y }) => bushSprites(id, { x, y }, SHOOTER_HEIGHT)), ...traps.flatMap(({ id, x, y, height }) => bushSprites(id, { x, y }, (height ?? 0.6) + 0.1))];
+  const { bossVine, bossRock } = DEFAULTS;
+  const dart = (tip: Point): Paint[] => dartPaints({ x: tip.x + bossVine.length, y: tip.y }, tip, bossVine.thickness, 0.2);
+  const chips = (GI_SECTION.rockDrops ?? []).flatMap(({ x, y }, i) => boulderPaints({ x, y: y - 1.6, radius: bossRock.size / 2, angle: 0.4, seed: i + 1 }));
+  for (const { x, y } of shooters) {
+    cells.push({
+      title: '덩굴을 쏘는 장치 (2배)',
+      center: { x: x - 0.8, y: y - 0.8 },
+      size: [4.2, 2.6],
+      zoom: 2,
+      frame: { foot: { x: x - 1.9, y }, facing: 1 },
+      sprites: bushes,
+      front: dart({ x: x - 0.9, y: y - bossVine.height }),
+    });
+  }
+  for (const { x, y } of traps) {
+    cells.push({ title: '둘째 장치 앞의 덫 (2배)', center: { x: x + 0.6, y: y - 0.8 }, size: [4.2, 2.6], zoom: 2, frame: { foot: { x: x - 1, y }, facing: 1 }, sprites: bushes });
+  }
+  for (const x of [shooters[0].x, shooters[1].x - 1.5, (GI_SECTION.rockDrops ?? [])[1].x]) {
+    const { y } = shooters[0];
+    cells.push({ title: '게임 화면 크기', center: { x, y: y - 2.6 }, size: [12.8, 7.2], zoom: 1, frame: { foot: { x: x - 3, y }, facing: 1 }, sprites: bushes, front: chips });
+  }
+  return { name: 'hall', cells, columns: 3 };
+}
+
+export const SHEETS: Record<string, () => Sheet> = {
+  hall: hallSheet,
+  plant: plantSheet, rock: rockSheet, guard: guardSheet, 'guard-motion': guardMotionSheet, critter: critterSheet, wood: woodSheet, art: artSheet };
 
 export async function makeSheets(outDir: string, only: readonly string[]): Promise<{ name: string; file: string; width: number; height: number }[]> {
   mkdirSync(outDir, { recursive: true });

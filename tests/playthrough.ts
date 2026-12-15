@@ -69,6 +69,7 @@ const byId = <T extends { id: string }>(list: readonly T[] | undefined, id: stri
 
 const TRAP_2 = byId(GI_SECTION.traps, 'scene-2-trap');
 const TRAP_7 = byId(GI_SECTION.traps, 'scene-7-trap');
+const TRAP_9 = byId(GI_SECTION.traps, 'scene-9-trap');
 const WALL_3 = byId(GI_SECTION.vineWalls, 'scene-3-wall');
 const THORN = byId(GI_SECTION.vineWalls, 'scene-4-thorn');
 const FANG_WALL = byId(GI_SECTION.vineWalls, 'scene-7-fang-gate');
@@ -243,8 +244,15 @@ export class Playthrough {
         this.jump();
         since = this.time;
       }
-      const trap = (TRAP_7.x - x) * dir;
-      if (Math.abs(this.center.y - TRAP_7.y) < 1.5 && trap > 0 && trap < 0.95 && this.sim.tori.grounded) this.jump();
+      for (const trap of [TRAP_7, TRAP_9]) {
+        const ahead = (trap.x - x) * dir;
+        if (Math.abs(this.center.y - trap.y) < 1.5 && ahead > 0 && ahead < 0.95 && this.sim.tori.grounded) this.jump();
+      }
+      // 바위 조각의 표시가 뜨면 그 앞에 서서 떨어지기를 기다린다
+      if (this.sim.hazards.rockDrops.some(({ data, phase }) => (phase === 'warning' || phase === 'falling') && (data.x - x) * dir > 0 && (data.x - x) * dir < 1.8)) {
+        this.out.moveX = 0;
+        since = this.time;
+      }
       const vine = this.sim.hazards.vines.find(({ tipX }) => Math.abs(tipX - x) < 1.4);
       if (vine) this.out.pressed.attack = true;
     });

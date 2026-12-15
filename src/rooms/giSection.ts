@@ -19,6 +19,7 @@ import type {
   AreaData,
   BrokenSpanData,
   LauncherData,
+  RockDropData,
   VineWallData,
   CrateData,
   LessonsData,
@@ -742,6 +743,15 @@ const TRAP_7_X = 4555;
 const TRAP_7_Y = WEST_STEPS[WEST_STEPS.length - 2][2];
 
 /**
+ * 보스 앞 위층 복도의 덫(피그마 x, 새 계획 8.2의 #9). 둘째 장치(10750)가 쏘는 범위 안, 장치 2m 앞에 선 줄기다. 첫째 장치에서는 덩굴만 만나고
+ * 여기서는 덩굴과 바닥의 덫을 함께 만난다. 보스 1페이즈가 둘을 섞어 쓰는 것을 다치지 않는 자리에서 미리 겪게 하려고 놓았다
+ * (새 위험을 혼자 만나게 한 뒤 조건을 하나 더하는 Yacht Club Games의 배치, 2026-12-15). 줄기 앞에서 덩굴을 하나
+ * 뛰어넘어 보낸 뒤에는 1초 안의 어느 때에 떠나도 보통 점프 한 번으로 줄기를 넘어 장치를 지난다(tests/upperHall.test.ts). 장치 2.67m 앞인
+ * 10350에서는 떠나는 때가 0.3~0.5초 늦으면 줄기를 넘어 내려선 자리에서 다음 덩굴에 맞았다(2026-12-15 화면 없이 잼). 자리값이다.
+ */
+const TRAP_9_X = 10450;
+
+/**
  * 길의 덩굴 덫(PLAN 2.3). #7은 위로 말려 자란 식물 한 줄기이고, #2는 비탈을 기는 줄기 한 가닥이다. 모든 덫은 처음부터 보인다. #2의 덫은 첫 방문(회귀 0번)에
  * 숨어 있다가 다가가면 끝이 나왔다 들어갔는데, 다른 덫은 처음부터 서 있어 따로 놀았다(2026-12-14 사용자 지시로 통일).
  * #2의 덫은 처음부터 열린 대시 점프로만 넘는다(PLAN 8.2).
@@ -750,6 +760,7 @@ const TRAP_7_Y = WEST_STEPS[WEST_STEPS.length - 2][2];
 const TRAPS: readonly TrapData[] = [
   { id: 'scene-2-trap', ...onGround(TRAP_2_X, TRAP_2_Y), width: TRAP_2_WIDTH },
   { id: 'scene-7-trap', ...onGround(TRAP_7_X, TRAP_7_Y), ...TRAP_PLANT },
+  { id: 'scene-9-trap', ...onGround(TRAP_9_X, UPPER_FLOOR), ...TRAP_PLANT },
   // 묶음 레-5에서 세로 통로 왼쪽의 아래층 바닥, 위층 왼쪽 방의 지붕, 위층 왼쪽 끝 방의 받침대에 더 놓았던 덫 셋은 밀도 규칙을 채우려고
   // 놓은 것이라 새 계획 3.2와 10절 1단계에서 뺐다(known-issues 119번)
 ];
@@ -788,6 +799,17 @@ const LAUNCHERS: readonly LauncherData[] = [9060, 10750].map((x, i) => ({
   ...onGround(x, UPPER_FLOOR),
   direction: -1,
   range: 5,
+  scene: 9,
+}));
+
+/**
+ * 보스 앞 위층 복도의 떨어지는 바위 조각 둘(새 계획 8.2의 #9, 10절 7단계). 정리가 바위를 표시한 자리인 첫 그림의 68%와 둘째 그림의 29%다.
+ * 첫째는 두 장치 사이에서, 둘째는 장치를 다 지난 뒤에 혼자 만난다. 첫째의 자리(9938)는 둘째 장치의 덩굴이 사라지는 곳(10000) 바로 왼쪽이라
+ * 덩굴과 겹치지 않는다. 떨어지기 시작하는 거리는 hazard.rockAhead다. 자리값이다.
+ */
+const ROCK_DROPS: readonly RockDropData[] = [7636 + 0.68 * 3386, 11022 + 0.29 * 3385].map((x, i) => ({
+  id: `scene-9-rock-${i + 1}`,
+  ...onGround(x, UPPER_FLOOR),
   scene: 9,
 }));
 
@@ -1055,6 +1077,7 @@ export const GI_SECTION: RoomData = {
   traps: TRAPS,
   boulders: BOULDERS,
   launchers: LAUNCHERS,
+  rockDrops: ROCK_DROPS,
   vineWalls: VINE_WALLS,
   crates: CRATES,
   scarecrows: SCARECROWS,

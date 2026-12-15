@@ -309,7 +309,7 @@ describe('#9의 덩굴을 쏘는 장치', () => {
     dash.wait(0.6);
     expect(dash.events).not.toContain('vine-bind');
     // 그 덩굴은 토리 뒤(왼쪽)로 지나갔다
-    expect(vine.gone || vine.box(DEFAULTS.launcher).right < dash.x).toBe(true);
+    expect(vine.gone || vine.box(DEFAULTS.bossVine).right < dash.x).toBe(true);
   });
 });
 
@@ -382,8 +382,12 @@ describe('#9 지나가기', () => {
       run.input.moveX = 1;
       const grounded = run.sim.tori.grounded;
       const rolling = hazards.boulders.find((rock) => rock.phase === 'rolling' && rock.x > run.x && rock.x - run.x <= 4);
+      // 바위 조각의 표시가 뜨면 그 앞에 서서 기다리고, 덫은 뛰어넘는다
+      if (hazards.rockDrops.some(({ data, phase }) => (phase === 'warning' || phase === 'falling') && data.x > run.x && data.x - run.x < 1.8)) run.input.moveX = 0;
+      const trap = byId(GI_SECTION.traps, 'scene-9-trap');
+      if (grounded && trap.x > run.x && trap.x - run.x < 0.9) run.input.pressed.jump = true;
       const vine = hazards.vines.find((each) => {
-        const box = each.box(DEFAULTS.launcher);
+        const box = each.box(DEFAULTS.bossVine);
         return box.right > run.x && box.left - run.x < 1.5;
       });
       if (rolling && grounded && t - lastDash > DEFAULTS.dash.cooldownSeconds) {
@@ -406,6 +410,9 @@ describe('#9 지나가기', () => {
     expect(reached).toBe(true);
     expect(run.events).not.toContain('boulder-hit');
     expect(run.events).not.toContain('vine-bind');
+    expect(run.events).not.toContain('trap-caught');
+    expect(run.events).not.toContain('rock-hit');
+    expect(run.count('rock-fall')).toBe(2);
     expect(run.count('launcher-shot')).toBeGreaterThan(0);
   });
 });

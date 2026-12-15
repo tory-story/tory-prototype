@@ -277,12 +277,14 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     boulderStartShake: number;
     boulderHitShare: number;
     rockStartShake: number;
+    rockAhead: number;
     startShakeSeconds: number;
   };
   road: {
     health: number;
     guardDamage: number;
     boulderDamageShare: number;
+    rockDamage: number;
     pitDamage: number;
     pitSafeMargin: number;
     cutWhenDown: boolean;
@@ -421,10 +423,6 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
   launcher: {
     intervalSeconds: number;
     windupSeconds: number;
-    speed: number;
-    length: number;
-    thickness: number;
-    height: number;
     bindSeconds: number;
   };
   breakable: {
@@ -927,6 +925,9 @@ export const DEFAULTS: GameConfig = {
     // 1이면 그림 그대로라 낮게 뜨는 대시 점프(0.45~0.6m)로는 구르는 바위를 넘지 못했다(tests/hazards.test.ts). 자리값이다
     boulderHitShare: 0.55,
     rockStartShake: 0.005,
+    // m. 길의 바위 조각(보스 앞 위층 복도)은 토리가 이만큼 다가오면 표시가 깜빡이기 시작한다. 표시(0.7초)와 떨어지는 시간(0.7초) 동안
+    // 걷는 토리(4m/s)가 5.5m를 가므로, 표시를 보고도 그대로 걸으면 맞고 멈추거나 대시로 앞질러 지나가면 피한다. 자리값이다
+    rockAhead: 5.5,
     startShakeSeconds: 0.3, // 움직이기 시작할 때의 흔들림이 이어지는 시간(초). 자리값이다
   },
   // 길의 체력(PLAN 2.3, 2026-12-08). 디자인 담당이 길에도 체력을 두어 더 자주 쓰러지게 하자고 했고, 기획 담당이 "경비 몬스터한테는 한 8번
@@ -938,6 +939,8 @@ export const DEFAULTS: GameConfig = {
     // 구르는 바위에 맞으면 깎이는 양. 길의 체력 전체(health)에 견준 비율이라 칸으로 딱 떨어지지 않는다(2026-12-15 팀 회의의
     // "처음에 돌 굴러가서 HP 30퍼 깎이는 거"). 가득 찬 체력에서 세 번까지 버티고 네 번째에 쓰러진다. 맞으면 그 위험 앞의 자리로 돌아간다(PLAN 6.1). 자리값이다
     boulderDamageShare: 0.3,
+    // 길에 떨어지는 바위 조각에 맞으면 깎이는 양(새 계획 6.1의 한 칸). 마지막으로 디딘 안전한 자리로 돌아간다. 자리값이다
+    rockDamage: 1,
     // 구덩이에 떨어지면 깎이는 양(PLAN 2.10). 마지막으로 디딘 자리로 돌아간다(할로우 나이트의 가시와 같은 규칙). 자리값이다
     pitDamage: 1,
     // m. 구덩이에서 가로로 이만큼 넘게 떨어진 땅을 디뎌야 마지막으로 디딘 자리로 적는다. 구덩이 끝에 서서 다시 떨어지지 않게 한다
@@ -1140,14 +1143,11 @@ export const DEFAULTS: GameConfig = {
     lift: 1.5,
   },
   // 저절로 덩굴을 쏘는 장치(PLAN 2.3, 10절 묶음 너). 장치마다의 자리, 쏘는 쪽, 날아가는 거리는 방 데이터(rooms.ts의 launchers)에 있다.
-  // 덩굴은 보스의 덩굴(bossVine)과 같은 코드로 날아가고, 길에는 체력이 없어 맞으면 묶이기만 한다(PLAN 2.3). 모두 자리값이다.
+  // 덩굴의 빠르기, 길이, 굵기, 높이는 보스의 덩굴(bossVine)을 그대로 읽는다. 보스 앞에서 같은 덩굴을 미리 겪게 하려는 것이라(새 계획 8.2)
+  // 따로 두지 않는다. 맞으면 묶이기만 하고 길의 체력은 깎이지 않는다. 모두 자리값이다.
   launcher: {
     intervalSeconds: 2.5, // 한 번 쏜 뒤 다음에 쏠 때까지. 토리가 그 장면에 들어서면 이만큼 지나 처음 쏜다
-    windupSeconds: 0.8, // 쏘기 전의 예고. 장치가 주황으로 깜빡이고 덩굴이 날아갈 줄에 점선이 뜬다. 쏘는 것은 예고가 끝난 때뿐이다
-    speed: 6, // m/s. 보스의 덩굴(7)보다 느리다
-    length: 1.1, // m. 덩굴의 길이. 보스의 덩굴과 같다
-    thickness: 0.14, // m
-    height: 0.4, // m. 바닥에서 덩굴 가운데까지. 토리의 몸통 높이라 보통 점프로 넘는다
+    windupSeconds: 0.75, // 쏘기 전의 예고. 보스의 덩굴 쏘기(bossShot)와 같은 시간이다. 장치가 주황으로 깜빡이고 덩굴이 날아갈 줄에 점선이 뜬다
     bindSeconds: 1.5, // 맞으면 묶이는 시간. 덫(2.5초)처럼 꼬리 공격을 누를 때마다 hazard.trapAttackCut만큼 빨리 풀린다
   },
   // 꼬리로 쳐서 부수거나 여는 것(PLAN 2.7, 10절 묶음 너). 나무상자와 덩굴 벽의 자리, 크기, 덩굴 벽의 체력은 방 데이터(rooms.ts의 crates, vineWalls)에 있다.
@@ -1684,10 +1684,6 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'foeSpit.lift': { label: '침에 맞아 튀는 속도 (m/s)', min: 0, max: 10, step: 0.5 },
   'launcher.intervalSeconds': { label: '쏘는 간격 (초)', min: 0.5, max: 10, step: 0.1 },
   'launcher.windupSeconds': { label: '쏘기 전 예고 (초)', min: 0.1, max: 3, step: 0.05 },
-  'launcher.speed': { label: '덩굴 날아가는 속도 (m/s)', min: 1, max: 20, step: 0.1 },
-  'launcher.length': { label: '덩굴 길이 (m)', min: 0.2, max: 3, step: 0.05 },
-  'launcher.thickness': { label: '덩굴 굵기 (m)', min: 0.04, max: 0.5, step: 0.01 },
-  'launcher.height': { label: '바닥에서 덩굴 높이 (m)', min: 0.1, max: 2, step: 0.05 },
   'launcher.bindSeconds': { label: '맞으면 묶이는 시간 (초)', min: 0.1, max: 6, step: 0.1 },
   'breakable.flashSeconds': { label: '덩굴 벽 맞은 흔들림 (초)', min: 0, max: 1, step: 0.01 },
   'breakable.crateReach': { label: '나무상자 맞는 여유 (m)', min: 0, max: 1.5, step: 0.05 },
@@ -1715,10 +1711,12 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'hazard.boulderStartShake': { label: '바위가 구르기 시작할 때 흔들림', min: 0, max: 0.03, step: 0.0005 },
   'hazard.boulderHitShare': { label: '바위 판정 크기 (그림에 견준 비율)', min: 0.3, max: 1, step: 0.05 },
   'hazard.rockStartShake': { label: '바위 조각이 떨어질 때 흔들림', min: 0, max: 0.03, step: 0.0005 },
+  'hazard.rockAhead': { label: '바위 조각이 떨어지는 거리 (m)', min: 1, max: 10, step: 0.1 },
   'hazard.startShakeSeconds': { label: '움직이기 시작할 때 흔들림 (초)', min: 0, max: 1, step: 0.05 },
   'road.health': { label: '길에서 맞아도 되는 횟수', min: 0, max: 20, step: 1 },
   'road.guardDamage': { label: '밀치기에 깎이는 양', min: 0, max: 20, step: 1 },
   'road.boulderDamageShare': { label: '바위에 깎이는 체력 (전체에 견준 비율)', min: 0, max: 1, step: 0.05 },
+  'road.rockDamage': { label: '바위 조각에 깎이는 양', min: 0, max: 20, step: 1 },
   'road.pitDamage': { label: '구덩이에 깎이는 양', min: 0, max: 20, step: 1 },
   'road.pitSafeMargin': { label: '구덩이 끝에서 돌아갈 자리까지 (m)', min: 0.3, max: 4, step: 0.1 },
   'road.cutWhenDown': { label: '쓰러지면 연타로 자르기' },

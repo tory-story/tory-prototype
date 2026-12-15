@@ -19,7 +19,7 @@ export type RecordEnd =
   | { kind: 'restart' };
 
 /** 쓰러진 원인. duel:<싸움 이름>은 싸우는 중에 쓰러진 것이다 */
-export type DownCause = 'boulder' | 'trap' | 'vine' | 'guard' | 'pit' | 'unknown' | `duel:${string}`;
+export type DownCause = 'boulder' | 'rock' | 'trap' | 'vine' | 'guard' | 'pit' | 'unknown' | `duel:${string}`;
 
 export interface MapVisit {
   /** 맵 그림의 이름(그림 밖이면 "방 N") */
@@ -102,6 +102,7 @@ export interface Snapshot {
 /** 시뮬레이션의 사건 가운데 쓰러진 원인을 알려 주는 것 */
 const CAUSE_EVENTS: Readonly<Record<string, DownCause>> = {
   'boulder-hit': 'boulder',
+  'rock-hit': 'rock',
   'trap-caught': 'trap',
   'vine-bind': 'vine',
   'launcher-shot': 'vine',

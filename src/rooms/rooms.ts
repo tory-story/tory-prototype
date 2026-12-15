@@ -424,9 +424,23 @@ export interface BoulderData extends Appearance {
 }
 
 /**
+ * 떨어지는 바위 조각(새 계획 8.2의 #9). 토리가 hazard.rockAhead 안으로 다가오면 보스 2페이즈처럼 x에 표시가 깜빡인 뒤 위에서 조각 하나가
+ * 떨어진다. 조각의 크기, 예고 시간, 떨어지는 빠르기는 보스의 것(config의 bossRock)을 그대로 쓴다. 맞으면 길의 체력이 깎이고
+ * 마지막으로 디딘 안전한 자리에 다시 선다(새 계획 6.1). 토리가 멀어졌다가 다시 오면 또 떨어진다.
+ */
+export interface RockDropData {
+  id: string;
+  /** 떨어질 자리의 가운데 x와 닿을 땅 윗면의 y */
+  x: number;
+  y: number;
+  /** 토리가 이 장면의 맵 그림 안에 있을 때만 떨어진다(known-issues 80번) */
+  scene: number;
+}
+
+/**
  * 저절로 덩굴을 쏘는 장치(PLAN 2.3, 2.8의 #9, 10절 묶음 너). 토리가 scene 장면의 맵 그림 안에 있는 동안 일정한 간격으로 예고한 뒤
  * 덩굴 하나를 곧게 쏜다. 덩굴은 보스의 덩굴과 같은 코드(sim/vines.ts의 Vine)로 날아가고, 맞으면 덫처럼 묶인다. 꼬리로 쳐서 끊거나
- * 대시로 지나간다. 장치는 부딪히지 않는 그림이라 길을 막지 않는다. 간격, 예고, 빠르기, 묶이는 시간은 config의 launcher에 있고,
+ * 대시로 지나간다. 장치는 부딪히지 않는 그림이라 길을 막지 않는다. 간격, 예고, 묶이는 시간은 config의 launcher에, 덩굴의 빠르기와 크기는 bossVine에 있고,
  * 자리와 쏘는 쪽, 날아가는 거리는 자리값이다.
  */
 export interface LauncherData {
@@ -606,6 +620,8 @@ export interface RoomData {
   guards?: readonly GuardData[];
   /** 저절로 덩굴을 쏘는 장치(PLAN 2.3). 없으면 장치가 없는 방이다. */
   launchers?: readonly LauncherData[];
+  /** 떨어지는 바위 조각(새 계획 8.2의 #9). 없으면 조각이 떨어지지 않는 방이다. */
+  rockDrops?: readonly RockDropData[];
   /** 꼬리로 여러 번 쳐서 여는 덩굴 벽(PLAN 2.7). 없으면 벽이 없는 방이다. */
   vineWalls?: readonly VineWallData[];
   /** 꼬리로 치면 부서지는 나무상자(PLAN 2.8의 #1). 없으면 상자가 없는 방이다. */

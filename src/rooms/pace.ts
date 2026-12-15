@@ -48,6 +48,7 @@ export function thingsIn(room: RoomData): Thing[] {
   (room.traps ?? []).forEach(({ id, x, y }) => add('trap', id, { x, y }));
   (room.boulders ?? []).forEach(({ id, x, y }) => add('boulder', id, { x, y }));
   (room.launchers ?? []).forEach(({ id, x, y }) => add('launcher', id, { x, y }));
+  (room.rockDrops ?? []).forEach(({ id, x, y }) => add('rock', id, { x, y }));
   (room.guards ?? []).forEach(({ id, x, y }) => add('guard', id, { x, y }));
   (room.vineWalls ?? []).forEach(({ id, x, y, burnOnly, opensWith }) => add(burnOnly ? 'thorn' : opensWith ? `gate-${opensWith}` : 'wall', id, { x, y }));
   (room.crates ?? []).forEach(({ id, x, y }) => add('crate', id, { x, y }));
@@ -100,7 +101,7 @@ function passes(path: readonly PacePoint[], p: Point, reach: number): { along: n
 }
 
 /** 지날 때마다 다시 할 일이 되는 것. 쓰러뜨리거나 얻으면 없어지는 것(적, 상자, 무기, 열쇠)과 한 번 여는 것(문, 벽)은 처음 지날 때만 센다. */
-const STAYS = new Set(['trap', 'launcher', 'pit']);
+const STAYS = new Set(['trap', 'launcher', 'rock', 'pit']);
 
 /** 꺾은선의 처음에서 i번째 점까지의 길이 */
 function lengthTo(path: readonly PacePoint[], i: number): number {

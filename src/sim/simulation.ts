@@ -668,9 +668,9 @@ export class Simulation {
     this.duelLines();
     if (!this.sequence.active) {
       this.room.hazards.afterStep(tori);
-      // 구르는 바위에 맞았으면 길의 체력이 깎인다(road.boulderDamageShare). 다 깎이면 돌아가지 않고 쓰러진다
+      // 구르는 바위나 떨어지는 바위 조각에 맞았으면 길의 체력이 깎인다(road.boulderDamageShare, road.rockDamage). 다 깎이면 돌아가지 않고 쓰러진다
       const struck = this.room.hazards.takeStruck();
-      if (struck !== null) this.hurtOnRoad(config.road.health * config.road.boulderDamageShare, struck);
+      if (struck) this.hurtOnRoad(struck.damage, struck.side);
     }
     if (!this.sequence.active) this.room.keys.step(tori.position, this.state, config);
     if (!this.sequence.active && !this.room.hazards.collapsed && !this.bridgeFall.active && !this.fellOff) this.watchPits();
@@ -1107,10 +1107,12 @@ export class Simulation {
   /**
    * 구덩이(PLAN 2.10). 몸통 중심이 구덩이에 들어가면 이번 스텝 끝에 마지막으로 디딘 자리로 돌려보낸다(outOfPit).
    * 땅에 서 있고 모든 구덩이에서 가로로 road.pitSafeMargin보다 떨어져 있으면 그 자리를 마지막으로 디딘 자리로 적는다.
+   * 떨어지는 바위 조각도 이 자리로 돌려보내므로, 조각을 부르는 거리(hazard.rockAhead) 안의 땅은 적지 않는다(새 계획 6.1).
    */
   private watchPits(): void {
     const pits = this.roomData.pits ?? [];
-    if (pits.length === 0) return;
+    const { rockDrops } = this.room.hazards;
+    if (pits.length === 0 && rockDrops.length === 0) return;
     const { x, y } = this.tori.position;
     const fell = pits.find((pit) => x >= pit.x && x <= pit.x + pit.width && y >= pit.y && y <= pit.y + pit.height);
     if (fell?.collapse && this.config.bridge.rewindOnFall && !this.duel) {
@@ -1123,7 +1125,8 @@ export class Simulation {
       return;
     }
     const margin = this.config.road.pitSafeMargin;
-    const clear = pits.every((pit) => x < pit.x - margin || x > pit.x + pit.width + margin);
+    const clear =
+      pits.every((pit) => x < pit.x - margin || x > pit.x + pit.width + margin) && !rockDrops.some((drop) => drop.near({ x, y }, this.config));
     if (this.tori.grounded && clear && !this.duel) this.footing = { at: { x, y }, facing: this.tori.facing };
   }
 
@@ -1361,19 +1364,23 @@ export class Simulation {
   }
 
   /**
-   * 바위나 밀치기에 맞은 뒤 다시 선다(PLAN 6.1). 바위에 안전한 자리(BoulderData.safe)가 있으면 거기에, 없으면 그 장면의 입구에 선다.
+   * 바위나 밀치기에 맞은 뒤 다시 선다(PLAN 6.1). 바위에 안전한 자리(BoulderData.safe)가 있으면 거기에, 떨어지는 바위 조각에 맞았으면
+   * 구덩이처럼 마지막으로 디딘 안전한 자리(footing)에, 둘 다 없으면 그 장면의 입구에 선다.
    * 회귀가 아니라 상태는 그대로 두고 방만 다시 만들어, 덫과 바위가 처음 자리로 돌아간다. 화면은 어둡게 하지 않고 토리가 하얗게 번쩍인다.
    */
   private goBack(): void {
-    const { returnTo, returnScene } = this.room.hazards;
-    if (!returnTo) {
+    const { returnTo, returnScene, returnToFooting } = this.room.hazards;
+    const footing = returnToFooting ? this.footing : null;
+    const spot = footing ?? (returnTo && { at: { x: returnTo.at.x, y: returnTo.at.y - standDistance(this.config.torso) }, facing: returnTo.facing });
+    if (!spot) {
       this.backToEntry(returnScene);
       return;
     }
     const healths = this.config.guard.healOnReturn ? null : this.room.guards.healths();
     // 스텝 안이므로 stepper는 비우지 않는다(known-issues 17번)
-    this.rebuildWorld({ x: returnTo.at.x, y: returnTo.at.y - standDistance(this.config.torso) }, returnTo.facing);
+    this.rebuildWorld(spot.at, spot.facing);
     if (healths) this.room.guards.restore(healths);
+    if (footing) this.footing = footing;
     this.flashing = 0;
     this.events.push('respawn');
   }

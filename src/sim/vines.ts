@@ -11,7 +11,7 @@ import type { Box } from './opponent';
 
 /**
  * 쏜 덩굴 하나. 보스의 덩굴과 #9의 장치(묶음 너)가 함께 쓴다. 끝(tipX)이 앞장서고 꼬리가 length만큼 뒤따른다. y는 덩굴 가운데의 높이다.
- * 날아가는 빠르기와 굵기는 쏜 쪽의 설정(보스는 bossVine, 장치는 launcher)을 받는다.
+ * 날아가는 빠르기와 굵기는 둘 다 보스의 설정(bossVine)이다.
  */
 export class Vine {
   tipX: number;

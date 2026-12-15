@@ -3,14 +3,14 @@ import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
 import { surfacesAt } from '../rooms/mapSheet';
 import { appears } from '../rooms/rooms';
-import type { BoulderData, LauncherData, Point, RoomData, TerrainData, TrapData } from '../rooms/rooms';
+import type { BoulderData, LauncherData, Point, RockDropData, RoomData, TerrainData, TrapData } from '../rooms/rooms';
 import { sceneAt } from '../rooms/scenes';
 import type { Tori } from '../tori/body';
 import type { InputState } from './inputState';
 import type { Box } from './opponent';
 import { boxOverlaps } from './opponent';
 import { StruggleGauge } from './struggle';
-import { Vine } from './vines';
+import { Rock, Vine } from './vines';
 
 /**
  * 길의 위험(PLAN 2.3): 덩굴 덫, 구르는 바위, 덩굴을 쏘는 장치, 그리고 길의 체력이 다 깎여 쓰러졌을 때의 꼬리 자르기(PLAN 6.1).
@@ -30,6 +30,9 @@ export type HazardEvent =
   | 'boulder-hit'
   | 'struggle'
   | 'down'
+  | 'rock-fall'
+  | 'rock-break'
+  | 'rock-hit'
   | 'launcher-shot'
   | 'vine-cut'
   | 'vine-bind';
@@ -162,6 +165,66 @@ export class Boulder {
   }
 }
 
+/**
+ * 떨어지는 바위 조각의 단계. 토리를 기다림(waiting) → 떨어질 자리에 표시가 깜빡임(warning) → 떨어짐(falling) → 부서짐(spent).
+ * 부서진 뒤에는 토리가 hazard.rockAhead보다 멀어지면 다시 기다린다.
+ */
+export type RockDropPhase = 'waiting' | 'warning' | 'falling' | 'spent';
+
+/** 부서진 조각은 토리가 hazard.rockAhead보다 이만큼(m) 더 멀어져야 다시 떨어진다. 경계에서 오가도 되풀이해 떨어지지 않게 한다. */
+const ROCK_REARM = 0.5;
+/** 조각을 부르는 높이(m). 토리의 몸통이 닿을 땅에서 이만큼 위까지 있어야 한다. */
+const ROCK_LAYER = 4;
+
+/** 길에 떨어지는 바위 조각 하나(새 계획 8.2의 #9). 보스 2페이즈의 조각(sim/vines.ts의 Rock)과 값(config의 bossRock)을 그대로 쓴다. */
+export class RockDrop {
+  readonly data: RockDropData;
+  phase: RockDropPhase = 'waiting';
+  /** 떨어지는 조각. 부서진 먼지가 다 가라앉으면 없다 */
+  rock: Rock | null = null;
+  /** 표시가 뜬 뒤 지난 시간(초) */
+  private warned = 0;
+  private readonly seed: number;
+
+  constructor(data: RockDropData, seed: number) {
+    this.data = data;
+    this.seed = seed;
+  }
+
+  /** 떨어질 자리의 표시. 보스의 것(Duel.rockWarning)과 같은 꼴이다. 예고하는 동안이 아니면 없다. */
+  warning({ bossRock }: GameConfig): { x: number; y: number; width: number; progress: number } | null {
+    if (this.phase !== 'warning') return null;
+    const { x, y } = this.data;
+    return { x, y, width: bossRock.size, progress: this.warned / Math.max(bossRock.warnSeconds, 1e-3) };
+  }
+
+  /** 토리가 조각을 부르는 거리 안에 있는지. margin만큼 넓혀 잴 수 있다. */
+  near({ x, y }: Point, { hazard }: GameConfig, margin = 0): boolean {
+    return Math.abs(x - this.data.x) <= hazard.rockAhead + margin && y <= this.data.y && y >= this.data.y - ROCK_LAYER;
+  }
+
+  /** 한 스텝 진행한다. here는 토리가 이 장면에 있는지다. 이번 스텝에 떨어지기 시작했거나 땅에 닿아 부서졌으면 그것을 준다. */
+  step(tori: Point, here: boolean, config: GameConfig): 'fall' | 'break' | null {
+    const { bossRock } = config;
+    if (this.phase === 'waiting' && here && this.near(tori, config)) {
+      this.phase = 'warning';
+      this.warned = 0;
+    } else if (this.phase === 'spent' && !this.rock && !(here && this.near(tori, config, ROCK_REARM))) this.phase = 'waiting';
+    if (this.phase === 'warning') {
+      this.warned += FIXED_DT;
+      if (this.warned + 1e-9 < bossRock.warnSeconds) return null;
+      this.phase = 'falling';
+      this.rock = new Rock(this.data.x, this.data.y - bossRock.dropHeight, this.data.y, this.seed);
+      return 'fall';
+    }
+    if (!this.rock) return null;
+    const broke = this.rock.fall(bossRock);
+    if (this.rock.broken !== null) this.phase = 'spent';
+    if (this.rock.gone) this.rock = null;
+    return broke ? 'break' : null;
+  }
+}
+
 /** 장치의 단계. 토리가 그 장면 밖에 있으면 쉰다(idle). 안에 들어서면 기다림(rest)과 예고(windup)를 되풀이하고, 예고가 끝날 때 쏜다. */
 export type LauncherPhase = 'idle' | 'rest' | 'windup';
 
@@ -182,9 +245,9 @@ export class Launcher {
     return Math.min(1, this.elapsed / Math.max(launcher.windupSeconds, 1e-3));
   }
 
-  /** 덩굴이 나가는 자리. 장치의 가운데에서 바닥 위 launcher.height다. 덩굴의 끝이 여기서 나간다. */
-  muzzle({ launcher }: GameConfig): Point {
-    return { x: this.data.x, y: this.data.y - launcher.height };
+  /** 덩굴이 나가는 자리. 장치의 가운데에서 보스의 덩굴과 같은 높이(bossVine.height)다. 덩굴의 끝이 여기서 나간다. */
+  muzzle({ bossVine }: GameConfig): Point {
+    return { x: this.data.x, y: this.data.y - bossVine.height };
   }
 
   /**
@@ -220,6 +283,8 @@ export class Hazards {
   readonly traps: readonly Trap[];
   readonly boulders: readonly Boulder[];
   readonly launchers: readonly Launcher[];
+  /** 길에 떨어지는 바위 조각 */
+  readonly rockDrops: readonly RockDrop[];
   /** 장치가 쏘아 날아가는 덩굴 */
   vines: Vine[] = [];
   /** 날아온 덩굴에 묶여 남은 시간(초). 0보다 크면 덫처럼 꼬리 공격만 된다. */
@@ -240,12 +305,14 @@ export class Hazards {
   lost = false;
   /** 길의 체력이 다 깎여 쓰러져 있는지(road.health, PLAN 2.3). 심판이 세는 동안 연타하면 게이지가 차서 꼬리를 자른다. */
   collapsed = false;
-  /** 이번 스텝에 토리를 밀어낸 바위가 굴러가던 쪽. Simulation이 길의 체력을 깎으며 꺼내 간다(takeStruck). */
-  private struck: number | null = null;
+  /** 이번 스텝에 바위나 바위 조각이 토리를 밀어낸 쪽과 깎을 체력. Simulation이 꺼내 간다(takeStruck). */
+  private struck: { side: number; damage: number } | null = null;
   /** 바위나 밀치기에 맞아 돌아갈 장면. 돌아가기 전까지 입력을 막는다. 화면은 어둡게 하지 않는다(PLAN 6.1). */
   returnScene: number | null = null;
   /** 돌아가서 설 안전한 자리(발밑)와 보는 쪽. null이면 returnScene의 입구로 간다. */
   returnTo: { at: Point; facing: 1 | -1 } | null = null;
+  /** 구덩이에 떨어졌을 때처럼 마지막으로 디딘 안전한 자리로 돌아가는지(떨어지는 바위 조각, 새 계획 6.1). 그 자리는 Simulation이 적어 둔다. */
+  returnToFooting = false;
   /** 돌아가기 시작한 뒤 지난 시간 */
   returnElapsed = 0;
   /** 지난 스텝에 본 토리의 가로 자리. 서 있는 식물이 지나온 자리를 볼 때 쓴다. */
@@ -268,6 +335,7 @@ export class Hazards {
       if (trap && !(room.traps ?? []).some(({ id }) => id === trap)) throw new Error(`바위 ${boulder.data.id}의 계기 덫 ${trap}가 방에 없다`);
     }
     this.launchers = (room.launchers ?? []).map((launcher) => new Launcher(launcher));
+    this.rockDrops = (room.rockDrops ?? []).map((drop, i) => new RockDrop(drop, i + 1));
   }
 
   /** 덫이나 날아온 덩굴에 묶여 있는지. 이동, 점프, 대시를 막고 꼬리 공격만 받는다. */
@@ -298,14 +366,15 @@ export class Hazards {
     if (this.returnScene !== null || this.collapsed) return;
     this.returnScene = scene;
     this.returnTo = null;
+    this.returnToFooting = false;
     this.returnElapsed = 0;
   }
 
-  /** 이번 스텝에 구르는 바위가 토리를 밀어냈으면 바위가 굴러가던 쪽을 주고 지운다. 아니면 null이다. */
-  takeStruck(): number | null {
-    const side = this.struck;
+  /** 이번 스텝에 구르는 바위나 바위 조각이 토리를 밀어냈으면 밀어낸 쪽과 깎을 길의 체력을 주고 지운다. 아니면 null이다. */
+  takeStruck(): { side: number; damage: number } | null {
+    const { struck } = this;
     this.struck = null;
-    return side;
+    return struck;
   }
 
   /**
@@ -319,6 +388,7 @@ export class Hazards {
     this.vineBind = 0;
     this.returnScene = null;
     this.returnTo = null;
+    this.returnToFooting = false;
     this.collapsed = true;
     this.countElapsed = 0;
     this.gauge.reset();
@@ -339,6 +409,7 @@ export class Hazards {
     this.stepTraps(tori, input);
     this.stepLaunchers(tori, input);
     this.stepBoulders(tori);
+    this.stepRockDrops(tori);
     return full;
   }
 
@@ -351,6 +422,7 @@ export class Hazards {
       this.hit(tori, boulder);
       return;
     }
+    this.hitRocks(tori);
   }
 
   /** 꼬리를 자른 스텝에 Simulation이 부른다. 쓰러져서 자른 것이면 회귀할 때까지 게이지를 가득 찬 채로 둔다. */
@@ -364,7 +436,7 @@ export class Hazards {
    */
   cutVines(touches: (box: Box) => boolean): void {
     for (const vine of this.vines) {
-      if (vine.gone || !touches(vine.box(this.config.launcher))) continue;
+      if (vine.gone || !touches(vine.box(this.config.bossVine))) continue;
       vine.gone = true;
       this.emit('vine-cut');
     }
@@ -386,7 +458,7 @@ export class Hazards {
       this.vines.push(new Vine(x, y, launcher.data.direction, launcher.data.range));
       this.emit('launcher-shot');
     }
-    for (const vine of this.vines) vine.fly(config.launcher);
+    for (const vine of this.vines) vine.fly(config.bossVine);
     this.vines = this.vines.filter(({ gone }) => !gone);
     if (this.vineBind <= 0) return;
     this.vineBind = Math.max(0, this.vineBind - FIXED_DT);
@@ -398,7 +470,7 @@ export class Hazards {
     if (tori.dashing || tori.downed) return;
     for (const vine of this.vines) {
       if (vine.gone) continue;
-      const box = vine.box(this.config.launcher);
+      const box = vine.box(this.config.bossVine);
       if (!tori.colliders.some((collider) => boxOverlaps(collider, box))) continue;
       vine.gone = true;
       this.vineBind = Math.max(this.vineBind, this.config.launcher.bindSeconds);
@@ -514,9 +586,49 @@ export class Hazards {
     const { data } = boulder;
     this.returnScene = data.scene;
     this.returnTo = data.safe ? { at: data.safe, facing: data.direction === 1 ? -1 : 1 } : null;
+    this.returnToFooting = false;
     this.returnElapsed = 0;
-    this.struck = data.direction;
+    this.struck = { side: data.direction, damage: this.config.road.health * this.config.road.boulderDamageShare };
     this.emit('boulder-hit');
+  }
+
+  // ---- 떨어지는 바위 조각 ----
+
+  /** 조각을 진행한다. 쓰러지거나 돌아가는 동안에는 새로 부르지 않고, 떨어지던 것만 마저 떨어진다. */
+  private stepRockDrops(tori: Tori): void {
+    const { position } = tori;
+    const scene = this.rockDrops.length > 0 && !this.collapsed && this.returnScene === null ? this.sceneOf(position) : null;
+    for (const drop of this.rockDrops) {
+      const happened = drop.step(position, scene === drop.data.scene, this.config);
+      if (happened) this.emit(happened === 'fall' ? 'rock-fall' : 'rock-break');
+    }
+  }
+
+  /**
+   * 떨어지는 조각이 토리의 몸통이나 머리에 닿으면 보스전처럼 조각의 반대쪽으로 밀려나고 조각은 부서진다. 길의 체력이 road.rockDamage만큼
+   * 깎이고, returnSeconds 뒤에 마지막으로 디딘 안전한 자리에 다시 선다(새 계획 6.1). 대시하는 동안에는 지나간다.
+   */
+  private hitRocks(tori: Tori): void {
+    if (tori.dashing || tori.downed) return;
+    const { bossRock, road } = this.config;
+    for (const { rock, data } of this.rockDrops) {
+      const box = rock?.box(bossRock);
+      if (!rock || !box || !tori.colliders.some((collider) => boxOverlaps(collider, box))) continue;
+      rock.shatter();
+      for (const trap of this.traps) this.release(trap);
+      this.vineBind = 0;
+      tori.motion.stopDash();
+      const side = Math.sign(tori.position.x - rock.x) || 1;
+      tori.knockback(side, bossRock.knockback, bossRock.lift);
+      this.returnScene = data.scene;
+      this.returnTo = null;
+      this.returnToFooting = true;
+      this.returnElapsed = 0;
+      this.struck = { side, damage: road.rockDamage };
+      this.emit('rock-hit');
+      this.emit('rock-break');
+      return;
+    }
   }
 
   // ---- 쓰러짐 ----

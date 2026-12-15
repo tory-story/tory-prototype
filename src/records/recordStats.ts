@@ -78,6 +78,7 @@ export function endCounts(records: readonly GameRecord[]): Map<string, number> {
 
 const CAUSE_NAMES: Readonly<Record<string, string>> = {
   boulder: '구르는 바위',
+  rock: '떨어지는 바위 조각',
   trap: '덩굴 덫',
   vine: '날아오는 덩굴',
   guard: '경비 몬스터',
