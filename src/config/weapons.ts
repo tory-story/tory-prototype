@@ -102,6 +102,11 @@ export interface WeaponCommon {
   dropAhead: number;
   dropGap: number;
   /**
+   * 초. 떨어진 무기를 토리가 다 집을 때까지 보스가 공격하지 않고 서서 기다리는 시간의 상한. 먼저 보스를 치면 바로 싸운다.
+   * 이것이 없을 때는 무기가 바닥에 닿기도 전에 보스가 첫 덩굴을 준비해, 싸움이 시작되고 2.1초에 첫 덩굴이 맞았다(2026-12-15).
+   */
+  dropWaitSeconds: number;
+  /**
    * 초. 결투장 칸을 다 채우면 진행자가 토리에게 남은 무기를 받아 보관 걸이에 거는 데 걸리는 시간. 앞의 절반은 토리에게서 진행자의 손으로,
    * 뒤의 절반은 손에서 보관 걸이로 옮겨 가고, 다 걸면 문이 열린다(2026-12-15 개발 담당). 자리값이다.
    */
@@ -219,6 +224,7 @@ export const WEAPON_DEFAULTS: WeaponGroups = {
     dropSeconds: 0.7,
     dropAhead: 1,
     dropGap: 0.7,
+    dropWaitSeconds: 5,
     stowSeconds: 1.2,
   },
   // 정리의 말 "첫 전투에서 사용할 수 있는 숨은 강한 무기". 돌진을 피해 굳은 상대를 칠 때 가장 세다.
@@ -365,6 +371,7 @@ export const WEAPON_META: Record<string, ParamMeta> = {
   'weapon.dropSeconds': { label: '보스전 무기 떨어지는 시간 (초)', min: 0.1, max: 3, step: 0.05 },
   'weapon.dropAhead': { label: '보스전 무기 떨어지는 거리 (m)', min: 0.3, max: 4, step: 0.05 },
   'weapon.dropGap': { label: '보스전 두 무기 사이 (m)', min: 0.2, max: 2, step: 0.05 },
+  'weapon.dropWaitSeconds': { label: '무기 집기를 기다리기 (초)', min: 0, max: 15, step: 0.5 },
   'weapon.stowSeconds': { label: '남은 무기 보관하는 시간 (초)', min: 0.2, max: 4, step: 0.1 },
   ...prefixed('weaponHidden', PARAMS_META),
   ...prefixed('weaponHeavy', PARAMS_META),

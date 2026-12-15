@@ -604,6 +604,7 @@ export class Simulation {
     this.stepEntrance();
     this.handleTalk(input);
     this.handleSwap(input);
+    this.holdBoss();
     this.stepDuels(input);
     this.stepBossDrop();
     this.stepStow();
@@ -974,6 +975,19 @@ export class Simulation {
   /** 보스전(엔딩이 갈리는 결투). 이 방에 없거나 이미 이겼으면 null이다. */
   get bossDuel(): Duel | null {
     return this.room.duels.find(({ data }) => data.finale) ?? null;
+  }
+
+  /**
+   * 맡긴 무기가 떨어져 토리가 다 집을 때까지 보스를 세워 둔다(weapon.dropWaitSeconds까지). 무기를 집는 동안 첫 공격을 맞지 않게 하려는 것이고,
+   * 먼저 보스를 쳤거나 맡긴 무기가 없으면 기다리지 않는다.
+   */
+  private holdBoss(): void {
+    const boss = this.bossDuel;
+    if (!boss) return;
+    const { dropSeconds, dropWaitSeconds } = this.config.weapon;
+    const coming = !this.bossDropped && this.state.bossPicks.some((kind) => this.state.weaponsHeld.includes(kind));
+    const lying = this.bossDrop !== null && this.bossDrop.elapsed < dropSeconds + dropWaitSeconds;
+    boss.holding = dropWaitSeconds > 0 && (coming || lying) && boss.opponent.struck === 0;
   }
 
   /**

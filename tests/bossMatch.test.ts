@@ -164,11 +164,9 @@ describe('보스전의 무기 상성', () => {
       const weights = { 'bossShot.weight': 0, 'bossVolley.weight': 0 };
       const state = { ...ARRIVED, weaponsHeld: ['hidden', 'heavy', 'cutter'], weapon: null, bossPicks: picks, memory: { [LEARNED.swap]: true } };
       const run = collect(fighting(new Duelist('B', AT_10, weights, state)));
-      run.until(() => {
-        run.duel.toriHealth = 100;
-        return run.foe.thorny;
-      }, 15);
-      expect(run.foe.thorny).toBe(true);
+      // 예고 동안에 친다. 덫이 솟으면 서 있던 토리가 묶여 키 그림이 뜨지 않는다
+      run.until(() => run.foe.phase === 'windup', 6);
+      expect(run.foe.weakness).toBe('fire');
       expect(shown(run)).toBe(false);
       run.foe.hurt(10, 0, run.center.x, star);
       run.seconds(0.05);

@@ -189,6 +189,27 @@ describe('보스전 들어서기', () => {
     expect(stored(run)).toEqual(['hidden']);
   });
 
+  it('떨어진 무기를 다 집을 때까지 보스는 공격하지 않고 기다리고, 먼저 치거나 dropWaitSeconds가 지나면 싸운다', () => {
+    const { dropSeconds, dropWaitSeconds } = DEFAULTS.weapon;
+    const start = (): Duelist => fighting(new Duelist('B', AT_10, {}, { ...ARRIVED, weaponsHeld: ALL, weapon: null, bossPicks: ['cutter', 'heavy'] }));
+    // 집으러 가지 않고 서 있으면 기다리다가 싸우기 시작한다
+    const idle = start();
+    idle.seconds(dropSeconds + dropWaitSeconds - 0.2);
+    expect(idle.foe.phase).toBe('idle');
+    idle.until(() => idle.foe.phase === 'windup', 3);
+    expect(idle.foe.phase).toBe('windup');
+    // 다 집으면 바로 싸운다
+    const taken = collect(start());
+    expect(taken.foe.phase).not.toBe('windup');
+    taken.until(() => taken.foe.phase === 'windup', 3);
+    expect(taken.foe.phase).toBe('windup');
+    // 집지 않고 보스부터 치면 기다리지 않는다
+    const rush = start();
+    rush.foe.hurt(5, 0, rush.center.x);
+    rush.seconds(0.1);
+    expect(rush.foe.phase).not.toBe('idle');
+  });
+
   it('보스전에서 쓰러져 회귀하면 #9의 입구에서 맡긴 것과 보관한 것을 모두 지니고, 진행자에게 다시 맡긴다', () => {
     const run = pastDoor();
     run.until(() => run.sim.dialogue !== null, 10);

@@ -611,7 +611,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
   bossVolley: {
     minRange: 0,
     maxRange: 20,
-    windupSeconds: 0.8,
+    windupSeconds: 0.95,
     activeSeconds: 0.2,
     lungeSpeed: 0,
     reach: 0,
@@ -623,7 +623,9 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     recoverSeconds: 1,
     stopOnHit: false,
     strikes: 3,
-    strikeWindupSeconds: 0.45,
+    // 뛰고, 서 있고, 다시 뛰는 박자가 손에 잡히게 0.6초로 벌렸다(2026-12-15). 0.45초에서는 첫 발을 늦게 뛰어넘으면 내려서기 전에 높은 둘째 발이 왔다.
+    // 봇 120명씩 재면 처음 이기는 비율은 그대로이고(서툰 21에서 22%, 보통 50에서 53%) 두 번째에 이기는 비율이 올랐다(37에서 50%, 58에서 71%)
+    strikeWindupSeconds: 0.6,
     wallStunSeconds: 0,
     weight: 1,
   },

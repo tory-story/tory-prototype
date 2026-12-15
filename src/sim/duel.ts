@@ -129,6 +129,8 @@ export class Duel {
   elapsed = 0;
   /** 세상이 흐르는 빠르기(1이면 그대로). 위기에 세상이 느려지면 Simulation이 스텝마다 넣는다(cut.crisisSlow, sim/hazards.ts의 pace와 같다). */
   pace = 1;
+  /** 켜면 싸우는 중에도 상대가 공격하지 않고 선 채로 기다린다. 보스전에서 떨어진 무기를 집는 동안 Simulation이 켠다(weapon.dropWaitSeconds) */
+  holding = false;
   /** 처음 쓰러졌는지. 그러면 심판이 다 세어도 탈락하지 않는다(PLAN 6.4, cut.spareFirstDown). Simulation이 스텝마다 넣는다. */
   spare = false;
   readonly toriMaxHealth: number;
@@ -643,6 +645,7 @@ export class Duel {
    */
   private get order(): FoeOrder {
     const order = ORDERS[this.phase];
+    if (order === 'fight' && this.holding) return 'wait';
     if (order === 'fight' && this.config.scripted.foeBacksOff && this.events.some((event) => event.busy)) return 'retreat';
     return order;
   }
