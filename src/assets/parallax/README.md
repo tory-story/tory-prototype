@@ -24,4 +24,4 @@
 4. `src/rooms/giSection.ts`의 `BACKDROPS`에 가장 가까운 층의 자리와 크기를 적고, `src/config/parallax.ts`의 `PARALLAX_SETS`에 세트를 더함.
 5. 땅의 모양이 바뀌었으면 땅 선과 그 위의 물건 자리를 새 그림에 맞춰 옮기고 개발 담당에게 알림. `npm run ground -- <그림 이름>`이 그림 위에 충돌 선을 겹쳐 찍음.
 6. 예전 맵 그림 파일은 지움(연출 담당 결정, 새로 받은 그림이 먼저임).
-7. `npm run build`와 `npm test`를 통과시킴.
+7. `npm run build`를 통과시킴. `npm test`는 돌리지 않아도 됨(CONTRIBUTING.md).
