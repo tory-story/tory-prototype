@@ -44,6 +44,14 @@ export interface GuardPose {
   armored?: boolean;
   /** 쓰러지기 바로 전의 단계와 그 단계가 지나간 정도(0~1). 쓰러지는 움직임이 그 자세에서 이어진다. 없으면 쉬는 틈의 가운데로 본다. */
   from?: { phase: 'idle' | 'windup' | 'recover'; progress: number };
+  /**
+   * 목도리 방패(2026-12-15)의 남은 갑옷(0~1). 있으면 기다리는 동안 목도리를 반쯤 세워 어두운 바깥 면을 방패처럼 앞으로 두르고,
+   * 갑옷이 깎일수록 금이 늘며, 0이 되면 목도리를 내린다. 없으면 예전 경비 몬스터처럼 목도리를 접고 선다.
+   */
+  shield?: number;
+  /** 걸은 거리(m)와 걷는 빠르기(m/s). 기다리는 동안 걸으면 뒷발이 번갈아 디딘다. */
+  stride?: number;
+  pace?: number;
 }
 
 type Pair = readonly [number, number];
@@ -149,6 +157,9 @@ const FRILL = {
   gap: 16,
   sag: 0.9,
   bands: [[1, HIDE.frill[2]], [0.8, HIDE.frill[1]], [0.44, HIDE.frill[0]]] as const,
+  /** 목도리 방패가 기다리는 동안 목도리를 세운 정도(0은 접음, 1은 활짝)와, 갑옷이 다 깎였을 때 간 금의 수 */
+  guard: 0.45,
+  cracks: 6,
 };
 /** 머리의 윤곽(턱의 경첩에서 주둥이 쪽으로, 위로 잰 m). 윗머리와 아래턱이고, LIP은 둘이 맞닿는 입술 선이다. */
 const LIP: readonly Pair[] = [[0.18, -0.03], [0.38, -0.045], [0.55, -0.04]];
@@ -264,6 +275,13 @@ export function guardPaints(pose: GuardPose): Paint[] {
     };
   } else now = moment(phase, progress, armored);
   const { stance, lash, pant, rush, warn, pale } = now;
+  // 목도리 방패: 갑옷이 남아 있으면 목도리를 반쯤 세운다. 쓰러지면 내린다.
+  const shield = pose.shield;
+  const raised = shield !== undefined && shield > 0 ? 1 - (down ? ease(pose.fall / 0.3) : 0) : 0;
+  // 걷기: 기다리는 동안만 뒷발이 번갈아 뜬다
+  const walk = phase === 'idle' ? Math.min(1, Math.abs(pose.pace ?? 0) / 0.5) : 0;
+  const cycle = ((pose.stride ?? 0) / 0.7) * TURN;
+  const step = (offset: number): Pair => [0.09 * Math.cos(cycle + offset) * walk, 0.07 * Math.max(0, Math.sin(cycle + offset)) * walk];
   const blink = phase === 'idle' && time % 4.3 < 0.13 ? 1 : 0;
 
   // 숨, 맞았을 때 움찔하는 것, 꼬리를 쳐내는 앞발
@@ -344,9 +362,10 @@ export function guardPaints(pose: GuardPose): Paint[] {
     paints.push({ kind: 'ellipse', x: wrist.x, y: wrist.y, rx: PAW.palm, ry: PAW.palm, fill: color });
   };
   /** 뒷발: 땅을 디딘 긴 발과 발끝의 발톱 셋 */
-  const foot = ([x, y]: Pair, color: number, nail: number): void => {
-    for (const back of [0.13, 0.065, 0]) paints.push({ kind: 'poly', points: [P([x + 0.33 - back, 0.05 + back * 0.3]), P([x + 0.44 - back, 0]), P([x + 0.33 - back, 0])], fill: nail });
-    body(smooth([P([x - 0.1, 0]), P([x - 0.1, y * 0.8]), P([x - 0.03, y + 0.07]), P([x + 0.09, y + 0.05]), P([x + 0.24, 0.085]), P([x + 0.37, 0.05]), P([x + 0.4, 0])], false, 3), color);
+  const foot = ([x, y]: Pair, color: number, nail: number, lift = 0): void => {
+    const F = (fx: number, fy: number): Point => P([fx, fy + lift]);
+    for (const back of [0.13, 0.065, 0]) paints.push({ kind: 'poly', points: [F(x + 0.33 - back, 0.05 + back * 0.3), F(x + 0.44 - back, 0), F(x + 0.33 - back, 0)], fill: nail });
+    body(smooth([F(x - 0.1, 0), F(x - 0.1, y * 0.8), F(x - 0.03, y + 0.07), F(x + 0.09, y + 0.05), F(x + 0.24, 0.085), F(x + 0.37, 0.05), F(x + 0.4, 0)], false, 3), color);
   };
 
   const shoulder = plus(chest, plus(times(spine, -0.02), times(front, 0.09)));
@@ -359,8 +378,11 @@ export function guardPaints(pose: GuardPose): Paint[] {
   const aboveGround = (at: Pair): Pair => [at[0], Math.max(at[1], PAW.palm)];
   const farArm = limb(farShoulder, aboveGround(plus(farShoulder, plus(hand, [0.07, -0.08]))), ARM, -1, tone(HIDE.far));
   paw(farArm.end, farArm.joint, tone(HIDE.far), farClaw, spread);
-  limb(plus(hipJoint, [-0.07, 0.02]), ANKLE.far, LEG, 1, tone(HIDE.far));
-  foot(ANKLE.far, tone(HIDE.far), farClaw);
+  const [farStep, nearStep] = [step(Math.PI), step(0)];
+  const farAnkle: Pair = [ANKLE.far[0] + farStep[0], ANKLE.far[1]];
+  const nearAnkle: Pair = [ANKLE.near[0] + nearStep[0], ANKLE.near[1]];
+  limb(plus(hipJoint, [-0.07, 0.02]), plus(farAnkle, [0, farStep[1]]), LEG, 1, tone(HIDE.far));
+  foot(farAnkle, tone(HIDE.far), farClaw, farStep[1]);
 
   // ---- 꼬리와 몸통 ----
   // 꼬리는 땅에 끌리고 골반이 움직인 만큼 뿌리 쪽부터 따라간다. 예고하는 동안에는 끝을 휘두르고, 달려들 때는 든다.
@@ -396,7 +418,8 @@ export function guardPaints(pose: GuardPose): Paint[] {
 
   // ---- 목도리 ----
   {
-    const amount = clamp01(stance.frill);
+    // 방패로 세운 목도리는 반쯤 열린 채 바깥 면을 보인다. 안쪽 면(주황 띠)은 예고하거나 지쳐서 목도리를 활짝 펼 때만 드러난다.
+    const amount = Math.max(clamp01(stance.frill), FRILL.guard * raised);
     const hub = between(nape, neck, 0.35);
     // 접혔을 때는 목을 따라 어깨로 늘어지고, 펴면 머리의 축에 수직인 면이 된다
     const folded = Math.atan2(chest[1] - nape[1], chest[0] - nape[0]);
@@ -406,7 +429,7 @@ export function guardPaints(pose: GuardPose): Paint[] {
     const across: Pair = [Math.sin(axis), -Math.cos(axis)];
     const [open, turn] = [lerp(FRILL.fold, FRILL.open, amount) * DEG, FRILL.turn * DEG];
     /** 안쪽 면이 보이는 정도. 접혀 있을 때는 어두운 바깥 면이 보인다. */
-    const face = clamp01((open / DEG - 30) / 40);
+    const face = clamp01((lerp(FRILL.fold, FRILL.open, clamp01(stance.frill)) - 30) / 40);
     const tips: Pair[] = [];
     for (let i = 0; i < FRILL.ribs; i += 1) {
       const around = (180 + FRILL.gap + ((360 - 2 * FRILL.gap) * i) / (FRILL.ribs - 1)) * DEG;
@@ -432,6 +455,21 @@ export function guardPaints(pose: GuardPose): Paint[] {
     });
     const rib = tone(mix(HIDE.back, HIDE.frill[2], 0.4 * face));
     for (const tip of tips) paints.push({ kind: 'line', points: [center, P(plus(hub, times(tip, 0.97)))], width: 0.016, color: rib, alpha: 0.55 });
+    // 갑옷이 깎인 만큼 목도리에 금이 간다. 살이 갈라진 자리를 따라 바깥으로 꺾이며 뻗는다.
+    if (shield !== undefined && shield < 0.999) {
+      const cracks = Math.ceil((1 - clamp01(shield)) * FRILL.cracks);
+      for (let k = 0; k < cracks; k += 1) {
+        const i = Math.floor(hash(k * 7 + 3) * (tips.length - 1));
+        const [a, b] = [tips[i], tips[i + 1]];
+        const line: Point[] = [];
+        for (let j = 0; j <= 4; j += 1) {
+          const r = 0.25 + 0.17 * j;
+          const t = 0.5 + (hash(k * 13 + j) - 0.5) * 0.7;
+          line.push(P(plus(hub, times(plus(times(a, 1 - t), times(b, t)), r))));
+        }
+        paints.push({ kind: 'line', points: line, width: 0.022, color: HIDE.pale, alpha: 0.85 });
+      }
+    }
   }
 
   // ---- 머리 ----
@@ -474,8 +512,8 @@ export function guardPaints(pose: GuardPose): Paint[] {
   }
 
   // ---- 가까운 쪽 뒷다리와 앞발 ----
-  limb(hipJoint, ANKLE.near, LEG, 1, tone(HIDE.light));
-  foot(ANKLE.near, tone(HIDE.light), claw);
+  limb(hipJoint, plus(nearAnkle, [0, nearStep[1]]), LEG, 1, tone(HIDE.light));
+  foot(nearAnkle, tone(HIDE.light), claw, nearStep[1]);
   const arm = limb(shoulder, aboveGround(plus(shoulder, hand)), ARM, -1, tone(HIDE.light));
   paw(arm.end, arm.joint, tone(HIDE.light), claw, spread);
 

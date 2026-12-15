@@ -5,6 +5,8 @@ import { grateLidPaints } from '../src/art/grate';
 import { stoneWallPaints } from '../src/art/stoneWall';
 import { guardPaints } from '../src/art/guard';
 import type { GuardPose } from '../src/art/guard';
+import { critterPaints, spitPaints } from '../src/art/critter';
+import type { CritterKind, CritterPose } from '../src/art/critter';
 import { creeperPaints, dartPaints, plantPaints, podPaints, wrapPaints } from '../src/art/plant';
 import type { PlantPose } from '../src/art/plant';
 import { DEFAULTS, PPM } from '../src/config/defaults';
@@ -162,8 +164,12 @@ function page(sheet: Sheet): { html: string; width: number; height: number } {
 const TRAP_2 = GI_SECTION.traps![0];
 const TRAP_7 = GI_SECTION.traps![1];
 const SLOPE_2 = -Math.atan(0.384);
-const GUARD_1 = GI_SECTION.guards![0];
-const GUARD_2 = GI_SECTION.guards![1];
+const guardOf = (id: string) => GI_SECTION.guards!.find((guard) => guard.id === id)!;
+/** 등이 달린 방의 목도리 방패(#5)와 위층 왼쪽 방의 목도리 방패(#7). 둘 다 큰 몬스터다. */
+const GUARD_1 = guardOf('scene-5-guard');
+const GUARD_2 = guardOf('scene-7-guard');
+/** 큰 방 고리의 작은 몬스터 셋(#4) */
+const CRITTERS = (['scene-4-guard-1', 'scene-4-guard-2', 'scene-4-guard-3'] as const).map(guardOf);
 const ARENA = GI_SECTION.duels?.find((duel) => duel.finale) ?? GI_SECTION.duels?.[0];
 
 const plant = (root: Point, height: number, over: Partial<PlantPose> = {}): PlantPose => ({
@@ -180,7 +186,8 @@ const plant = (root: Point, height: number, over: Partial<PlantPose> = {}): Plan
   ...over,
 });
 
-const guard = (data: { x: number; y: number; width: number; height: number; facing: number }, over: Partial<GuardPose> = {}): GuardPose => ({
+const guard = (data: { x: number; y: number; width: number; height: number; facing: number; kind?: string }, over: Partial<GuardPose> = {}): GuardPose => ({
+  shield: data.kind === 'shield' ? 1 : undefined,
   x: data.x,
   y: data.y,
   width: data.width,
@@ -269,6 +276,10 @@ function guardSheet(): Sheet {
     ['맞음', { phase: 'recover', progress: 0.5, hurt: 1 }],
     ['튕김', { phase: 'idle', blocked: 1 }],
     ['쓰러짐', { phase: 'down', fall: 1 }],
+    ['걷기', { pace: 0.6, stride: 0.2 }],
+    ['갑옷 2/3', { shield: 2 / 3 }],
+    ['갑옷 1/3', { shield: 1 / 3, blocked: 0.6 }],
+    ['갑옷 깨짐', { shield: 0 }],
   ];
   const cells: Cell[] = poses.map(([title, over]) => ({ title: `경비 1: ${title} (2배)`, ...guardView(GUARD_1, 2), frame: facingTori(GUARD_1), back: guardPaints(guard(GUARD_1, over)) }));
   // 판정 상자와 그림이 맞는지: 흰 선이 상자, 빨간 선이 밀치기가 닿는 끝(토리의 몸통 가운데 기준)
@@ -412,7 +423,65 @@ function woodSheet(): Sheet {
   return { name: 'wood', cells, columns: 3 };
 }
 
-export const SHEETS: Record<string, () => Sheet> = { plant: plantSheet, guard: guardSheet, 'guard-motion': guardMotionSheet, wood: woodSheet };
+const critter = (data: { x: number; y: number; height: number; facing: number; kind?: string }, over: Partial<CritterPose> = {}): CritterPose => ({
+  kind: data.kind as CritterKind,
+  x: data.x,
+  y: data.y,
+  height: data.height,
+  facing: data.facing >= 0 ? 1 : -1,
+  phase: 'idle',
+  progress: 0,
+  stride: 0,
+  pace: 0,
+  hurt: 0,
+  time: 0.8,
+  fall: 0,
+  ...over,
+});
+const critterView = (data: { x: number; y: number; facing: number }, zoom: number): Pick<Cell, 'center' | 'size' | 'zoom'> => ({
+  center: { x: data.x + data.facing * 0.6, y: data.y - 0.7 },
+  size: [3.6, 2],
+  zoom,
+});
+
+/** 작은 몬스터 셋을 토리 옆에 세우고 단계마다 한 칸씩 찍는다(2배). 마지막 줄은 게임 화면 크기로 셋이 함께 선 모습이다. */
+function critterSheet(): Sheet {
+  const poses: [string, Partial<CritterPose>][] = [
+    ['기다림', {}],
+    ['걷기', { pace: 0.9, stride: 0.15 }],
+    ['예고 0.5', { phase: 'windup', progress: 0.5, time: 0.83 }],
+    ['예고 끝', { phase: 'windup', progress: 1, time: 0.81 }],
+    ['공격 0.4', { phase: 'attack', progress: 0.4, time: 1.1 }],
+    ['쉬는 틈 0.4', { phase: 'recover', progress: 0.4, time: 1.4 }],
+    ['맞음', { phase: 'recover', progress: 0.2, hurt: 1 }],
+    ['쓰러짐', { phase: 'down', fall: 1 }],
+  ];
+  const cells: Cell[] = [];
+  for (const data of CRITTERS) {
+    for (const [title, over] of poses) {
+      const lift = data.kind === 'leaper' && over.phase === 'attack' ? 0.9 : 0;
+      cells.push({
+        title: `${data.kind}: ${title} (2배)`,
+        ...critterView(data, 2),
+        frame: { foot: { x: data.x + data.facing * 1.5, y: data.y }, facing: data.facing >= 0 ? -1 : 1 },
+        back: critterPaints(critter(data, { ...over, y: data.y - lift })),
+        front: data.kind === 'spitter' && over.phase === 'attack' ? spitPaints(data.x + data.facing * 0.7, data.y - 0.35, DEFAULTS.foeSpit.spitRadius, data.facing >= 0 ? 1 : -1, 0.2) : undefined,
+      });
+    }
+  }
+  const [first] = CRITTERS;
+  cells.push({
+    title: '큰 방 고리 게임 화면 크기',
+    center: { x: first.x + 0.8, y: first.y - 1.8 },
+    size: [12.8, 7.2],
+    zoom: 1,
+    frame: { foot: { x: first.x - 3, y: first.y }, facing: 1 },
+    back: CRITTERS.flatMap((data) => critterPaints(critter(data))),
+  });
+  return { name: 'critter', cells, columns: 8 };
+}
+
+export const SHEETS: Record<string, () => Sheet> = { plant: plantSheet, guard: guardSheet, 'guard-motion': guardMotionSheet, critter: critterSheet, wood: woodSheet };
 
 export async function makeSheets(outDir: string, only: readonly string[]): Promise<{ name: string; file: string; width: number; height: number }[]> {
   mkdirSync(outDir, { recursive: true });

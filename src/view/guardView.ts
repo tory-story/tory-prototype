@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import { ease } from '../art/ink';
 import { guardPaints } from '../art/guard';
+import { CRITTER_CANVAS, critterPaints, spitPaints } from '../art/critter';
 import type { GameConfig } from '../config/defaults';
 import { bitesWith, MOVES } from '../config/moves';
 import type { WeaponId } from '../config/weapons';
@@ -19,7 +20,9 @@ import { ART_PX_PER_M, type ArtPiece, FLAME_ART, FLAME_STEP_SECONDS, NOZZLE, WEA
 /**
  * 경비 몬스터와 무기를 그린다(PLAN 10절 묶음 거). 디자인 담당의 그림이 올 때까지의 자리표시다.
  * 몬스터의 그림은 src/art/guard.ts가 도형 목록으로 만든다. 뒷다리로 선 큰 도마뱀이고, 예고하는 동안에는 입과 목도리를 벌려
- * 주황으로 깜빡이다가 달려들고, 밀친 뒤 쉬는 동안(꼬리가 들어가는 때)에는 머리를 떨구고 몸의 색이 바랜다.
+ * 주황으로 깜빡이다가 달려들고, 밀친 뒤 쉬는 동안(꼬리가 들어가는 때)에는 머리를 떨구고 몸의 색이 바랜다. 목도리 방패(2026-12-15)도 같은 그림이다.
+ * 돌진, 뛰어들기, 침 몬스터(2026-12-15)는 src/art/critter.ts가 그리고, 침 방울도 거기서 그린다. 몬스터는 걸어 다니므로
+ * 시뮬레이션이 옮긴 자리(Guard.x, lift, facing)에 그린다.
  * 무기는 땅에 놓인 모습과 꼬리 끝에 단 모습을 같은 도형으로 그린다. 종류마다 모양과 색이 달라 글 없이 구분된다(무기의 이름은 화면에 띄우지 않는다).
  * 기획 담당의 그림이 있는 무기(스프레이 통, 표창, 2026-12-12)는 도형 대신 그 그림을 쓴다(view/weaponArt.ts).
  * 방을 다시 만들면 새로 만든다.
@@ -39,6 +42,17 @@ export const GUARD_CANVAS = { size: 3.8, ahead: 0.2, up: 0.58, back: 0.3 };
 export function guardCanvasCenter(data: Pick<GuardData, 'x' | 'y' | 'height' | 'facing'>, fall: number): Point {
   return { x: data.x + data.facing * (GUARD_CANVAS.ahead - GUARD_CANVAS.back * ease(fall)), y: data.y - data.height * GUARD_CANVAS.up };
 }
+
+/**
+ * 작은 몬스터의 캔버스 가운데(m). 그림은 몸 가운데에서 뒤로 꼬리 끝과 달릴 때의 흙먼지 결까지 1.1m, 앞으로 뿔 끝까지 0.7m,
+ * 발밑에서 위로 1m 안쪽을 쓴다(설계 키일 때). 몸 가운데에서 뒤로 back, 발밑에서 위로 up만큼 옮긴 곳을 가운데로 둔다.
+ * 그림이 캔버스 안에 드는지는 tests/critterArt.test.ts가 잰다.
+ */
+export function critterCanvasCenter(at: { x: number; y: number; facing: number }): Point {
+  return { x: at.x - at.facing * CRITTER_CANVAS.back, y: at.y - CRITTER_CANVAS.up };
+}
+/** 침 방울 캔버스의 한 변(m). 끌리는 꼬리와 둘레의 빛까지 들어간다. */
+const SPIT_CANVAS = 1.2;
 
 /** 가만히 서서 숨 쉬는 동안 1초에 다시 칠하는 번수. 예고, 밀치기, 맞은 번쩍임, 쓰러지는 동안은 프레임마다 칠한다. */
 const IDLE_HZ = 20;
@@ -76,8 +90,10 @@ export class GuardView {
   private readonly frameTip: () => { tip: Point; back: Point } | null;
   /** 날아가는 표창(덩굴을 끊는 무기, view/shurikenView.ts) */
   private readonly shots: ShurikenView;
-  /** 큰 경비 몬스터의 머리 위 체력바(PLAN 6.3) */
+  /** 경비 몬스터의 머리 위 체력바(PLAN 6.3) */
   private readonly bars: HealthBars;
+  /** 날아가는 침 방울의 캔버스. 침의 수만큼 돌려 쓴다. */
+  private readonly spits: PropSurface[] = [];
 
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig, frameTip: () => { tip: Point; back: Point } | null = () => null) {
     this.sim = sim;
@@ -95,12 +111,15 @@ export class GuardView {
     for (const g of [this.ground, this.tip]) g.clear();
     for (const image of [...this.groundArt.values(), this.tipArt, this.flameArt]) image?.setVisible(false);
     this.sim.guards.list.forEach((guard, index) => this.drawGuard(guard, index));
-    // 큰 경비 몬스터는 처음 맞은 뒤부터 머리 위에 체력바가 뜬다. 한 번에 쓰러지는 작은 경비 몬스터(방어구 없음)에는 띄우지 않는다(PLAN 6.3)
+    this.drawSpits();
+    // 처음 맞은 뒤부터 머리 위에 체력바가 뜬다. 한 번에 쓰러지는 몬스터(체력 1)에는 띄우지 않는다(PLAN 6.3).
+    // 목도리 방패의 갑옷은 막대 대신 목도리에 가는 금으로 보인다(art/guard.ts).
     this.bars.begin();
     for (const guard of this.sim.guards.list) {
-      if (guard.data.armor === false || guard.phase === 'down') continue;
+      if (guard.data.health <= 1 || guard.phase === 'down') continue;
       const { left, right, top } = guard.box;
-      this.bars.draw(guard.data.id, (left + right) / 2, top, guard.health / guard.data.health, dt);
+      const small = guard.kind !== 'post' && guard.kind !== 'shield';
+      this.bars.draw(guard.data.id, (left + right) / 2, top, guard.health / guard.data.health, dt, small ? 0.6 : undefined);
     }
     this.bars.end();
     this.drawGroundWeapons();
@@ -116,6 +135,8 @@ export class GuardView {
     this.groundArt.clear();
     for (const surface of this.bodies.values()) surface.destroy();
     this.bodies.clear();
+    for (const surface of this.spits) surface.destroy();
+    this.spits.length = 0;
     this.before.clear();
   }
 
@@ -123,44 +144,89 @@ export class GuardView {
 
   /** 몬스터 하나. 단계가 지나간 정도와 번쩍임을 0~1로 바꿔 그림에 넘긴다. 쓰러지면 뒤로 넘어간 뒤 흐려져 사라진다. */
   private drawGuard(guard: Guard, index: number): void {
-    const { data, elapsed } = guard;
-    const phase = guard.phase === 'attack' ? 'windup' : guard.phase;
+    const { data, elapsed, kind } = guard;
     const { guard: values, look } = this.config;
+    const critter = kind === 'charger' || kind === 'leaper' || kind === 'spitter';
     let surface = this.bodies.get(guard);
     if (!surface) {
-      surface = new PropSurface(this.scene, GUARD_CANVAS.size, DEPTH.guard);
+      surface = new PropSurface(this.scene, critter ? CRITTER_CANVAS.size : GUARD_CANVAS.size, DEPTH.guard);
       this.bodies.set(guard, surface);
     }
-    const down = phase === 'down';
+    const down = guard.phase === 'down';
     const fall = down ? Math.min(1, elapsed / GUARD_FALL.topple) : 0;
     const alpha = down ? 1 - Math.min(1, Math.max(0, (elapsed - GUARD_FALL.topple) / GUARD_FALL.fade)) : 1;
-    const seconds = phase === 'windup' ? values.windupSeconds : phase === 'recover' ? values.recoverSeconds : 1;
-    const progress = Math.min(1, elapsed / Math.max(seconds, 1e-3));
+    const progress = guard.progress(this.config);
+    const hurt = guard.flash / Math.max(values.flashSeconds, 1e-3);
+    // 몬스터마다 숨 쉬는 박자가 어긋나게 한다
+    const time = this.time + index * 1.7;
+    const y = data.y - guard.lift;
+    // 가만히 서서 숨만 쉬는 동안만 그림을 덜 자주 칠한다. 걷거나 밀려나는 동안에는 자리가 바뀌므로 프레임마다 칠한다
+    const still = guard.phase === 'idle' && guard.pace === 0 && guard.flash <= 0 && guard.blocked <= 0;
+    const stamp = (extra: string | number): string | null => (still ? `${guard.x}:${guard.facing}:${extra}:${Math.floor(this.time * IDLE_HZ)}` : down && fall >= 1 ? 'laid' : null);
+    if (critter) {
+      surface.show(
+        critterCanvasCenter({ x: guard.x, y, facing: guard.facing }),
+        () =>
+          critterPaints({
+            kind,
+            x: guard.x,
+            y,
+            height: data.height,
+            facing: guard.facing,
+            phase: guard.phase,
+            progress,
+            stride: guard.stride,
+            pace: guard.pace,
+            hurt,
+            time,
+            fall,
+          }),
+        look.detail,
+        alpha,
+        stamp(0),
+      );
+      return;
+    }
+    // 큰 몬스터의 그림은 달려드는 순간을 예고의 끝으로 그린다(제자리와 방패는 따로 달리지 않는다)
+    const phase = guard.phase === 'attack' ? 'windup' : guard.phase;
     if (phase !== 'down') this.before.set(guard, { phase, progress });
     surface.show(
-      guardCanvasCenter(data, fall),
+      guardCanvasCenter({ x: guard.x, y, height: data.height, facing: guard.facing }, fall),
       () =>
         guardPaints({
-          x: data.x,
-          y: data.y,
+          x: guard.x,
+          y,
           width: data.width,
           height: data.height,
-          facing: data.facing,
+          facing: guard.facing,
           phase,
           progress,
-          hurt: guard.flash / Math.max(values.flashSeconds, 1e-3),
+          hurt,
           blocked: guard.blocked / Math.max(values.blockFlashSeconds, 1e-3),
-          // 몬스터마다 숨 쉬는 박자가 어긋나게 한다
-          time: this.time + index * 1.7,
+          time,
           fall,
           armored: guard.armored(this.config),
           from: this.before.get(guard),
+          shield: kind === 'shield' ? guard.armor / Math.max(this.config.foeShield.armorPoints, 1) : undefined,
+          stride: guard.stride,
+          pace: guard.pace,
         }),
       look.detail,
       alpha,
       // 다 누운 뒤에는 흐려지기만 하고 그림은 그대로다
-      guard.flash > 0 || guard.blocked > 0 ? null : phase === 'idle' ? Math.floor(this.time * IDLE_HZ) : fall >= 1 ? 'laid' : null,
+      stamp(guard.armor),
     );
+  }
+
+  /** 날아가는 침 방울. 크림색 덩이라 주황 예고나 초록 배경과 섞이지 않는다. 꼬리로 쳐서 터뜨릴 수 있다. */
+  private drawSpits(): void {
+    const spits = this.sim.guards.spits.filter((spit) => !spit.gone);
+    const radius = this.config.foeSpit.spitRadius;
+    spits.forEach((spit, i) => {
+      this.spits[i] ??= new PropSurface(this.scene, SPIT_CANVAS, DEPTH.ground);
+      this.spits[i].show({ x: spit.x, y: spit.y }, () => spitPaints(spit.x, spit.y, radius, spit.direction, spit.age), this.config.look.detail);
+    });
+    for (let i = spits.length; i < this.spits.length; i += 1) this.spits[i].hide();
   }
 
   // ---- 무기 ----

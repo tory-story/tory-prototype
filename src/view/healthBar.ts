@@ -37,8 +37,11 @@ export class HealthBars {
     for (const lag of this.lags.values()) lag.seen = false;
   }
 
-  /** key의 적을 그린다. x는 머리 가운데, top은 머리 꼭대기(방 좌표, m)이고 ratio는 남은 체력 비율이다. 한 번도 맞지 않았으면 그리지 않는다. */
-  draw(key: string, x: number, top: number, ratio: number, dt: number): void {
+  /**
+   * key의 적을 그린다. x는 머리 가운데, top은 머리 꼭대기(방 좌표, m)이고 ratio는 남은 체력 비율이다. 한 번도 맞지 않았으면 그리지 않는다.
+   * width는 막대의 폭(m)이다. 작은 몬스터는 몸에 맞춰 좁게 띄운다.
+   */
+  draw(key: string, x: number, top: number, ratio: number, dt: number, width: number = BAR.width): void {
     const health = Math.max(0, Math.min(1, ratio));
     const lag = this.lags.get(key) ?? { value: health, last: health, hold: 0, seen: true };
     lag.seen = true;
@@ -51,12 +54,12 @@ export class HealthBars {
     this.lags.set(key, lag);
     if (health >= 1 - 1e-6 || health <= 0) return;
     const g = this.g;
-    const [left, y] = [x - BAR.width / 2, top - BAR.above - BAR.height];
+    const [left, y] = [x - width / 2, top - BAR.above - BAR.height];
     const edge = BAR.edge;
-    g.fillStyle(COLORS.edge, 0.9).fillRect(toPx(left - edge), toPx(y - edge), toPx(BAR.width + edge * 2), toPx(BAR.height + edge * 2));
-    g.fillStyle(COLORS.back, 0.85).fillRect(toPx(left), toPx(y), toPx(BAR.width), toPx(BAR.height));
-    g.fillStyle(COLORS.lag, 0.9).fillRect(toPx(left), toPx(y), toPx(BAR.width * lag.value), toPx(BAR.height));
-    g.fillStyle(COLORS.fill, 1).fillRect(toPx(left), toPx(y), toPx(BAR.width * health), toPx(BAR.height));
+    g.fillStyle(COLORS.edge, 0.9).fillRect(toPx(left - edge), toPx(y - edge), toPx(width + edge * 2), toPx(BAR.height + edge * 2));
+    g.fillStyle(COLORS.back, 0.85).fillRect(toPx(left), toPx(y), toPx(width), toPx(BAR.height));
+    g.fillStyle(COLORS.lag, 0.9).fillRect(toPx(left), toPx(y), toPx(width * lag.value), toPx(BAR.height));
+    g.fillStyle(COLORS.fill, 1).fillRect(toPx(left), toPx(y), toPx(width * health), toPx(BAR.height));
   }
 
   /** 이번 프레임에 그리지 않은 적의 기록을 지운다 */

@@ -149,6 +149,16 @@ export class Guard {
     this.collider = this.world.createCollider(desc, this.body);
   }
 
+  /** 지금 단계가 지나간 정도(0~1). 그리기 쪽이 자세를 고르는 데 쓴다. 쉬기는 이번 쉬는 시간(맞아서 짧아졌으면 그 길이)으로 잰다. */
+  progress(config: GameConfig): number {
+    const values = this.kind === 'charger' ? config.foeCharge : this.kind === 'leaper' ? config.foeLeap : this.kind === 'spitter' ? config.foeSpit : null;
+    let seconds = 1;
+    if (this.phase === 'windup') seconds = values ? values.windupSeconds : config.guard.windupSeconds;
+    else if (this.phase === 'recover') seconds = this.rest > 0 ? this.rest : (values?.recoverSeconds ?? config.guard.recoverSeconds);
+    else if (this.phase === 'attack') seconds = this.kind === 'leaper' ? config.foeLeap.airSeconds : config.foeCharge.chargeDistance / Math.max(config.foeCharge.chargeSpeed, 1e-3);
+    return Math.min(1, this.elapsed / Math.max(seconds, 1e-3));
+  }
+
   /** 몸의 네모. 꼬리가 여기에 닿으면 맞는다. */
   get box(): Box {
     const { y, width, height } = this.data;
