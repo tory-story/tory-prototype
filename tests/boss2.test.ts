@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULTS, FIXED_DT } from '../src/config/defaults';
+import { DIALOGUES } from '../src/config/dialogue';
 import { weaponStats } from '../src/config/weapons';
 import type { WeaponId } from '../src/config/weapons';
 import { initPhysics } from '../src/physics/world';
@@ -34,7 +35,7 @@ describe('#10의 보스전 2페이즈', () => {
     rallied(run);
     expect(run.foe.health).toBeCloseTo(half, 6);
     expect(run.foe.phase).toBe('taunt');
-    expect(run.sim.dialogue?.text).toContain('날개를 다는 건 나야');
+    expect(run.sim.dialogue?.text).toBe(DIALOGUES['scene-10-boss-phase2'][0].text);
     expect(count(run, 'phase-two')).toBe(1);
     // 대사가 떠 있는 동안에는 맞지 않고, 닫을 때까지 서서 기다린다. 발판은 자리만 정해지고 아직 굳지 않는다
     expect(run.foe.hurt(50, 0, run.center.x)).toBe(0);
@@ -462,9 +463,9 @@ describe('#10의 보스전 2페이즈', () => {
     expect(run.sim.state.duelsWon).toContain(BOSS.id);
     // 상대가 쓰러지는 것을 보여 준 뒤 이긴 뒤 대사가 뜬다. 그동안은 엔딩이 아니다.
     run.until(() => run.sim.dialogue !== null, 2);
-    expect(run.sim.dialogue?.text).toContain('친구였잖아');
+    expect(run.sim.dialogue?.text).toBe(DIALOGUES['scene-10-boss-won'][0].text);
     expect(run.sim.ending).toBeNull();
-    run.nextLine();
+    run.closeLines();
     expect(run.sim.ending).toBe('won');
   });
 

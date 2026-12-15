@@ -76,10 +76,4 @@ export class Talker {
   hears({ x, y }: Point, { talk }: GameConfig): boolean {
     return Math.abs(x - this.x) <= talk.talkRange && this.y - y <= talk.talkHeight && y - this.y <= talk.talkBelow;
   }
-
-  /** 이 인물의 대사를 처음 줄부터 차례로. 줄마다 이름 칸이 따로다(config/dialogue.ts). */
-  dialogue(): Dialogue[] {
-    const { id, role, lines } = this.data;
-    return spokenLines(lines, role, id);
-  }
 }

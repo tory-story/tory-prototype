@@ -236,7 +236,7 @@ export class Hud {
       this.finale.replaceChildren();
       return;
     }
-    // 선택지는 플레이어가 고르는 토리의 말이다. 기획 담당의 글을 그대로 단추에 띄운다(CLAUDE.md의 반드시 지킬 것 1번).
+    // 선택지는 플레이어가 고르는 토리의 말이다
     const choices = endingsFor(side).map((ending) =>
       makeButton(ending.choice, 'hud-button ending-choice', () => this.showEndingText(ending)),
     );
@@ -247,15 +247,16 @@ export class Hud {
   }
 
   /**
-   * 고른 엔딩의 글. 제목, 보스의 반응, 정리에 적힌 연출의 글 순서다. 그 뒤에 "첫 화면으로" 단추를 둔다.
-   * 글은 이 순서로 한 줄씩 나타나고, 단추는 마지막 줄 뒤에 뜬다(10절 8단계, style.css의 .ending-line).
+   * 고른 엔딩의 글. 제목, 보스의 대답, 그 뒤의 일을 적은 글(문장마다 한 줄) 순서다. 그 뒤에 "첫 화면으로" 버튼을 둔다.
+   * 글은 이 순서로 한 줄씩 나타나고, 버튼은 마지막 줄 뒤에 뜬다(10절 8단계, style.css의 .ending-line).
    */
   private showEndingText(ending: EndingData): void {
     this.onEndingChosen?.(ending.id);
     const reply = element('div', 'ending-reply');
     reply.append(element('p', 'ending-speaker', TALKER_NAMES.boss), element('p', '', ending.reply));
     const toStart = makeButton('첫 화면으로', 'hud-button', () => this.commands.toStart());
-    const parts: HTMLElement[] = [element('h2', 'ending-title', ending.title), reply, element('p', 'ending-scene', ending.scene), toStart];
+    const scene = ending.scene.map((line) => element('p', 'ending-scene', line));
+    const parts: HTMLElement[] = [element('h2', 'ending-title', ending.title), reply, ...scene, toStart];
     // 몇째로 나타나는지
     parts.forEach((part, i) => {
       part.classList.add('ending-line');

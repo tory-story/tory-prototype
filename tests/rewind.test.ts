@@ -61,6 +61,12 @@ class Run {
     return this.seconds(FIXED_DT);
   }
 
+  /** 대사가 닫힐 때까지 한 줄씩 넘긴다 */
+  closeLines(): this {
+    for (let i = 0; i < 10 && this.sim.dialogue; i += 1) this.nextLine();
+    return this;
+  }
+
   /** Q를 seconds 동안 누르고 뗀다 */
   holdQ(seconds: number): this {
     this.input.held.cutTail = true;
@@ -182,7 +188,7 @@ describe('회귀', () => {
   it('처음부터 하면 꼬리와 상태와 체크포인트가 모두 새 판으로 돌아간다', () => {
     const run = new Run('A', TALKER_COURSE).seconds(0.5);
     run.input.moveX = 1;
-    run.seconds(2.5).pressE().nextLine().nextLine();
+    run.seconds(2.5).pressE().closeLines();
     run.seconds(3);
     expect(run.sim.savedScene).toBe(3);
     run.sim.cutTail();
@@ -231,14 +237,11 @@ describe('대화하는 인물과 저장 지점(예전 방 3의 땅)', () => {
       run.input.moveX = 1;
       run.seconds(1);
       expect(Math.abs(run.x - before)).toBeLessThan(0.1);
-      run.nextLine();
-      expect(run.sim.dialogue).toEqual({
-        talker: 'gate-1',
-        speaker: TALKER_NAMES.boss,
-        text: DIALOGUES['scene-4-boss'][1].text,
-        aside: DIALOGUES['scene-4-boss'][1].aside,
-      });
-      expect(Math.abs(run.x - before)).toBeLessThan(0.1);
+      for (const line of DIALOGUES['scene-4-boss'].slice(1)) {
+        run.nextLine();
+        expect(run.sim.dialogue).toEqual({ talker: 'gate-1', speaker: TALKER_NAMES.boss, text: line.text, aside: 'aside' in line ? line.aside : '' });
+        expect(Math.abs(run.x - before)).toBeLessThan(0.1);
+      }
       run.nextLine();
       expect(run.sim.dialogue).toBeNull();
 
@@ -277,7 +280,7 @@ describe('대화하는 인물과 저장 지점(예전 방 3의 땅)', () => {
     run.input.moveX = 1;
     run.seconds(2.5);
     run.input.moveX = 0;
-    run.pressE().nextLine().nextLine();
+    run.pressE().closeLines();
     expect(run.sim.talkers[0].doorClosed).toBe(false);
     run.sim.cutTail();
     run.seconds(REWIND_AND_WAKE + 0.1);

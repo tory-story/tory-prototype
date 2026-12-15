@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULTS, FIXED_DT } from '../src/config/defaults';
-import { ENDINGS, endingsFor } from '../src/config/dialogue';
+import { DIALOGUES, ENDINGS, endingsFor } from '../src/config/dialogue';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
 import type { RoomData } from '../src/rooms/rooms';
@@ -44,7 +44,7 @@ function fighting(run: Duelist): Duelist {
   run.seconds(FIXED_DT);
   expect(run.sim.dialogue).toMatchObject({ talker: BOSS.id, speaker: '나루' });
   expect(run.duel.phase).toBe('waiting');
-  run.nextLine();
+  run.closeLines();
   expect(run.sim.dialogue).toBeNull();
   run.until(() => run.duel.phase === 'fighting', DEFAULTS.duel.startSeconds + 1);
   expect(run.duel.phase).toBe('fighting');
@@ -61,7 +61,7 @@ describe('#10의 보스전', () => {
   it('결투장에 내려서면 보스의 대사가 먼저 뜨고, 닫아야 벽이 서고 싸움이 시작된다', () => {
     const run = new Duelist('B', AT_10, {}, ARRIVED);
     run.seconds(1);
-    expect(run.sim.dialogue?.text).toContain('이번엔 봐주지 않을 거야');
+    expect(run.sim.dialogue?.text).toBe(DIALOGUES['scene-10-boss-before'][0].text);
     expect(run.duel.phase).toBe('waiting');
     expect(run.duel.closed).toBe(false);
     fighting(run);
@@ -351,7 +351,7 @@ describe('엔딩 넷', () => {
     expect(endingsFor('won').map(({ id }) => id)).toEqual(['A', 'B']);
     expect(endingsFor('lost').map(({ id }) => id)).toEqual(['C', 'D']);
     for (const ending of ENDINGS) {
-      for (const text of [ending.title, ending.choice, ending.reply, ending.scene]) expect(text.trim().length).toBeGreaterThan(0);
+      for (const text of [ending.title, ending.choice, ending.reply, ...ending.scene]) expect(text.trim().length).toBeGreaterThan(0);
       // 화면 문구에 em dash를 쓰지 않는다
       expect(JSON.stringify(ending)).not.toContain('—');
     }

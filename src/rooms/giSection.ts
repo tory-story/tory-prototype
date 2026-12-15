@@ -442,12 +442,13 @@ const BOSS_4_X = 3130;
 const DOOR_4_X = 4110;
 const HOST_X = ARENA_LEFT - 450;
 const TALKERS: readonly TalkerData[] = [
-  { id: 'scene-2-boss', role: 'boss', ...onGround(BOSS_2_X, 1600), lines: 'scene-2-boss', door: null },
+  { id: 'scene-2-boss', role: 'boss', ...onGround(BOSS_2_X, 1600), lines: 'scene-2-boss', again: 'scene-2-boss-again', door: null },
   {
     id: 'scene-4-boss',
     role: 'boss',
     ...at(BOSS_4_X, TALK_RUNGS[1][2]),
     lines: 'scene-4-boss',
+    again: 'scene-4-boss-again',
     // 바닥 길만 막는다(묶음 레-3). 위로는 고리의 두 줄이 문 위를 건넌다
     door: { ...at(DOOR_4_X, HALL_FLOOR), ...DOOR },
   },
@@ -456,7 +457,10 @@ const TALKERS: readonly TalkerData[] = [
     role: 'host',
     ...at(HOST_X, UPPER_FLOOR),
     lines: 'scene-10-host',
+    again: 'scene-10-host-again',
     door: { ...at(HOST_X + DOOR_AHEAD, UPPER_FLOOR), ...DOOR },
+    doorLines: 'scene-10-host-door',
+    openLines: 'scene-10-host-open',
   },
 ];
 

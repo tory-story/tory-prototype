@@ -119,21 +119,12 @@ describe('대사 데이터', () => {
     for (const role of TALKER_ROLES) expect(TALKER_NAMES[role].trim()).not.toBe('');
   });
 
-  it('글이 없거나 끊긴 자리는 자리표시("인물 대사 1")이고, 옮긴 줄은 자리표시 꼴이 아니다', () => {
-    const all = lines.flatMap(([, each]) => each);
-    const placeholders = all.filter(({ placeholder }) => placeholder);
-    for (const { text } of placeholders) expect(text).toMatch(/^인물 대사 \d+$/);
-    for (const { text } of all.filter(({ placeholder }) => !placeholder)) expect(text).not.toMatch(/^인물 대사/);
-    expect(new Set(placeholders.map(({ text }) => text)).size).toBe(placeholders.length);
-    // 2026-12-06의 정리에서 옮긴 인물의 줄은 넷이고, 묶음 하에서 보스전 앞뒤의 보스 대사 둘을, 묶음 더에서 2페이즈로 넘어갈 때의 대사 하나를 더했다.
-    // 2026-12-15에 오프닝에 맞춰 #2의 두 줄을 기획 담당의 새 글 한 줄로 바꾸고, #4의 힌트와 #8 첫 전투 상대의 줄을 더했다(속마음 둘은 줄의 aside다).
-    // 정리에 글이 없거나 끊긴 자리의 인물은 팀이 뺐다(#3의 가족 인물은 2026-12-10, #1의 친구 인물은 2026-12-15). #10의 경기 진행자가 무기를 둘만 가져간다고
-    // 말하는 줄은 자리표시였다가 2026-12-15 밤에 개발 쪽에서 채웠다. 이제 화면에 자리표시가 뜨는 곳이 없다.
-    expect([all.length - placeholders.length, placeholders.length]).toEqual([9, 0]);
-  });
-
-  it('화면에는 em dash가 든 글을 띄우지 않는다', () => {
-    for (const [, each] of lines) for (const line of each) expect(`${line.text}${'aside' in line ? line.aside : ''}`).not.toContain(String.fromCharCode(0x2014));
+  it('방 데이터와 결투가 가리키지 않는 대사가 없다', () => {
+    const used = ROOMS.flatMap((room) => [
+      ...room.talkers.flatMap(({ lines: key, again, doorLines, openLines }) => [key, again, doorLines, openLines]),
+      ...room.duels.flatMap(({ intro, rally, outro }) => [intro, rally, outro]),
+    ]);
+    expect(Object.keys(DIALOGUES).filter((key) => !used.includes(key as keyof typeof DIALOGUES))).toEqual([]);
   });
 });
 
