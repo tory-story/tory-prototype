@@ -310,7 +310,6 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     watchRange: number;
     hintSeconds: number;
     scarecrowHits: number;
-    foeSight: number;
     fadeDistance: number;
   };
   scarecrow: {
@@ -977,7 +976,6 @@ export const DEFAULTS: GameConfig = {
     watchRange: 3.5, // m. 토리가 친구에게 이만큼 가까이 와야 상자나 허수아비를 쳐 보인다(토리가 보는 앞에서)
     hintSeconds: 4, // 친구가 해 보인 뒤 이 시간 동안 따라 하지 않으면 키 그림을 띄운다
     scarecrowHits: 2, // 토리가 허수아비를 이만큼 치면 해낸 것으로 친다
-    foeSight: 2.5, // m. #1의 몬스터 둘이 토리를 알아보는 거리. 허수아비를 치는 토리에게 오지 않게 짧게 잡았다
     fadeDistance: 1.2, // m. 친구가 #2 쪽으로 달려 나가며 이 거리 동안 옅어져 사라진다
   },
   // 허수아비(#1). 공격하지 않고 쓰러지지 않는다. 맞으면 맞은 쪽 반대로 크게 휘청였다가 흔들리며 선다. 모두 자리값이다
@@ -1719,7 +1717,6 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'friendPlay.watchRange': { label: '해 보이기 전 토리를 기다리는 거리 (m)', min: 1, max: 8, step: 0.1 },
   'friendPlay.hintSeconds': { label: '키 그림이 뜨기까지 (초)', min: 0, max: 15, step: 0.5 },
   'friendPlay.scarecrowHits': { label: '허수아비를 해낸 것으로 칠 타 수', min: 1, max: 10, step: 1 },
-  'friendPlay.foeSight': { label: '첫 맵 몬스터가 알아보는 거리 (m)', min: 0.5, max: 8, step: 0.1 },
   'friendPlay.fadeDistance': { label: '떠나는 친구가 사라지는 거리 (m)', min: 0.2, max: 4, step: 0.1 },
   'scarecrow.swayDeg': { label: '맞으면 기우는 각 (도)', min: 0, max: 40, step: 1 },
   'scarecrow.swayHz': { label: '흔들리는 빠르기 (Hz)', min: 0.3, max: 5, step: 0.1 },

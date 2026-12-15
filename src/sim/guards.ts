@@ -131,8 +131,6 @@ export class Guard {
   private open = true;
   /** 다시 칠 수 있을 때까지(초). A 방식처럼 칠 수 있는 구간이 길 때 한 번 휘두르기를 여러 번으로 세지 않게 한다. */
   private wait = 0;
-  /** #1의 몬스터가 토리를 알아보는 거리(friendPlay.foeSight). 스텝마다 설정에서 읽는다. */
-  private tameSight = Infinity;
 
   constructor(physics: PhysicsWorld, data: GuardData, armorPoints = 0) {
     this.data = data;
@@ -204,10 +202,8 @@ export class Guard {
 
   /**
    * 토리가 보이는지. 같은 땅 높이에 있고, 몸 가운데에서 sight 안이며, 구역에서 sight보다 멀지 않다.
-   * #1의 몬스터(GuardData.tame)는 sight가 friendPlay.foeSight보다 길어도 그만큼만 본다.
    */
-  private sees({ x, y }: Point, range: number): boolean {
-    const sight = this.data.tame ? Math.min(range, this.tameSight) : range;
+  private sees({ x, y }: Point, sight: number): boolean {
     if (!this.level(y) || Math.abs(x - this.x) > sight) return false;
     const [left, right] = this.data.zone ?? [this.data.x, this.data.x];
     return x > left - sight && x < right + sight;
@@ -221,7 +217,6 @@ export class Guard {
     this.wait = Math.max(0, this.wait - FIXED_DT);
     this.cooldown = Math.max(0, this.cooldown - FIXED_DT);
     this.pace = 0;
-    this.tameSight = config.friendPlay.foeSight;
     if (this.phase === 'down') return null;
     this.applyRecoil(config);
     switch (this.kind) {

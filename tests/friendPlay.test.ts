@@ -88,7 +88,7 @@ class Run {
 }
 
 describe('#1 친구와 놀기의 자리', () => {
-  it('친구는 시작 자리 바로 앞에서 토리를 보고, 상자와 허수아비와 몬스터 구역이 차례로 놓였다', () => {
+  it('친구는 시작 자리 바로 앞에서 토리를 보고, 상자와 허수아비가 차례로 놓였고 몬스터는 없다', () => {
     const entry = GI_SECTION.scenes!.find(({ number }) => number === 1)!.entry;
     expect(FRIEND.x - entry.x).toBeGreaterThan(0.6);
     expect(FRIEND.x).toBeLessThan(PLAY.wall.left);
@@ -100,11 +100,10 @@ describe('#1 친구와 놀기의 자리', () => {
     expect(SCARECROW.x).toBeGreaterThan(PLAY.crateWatchX);
     expect(PLAY.scarecrowDemoX).toBeLessThan(SCARECROW.x);
     expect(PLAY.scarecrowWatchX).toBeLessThan(PLAY.scarecrowDemoX);
-    // 허수아비를 왼쪽에서 치는 토리가 몬스터의 알아보는 거리 밖이다
-    for (const id of PLAY.foes) {
-      const foe = GI_SECTION.guards!.find((guard) => guard.id === id)!;
-      expect(foe.zone![0] - (SCARECROW.x - 0.75)).toBeGreaterThan(friendPlay.foeSight);
-    }
+    expect(PLAY.passX).toBeGreaterThan(SCARECROW.x + 1);
+    // 적은 다리를 건넌 #4에서 처음 나온다(2026-12-15 개발 담당)
+    const early = (GI_SECTION.guards ?? []).filter((guard) => /^scene-[123]-/.test(guard.id));
+    expect(early).toEqual([]);
   });
 });
 
@@ -163,6 +162,8 @@ describe('#1 친구와 놀기', () => {
     run.walkTo(TORI_CRATE.x - 0.9);
     run.wait(friendPlay.hintSeconds + 0.1);
     expect(run.marks).toContainEqual({ keys: ['attack'], at: { kind: 'above', x: TORI_CRATE.x, y: TORI_CRATE.y - TORI_CRATE.size } });
+    // 공격 키 그림은 상자 위에만 뜨고 친구 옆에 붙지 않는다
+    expect(Math.abs(run.friend.position.x - TORI_CRATE.x)).toBeGreaterThan(1.2);
     run.attack(0.8);
     expect(run.sim.state.memory[LEARNED.attack]).toBe(true);
     expect(run.until(friendPlay.cheerSeconds + 3, () => run.friend.stage === 'demoScarecrow')).toBe(true);
@@ -181,12 +182,10 @@ describe('#1 친구와 놀기', () => {
     run.attack(1.2);
     run.attack(1.2);
     expect(run.sim.scarecrows[0].hits).toBe(friendPlay.scarecrowHits);
-    expect(run.until(friendPlay.cheerSeconds + 0.5, () => run.friend.stage === 'foes')).toBe(true);
-    // 허수아비를 치는 동안 몬스터는 토리를 알아보지 못해 구역 왼쪽 끝을 넘지 않았다
-    for (const guard of run.sim.guards.list) expect(guard.phase).toBe('idle');
+    expect(run.until(friendPlay.cheerSeconds + 0.5, () => run.friend.stage === 'leave')).toBe(true);
   });
 
-  it('몬스터 둘이 쓰러지면 친구가 반긴 뒤 #2 쪽으로 달려 나가 사라지고, 떠난 것은 회귀해도 남는다', () => {
+  it('허수아비를 해내면 친구가 반긴 뒤 #2 쪽으로 달려 나가 사라지고, 떠난 것은 회귀해도 남는다', () => {
     const run = new Run({ memory: { [LEARNED.attack]: true } });
     run.wait(0.3);
     run.walkTo(PLAY.wall.left - 1);
@@ -194,10 +193,7 @@ describe('#1 친구와 놀기', () => {
     run.walkTo(SCARECROW.x - 0.75);
     run.attack(1.2);
     run.attack(1.2);
-    run.until(6, () => run.friend.stage === 'foes');
-    expect(run.friend.stage).toBe('foes');
-    run.sim.state.guardsDown.push(...PLAY.foes);
-    expect(run.until(friendPlay.cheerSeconds + 0.2, () => run.friend.stage === 'leave')).toBe(true);
+    expect(run.until(6, () => run.friend.stage === 'leave')).toBe(true);
     expect(run.sim.state.memory[PLAYED.friendLeft]).toBe(true);
     expect(run.until(6, () => run.friend.stage === 'gone')).toBe(true);
     expect(run.friend.alpha).toBe(0);
@@ -209,7 +205,7 @@ describe('#1 친구와 놀기', () => {
     expect(again.nearTalker).toBeNull();
   });
 
-  it('토리가 몬스터 구역 너머로 앞서 가면 친구는 기다리지 않고 떠난다', () => {
+  it('토리가 허수아비 너머로 앞서 가면 친구는 기다리지 않고 떠난다', () => {
     const run = new Run();
     run.wait(0.3);
     run.walkTo(PLAY.wall.left - 1);

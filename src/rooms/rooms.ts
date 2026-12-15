@@ -322,11 +322,6 @@ export interface GuardData {
   scene?: number;
   /** false면 설정(guard.armor)이 켜져 있어도 방어구를 두르지 않아 언제든 꼬리가 들어간다. */
   armor?: boolean;
-  /**
-   * 참이면 토리를 알아보는 거리가 friendPlay.foeSight로 짧다. #1의 몬스터 둘이라, 허수아비를 치는 토리나 친구 쪽으로 오지 않고
-   * 토리가 제 구역에 들어서야 덤빈다.
-   */
-  tame?: boolean;
 }
 
 /**
@@ -526,9 +521,7 @@ export interface PlayLessonData {
   /** 친구가 허수아비를 쳐 보이는 자리와, 쳐 보인 뒤 물러나 토리를 보는 자리(x) */
   scarecrowDemoX: number;
   scarecrowWatchX: number;
-  /** 허수아비 다음에 써 볼 몬스터(GuardData.id) */
-  foes: readonly string[];
-  /** 토리가 이 x를 넘으면 몬스터를 다 쓰러뜨리지 않았어도 친구가 떠난다 */
+  /** 토리가 이 x를 넘으면 허수아비를 해내지 않았어도 친구가 떠난다 */
   passX: number;
   /** 친구가 달려 나가 사라지는 x */
   exitX: number;

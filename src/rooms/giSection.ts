@@ -648,18 +648,12 @@ const SPITTER = { kind: 'spitter' as const, width: 0.5, height: 0.78, health: 1 
 const GUARD_7_X = 5330;
 /** 피그마 x 둘로 적은 구역을 미터로 */
 const zone = (left: number, right: number): readonly [number, number] => [m(left), m(right)];
-/**
- * #1의 몬스터 둘이 오가는 구역. 허수아비(-6250)에서 2.7m 오른쪽부터 바닥 끝의 오르막 앞까지다. 몬스터 둘은 토리를 friendPlay.foeSight(2.5m)
- * 안에서만 알아봐서, 허수아비를 치는 토리나 그 뒤에서 보는 친구 쪽으로 오지 않고 토리가 이 구역에 다가와야 덤빈다.
- * 2026-12-14까지는 이 자리에 서서 밀쳐 내는 작은 경비 몬스터(scene-1-guard)가 있었다. 개발 담당이 "완전 첫 맵에 왜 경비병 몬스터가
- * 서 있냐"고 해서 허수아비로 바꾸고, 팀 회의 목록의 "첫 npc 있는 곳에 몬스터 두마리"에 따라 돌아다니는 작은 몬스터 둘을 놓는다.
- * 둘 다 돌담에서 익힌 점프로 피하는 몬스터다. 돌진 몬스터는 뛰어넘고 허수아비에서 익힌 1타와 2타 한 번에 쓰러지며(체력 2),
- * 침 몬스터는 침을 뛰어넘고 한 번에 쓰러진다(체력 1). 뒤로 물러서야 피하는 뛰어들기 몬스터는 첫 맵에서 익히지 않으므로 놓지 않는다. 자리값이다.
+/*
+ * #1에는 허수아비만 세우고 몬스터를 놓지 않는다. 적은 다리를 건너 나루를 다시 만나는 #4에서 처음 나온다(2026-12-15 개발 담당
+ * "초반에는 허수아비만 나오고 적은 그 다리 건너 npc 있는 곳에서 처음으로 나오게 해줘"). 그 전에는 같은 날 팀 회의 목록의
+ * "첫 npc 있는 곳에 몬스터 두마리"에 따라 허수아비 너머에 돌진 몬스터와 침 몬스터를 놓았다.
  */
-const VILLAGE_FOE_ZONE = zone(-5980, -5180);
 const GUARDS: readonly GuardData[] = [
-  { id: 'scene-1-foe-1', ...onGround(-5750, VILLAGE_FLOOR), ...CHARGER, facing: -1, zone: VILLAGE_FOE_ZONE, tame: true },
-  { id: 'scene-1-foe-2', ...onGround(-5330, VILLAGE_FLOOR), ...SPITTER, facing: -1, zone: VILLAGE_FOE_ZONE, tame: true },
   // 고리의 긴 판(3940~5080). 리프트에서 건너온 토리가 설 자리를 판의 왼쪽 끝에 3.4m 남긴다
   { id: 'scene-4-guard-1', ...at(4600, LOOP_DECK[2]), ...CHARGER, facing: -1, zone: zone(4150, 4900) },
   { id: 'scene-4-guard-2', ...at(4800, LOOP_DECK[2]), ...LEAPER, facing: -1, zone: zone(4450, 4980) },
@@ -823,9 +817,10 @@ const SCARECROWS: readonly ScarecrowData[] = [{ id: 'scene-1-scarecrow', ...onGr
 
 /**
  * 조작을 알려 주는 자리(PLAN 2.5, sim/hints.ts, sim/friendPlay.ts). #1에서는 친구 인물과 놀며 걷기, 점프, 꼬리 공격을 익힌다(2026-12-15).
- * 친구는 돌담(VILLAGE_LEDGE)을 넘어 1.2m 너머(-7020)에서 돌아서서 부르고, 바로 앞의 상자를 깨 보인 뒤 토리의 상자 너머(-6520)에서 본다.
- * 허수아비의 0.87m 왼쪽(-6380)에서 쳐 보이고 1.2m 물러나(-6560) 본다. 몬스터 구역의 오른쪽 끝(-5150)을 토리가 넘으면 몬스터를 다 쓰러뜨리지
- * 않았어도 떠나고, #2 그림 안(-4500)까지 달려 나가며 사라진다. #2의 인물(-4330)보다 왼쪽이다. 자리는 모두 자리값이다.
+ * 친구는 돌담(VILLAGE_LEDGE)을 넘어 1.2m 너머(-7020)에서 돌아서서 부르고, 바로 앞의 상자를 깨 보인 뒤 토리의 상자에서 1.4m 너머(-6430)에서 본다.
+ * 상자 위에 뜨는 J 키 그림이 친구 옆에 붙어 보이지 않게 떨어뜨렸다(2026-12-15 개발 담당 "첫 npc에는 왜 j 키 안내가 뜨는 거야?").
+ * 허수아비의 0.87m 왼쪽(-6380)에서 쳐 보이고 1.2m 물러나(-6560) 본다. 토리가 허수아비를 해내면 반긴 뒤 떠나고, 허수아비의 3m
+ * 오른쪽(-5800)을 토리가 넘으면 허수아비를 해내지 않았어도 떠나며, #2 그림 안(-4500)까지 달려 나가며 사라진다. #2의 인물(-4330)보다 왼쪽이다. 자리는 모두 자리값이다.
  * #2에서는 덫 앞에서 토리가 잠깐 멈춰 서고 머리 위에 대시와 점프의 키 그림이 뜬다(대시는 처음부터 열려 있다, PLAN 8.2). 덫을 넘어 땅에 서면 더 띄우지 않는다.
  */
 const VILLAGE_PLAY = {
@@ -834,12 +829,11 @@ const VILLAGE_PLAY = {
   callX: m(-7020),
   demoCrate: 'scene-1-crate-1',
   toriCrate: 'scene-1-crate-2',
-  crateWatchX: m(-6520),
+  crateWatchX: m(-6430),
   scarecrow: 'scene-1-scarecrow',
   scarecrowDemoX: m(-6380),
   scarecrowWatchX: m(-6560),
-  foes: ['scene-1-foe-1', 'scene-1-foe-2'],
-  passX: m(-5150),
+  passX: m(-5800),
   exitX: m(-4500),
 };
 const LESSONS: LessonsData = {

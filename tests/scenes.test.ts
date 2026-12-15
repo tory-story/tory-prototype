@@ -67,8 +67,8 @@ describe('장면 목록(방 5)', () => {
     const attack = { [LEARNED.attack]: true, [PLAYED.friendLeft]: true };
     const both = { ...attack, [LEARNED.dashJump]: true };
     expect(arrivalState(GI_SECTION, 1, FULL)).toEqual({ room: 5, checkpoints: [], talkedTo: [], duelsWon: [], keys: [], ...empty, rewinds: 0, lights: FULL, memory: {} });
-    // #1의 몬스터 둘은 쓰러뜨리고 왔다
-    const pastOne = ['scene-1-foe-1', 'scene-1-foe-2'];
+    // #1부터 #3까지는 몬스터가 없다(2026-12-15). 적은 #4에서 처음 나온다
+    const pastOne: string[] = [];
     expect(arrivalState(GI_SECTION, 2, FULL)).toEqual({ room: 5, checkpoints: [2], talkedTo: [], duelsWon: [], keys: [], ...empty, guardsDown: pastOne, rewinds: 0, lights: FULL, memory: attack });
     // #2의 끝에서 첫 절단으로 한 번 회귀한 뒤 #3에 온다(PLAN 2.8). #4의 문은 #4에 들어설 때는 아직 닫혀 있다. #3의 덩굴 벽은 열고 왔다(묶음 너).
     expect(arrivalState(GI_SECTION, 3, FULL)).toMatchObject({ wallsOpened: [] });

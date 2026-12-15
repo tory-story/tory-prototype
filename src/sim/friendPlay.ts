@@ -20,8 +20,7 @@ import type { Talker } from './talker';
  * 2. lead → call: 돌담을 뛰어넘고 돌아서서 손짓으로 부른다. 토리가 돌담을 넘으면 반긴다.
  * 3. demoCrate → crate: 바로 앞의 상자를 꼬리로 깨 보이고, 남은 상자 너머에 서서 본다. 토리가 그 상자를 깨면 반긴다.
  * 4. toScarecrow → demoScarecrow → scarecrow: 허수아비를 두 번 쳐 보이고 물러나 본다. 토리가 friendPlay.scarecrowHits만큼 치면 반긴다.
- * 5. foes: 허수아비 곁에서 토리가 몬스터 둘과 싸우는 것을 본다. 둘 다 쓰러뜨리면 반긴다.
- * 6. leave → gone: #2 쪽으로 달려 나가 옅어지며 사라진다. 떠난 것은 상태의 memory에 적어 회귀하거나 돌아와도 다시 나오지 않는다.
+ * 5. leave → gone: #2 쪽으로 달려 나가 옅어지며 사라진다. 떠난 것은 상태의 memory에 적어 회귀하거나 돌아와도 다시 나오지 않는다.
  *
  * 친구는 캐릭터라 물리로 움직이지 않는다(반드시 지킬 것 4번). 달리기는 일정한 빠르기로, 돌담 넘기는 포물선으로 코드가 옮기고,
  * 땅 높이는 Simulation이 주는 레이(ground)로 잰다. Phaser 없이 테스트한다.
@@ -36,7 +35,6 @@ export type FriendStage =
   | 'toScarecrow'
   | 'demoScarecrow'
   | 'scarecrow'
-  | 'foes'
   | 'leave'
   | 'gone';
 
@@ -179,7 +177,7 @@ export class FriendPlay {
     const { data } = this;
     const { friendPlay } = this.config;
     const toriX = tori.position.x;
-    // 토리가 몬스터 구역 너머로 앞서 갔으면 어느 차례에서든 따라 떠난다
+    // 토리가 허수아비 너머로 앞서 갔으면 어느 차례에서든 따라 떠난다
     if (this.stage !== 'start' && this.stage !== 'leave' && toriX > data.passX) {
       this.enter('leave');
       return;
@@ -206,8 +204,8 @@ export class FriendPlay {
           this.enter('crate');
           return;
         }
-        // 토리가 상자들을 지나 앞서 갔으면 깨 보이지 않고 허수아비로 간다
-        if (toriX > data.crateWatchX + PASSED) {
+        // 토리가 자기 상자를 지나 앞서 갔으면 깨 보이지 않고 허수아비로 간다
+        if (this.passedCrate(toriX, crates)) {
           this.enter('toScarecrow');
           return;
         }
@@ -222,7 +220,7 @@ export class FriendPlay {
           this.cheer('toScarecrow');
           return;
         }
-        if (toriX > data.crateWatchX + PASSED) {
+        if (this.passedCrate(toriX, crates)) {
           this.enter('toScarecrow');
           return;
         }
@@ -233,7 +231,7 @@ export class FriendPlay {
       }
       case 'toScarecrow':
         if (!scarecrow || this.scarecrowDone(scarecrow)) {
-          this.enter('foes');
+          this.enter('leave');
           return;
         }
         if (!this.runTo(data.scarecrowDemoX, context)) return;
@@ -246,7 +244,7 @@ export class FriendPlay {
         return;
       case 'scarecrow':
         if (!scarecrow || this.scarecrowDone(scarecrow)) {
-          this.cheer('foes');
+          this.cheer('leave');
           return;
         }
         // 쳐 보인 자리에서 물러난다. 토리가 서서 칠 자리를 비우고, 허수아비 쪽을 보며 기다린다
@@ -254,18 +252,6 @@ export class FriendPlay {
         this.facing = scarecrow.data.x >= this.x ? 1 : -1;
         this.setPose('stand');
         return;
-      case 'foes': {
-        const down = data.foes.every((id) => state.guardsDown.includes(id));
-        if (down) {
-          this.cheer('leave');
-          return;
-        }
-        if (!this.runTo(data.scarecrowWatchX, context)) return;
-        this.face(toriX);
-        // 몬스터와 싸우는 토리를 손짓으로 북돋운다
-        this.setPose('beckon');
-        return;
-      }
       case 'leave': {
         const arrived = this.runTo(data.exitX, context);
         const left = data.exitX - this.x;
@@ -283,6 +269,12 @@ export class FriendPlay {
     if (state.memory[LEARNED.attack]) return;
     const mine = crates.find(({ data }) => data.id === this.data.toriCrate);
     if (mine?.broken || (scarecrow && scarecrow.hits > 0)) state.memory[LEARNED.attack] = true;
+  }
+
+  /** 토리가 자기 상자(toriCrate)를 PASSED보다 더 지나갔는지 */
+  private passedCrate(toriX: number, crates: FriendContext['crates']): boolean {
+    const mine = crates.find(({ data: crate }) => crate.id === this.data.toriCrate);
+    return mine !== undefined && toriX > mine.data.x + PASSED;
   }
 
   private scarecrowDone(scarecrow: Scarecrow): boolean {
@@ -441,7 +433,7 @@ export class FriendPlay {
 const START_MOVE = 0.6;
 /** 목표 자리에 이만큼(m) 가까우면 닿은 것으로 본다 */
 const ARRIVE = 0.04;
-/** 토리가 친구가 선 자리를 이만큼(m) 넘어가면 그 차례를 건너뛴다 */
+/** 토리가 자기 상자를 이만큼(m) 넘어가면 상자 차례를 건너뛴다 */
 const PASSED = 1;
 /** 뒤로 물러나는 폴짝의 높이(m) */
 const BACK_HOP = 0.35;

@@ -109,11 +109,10 @@ function groundAt(x: number, near: number): Point {
 
 describe('#1 마을 첫째 장: 친구와 놀며 걷기, 점프, 꼬리 공격', () => {
   const ledge = GI_SECTION.terrain.find(({ look, points }) => look === 'stonewall' && sceneAt(GI_SECTION, { x: points[0].x, y: points[0].y - 0.3 })?.number === 1);
-  const foes = (GI_SECTION.guards ?? []).filter(({ id }) => id.startsWith('scene-1-'));
   const scarecrow = byId(GI_SECTION.scarecrows, 'scene-1-scarecrow');
   const crates = GI_SECTION.crates ?? [];
 
-  it('턱은 걸어 오르는 높이보다 높고 보통 점프보다 0.2m 넘게 낮다. 상자 둘, 허수아비, 돌아다니는 작은 몬스터 둘의 차례다', () => {
+  it('턱은 걸어 오르는 높이보다 높고 보통 점프보다 0.2m 넘게 낮다. 상자 둘, 허수아비의 차례이고 몬스터는 없다', () => {
     expect(ledge).toBeDefined();
     const ys = ledge!.points.map(({ y }) => y);
     const height = Math.max(...ys) - Math.min(...ys);
@@ -121,13 +120,8 @@ describe('#1 마을 첫째 장: 친구와 놀며 걷기, 점프, 꼬리 공격',
     expect(height).toBeLessThan(DEFAULTS.jump.height - 0.2);
     expect(crates.length).toBe(2);
     expect(Math.max(...crates.map(({ x }) => x))).toBeLessThan(scarecrow.x);
-    // 첫 맵에 서서 밀쳐 내는 경비 몬스터는 없다(2026-12-15 개발 담당)
-    expect(foes.map(({ kind }) => kind)).toEqual(['charger', 'spitter']);
-    for (const foe of foes) {
-      expect(foe.tame).toBe(true);
-      expect(foe.zone![0]).toBeGreaterThan(scarecrow.x);
-      expect(sceneAt(GI_SECTION, { x: foe.x, y: foe.y - 0.5 })?.number).toBe(1);
-    }
+    // 첫 맵에는 몬스터가 없다(2026-12-15 개발 담당 "초반에는 허수아비만 나오고 적은 그 다리 건너 npc 있는 곳에서")
+    expect((GI_SECTION.guards ?? []).filter(({ x, y }) => sceneAt(GI_SECTION, { x, y: y - 0.5 })?.number === 1)).toEqual([]);
   });
 
   it('걷기만 하면 턱에 막히고, 뛰면 넘는다', () => {
@@ -140,7 +134,7 @@ describe('#1 마을 첫째 장: 친구와 놀며 걷기, 점프, 꼬리 공격',
     expect(run.x).toBeGreaterThan(face + 0.5);
   });
 
-  it('정해 둔 입력으로 입구에서 턱을 넘고, 상자를 부수고, 허수아비를 치고, 몬스터 둘을 쓰러뜨려 #2의 저장 띠를 지난다', () => {
+  it('정해 둔 입력으로 입구에서 턱을 넘고, 상자를 부수고, 허수아비를 쳐 #2의 저장 띠를 지난다', () => {
     const run = Run.scene(1);
     const face = Math.min(...ledge!.points.map(({ x }) => x));
     run.walkTo(face - 1);
@@ -154,17 +148,6 @@ describe('#1 마을 첫째 장: 친구와 놀며 걷기, 점프, 꼬리 공격',
     run.walkTo(scarecrow.x - 0.75);
     run.hammer(2, () => run.sim.scarecrows[0].hits > 1);
     expect(run.sim.scarecrows[0].hits).toBeGreaterThan(1);
-    // 몬스터 구역에 들어가 하나씩 붙어서 친다. 다가오는 돌진은 맞아도 그대로 친다
-    for (const foe of foes) {
-      for (let tries = 0; tries < 12 && !run.sim.state.guardsDown.includes(foe.id); tries += 1) {
-        const guard = run.sim.guards.list.find(({ data }) => data.id === foe.id);
-        if (!guard) break;
-        run.input.moveX = guard.x > run.x ? 1 : -1;
-        run.until(2, () => Math.abs(guard.x - run.x) < 0.9);
-        run.hammer(1.2, () => run.sim.state.guardsDown.includes(foe.id));
-      }
-      expect(run.sim.state.guardsDown).toContain(foe.id);
-    }
     expect(run.walkTo(m(-4441), 10)).toBe(true);
     expect(run.sim.state.checkpoints).toContain(2);
   });
