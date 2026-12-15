@@ -14,10 +14,13 @@ export function canCut(state: GameState): boolean {
   return state.lights > 0 && state.gauge >= FULL;
 }
 
-/** 자르는 순간 꼬리 불빛 하나가 꺼지고 꼬리 게이지가 빈다(PLAN 6.2). 꺼진 불빛은 다시 켜지지 않는다. 꼬리는 짧아지지 않는다. */
-export function spendLight(state: GameState): void {
+/**
+ * 자르는 순간 꼬리 불빛 하나가 꺼지고 꼬리 게이지가 빈다(PLAN 6.2). 꺼진 불빛은 다시 켜지지 않는다. 꼬리는 짧아지지 않는다.
+ * keepGauge는 끊긴 다리에서 쓴다(config의 bridge.keepGauge). 불빛이 남아 있으면 게이지를 비우지 않는다.
+ */
+export function spendLight(state: GameState, keepGauge = false): void {
   state.lights = Math.max(0, state.lights - 1);
-  state.gauge = 0;
+  if (!keepGauge || state.lights === 0) state.gauge = 0;
 }
 
 /** 꼬리 게이지에 빛을 더 받을 자리가 있는지. 켜진 불빛이 없으면 다음 회귀가 없으므로 받지 않는다. */

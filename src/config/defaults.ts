@@ -289,6 +289,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
   };
   bridge: {
     rewindOnFall: boolean;
+    keepGauge: boolean;
     sceneSeconds: number;
     darkSeconds: number;
     crumbleDelaySeconds: number;
@@ -963,6 +964,8 @@ export const DEFAULTS: GameConfig = {
     // 끄면 끊긴 자리도 보통 구덩이처럼 마지막으로 디딘 자리로 돌아가고 길의 체력이 깎인다(road.pitDamage)
     rewindOnFall: true,
     // 빠진 뒤 무너지는 장면의 길이(초). 연출 담당의 영상이 오면 영상이 끝날 때까지 기다리므로(ui/cutscene.ts) 이 값은 자리표시의 길이다
+    // 다리에서 회귀할 때 꼬리 게이지를 비우지 않는다(2026-12-15 개발 담당). 다리 앞에는 게이지를 채울 것이 없어, 비우면 두 번 이어 빠졌을 때 바로 탈락한다
+    keepGauge: true,
     sceneSeconds: 2.8,
     darkSeconds: 0.9, // 장면 끝에서 화면이 검게 닫히는 시간
     crumbleDelaySeconds: 0.3, // 빠지고 나서 남은 다리 조각이 떨어지기 시작할 때까지
@@ -1748,6 +1751,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'bridge.darkSeconds': { label: '장면 끝 어두워지기 (초)', min: 0, max: 3, step: 0.05 },
   'bridge.crumbleDelaySeconds': { label: '조각이 떨어지기까지 (초)', min: 0, max: 2, step: 0.05 },
   'bridge.pieceGravity': { label: '다리 조각 무게 (m/s²)', min: 1, max: 40, step: 0.5 },
+  'bridge.keepGauge': { label: '회귀해도 꼬리 게이지 그대로' },
   'bridge.shake': { label: '무너질 때 흔들림', min: 0, max: 0.03, step: 0.001 },
   'crisis.enabled': { label: '붉은 화면과 상대의 금' },
   'crisis.warnBelow': { label: '화면이 붉어지는 체력 비율', min: 0, max: 1, step: 0.05 },

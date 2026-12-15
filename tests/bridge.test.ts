@@ -115,7 +115,7 @@ describe('#3 끊긴 다리: 빠지면 무너지고 회귀하거나 탈락한다'
     run.input.moveX = 0;
   };
 
-  it('꼬리 게이지가 차 있으면 장면 뒤에 불빛 하나를 쓰고 다리 앞에 다시 선다', () => {
+  it('꼬리 게이지가 차 있으면 장면 뒤에 불빛 하나를 쓰고 다리 앞에 다시 선다. 게이지는 찬 채로 남는다', () => {
     const run = new Run();
     const lights = run.sim.state.lights;
     const rewinds = run.sim.state.rewinds;
@@ -128,7 +128,7 @@ describe('#3 끊긴 다리: 빠지면 무너지고 회귀하거나 탈락한다'
     expect(run.until(DEFAULTS.cut.rewindSeconds + 1, () => run.events.includes('rewind'))).toBe(true);
     expect(run.events).toContain('cut');
     expect(run.sim.state.lights).toBe(lights - 1);
-    expect(run.sim.state.gauge).toBe(0);
+    expect(run.sim.state.gauge).toBe(1);
     expect(run.sim.state.rewinds).toBe(rewinds + 1);
     expect(run.sim.eliminated).toBe(false);
     const { back } = PIT.collapse!;
@@ -137,6 +137,33 @@ describe('#3 끊긴 다리: 빠지면 무너지고 회귀하거나 탈락한다'
     run.wait(3);
     expect(run.sim.tori.grounded).toBe(true);
     expect(run.sim.waking).toBe(false);
+  });
+
+  it('이어서 빠져도 켜진 불빛을 다 쓸 때까지 다리 앞에서 다시 하고, 다 쓴 뒤에 빠지면 탈락한다', () => {
+    const run = new Run();
+    const full = run.sim.state.lights;
+    for (let left = full - 1; left >= 0; left -= 1) {
+      fall(run);
+      run.events.length = 0;
+      expect(run.until(DEFAULTS.bridge.sceneSeconds + DEFAULTS.cut.rewindSeconds + 1, () => run.events.includes('rewind'))).toBe(true);
+      expect(run.sim.state.lights).toBe(left);
+      // 마지막 불빛을 쓰면 다음 회귀가 없으므로 게이지도 빈다
+      expect(run.sim.state.gauge).toBe(left > 0 ? 1 : 0);
+      expect(run.sim.eliminated).toBe(false);
+      run.wait(3);
+    }
+    fall(run);
+    run.wait(DEFAULTS.bridge.sceneSeconds + 0.2);
+    expect(run.sim.eliminatedOn).toBe('road');
+  });
+
+  it('bridge.keepGauge를 끄면 회귀하며 게이지가 빈다', () => {
+    const config = cloneConfig(DEFAULTS);
+    config.bridge.keepGauge = false;
+    const run = new Run({}, config);
+    fall(run);
+    expect(run.until(DEFAULTS.bridge.sceneSeconds + DEFAULTS.cut.rewindSeconds + 1, () => run.events.includes('rewind'))).toBe(true);
+    expect(run.sim.state.gauge).toBe(0);
   });
 
   it('꼬리 게이지가 덜 찼으면 장면 뒤에 탈락해 빠른 엔딩으로 간다', () => {

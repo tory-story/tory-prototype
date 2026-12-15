@@ -492,9 +492,9 @@ export class Simulation {
    * 자르기 계기. 꼬리 불빛 하나를 끄고 꼬리 게이지를 비운 뒤 회귀 연출을 시작한다(PLAN 6.2). 꼬리는 짧아지지 않는다.
    * 디버그 키 Q와 버둥거림 게이지(묶음 나)가 부른다. 켜진 불빛이 없거나 게이지가 덜 찼거나 이미 연출 중이면 아무 일도 일어나지 않고 false를 준다.
    */
-  cutTail(): boolean {
+  cutTail(keepGauge = false): boolean {
     if (this.sequence.active || this.waking || !canCut(this.state)) return false;
-    spendLight(this.state);
+    spendLight(this.state, keepGauge);
     // 꼬리 게이지가 비었으니 날아가던 빛도 함께 사라진다
     this.soulMotes.clear();
     this.dialogue = null;
@@ -1327,15 +1327,16 @@ export class Simulation {
   }
 
   /**
-   * 끊긴 다리의 무너지는 장면이 끝났다(새 계획 6.1). 꼬리 게이지가 차 있고 켜진 불빛이 있으면 꼬리를 잘라(불빛 하나, 게이지가 빈다)
-   * 회귀하고, 회귀가 끝나면 저장 지점이 아니라 다리 앞에 선다(backToBridge). 덜 찼으면 탈락해 빠른 엔딩으로 간다.
+   * 끊긴 다리의 무너지는 장면이 끝났다(새 계획 6.1). 꼬리 게이지가 차 있고 켜진 불빛이 있으면 꼬리를 잘라 회귀하고, 회귀가 끝나면
+   * 저장 지점이 아니라 다리 앞에 선다(backToBridge). 덜 찼으면 탈락해 빠른 엔딩으로 간다. 다리 앞에는 게이지를 채울 것이 없어서,
+   * 불빛만 쓰고 게이지는 그대로 둔다(bridge.keepGauge, 2026-12-15 개발 담당). 비웠을 때는 두 번 이어 빠지면 바로 탈락했다.
    */
   private afterBridgeScene(): void {
     const collapse = this.bridgeFall.pit?.collapse ?? null;
     this.bridgeFall.stop();
     if (collapse && canCut(this.state)) {
       this.bridgeBack = collapse;
-      if (this.cutTail()) return;
+      if (this.cutTail(this.config.bridge.keepGauge)) return;
       this.bridgeBack = null;
     }
     this.fellOff = true;
