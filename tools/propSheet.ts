@@ -9,6 +9,8 @@ import type { GuardPose } from '../src/art/guard';
 import { critterPaints, spitPaints } from '../src/art/critter';
 import type { CritterKind, CritterPose } from '../src/art/critter';
 import { creeperPaints, dartPaints, plantPaints, podPaints, wrapPaints } from '../src/art/plant';
+import { PICTURE_PX_PER_M, ropeBandHeight, ropeCurtainPlaces, scarecrowPlace, stemWallPlace } from '../src/art/propPictures';
+import type { PicturePlace } from '../src/art/propPictures';
 import type { PlantPose } from '../src/art/plant';
 import { DEFAULTS, PPM } from '../src/config/defaults';
 import { GI_SECTION } from '../src/rooms/giSection';
@@ -19,6 +21,7 @@ import type { Paint, Stop } from '../src/tori/paint';
 /**
  * 코드로 그린 길의 물건을 배경 그림 위에 게임 화면과 같은 크기로 찍는다(npm run props). 그림을 고치면 이 시트를 직접 본다.
  * 칸마다 방 좌표의 한 자리를 가운데에 두고 배경 그림을 깐 뒤 도형 목록을 얹는다. zoom이 1이면 게임 화면과 같은 크기(1m가 100px)다.
+ * 그림 파일로 그리는 물건(src/art/propPictures.ts)은 게임과 같은 놓는 셈으로 그림을 얹는다(art 장).
  */
 
 interface Cell {
@@ -35,6 +38,10 @@ interface Cell {
   /** 토리보다 먼저 그릴 것과 나중에 그릴 것 */
   back?: readonly Paint[];
   front?: readonly Paint[];
+  /** 도형 목록(back) 다음, 토리보다 먼저 얹을 그림 파일 */
+  pictures?: readonly PicturePlace[];
+  /** 맨 앞에 얹을 그림 파일(src/assets 아래의 경로)과 그 가운데(방 좌표, m)와 크기(m) */
+  sprites?: readonly { href: string; center: Point; width: number; height: number }[];
 }
 
 interface Sheet {
@@ -97,6 +104,32 @@ function toSvg(paints: readonly Paint[], S: number): string {
   return `<defs>${defs}</defs>${body}`;
 }
 
+/**
+ * 그림 파일 한 장을 게임과 같은 셈으로 놓는다(src/view/propPictures.ts의 showPicture). 쓰는 줄만 잘라 보이고, 색은 feColorMatrix로
+ * c × multiply + (1 - c) × lift가 되게 바꾼다(Phaser의 TintModes.MULTIPLY_TWO와 같은 셈).
+ */
+function pictureSvg(place: PicturePlace, S: number): string {
+  const { picture, rows, at, pivot, scaleX, scaleY, rotation, alpha, tint } = place;
+  const k = S / PICTURE_PX_PER_M;
+  const id = `p${(gradientId += 1)}`;
+  const channel = (color: number, shift: number): number => ((color >> shift) & 255) / 255;
+  const matrix = [16, 8, 0]
+    .map((shift, i) => {
+      const [m, l] = [channel(tint.multiply, shift), channel(tint.lift, shift)];
+      const row = [0, 0, 0, 0, l];
+      row[i] = m - l;
+      return row.join(' ');
+    })
+    .concat('0 0 0 1 0')
+    .join(' ');
+  return (
+    `<g transform="translate(${at.x * S} ${at.y * S}) rotate(${(rotation * 180) / Math.PI}) scale(${k * scaleX} ${k * scaleY}) translate(${-pivot.x} ${-pivot.y})" opacity="${alpha}">` +
+    `<clipPath id="${id}c"><rect x="0" y="${rows[0]}" width="${picture.width}" height="${rows[1] - rows[0]}"/></clipPath>` +
+    `<filter id="${id}f" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="${matrix}"/></filter>` +
+    `<image href="../src/assets/${picture.key}" width="${picture.width}" height="${picture.height}" clip-path="url(#${id}c)" filter="url(#${id}f)"/></g>`
+  );
+}
+
 /** 토리 대신 세워 두는 몸. 디자인 담당의 그림과 같은 초록이고 크기만 맞춘 것이다. */
 function standIn(at: Point): Paint[] {
   const green = 0x1f9d4d;
@@ -129,7 +162,11 @@ function cellSvg(cell: Cell): { svg: string; width: number; height: number } {
     .filter((b) => b.x < left + cell.size[0] && b.x + b.width > left && b.y < top + cell.size[1] && b.y + b.height > top)
     .map((b) => `<image href="../src/assets/backdrops/${b.file}.jpg" x="${b.x * S}" y="${b.y * S}" width="${b.width * S}" height="${b.height * S}" preserveAspectRatio="none"/>`)
     .join('');
-  const layers = [toSvg(cell.back ?? [], S), toSvg(cell.tori ? standIn(cell.tori) : [], S), cell.frame ? frameSvg(cell.frame, S) : '', toSvg(cell.front ?? [], S)].join('');
+  const pictures = (cell.pictures ?? []).map((place) => pictureSvg(place, S)).join('');
+  const sprites = (cell.sprites ?? [])
+    .map(({ href, center, width, height }) => `<image href="../src/assets/${href}" x="${(center.x - width / 2) * S}" y="${(center.y - height / 2) * S}" width="${width * S}" height="${height * S}"/>`)
+    .join('');
+  const layers = [toSvg(cell.back ?? [], S), pictures, toSvg(cell.tori ? standIn(cell.tori) : [], S), cell.frame ? frameSvg(cell.frame, S) : '', toSvg(cell.front ?? [], S), sprites].join('');
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${left * S} ${top * S} ${w} ${h}" style="background:#000">` +
     `${images}${layers}</svg>`;
@@ -532,7 +569,74 @@ function critterSheet(): Sheet {
   return { name: 'critter', cells, columns: 8 };
 }
 
-export const SHEETS: Record<string, () => Sheet> = { plant: plantSheet, rock: rockSheet, guard: guardSheet, 'guard-motion': guardMotionSheet, critter: critterSheet, wood: woodSheet };
+/** 네모의 테두리를 가는 흰 선으로 그린다(판정 상자) */
+function outline(left: number, top: number, right: number, bottom: number): Paint {
+  return {
+    kind: 'line',
+    points: [
+      { x: left, y: bottom },
+      { x: left, y: top },
+      { x: right, y: top },
+      { x: right, y: bottom },
+    ],
+    width: 0.012,
+    color: 0xffffff,
+    alpha: 0.7,
+  };
+}
+
+/**
+ * 그림 파일로 그리는 물건(2026-12-15, src/art/propPictures.ts). #1의 허수아비, #7 지붕의 줄기 벽, #9 끝의 밧줄 발을 게임 화면 크기와 확대한 칸에
+ * 토리의 걷기 그림과 함께 놓고, 판정 상자(흰 선)와 맞았을 때, 시들거나 끊기는 중간 모습을 늘어놓는다. 밧줄 발 칸에는 표창 그림을
+ * 날아가는 높이(땅에서 0.58m)에 놓아 매듭 띠와 맞는지 본다.
+ */
+function artSheet(): Sheet {
+  const cells: Cell[] = [];
+  const scarecrow = GI_SECTION.scarecrows?.[0];
+  if (scarecrow) {
+    const { x, y, height, width } = scarecrow;
+    const pose = (angle: number, flash: number) => scarecrowPlace({ x, y, height, angle, flash });
+    const reach = DEFAULTS.scarecrow.reach;
+    const box = outline(x - width / 2 - reach, y - height - reach, x + width / 2 + reach, y);
+    const tori: Cell['frame'] = { foot: { x: x - 1.3, y }, facing: 1 };
+    cells.push({ title: '#1 허수아비 게임 화면 크기', center: { x: x - 1.5, y: y - 2.6 }, size: [12.8, 7.2], zoom: 1, frame: tori, pictures: [pose(0, 0)] });
+    const view = { center: { x: x - 0.4, y: y - 0.7 }, size: [3.2, 2] as const, zoom: 2 };
+    cells.push({ title: '#1 허수아비와 판정 (2배)', ...view, frame: tori, pictures: [pose(0, 0)], front: [box] });
+    cells.push({ title: '#1 허수아비 맞음: 20도 기울고 번쩍임 (2배)', ...view, frame: tori, pictures: [pose(0.35, 1)] });
+  }
+  const walls = GI_SECTION.vineWalls ?? [];
+  const stem = walls.find(({ look }) => look === 'bulb');
+  if (stem) {
+    const { x, y, width, height } = stem;
+    const box = outline(x - width / 2, y - height, x + width / 2, y);
+    // 계단을 오른 토리가 오른쪽에서 왼쪽을 보고 선다
+    const tori: Cell['frame'] = { foot: { x: x + width / 2 + 0.85, y }, facing: -1 };
+    cells.push({ title: '#7 줄기 벽 게임 화면 크기', center: { x: x + 2, y: y - 2.6 }, size: [12.8, 7.2], zoom: 1, frame: tori, pictures: [stemWallPlace(stem, 0, 0, 0)] });
+    const view = { center: { x: x + 0.6, y: y - 2.1 }, size: [3.2, 4.6] as const, zoom: 1.2 };
+    cells.push({ title: '#7 줄기 벽과 판정 (1.2배)', ...view, frame: tori, pictures: [stemWallPlace(stem, 0, 0, 0)], front: [box] });
+    cells.push({ title: '#7 줄기 벽 맞음: 번쩍임 (1.2배)', ...view, frame: tori, pictures: [stemWallPlace(stem, 0, 1, 0.04)] });
+    for (const wither of [0.3, 0.6]) cells.push({ title: `#7 줄기 벽 시드는 중 ${wither} (1.2배)`, ...view, frame: tori, pictures: [stemWallPlace(stem, wither, 0, 0)] });
+  }
+  const rope = walls.find(({ look }) => look === 'ropes');
+  if (rope) {
+    const { x, y, width, height } = rope;
+    const box = outline(x - width / 2, y - height, x + width / 2, y);
+    const tori: Cell['frame'] = { foot: { x: x - width / 2 - 1.2, y }, facing: 1 };
+    // 표창은 땅에서 0.58m 높이로 날아간다(src/art/propPictures.ts). 그림은 긴 변 0.3m다(src/view/weaponArt.ts)
+    const star = { href: 'weapons/shuriken.png', center: { x: x - width / 2 - 0.25, y: y - 0.58 }, width: 51 / 200, height: 60 / 200 };
+    const [low, high] = ropeBandHeight();
+    const band: Paint = { kind: 'line', points: [{ x: x - 0.45, y: y - low }, { x: x - 0.35, y: y - low }, { x: x - 0.35, y: y - high }, { x: x - 0.45, y: y - high }], width: 0.012, color: 0x9fe0ff, alpha: 0.9 };
+    cells.push({ title: '#9 밧줄 발 게임 화면 크기', center: { x: x - 2.5, y: y - 2.6 }, size: [12.8, 7.2], zoom: 1, frame: tori, pictures: ropeCurtainPlaces(rope, 0, 0, 0), sprites: [star] });
+    const view = { center: { x: x - 0.5, y: y - 0.75 }, size: [3.2, 2] as const, zoom: 2 };
+    cells.push({ title: '#9 밧줄 발, 판정과 표창 높이 (2배)', ...view, frame: tori, pictures: ropeCurtainPlaces(rope, 0, 0, 0), front: [box, band], sprites: [star] });
+    const tall = { center: { x: x - 0.5, y: y - 3.3 }, size: [3.2, 7.2] as const, zoom: 1 };
+    cells.push({ title: '#9 밧줄 발 위쪽 이음매 (1배)', ...tall, pictures: ropeCurtainPlaces(rope, 0, 0, 0) });
+    for (const cut of [0.25, 0.5, 0.75]) cells.push({ title: `#9 밧줄 발 끊긴 뒤 ${cut} (1배)`, ...tall, pictures: ropeCurtainPlaces(rope, cut, cut < 0.4 ? 1 : 0, 0) });
+  }
+  return { name: 'art', cells, columns: 4 };
+}
+
+export const SHEETS: Record<string, () => Sheet> = { plant: plantSheet, rock: rockSheet, guard: guardSheet, 'guard-motion': guardMotionSheet, critter: critterSheet, wood: woodSheet, art: artSheet };
 
 export async function makeSheets(outDir: string, only: readonly string[]): Promise<{ name: string; file: string; width: number; height: number }[]> {
   mkdirSync(outDir, { recursive: true });

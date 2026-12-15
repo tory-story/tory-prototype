@@ -1,4 +1,5 @@
-// 코드로 그린 길의 물건(덫 식물, 바위, 경비 몬스터, 장치)을 배경 그림 위에 찍어 motion-sheets/에 만든다 (known-issues 91번).
+// 코드로 그린 길의 물건(덫 식물, 바위, 경비 몬스터, 장치)과 그림 파일로 그리는 물건(art 장, src/art/propPictures.ts)을
+// 배경 그림 위에 찍어 motion-sheets/에 만든다 (known-issues 91번).
 //
 //   npm run props                모든 장
 //   npm run props -- plant rock  이름으로 고른 장만 (이름은 tools/propSheet.ts의 SHEETS)
