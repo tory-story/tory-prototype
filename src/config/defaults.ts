@@ -578,6 +578,16 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     naruTalkFps: number;
     naruTalkMinSeconds: number;
     naruTalkMaxSeconds: number;
+    naruMove: boolean;
+    naruMoveCenterX: number;
+    naruWalkFps: number;
+    naruRunFps: number;
+    naruWalkSpeed: number;
+    naruRunSpeed: number;
+    naruMoveFrom: number;
+    naruWalkIn: number;
+    naruWalkInSpeed: number;
+    naruRunJump: number;
     weaponArt: boolean;
     bushArt: boolean;
     wallBushArt: boolean;
@@ -1402,6 +1412,21 @@ export const DEFAULTS: GameConfig = {
     naruTalkFps: 10, // 꼬리를 드는 동안 1초에 몇 장 넘기는지
     naruTalkMinSeconds: 3,
     naruTalkMaxSeconds: 10,
+    // 나루가 움직일 때 연출 담당의 걷기와 뛰기 그림(src/assets/naru/walk-*, run-*, 2026-12-15 밤)을 쓴다. 보스전의 나루와 길의 나루 모두다.
+    // 크기는 그 자리에서 쓰는 그림(서 있는 나루, 말 거는 나루)의 눈 크기에 맞춘다(view/naruArt.ts의 NARU_EYE)
+    naruMove: true,
+    naruMoveCenterX: 215, // 걷기와 뛰기 그림에서 몸 가운데(앞다리와 뒷다리 사이)의 x(px). 눈으로 맞춘 임시값이다
+    naruWalkFps: 9, // 걷기 1초에 몇 장. 받은 GIF는 한 장 0.11초다
+    naruRunFps: 14, // 뛰기 1초에 몇 장. 받은 GIF는 한 장 0.07초다
+    // 보스전의 나루가 이보다 빨리(m/s) 움직이면 걷기, naruRunFrom보다 빠르면 뛰기 그림이다
+    naruWalkSpeed: 0.3,
+    naruMoveFrom: 3,
+    // #2의 나루(2026-12-15 밤 연출 담당). 처음에 화면에 잡히면 왼쪽 naruWalkIn(m)에 서 있다가 걸어 와서 지금 자리에 앉는다.
+    // 토리가 #2의 덩굴 덫에 걸리면 덩굴 위를 뛰어넘어 naruRunSpeed(m/s)로 오른쪽 길을 달려 다음 맵 쪽으로 사라진다
+    naruWalkIn: 3,
+    naruRunSpeed: 7,
+    naruWalkInSpeed: 1.2, // 걸어 들어올 때의 빠르기(m/s)
+    naruRunJump: 1.1, // 덩굴을 뛰어넘는 높이(m)
     // 기획 담당이 그린 무기 그림(2026-12-12)을 꼬리 끝과 길에 쓴다. 근접 강타 무기는 스프레이 통이고 치는 동안 노즐에서 불이 나오며,
     // 덩굴을 끊는 무기는 표창이다. 끄면 예전처럼 코드로 그린 도형이다(view/weaponArt.ts)
     weaponArt: true,
@@ -1927,6 +1952,16 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'frames.naruTalkFps': { label: '나루 꼬리 들기 1초에 몇 장', min: 1, max: 30, step: 1 },
   'frames.naruTalkMinSeconds': { label: '나루 꼬리 들기 간격 최소 (초)', min: 0.5, max: 30, step: 0.5 },
   'frames.naruTalkMaxSeconds': { label: '나루 꼬리 들기 간격 최대 (초)', min: 0.5, max: 30, step: 0.5 },
+  'frames.naruMove': { label: '나루 걷기, 뛰기 그림 사용' },
+  'frames.naruMoveCenterX': { label: '걷는 나루 몸 가운데 (px)', min: 0, max: 362, step: 1 },
+  'frames.naruWalkFps': { label: '나루 걷기 1초에 몇 장', min: 1, max: 30, step: 1 },
+  'frames.naruRunFps': { label: '나루 뛰기 1초에 몇 장', min: 1, max: 30, step: 1 },
+  'frames.naruWalkSpeed': { label: '나루 걷기 그림 빠르기 (m/s)', min: 0, max: 3, step: 0.05 },
+  'frames.naruMoveFrom': { label: '나루 뛰기 그림 빠르기 (m/s)', min: 0.5, max: 15, step: 0.5 },
+  'frames.naruWalkIn': { label: '#2 나루 걸어오는 거리 (m)', min: 0, max: 10, step: 0.5 },
+  'frames.naruWalkInSpeed': { label: '#2 나루 걸어오는 빠르기 (m/s)', min: 0.2, max: 5, step: 0.1 },
+  'frames.naruRunSpeed': { label: '#2 나루 달려가는 빠르기 (m/s)', min: 1, max: 20, step: 0.5 },
+  'frames.naruRunJump': { label: '#2 나루 덩굴 넘는 높이 (m)', min: 0, max: 3, step: 0.1 },
   'frames.weaponArt': { label: '무기 그림 사용' },
   'frames.bushArt': { label: '보스 덫 덤불 그림 사용' },
   'frames.wallBushArt': { label: '가시덤불 덤불 그림 사용' },

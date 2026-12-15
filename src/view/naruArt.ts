@@ -33,10 +33,39 @@ export const NARU_TALK_KEYS = naruTalkUrls.map((_, i) => `naru-talk-${i + 1}`);
 /** 말을 거는 나루 그림 한 장의 크기(px)와 발밑의 y(px) */
 export const NARU_TALK_SIZE = { width: 612, height: 477, feet: 455 };
 
+/**
+ * 나루가 걷고 뛰는 그림(2026-12-15 밤 연출 담당이 GIF로 줌). 걷기 여섯 장(한 장 0.11초)과 뛰기 여섯 장(한 장 0.07초)을 장마다 잘라
+ * 같은 크기의 네모로 넣어 장마다 발 자리와 몸 가운데가 같다. 그림은 오른쪽을 본다.
+ */
+const moveUrls = (name: string): string[] =>
+  Object.entries(import.meta.glob<string>('../assets/naru/*-0[1-9].png', { eager: true, query: '?url&no-inline', import: 'default' }))
+    .filter(([path]) => path.includes(`/${name}-`))
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, url]) => url);
+const naruWalkUrls = moveUrls('walk');
+const naruRunUrls = moveUrls('run');
+export const NARU_WALK_KEYS = naruWalkUrls.map((_, i) => `naru-walk-${i + 1}`);
+export const NARU_RUN_KEYS = naruRunUrls.map((_, i) => `naru-run-${i + 1}`);
+/** 걷기와 뛰기 그림 한 장의 크기와 발밑의 y(px) */
+export const NARU_WALK_SIZE = { width: 362, height: 160, feet: 153 };
+export const NARU_RUN_SIZE = { width: 362, height: 175, feet: 169 };
+
+/**
+ * 그림마다 눈(흰자)의 폭(px). 걷기와 뛰기 그림을 이미 쓰는 그림(서 있는 나루, 말 거는 나루)과 같은 크기로 보이게 맞출 때 쓴다.
+ * 그림에서 잰 값이다(2026-12-15)
+ */
+export const NARU_EYE = { idle: 79, talk: 74, move: 39 };
+
 /** 그림을 불러오기 목록에 넣는다. 게임을 열 때 한 번 부른다(scenes/BootScene.ts). */
 export function queueNaruArt(scene: Phaser.Scene): void {
   if (naruIdleUrl && !scene.textures.exists(NARU_IDLE_KEY)) scene.load.image(NARU_IDLE_KEY, naruIdleUrl);
   naruTalkUrls.forEach((url, i) => {
     if (!scene.textures.exists(NARU_TALK_KEYS[i])) scene.load.image(NARU_TALK_KEYS[i], url);
+  });
+  naruWalkUrls.forEach((url, i) => {
+    if (!scene.textures.exists(NARU_WALK_KEYS[i])) scene.load.image(NARU_WALK_KEYS[i], url);
+  });
+  naruRunUrls.forEach((url, i) => {
+    if (!scene.textures.exists(NARU_RUN_KEYS[i])) scene.load.image(NARU_RUN_KEYS[i], url);
   });
 }
