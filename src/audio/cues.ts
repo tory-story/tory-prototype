@@ -53,6 +53,8 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'foe-attack': 'lunge',
   'foe-leap': 'lunge',
   'foe-stunned': 'thud',
+  // 첫 전투 상대가 뛰어 내려찍으면 땅이 울리며 충격파가 간다(2026-12-15)
+  'foe-slam': ['thud', 'tremor'],
   'vine-shot': 'shot',
   'snare-laid': 'rustle',
   'phase-two': 'quake',

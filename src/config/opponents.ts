@@ -72,13 +72,27 @@ export interface FoeConfig {
   leapHeight: number;
   /** 토리 몸통 끝에서 이만큼(m) 너머에 내려선다. 반대쪽 벽이 더 가까우면 벽 앞에 내려선다. */
   leapGap: number;
+  /**
+   * 같은 공격을 이어 쓰는 최대 횟수. 2면 같은 공격을 세 번 잇지 않는다. 0이면 제한하지 않는다(보스).
+   * 할로우 나이트의 호넷처럼 거리에 맞는 공격 가운데 무게(AttackConfig.weight)로 고르고, 방금 쓴 공격은 무게를 반으로 줄인다(2026-12-15).
+   */
+  maxRepeat: number;
+  /**
+   * 토리를 맞힌 공격 뒤의 쉬는 틈도 빈틈으로 볼지. 끄면 맞으면서 붙어 연타하는 토리는 쉬는 틈에도 guardDamage배만 넣는다.
+   * 빈틈은 공격을 피해서 얻는 것이다(known-issues 83번). 2026-12-15에 첫 전투 상대를 다시 짜며 더했다.
+   */
+  hitOpens: boolean;
 }
 
 /**
  * 공격의 종류. body는 몸으로 치는 공격(돌진, 베기)이라 몸 앞에 판정 범위가 생긴다. shot은 예고 뒤 덩굴을 곧게 쏘고(bossVine),
  * trap은 예고 동안 토리가 있던 자리의 땅에 표시를 띄운 뒤 거기에 덩굴 덫을 깐다(bossSnare). 보스의 1페이즈 공격이다(PLAN 2.1).
  */
-export type AttackKind = 'body' | 'shot' | 'trap';
+/**
+ * 공격의 종류. body는 몸으로 치고(돌진, 베기), shot과 trap은 덩굴을 쏘거나 덫을 깔고, slam은 뛰어올라 내려찍으며 땅을 타는 충격파를 보내고,
+ * hop은 치지 않고 뒤로 뛰어 거리를 벌린다(2026-12-15, 첫 전투 상대).
+ */
+export type AttackKind = 'body' | 'shot' | 'trap' | 'slam' | 'hop';
 
 /**
  * 공격 하나. 거리는 상대의 몸 앞쪽 끝에서 토리 몸통 끝까지의 간격(m)이다.
@@ -118,6 +132,63 @@ export interface AttackConfig {
    * 첫 전투의 돌진이 이렇다(PLAN 2.1). 굳은 동안은 받는 피해에 stunDamage를 곱한다.
    */
   wallStunSeconds: number;
+  /** 거리에 맞는 공격 가운데 이 공격을 고르는 무게. 0이면 쓰지 않는다. 모든 공격의 무게가 같으면 고르게 고른다. */
+  weight: number;
+}
+
+/**
+ * 뛰는 공격(내려찍기, 뒤로 뛰기)의 곡선. 정해 둔 곡선을 따라 옮기고 물리로 던지지 않는다(CLAUDE.md 반드시 지킬 것 4번).
+ * 내려찍기는 가장 높은 곳에서 잠깐 머문 뒤 빠르게 떨어져, 떨어지는 것이 보이고 나서 땅이 울린다(할로우 나이트의 거짓 기사).
+ */
+export interface LeapFields {
+  /** 뛰는 곡선의 가장 높은 곳(발밑이 바닥에서 몇 m 위인지) */
+  leapHeight: number;
+  /** 뛰어서 내려설 때까지의 시간(초) */
+  leapSeconds: number;
+  /** 가로로 가는 가장 먼 거리(m). 내려찍기는 예고가 시작될 때 토리가 있던 자리로 가되 이보다 멀리 가지 않고, 뒤로 뛰기는 이만큼 물러난다 */
+  leapDistance: number;
+  /** 시간 가운데 올라가는 몫. 나머지 동안 떨어진다. 0.5보다 크면 천천히 올라 빠르게 떨어진다 */
+  riseShare: number;
+}
+
+export type LeapAttackConfig = AttackConfig & LeapFields;
+
+/** 내려찍은 자리에서 양쪽으로 땅을 타고 가는 충격파(첫 전투 상대의 내려찍기). 점프로 넘는다. 대시로는 지나가지 못한다. */
+export interface WaveConfig {
+  speed: number;
+  /** 충격파의 높이(m). 바닥에서 이 높이까지가 맞는 자리다 */
+  height: number;
+  /** 충격파의 가로 폭(m) */
+  width: number;
+  /** 가는 거리(m). 결투장 벽에 닿아도 사라진다 */
+  range: number;
+  damage: number;
+  knockback: number;
+  lift: number;
+}
+
+/**
+ * 체력이 절반 아래로 내려간 뒤의 2페이즈(첫 전투 상대, 2026-12-15). 보스처럼 다른 싸움으로 바뀌지 않고, 같은 공격이 빨라지고 이어 붙는다.
+ * 할로우 나이트의 호넷과 거짓 기사가 체력이 줄면 쉬는 틈이 줄고 동작을 잇는 것을 본떴다. 값은 모두 자리값이다.
+ */
+export interface RageConfig {
+  enabled: boolean;
+  /** 넘어가는 체력 비율 */
+  atHealth: number;
+  /** 넘어갈 때 서서 포효하는 시간(초). 이 동안 맞아도 경직되지 않는다 */
+  roarSeconds: number;
+  /** 예고 시간에 곱하는 배율 */
+  windupScale: number;
+  /** 걷기, 돌진, 뛰는 빠르기에 곱하는 배율 */
+  speedScale: number;
+  /** 공격 사이에 거리를 재는 시간에 곱하는 배율 */
+  measureScale: number;
+  /** 돌진이 벽에 닿으면 돌아서 다시 돌진하는 횟수. 마지막 돌진이 벽에 닿아야 굳는다 */
+  chargeReturns: number;
+  /** 내려찍은 뒤 쉬지 않고 한 번 더 뛰어 내려찍는 횟수 */
+  slamRepeats: number;
+  /** 뒤로 뛴 뒤 거리를 재지 않고 곧바로 다음 공격을 고른다 */
+  hopChains: boolean;
 }
 
 /** 보스가 쏘는 덩굴(PLAN 2.1의 보스전). 코드가 곧게 옮긴다. 꼬리 공격이 닿으면 끊어지고, 대시하는 동안에는 지나간다. */
@@ -233,6 +304,10 @@ export interface OpponentGroups {
   foe1: FoeConfig;
   foe1Dash: AttackConfig;
   foe1Shove: AttackConfig;
+  foe1Slam: LeapAttackConfig;
+  foe1Hop: LeapAttackConfig;
+  foe1Wave: WaveConfig;
+  foe1Rage: RageConfig;
   boss: FoeConfig;
   bossShot: AttackConfig;
   bossTrap: AttackConfig;
@@ -243,12 +318,14 @@ export interface OpponentGroups {
 }
 
 export type FoeGroup = 'foe1' | 'boss';
-export type AttackGroup = 'foe1Dash' | 'foe1Shove' | 'bossShot' | 'bossTrap';
+export type AttackGroup = 'foe1Dash' | 'foe1Shove' | 'foe1Slam' | 'foe1Hop' | 'bossShot' | 'bossTrap';
 
 /** 공격 묶음마다의 종류 */
 export const ATTACK_KINDS: Record<AttackGroup, AttackKind> = {
   foe1Dash: 'body',
   foe1Shove: 'body',
+  foe1Slam: 'slam',
+  foe1Hop: 'hop',
   bossShot: 'shot',
   bossTrap: 'trap',
 };
@@ -258,12 +335,17 @@ export const ATTACK_KINDS: Record<AttackGroup, AttackKind> = {
  * 세 번 베기의 묶음 이름은 예전 밀치기의 이름(foe1Shove)을 그대로 쓴다. 공유 링크의 cfg가 깨지지 않게 하려는 것이다.
  */
 export const OPPONENT_DEFAULTS: OpponentGroups = {
+  // 첫 전투 상대(#8의 번호 2). 2026-12-15에 돌진과 세 번 베기 둘만 되풀이해 지루하다는 지적을 받고 다시 짰다. 덩치 큰 몸으로 결투장 폭을 쓰며
+  // 거리에 따라 네 동작을 섞는다. 멀면 돌진(대시로 지나간다)과 내려찍기(충격파를 뛰어넘는다), 붙으면 세 번 베기(물러선다)와 뒤로 뛰기다.
+  // 동작마다 대응이 달라서 외운 한 가지로는 이기지 못한다. 체력을 늘리는 대신 동작과 2페이즈(foe1Rage)를 늘렸다. 값은 모두 자리값이다.
   foe1: {
-    maxHealth: 100,
+    // 잘하는 입력(예고를 보고 0.2초 뒤에 대응하고 빈틈마다 친다)이 맨꼬리로 21~29초에 이기고, 다가가 연타만 하는 입력은 어느 무기로도
+    // 체력을 40 넘게 남기고 이기지 못하는 값이다(2026-12-15 측정, tests/firstFight.test.ts). 사람은 그 두 배쯤 걸린다고 본다.
+    maxHealth: 85,
     width: 0.9, // 토리 몸통(길이 1m, 굵기 0.4m)보다 크다
     height: 1.6,
     mass: 12, // kg. 토리(약 4.2kg)가 밀어도 밀리지 않는다
-    walkSpeed: 1.4,
+    walkSpeed: 1.6,
     accel: 12,
     slideDecel: 4,
     knockbackTaken: 0.5,
@@ -273,48 +355,49 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     windupBreakable: true,
     windupBreakCooldownSeconds: 2.5,
     // 공격 뒤의 빈틈과 벽에 부딪혀 굳은 동안이 아니면 피해를 0.3배만 받는다. 1이던 때는 피하지 않고 다가가 공격만 연타해도
-    // 맨꼬리와 무기 넷 모두 6.9~12.9초에 이겼다(2026-12-07 측정, known-issues 83번). 돌진을 대시로 지나가 벽에 부딪히게 한 뒤 치는 것이 이기는 길이 된다. 자리값이다.
+    // 맨꼬리와 무기 넷 모두 6.9~12.9초에 이겼다(2026-12-07 측정, known-issues 83번). 자리값이다.
     guardDamage: 0.3,
     staggerOpens: false,
-    measureMinSeconds: 0.5,
-    measureMaxSeconds: 1.2,
+    measureMinSeconds: 0.4,
+    measureMaxSeconds: 0.9,
     retreatGap: 3.5,
     seed: 1,
-    stunDamage: 2, // 자리값. 벽에 부딪혀 굳은 동안 받는 피해 배율(PLAN 10절 묶음 파)
-    keepAwayGap: 0, // 첫 전투 상대는 물러나지 않는다
+    stunDamage: 1.5, // 자리값. 벽에 부딪혀 굳은 동안 받는 피해 배율. 2이던 때는 돌진 한 번을 피하면 체력이 거의 절반 깎였다
+    keepAwayGap: 0, // 거리를 벌리는 것은 뒤로 뛰기(foe1Hop)가 한다
     backSpeed: 0,
-    cornerSeconds: 0, // 물러나지 않으므로 몰리지도 않는다. 뛰기 값은 쓰지 않는다
+    cornerSeconds: 0, // 물러나지 않으므로 몰리지도 않는다. 뛰어넘기 값은 쓰지 않는다
     leapWindupSeconds: 0.45,
     leapSeconds: 0.8,
     leapHeight: 2,
     leapGap: 4,
+    maxRepeat: 2,
+    hitOpens: false,
   },
-  // 돌진(PLAN 2.1의 첫 전투). 예고 뒤 빠르게 곧장 달려 토리를 맞히거나 벽에 닿을 때까지 간다. 토리를 맞히지 못한 채 벽에 닿으면
-  // 길게 굳는다. 곧장 달려드는 돌진은 물러나서는 피하기 어렵고, 대시로 상대를 지나가면(dash.passFoes) 상대가 토리 뒤의 벽까지 간다.
-  // 뛰어 넘어도 된다. 값은 모두 자리값이다(묶음 파). 결투장 폭 14.4m를 1.6초 안에 건넌다.
+  // 돌진. 예고(몸을 뒤로 젖히며 주황 깜빡임) 뒤 빠르게 곧장 달려 토리를 맞히거나 벽에 닿을 때까지 간다. 토리를 맞히지 못한 채 벽에 닿으면
+  // 길게 굳는다. 대시로 상대를 지나가면(dash.passFoes) 상대가 토리 뒤의 벽까지 간다. 결투장 폭 14.4m를 1.6초 안에 건넌다.
   foe1Dash: {
-    minRange: 2.5,
-    maxRange: 9,
+    minRange: 3,
+    maxRange: 12,
     windupSeconds: 0.6,
     activeSeconds: 2,
     lungeSpeed: 9,
     reach: 0.15,
     hitBottom: 0,
     hitTop: 1.6,
-    damage: 25,
+    damage: 22,
     knockback: 7,
     lift: 3,
     recoverSeconds: 1,
     stopOnHit: true,
     strikes: 1,
-    strikeWindupSeconds: 0.6,
+    strikeWindupSeconds: 0.35, // 2페이즈에서 벽에 닿고 돌아서 다시 달리기 전의 예고
     wallStunSeconds: 1.5,
+    weight: 2,
   },
-  // 세 번 연달아 베기(PLAN 2.1의 첫 전투). 12월 6일 전에는 한 번 밀치기였다. 베기마다 예고(주황 깜빡임)가 다시 보인다.
-  // 한 번 베고 다음 예고까지 0.45초라, 물러나거나 대시로 지나가 피할 수 있다. 값은 모두 자리값이다(묶음 파).
+  // 세 번 연달아 베기. 베기마다 예고(주황 깜빡임)가 다시 보인다. 닿는 거리(0.7m) 밖으로 물러서면 셋 다 빗나가고, 그 뒤의 빈틈에 친다.
   foe1Shove: {
     minRange: 0,
-    maxRange: 1.2,
+    maxRange: 1.1,
     windupSeconds: 0.45,
     activeSeconds: 0.15,
     lungeSpeed: 2,
@@ -324,11 +407,84 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     damage: 9,
     knockback: 3.5,
     lift: 1.5,
-    recoverSeconds: 0.8,
+    recoverSeconds: 0.9,
     stopOnHit: false,
     strikes: 3,
     strikeWindupSeconds: 0.3,
     wallStunSeconds: 0,
+    weight: 3,
+  },
+  // 뛰어 내려찍기(2026-12-15). 깊이 웅크리며 깜빡이는 동안 토리가 있던 자리의 땅에 표시가 뜨고, 그 자리로 높이 뛰어 내려찍는다.
+  // 내려선 자리에서 양쪽으로 충격파(foe1Wave)가 땅을 타고 간다. 표시에서 비키고 충격파를 뛰어넘은 뒤, 내려찍고 일어나는 빈틈에 친다.
+  foe1Slam: {
+    minRange: 1.5,
+    maxRange: 8,
+    windupSeconds: 0.6,
+    activeSeconds: 0.8, // 뛰는 시간(leapSeconds)을 쓰고 이 값은 읽지 않는다
+    lungeSpeed: 0,
+    reach: 0.1,
+    hitBottom: 0,
+    hitTop: 1.6,
+    damage: 18,
+    knockback: 6,
+    lift: 3,
+    recoverSeconds: 1.1,
+    stopOnHit: false,
+    strikes: 1,
+    strikeWindupSeconds: 0.35, // 2페이즈에서 이어 뛰기 전의 예고
+    wallStunSeconds: 0,
+    weight: 2,
+    leapHeight: 2.4,
+    leapSeconds: 0.8,
+    leapDistance: 6,
+    riseShare: 0.65,
+  },
+  // 뒤로 뛰기(2026-12-15). 토리가 붙어 있으면 짧게 웅크렸다가 뒤로 뛰어 거리를 벌린다. 치지 않으므로 주황으로 깜빡이지 않는다.
+  // 붙어서 연타만 하는 토리를 떼어 내고, 내려선 거리에서 돌진이나 내려찍기를 고르게 된다. 등 뒤가 벽이면 토리를 뛰어넘어 반대편에 내려선다
+  // (보스가 몰렸을 때와 같다). 그래서 붙은 거리에서는 늘 세 번 베기와 뒤로 뛰기 둘이 남아 같은 공격을 세 번 잇지 않는다.
+  foe1Hop: {
+    minRange: 0,
+    maxRange: 1.6,
+    windupSeconds: 0.25,
+    activeSeconds: 0.5, // 뛰는 시간(leapSeconds)을 쓰고 이 값은 읽지 않는다
+    lungeSpeed: 0,
+    reach: 0,
+    hitBottom: 0,
+    hitTop: 0,
+    damage: 0,
+    knockback: 0,
+    lift: 0,
+    recoverSeconds: 0.15,
+    stopOnHit: false,
+    strikes: 1,
+    strikeWindupSeconds: 0.25,
+    wallStunSeconds: 0,
+    weight: 1.5,
+    leapHeight: 1.1,
+    leapSeconds: 0.5,
+    leapDistance: 4.5,
+    riseShare: 0.5,
+  },
+  foe1Wave: {
+    speed: 7,
+    height: 0.5, // 서 있는 토리의 몸통에 닿고 보통 점프(1.3m)로 넘는다
+    width: 0.5,
+    range: 15,
+    damage: 12,
+    knockback: 4,
+    lift: 4,
+    // 대시로는 지나가지 못한다. 대시로 지나가는 돌진과 대응을 나누려는 것이다
+  },
+  foe1Rage: {
+    enabled: true,
+    atHealth: 0.5,
+    roarSeconds: 0.9,
+    windupScale: 0.75,
+    speedScale: 1.2,
+    measureScale: 0.6,
+    chargeReturns: 1,
+    slamRepeats: 1,
+    hopChains: true,
   },
   // 보스(PLAN 2.1의 보스전 1페이즈, 10절 묶음 하). 멀리서 덩굴을 쏘고 토리 둘레에 덫을 깐다. 토리가 가까이 오면 물러나고,
   // 벽에 몰려 물러나지 못할 때만 피해를 다 받는다(guardDamage는 그 밖의 때). 몸으로 치는 공격은 없다. 값은 모두 자리값이다.
@@ -362,6 +518,8 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     leapSeconds: 0.8,
     leapHeight: 2, // 결투장 벽(4m) 아래다. 결투장 위에는 천장이 없다
     leapGap: 4, // 내려선 자리가 물러나는 간격(keepAwayGap)보다 멀어 곧바로 쏘기 시작한다
+    maxRepeat: 0,
+    hitOpens: true,
   },
   // 덩굴 쏘기. 예고(주황 깜빡임과 날아갈 줄의 표시) 뒤 덩굴 하나를 토리 쪽으로 곧게 쏜다. 공격 동작의 값은 쏘는 몸짓의 시간만 쓴다.
   bossShot: {
@@ -381,6 +539,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     strikes: 1,
     strikeWindupSeconds: 0.75,
     wallStunSeconds: 0,
+    weight: 1,
   },
   // 덫 깔기. 예고 동안 토리가 있던 자리의 땅에 표시가 깜빡이고, 예고가 끝나면 거기에 덩굴 덫이 생긴다.
   bossTrap: {
@@ -400,6 +559,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     strikes: 1,
     strikeWindupSeconds: 1,
     wallStunSeconds: 0,
+    weight: 1,
   },
   bossVine: {
     speed: 7,
@@ -453,14 +613,17 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
 
 /** 상대 종류마다 설정에서 읽을 묶음. 공격 목록은 적은 순서대로 본다. */
 export const OPPONENTS = {
-  'opponent-1': { body: 'foe1', attacks: ['foe1Dash', 'foe1Shove'], second: null },
-  boss: { body: 'boss', attacks: ['bossShot', 'bossTrap'], second: 'boss2' },
-} as const satisfies Record<string, { body: FoeGroup; attacks: readonly AttackGroup[]; second: 'boss2' | null }>;
+  'opponent-1': { body: 'foe1', attacks: ['foe1Dash', 'foe1Shove', 'foe1Slam', 'foe1Hop'], second: null, rage: 'foe1Rage' },
+  boss: { body: 'boss', attacks: ['bossShot', 'bossTrap'], second: 'boss2', rage: null },
+} as const satisfies Record<
+  string,
+  { body: FoeGroup; attacks: readonly AttackGroup[]; second: 'boss2' | null; rage: 'foe1Rage' | null }
+>;
 
 export type OpponentKind = keyof typeof OPPONENTS;
 
 /** 읽어 낸 공격 하나. group은 설정의 묶음 이름이다. */
-export interface Attack extends AttackConfig {
+export interface Attack extends AttackConfig, Partial<LeapFields> {
   group: AttackGroup;
   kind: AttackKind;
 }
@@ -470,6 +633,8 @@ export interface OpponentData {
   attacks: readonly Attack[];
   /** 2페이즈의 값. 2페이즈가 없는 상대(첫 전투 상대)는 null이다. */
   second: SecondPhaseConfig | null;
+  /** 빨라지는 2페이즈의 값(첫 전투 상대). 없는 상대는 null이다. */
+  rage: RageConfig | null;
 }
 
 /**
@@ -477,7 +642,7 @@ export interface OpponentData {
  * 튜닝 패널은 예고 시간을 0으로 내리지 못하게 범위를 둔다.
  */
 export function readOpponent(config: OpponentGroups, kind: OpponentKind): OpponentData {
-  const { body, attacks, second } = OPPONENTS[kind];
+  const { body, attacks, second, rage } = OPPONENTS[kind];
   const read = attacks.map((group: AttackGroup) => ({ group, kind: ATTACK_KINDS[group], ...config[group] }));
   for (const attack of read) {
     if (!(attack.windupSeconds > 0)) throw new Error(`${kind}의 ${attack.group}: 예고 시간이 0이다. 예고 없는 공격은 만들지 않는다`);
@@ -485,7 +650,7 @@ export function readOpponent(config: OpponentGroups, kind: OpponentKind): Oppone
       throw new Error(`${kind}의 ${attack.group}: 둘째 타부터의 예고 시간이 0이다. 베기마다 예고가 보여야 한다`);
     }
   }
-  return { body: config[body], attacks: read, second: second ? config[second] : null };
+  return { body: config[body], attacks: read, second: second ? config[second] : null, rage: rage ? config[rage] : null };
 }
 
 const ATTACK_META: Record<keyof AttackConfig, ParamMeta> = {
@@ -505,6 +670,37 @@ const ATTACK_META: Record<keyof AttackConfig, ParamMeta> = {
   strikes: { label: '한 번에 치는 횟수', min: 1, max: 5, step: 1 },
   strikeWindupSeconds: { label: '둘째 타부터 예고 (초)', min: 0.1, max: 2, step: 0.01 },
   wallStunSeconds: { label: '벽에 부딪히면 굳는 시간 (초)', min: 0, max: 4, step: 0.05 },
+  weight: { label: '이 공격을 고르는 무게', min: 0, max: 10, step: 0.1 },
+};
+
+const LEAP_META: Record<keyof LeapAttackConfig, ParamMeta> = {
+  ...ATTACK_META,
+  leapHeight: { label: '뛰는 높이 (m)', min: 0.3, max: 5, step: 0.05 },
+  leapSeconds: { label: '뛰어 내려설 때까지 (초)', min: 0.2, max: 2, step: 0.05 },
+  leapDistance: { label: '가로로 가는 가장 먼 거리 (m)', min: 0.5, max: 14, step: 0.1 },
+  riseShare: { label: '오르는 시간의 몫 (나머지는 떨어짐)', min: 0.2, max: 0.9, step: 0.05 },
+};
+
+const WAVE_META: Record<keyof WaveConfig, ParamMeta> = {
+  speed: { label: '땅을 타고 가는 속도 (m/s)', min: 1, max: 20, step: 0.1 },
+  height: { label: '충격파 높이 (m)', min: 0.1, max: 1.5, step: 0.05 },
+  width: { label: '충격파 폭 (m)', min: 0.1, max: 2, step: 0.05 },
+  range: { label: '가는 거리 (m)', min: 1, max: 30, step: 0.5 },
+  damage: { label: '토리가 받는 피해', min: 0, max: 100, step: 1 },
+  knockback: { label: '토리 밀려나는 속도 (m/s)', min: 0, max: 15, step: 0.1 },
+  lift: { label: '토리 떠오르는 속도 (m/s)', min: 0, max: 10, step: 0.1 },
+};
+
+const RAGE_META: Record<keyof RageConfig, ParamMeta> = {
+  enabled: { label: '2페이즈 켜기' },
+  atHealth: { label: '2페이즈로 넘어가는 체력 비율', min: 0.1, max: 0.9, step: 0.05 },
+  roarSeconds: { label: '넘어갈 때 포효하는 시간 (초)', min: 0, max: 3, step: 0.05 },
+  windupScale: { label: '예고 시간 배율', min: 0.3, max: 1.5, step: 0.05 },
+  speedScale: { label: '빠르기 배율 (걷기, 돌진, 뛰기)', min: 0.5, max: 2, step: 0.05 },
+  measureScale: { label: '공격 사이 쉬는 시간 배율', min: 0, max: 2, step: 0.05 },
+  chargeReturns: { label: '돌진이 돌아서 다시 오는 횟수', min: 0, max: 3, step: 1 },
+  slamRepeats: { label: '이어 내려찍는 횟수', min: 0, max: 3, step: 1 },
+  hopChains: { label: '뒤로 뛴 뒤 곧바로 공격' },
 };
 
 const FOE_META: Record<keyof FoeConfig, ParamMeta> = {
@@ -527,6 +723,8 @@ const FOE_META: Record<keyof FoeConfig, ParamMeta> = {
   measureMaxSeconds: { label: '공격 전 거리 재는 시간 최대 (초)', min: 0, max: 3, step: 0.05 },
   retreatGap: { label: '토리가 쓰러지면 물러날 간격 (m)', min: 0, max: 10, step: 0.1 },
   seed: { label: '움직임 난수 씨앗', min: 1, max: 9999, step: 1, rebuild: true },
+  maxRepeat: { label: '같은 공격 연속 최대 (0은 무제한)', min: 0, max: 5, step: 1 },
+  hitOpens: { label: '토리를 맞힌 공격 뒤에도 빈틈' },
   stunDamage: { label: '굳은 동안 받는 피해 배율', min: 1, max: 5, step: 0.1 },
   keepAwayGap: { label: '토리가 이보다 가까우면 물러남 (m)', min: 0, max: 10, step: 0.1 },
   backSpeed: { label: '물러나는 속도 (m/s)', min: 0, max: 6, step: 0.1 },
@@ -594,6 +792,10 @@ export const OPPONENT_META: Record<string, ParamMeta> = {
   ...prefixed('foe1', FOE_META),
   ...prefixed('foe1Dash', ATTACK_META),
   ...prefixed('foe1Shove', ATTACK_META),
+  ...prefixed('foe1Slam', LEAP_META),
+  ...prefixed('foe1Hop', LEAP_META),
+  ...prefixed('foe1Wave', WAVE_META),
+  ...prefixed('foe1Rage', RAGE_META),
   ...prefixed('boss', FOE_META),
   ...prefixed('bossShot', ATTACK_META),
   ...prefixed('bossTrap', ATTACK_META),
@@ -608,6 +810,10 @@ export const OPPONENT_LABELS: Record<keyof OpponentGroups, string> = {
   foe1: '첫 전투 상대',
   foe1Dash: '첫 전투 상대: 돌진',
   foe1Shove: '첫 전투 상대: 세 번 베기',
+  foe1Slam: '첫 전투 상대: 뛰어 내려찍기',
+  foe1Hop: '첫 전투 상대: 뒤로 뛰기',
+  foe1Wave: '첫 전투 상대: 충격파',
+  foe1Rage: '첫 전투 상대: 2페이즈',
   boss: '보스',
   bossShot: '보스: 덩굴 쏘기',
   bossTrap: '보스: 덫 깔기',

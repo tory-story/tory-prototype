@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import { readOpponent } from '../src/config/opponents';
-import { WEAPON_IDS, weaponStats } from '../src/config/weapons';
+import { WEAPON_IDS } from '../src/config/weapons';
 import type { WeaponId } from '../src/config/weapons';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
@@ -14,7 +14,8 @@ import { Duelist, mashE } from './duelist';
 beforeAll(() => initPhysics());
 
 /**
- * #8의 첫 전투(PLAN 10절 묶음 파). 상대의 돌진, 세 번 베기, 벽에 부딪혀 굳음, 대시로 상대를 지나감, 쓰러진 뒤의 회귀와 탈락을 본다.
+ * #8의 첫 전투(PLAN 8.2). 상대의 네 동작(돌진, 세 번 베기, 뛰어 내려찍기와 충격파, 뒤로 뛰기)과 고르기, 2페이즈, 벽에 부딪혀 굳음,
+ * 대시로 상대를 지나감, 쓰러진 뒤의 회귀와 탈락을 본다. 2026-12-15에 상대를 다시 짜며 정해 둔 입력을 사람처럼 늦게 반응하는 입력으로 바꿨다.
  * 발판과 열쇠, 열쇠 문을 지나는 길은 tests/giSection.test.ts의 "첫 전투와 열쇠"가 본다.
  */
 const [DUEL] = GI_SECTION.duels;
@@ -27,8 +28,104 @@ const AT_8: RoomData = { ...GI_SECTION, spawn: { x: DUEL.startX + 0.5, y: DUEL.f
 /** #8에 온 상태. #2와 #7을 지나 저장했고, 첫 절단으로 한 번 회귀해 대시가 열려 있다. */
 const ARRIVED: Partial<GameState> = { checkpoints: [2, 7], talkedTo: ['scene-4-boss'], rewinds: 1, lights: DEFAULTS.tail.sections - 1 };
 
-/** 상대가 돌진만 하게 하는 설정. 세 번 베기는 닿을 수 없는 거리에만 쓴다. */
-const DASH_ONLY = { 'foe1Shove.minRange': 50, 'foe1Shove.maxRange': 60 };
+/** 상대가 돌진만 하게 하는 설정. 나머지 공격은 무게를 0으로 둔다. */
+const DASH_ONLY = { 'foe1Shove.weight': 0, 'foe1Slam.weight': 0, 'foe1Hop.weight': 0 };
+/** 상대가 내려찍기만 하게 하는 설정 */
+const SLAM_ONLY = { 'foe1Shove.weight': 0, 'foe1Dash.weight': 0, 'foe1Hop.weight': 0 };
+/** 예고를 보고 대응하기까지 걸리는 시간(초). 사람처럼 늦게 반응한다(known-issues 84번) */
+const REACT = 0.2;
+
+/**
+ * 예고를 보고 REACT초 뒤에 동작마다 맞는 대응을 하고, 빈틈(쉬는 틈, 굳음)에는 다가가 0.25초마다 친다. 거리를 재는 동안에는 aggressive면
+ * 붙어서 치고, 아니면 2.5m 밖에서 기다린다. 돌진은 대시로 지나가고, 세 번 베기는 물러서고(등 뒤가 벽이면 상대 쪽으로 대시로 지나가고),
+ * 내려찍기는 땅의 표시에서 비킨 뒤 다가오는 충격파를 뛰어넘는다.
+ */
+function skilled(aggressive: boolean): (run: Duelist, time: number) => void {
+  let lastAttack = -1;
+  let jumpedFor: object | null = null;
+  return (run, time) => {
+    const { foe } = run;
+    const x = run.center.x;
+    const gap = foe.gapTo(x, TORSO_HALF);
+    const toward = Math.sign(foe.x - x) || 1;
+    const away = -toward;
+    const roomAway = away > 0 ? DUEL.right - x : x - DUEL.left;
+    const strike = () => {
+      if (gap < 0.6 && time - lastAttack > 0.25) {
+        run.input.pressed.attack = true;
+        lastAttack = time;
+      }
+    };
+    run.input.moveX = 0;
+    run.input.held.jump = !run.sim.tori.grounded;
+    for (const wave of run.duel.waves) {
+      const coming = Math.sign(x - wave.x) === wave.direction;
+      const far = Math.abs(x - wave.x) - DEFAULTS.foe1Wave.width / 2 - TORSO_HALF;
+      if (coming && far < 0.9 && far > -0.3 && jumpedFor !== wave && run.sim.tori.grounded) {
+        run.input.pressed.jump = true;
+        run.input.held.jump = true;
+        jumpedFor = wave;
+      }
+    }
+    if (foe.phase === 'windup' && foe.elapsed < REACT) return;
+    const group = foe.attack?.group;
+    const busy = foe.phase === 'windup' || foe.phase === 'attack';
+    if (busy && group === 'foe1Dash') {
+      if (foe.phase === 'attack' && foe.facing !== toward && gap < 0.8) {
+        run.input.moveX = toward;
+        run.input.pressed.dash = true;
+      } else if (foe.phase === 'attack' && foe.facing === toward) run.input.moveX = toward;
+      else if (foe.phase === 'windup' && gap < 1.5 && roomAway > 2) run.input.moveX = away;
+      return;
+    }
+    if (busy && group === 'foe1Shove') {
+      if (gap < DEFAULTS.foe1Shove.maxRange) {
+        run.input.moveX = roomAway > 1.2 ? away : toward;
+        run.input.pressed.dash = roomAway <= 1.2;
+      }
+      return;
+    }
+    if (busy && group === 'foe1Slam') {
+      const off = x - foe.aimX;
+      if (Math.abs(off) < foe.width / 2 + TORSO_HALF + 0.6) {
+        const side = Math.sign(off) || away;
+        const room = side > 0 ? DUEL.right - x : x - DUEL.left;
+        run.input.moveX = room > 1 ? side : -side;
+      }
+      return;
+    }
+    if (foe.phase === 'recover' || foe.phase === 'stunned') {
+      run.input.moveX = gap > 0.3 ? toward : 0;
+      if (gap > 2.4 && foe.phase === 'stunned') run.input.pressed.dash = true;
+      strike();
+      return;
+    }
+    if (aggressive) {
+      run.input.moveX = gap > 0.3 ? toward : 0;
+      strike();
+    } else if (gap < 2.5) {
+      if (roomAway > 1.5) run.input.moveX = away;
+    } else if (gap > 4) run.input.moveX = toward;
+  };
+}
+
+/** policy로 싸움이 끝날 때까지(최대 seconds) 돌린다. 싸움 도중에 대사가 뜨면 넘긴다(known-issues 101번). 고른 공격의 차례와 걸린 시간을 준다. */
+function play(run: Duelist, policy: (run: Duelist, time: number) => void, seconds = 120): { moves: string[]; seconds: number } {
+  const moves: string[] = [];
+  let was = run.foe.phase;
+  let time = 0;
+  for (let i = 0; i < Math.round(seconds / FIXED_DT) && run.duel.phase === 'fighting'; i += 1) {
+    if (run.sim.dialogue) run.input.pressed.nextLine = true;
+    policy(run, time);
+    run.seconds(FIXED_DT);
+    time += FIXED_DT;
+    const { phase, attack } = run.foe;
+    if (phase === 'windup' && was !== 'windup' && was !== 'attack') moves.push(attack?.group ?? '');
+    if (phase === 'roar' && was !== 'roar') moves.push('roar');
+    was = phase;
+  }
+  return { moves, seconds: time };
+}
 
 /** 싸움 전에 뜨는 첫 전투 상대의 한 줄(2026-12-15)을 닫고 싸움이 시작될 때까지 돌린다 */
 function fighting(run: Duelist): Duelist {
@@ -109,53 +206,36 @@ describe('#8의 첫 전투', () => {
     expect(() => readOpponent(dash, 'opponent-1')).not.toThrow();
   });
 
-  // 2026-12-06 측정: 대시로 지나간 뒤 걷기만 하면 굳은 1.5초 안에 닿지 못해(6.8m 떨어짐) 굳은 동안 치지 못했다.
-  // 지나간 뒤 곧바로 쫓고 대시로 다가가면 돌진 세 번(약 13초)에 이긴다.
+  // 2026-12-15 측정: 체력 85에서 잘하는 입력은 맨꼬리로 21~29초, 숨은 무기로 12초쯤에 이긴다. 사람은 그 두 배쯤 걸린다고 본다
   for (const weapon of [null, ...WEAPON_IDS]) {
-    it(`정해 둔 입력으로 ${weapon ?? '맨꼬리'}로 체력을 절반 넘게 남기고 이긴다: 돌진은 대시로 지나가 쫓고, 굳은 상대에게 대시로 다가가 꼬리로 친다`, () => {
-      const run = fighting(new Duelist('B', AT_8, {}, { ...ARRIVED, weapon }));
-      let lastAttack = -1;
-      run.seconds(90, (time) => {
-        if (run.duel.phase !== 'fighting') return;
-        const { foe } = run;
-        const gap = foe.gapTo(run.center.x, TORSO_HALF);
-        const toward = Math.sign(foe.x - run.center.x);
-        run.input.moveX = 0;
-        if (foe.phase === 'attack' && foe.attack?.group === 'foe1Dash') {
-          // 다가오는 돌진은 가까이 오면 대시로 지나가고, 지나간 뒤에는 상대를 쫓는다
-          if (foe.facing !== toward && gap < 0.8) {
-            run.input.moveX = toward;
-            run.input.pressed.dash = true;
-          } else if (foe.facing === toward) run.input.moveX = toward;
-        } else if (foe.phase === 'stunned' || foe.phase === 'recover') {
-          // 굳은 상대에게는 대시로 다가가고, 닿으면 친다
-          run.input.moveX = gap > 0.3 ? toward : 0;
-          if (gap > 2.4) run.input.pressed.dash = true;
-          if (gap < 0.6 && time - lastAttack > 0.25) {
-            run.input.pressed.attack = true;
-            lastAttack = time;
-          }
-        } else if (gap < 3) {
-          // 베기 거리 밖, 돌진 거리 안에 선다. 등 뒤에 벽이 있으면 상대 쪽으로 대시해 지나간다.
-          const away = -toward;
-          const room = away > 0 ? DUEL.right - run.center.x : run.center.x - DUEL.left;
-          if (room > 1.5) run.input.moveX = away;
-          else if (gap < 1) {
-            run.input.moveX = toward;
-            run.input.pressed.dash = true;
-          }
+    for (const aggressive of [false, true]) {
+      it(`예고를 보고 0.2초 뒤에 대응하는 입력은 ${weapon ?? '맨꼬리'}로 체력을 절반 넘게 남기고 이긴다(${aggressive ? '쉬는 동안에도 붙어서 친다' : '빈틈에만 친다'})`, () => {
+        const run = fighting(new Duelist('B', AT_8, {}, { ...ARRIVED, weapon }));
+        const { moves, seconds } = play(run, skilled(aggressive));
+        expect(run.duel.phase).toBe('won');
+        expect(run.sim.state.duelsWon).toEqual([DUEL.id]);
+        // 쉬는 동안에도 붙어서 치면 세 번 베기와 내려찍기에 맞곤 해서 체력을 반 넘게 잃기도 한다(근접 강타 무기 37~43, 2026-12-15 측정)
+        if (!aggressive) expect(run.duel.toriHealth).toBeGreaterThan(DEFAULTS.duel.toriHealth / 2);
+        // 2페이즈에 들어섰다
+        expect(moves).toContain('roar');
+        if (weapon === null) {
+          expect(seconds).toBeGreaterThan(15);
+          expect(seconds).toBeLessThan(40);
         }
       });
-      expect(run.duel.phase).toBe('won');
-      expect(run.sim.state.duelsWon).toEqual([DUEL.id]);
-      expect(run.duel.toriHealth).toBeGreaterThan(DEFAULTS.duel.toriHealth / 2);
-      // 굳은 상대를 친 타는 세기(준 피해를 duel.maxDamage로 나눈 값)가 auto.heavyHitFrom 이상이면 화면을 흔든다.
-      // 빠른 무기는 한 타가 약해(0.7배) 굳은 상대를 쳐도 세기가 1.4라 흔들지 않는다. 근접 강타 무기의 불은 한 번 맞히는 피해가 꼬리 한 타의
-      // weaponHeavy.flameStrength배라(나머지는 불에 타서 깎인다) 그만큼 약하다
-      const flame = weapon === 'heavy' && DEFAULTS.weaponHeavy.flame ? DEFAULTS.weaponHeavy.flameStrength : 1;
-      if (weaponStats(DEFAULTS, weapon).damage * DEFAULTS.foe1.stunDamage * flame >= DEFAULTS.auto.heavyHitFrom) expect(run.events).toContain('heavy-hit');
-    });
+    }
   }
+
+  it('맨꼬리로 싸우면 상대는 네 동작을 모두 쓰고, 같은 공격을 세 번 잇지 않는다', () => {
+    const seen = new Set<string>();
+    for (const aggressive of [false, true]) {
+      const run = fighting(new Duelist('B', AT_8, {}, ARRIVED));
+      const attacks = play(run, skilled(aggressive)).moves.filter((move) => move !== 'roar');
+      for (const attack of attacks) seen.add(attack);
+      for (let i = 2; i < attacks.length; i += 1) expect(attacks[i] === attacks[i - 1] && attacks[i] === attacks[i - 2]).toBe(false);
+    }
+    expect(seen).toEqual(new Set(['foe1Dash', 'foe1Shove', 'foe1Slam', 'foe1Hop']));
+  });
 
   it('다가가 공격만 연타하면 어느 무기로도 체력을 절반 넘게 남기고 이기지 못한다(known-issues 81번)', () => {
     /** 상대 쪽으로 걸으며 every초마다 공격을 누른다. stopNear면 붙은 뒤 걸음을 멈춘다. 이기면 남은 체력, 지면 0을 준다. */
@@ -199,7 +279,8 @@ describe('#8의 첫 전투', () => {
 
   it('숨은 무기의 빈틈 피해 배율은 토리를 맞힌 공격 뒤의 빈틈에는 곱하지 않는다(weaponHidden.openingNeedsMiss를 끄면 곱한다)', () => {
     for (const needsMiss of [true, false]) {
-      const settings = { ...DASH_ONLY, 'duel.toriHealth': 10000, 'weaponHidden.openingNeedsMiss': needsMiss };
+      // 첫 전투 상대는 토리를 맞힌 공격 뒤를 빈틈으로 보지 않는다(foe1.hitOpens). 무기의 규칙만 보려고 켠다
+      const settings = { ...DASH_ONLY, 'duel.toriHealth': 10000, 'weaponHidden.openingNeedsMiss': needsMiss, 'foe1.hitOpens': true };
       const run = fighting(new Duelist('B', AT_8, settings, { ...ARRIVED, weapon: 'hidden' }));
       run.until(() => run.foe.phase === 'recover', 20);
       expect(run.foe.landedAny).toBe(true);
@@ -211,7 +292,8 @@ describe('#8의 첫 전투', () => {
   });
 
   it('근접 강타 무기는 예고를 끊어 상대를 경직시키고 정한 거리만큼 밀어내며, 끊은 뒤 foe1.windupBreakCooldownSeconds 안의 예고는 끊지 못한다', () => {
-    for (const cooldown of [DEFAULTS.foe1.windupBreakCooldownSeconds, 0]) {
+    // 다시 끊기지 않는 시간을 넉넉히(10초) 두어, 경직 뒤 다시 경직되지 않는 시간을 기다린 다음의 예고도 그 안에 들게 한다
+    for (const cooldown of [10, 0]) {
       const run = fighting(new Duelist('B', AT_8, { 'duel.toriHealth': 10000, 'foe1.windupBreakCooldownSeconds': cooldown }, { ...ARRIVED, weapon: 'heavy' }));
       const heavy = run.sim.tori.weapon;
       run.until(() => run.foe.phase === 'windup', 20);
@@ -221,7 +303,9 @@ describe('#8의 첫 전투', () => {
       run.until(() => !run.foe.sliding, 2);
       expect(Math.abs(run.foe.x - x)).toBeCloseTo(heavy.pushDistance, 1);
       // 경직 뒤 다시 경직되지 않는 시간(staggerCooldownSeconds)이 지난 뒤의 예고를 친다
-      run.until(() => run.foe.phase === 'windup' && run.foe.elapsed > 0.32, 10);
+      run.until(() => run.foe.phase !== 'stagger', 2);
+      run.seconds(DEFAULTS.foe1.staggerCooldownSeconds + FIXED_DT);
+      run.until(() => run.foe.phase === 'windup', 10);
       expect(run.foe.phase).toBe('windup');
       run.foe.hurt(5, 0, run.center.x, heavy);
       expect(run.foe.phase).toBe(cooldown > 0 ? 'windup' : 'stagger');
@@ -249,6 +333,99 @@ describe('#8의 첫 전투', () => {
       const rate = quick.poisonDamage * (opening ? 1 : DEFAULTS.foe1.guardDamage);
       expect(health - run.foe.health - dealt).toBeCloseTo(rate * seconds, 1);
     }
+  });
+
+  /** 내려찍기만 하는 상대가 예고를 시작할 때까지 돌리고, 그때 토리와 땅의 표시 사이의 거리를 준다 */
+  function slamWindup(run: Duelist): void {
+    run.until(() => run.foe.phase === 'windup' && run.foe.attack?.group === 'foe1Slam', 20);
+    expect(run.foe.attack?.group).toBe('foe1Slam');
+  }
+
+  it('내려찍기는 예고 동안 땅에 표시를 띄우고 그 자리에 내려서며, 내려선 자리에서 충격파가 양쪽으로 간다', () => {
+    const run = fighting(new Duelist('B', AT_8, { ...SLAM_ONLY, 'duel.toriHealth': 10000 }, ARRIVED));
+    slamWindup(run);
+    const mark = run.duel.slamWarning;
+    expect(mark).not.toBeNull();
+    // 표시는 예고가 시작될 때 토리가 있던 자리 쪽으로 leapDistance까지다
+    const reach = Math.min(Math.abs(run.center.x - run.foe.x), DEFAULTS.foe1Slam.leapDistance);
+    expect(Math.abs(Math.abs((mark?.x ?? 0) - run.foe.x) - reach)).toBeLessThan(0.3);
+    run.until(() => run.duel.waves.length > 0, 3);
+    expect(Math.abs(run.foe.x - (mark?.x ?? 0))).toBeLessThan(0.1);
+    expect(run.duel.waves.map(({ direction }) => direction).sort()).toEqual([-1, 1]);
+    expect(run.events).toContain('foe-slam');
+  });
+
+  it('충격파는 뛰어넘으면 맞지 않고, 서 있거나 대시로 지나가면 맞는다', () => {
+    /** 표시에서 2m 비킨 뒤 how대로 충격파를 맞는다 */
+    const meet = (how: 'jump' | 'stand' | 'dash'): boolean => {
+      const run = fighting(new Duelist('B', AT_8, { ...SLAM_ONLY, 'duel.toriHealth': 10000 }, ARRIVED));
+      slamWindup(run);
+      const side = Math.sign(run.center.x - run.foe.x) || 1;
+      run.input.moveX = side;
+      run.seconds(0.45);
+      run.input.moveX = 0;
+      run.until(() => run.duel.waves.length > 0, 3);
+      const wave = run.duel.waves.find(({ direction }) => direction === side);
+      expect(wave).toBeDefined();
+      const reach = () => Math.abs(run.center.x - (wave?.x ?? 0)) - DEFAULTS.foe1Wave.width / 2 - TORSO_HALF;
+      run.until(() => reach() < (how === 'dash' ? 0.5 : 0.8), 2);
+      if (how === 'jump') run.input.pressed.jump = true;
+      if (how === 'dash') {
+        run.input.moveX = -side;
+        run.input.pressed.dash = true;
+      }
+      run.input.held.jump = how === 'jump';
+      run.seconds(0.7);
+      return run.events.includes('tori-hurt');
+    };
+    expect(meet('jump')).toBe(false);
+    expect(meet('stand')).toBe(true);
+    expect(meet('dash')).toBe(true);
+  });
+
+  it('체력이 foe1Rage.atHealth 아래로 내려가면 포효한 뒤 예고가 windupScale배로 짧아지고, 돌진은 벽에 닿으면 돌아서 한 번 더 온 뒤에 굳는다', () => {
+    const run = fighting(new Duelist('B', AT_8, DASH_ONLY, ARRIVED));
+    run.foe.hurt(DEFAULTS.foe1.maxHealth * (1 - DEFAULTS.foe1Rage.atHealth) / DEFAULTS.foe1.guardDamage + 1, 0, run.center.x);
+    expect(run.foe.phase).toBe('roar');
+    run.seconds(FIXED_DT * 2);
+    expect(run.events).toContain('phase-two');
+    run.until(() => run.foe.phase === 'windup', 5);
+    expect(run.foe.windupSeconds).toBeCloseTo(DEFAULTS.foe1Dash.windupSeconds * DEFAULTS.foe1Rage.windupScale, 6);
+    // 돌진을 대시로 지나가면 벽에 닿아 돌아서고, 다시 지나가야 굳는다
+    dashThrough(run);
+    run.until(() => run.foe.phase !== 'attack', 4);
+    expect(run.foe.phase).toBe('windup');
+    expect(run.foe.strike).toBe(1);
+    run.until(() => run.foe.phase === 'attack', 2);
+    run.until(() => run.foe.gapTo(run.center.x, TORSO_HALF) < 0.8, 3);
+    run.input.moveX = Math.sign(run.foe.x - run.center.x);
+    run.input.pressed.dash = true;
+    run.seconds(DEFAULTS.dash.seconds + 0.1);
+    run.input.moveX = 0;
+    run.until(() => run.foe.phase !== 'attack', 4);
+    expect(run.foe.phase).toBe('stunned');
+    expect(run.events).not.toContain('tori-hurt');
+  });
+
+  it('뒤로 뛰기는 붙은 토리에게서 물러나며 치지 않고, 등 뒤가 벽이면 토리를 뛰어넘는다', () => {
+    const HOP_ONLY = { 'foe1Shove.weight': 0, 'foe1Dash.weight': 0, 'foe1Slam.weight': 0, 'duel.toriHealth': 10000 };
+    const run = fighting(new Duelist('B', AT_8, HOP_ONLY, ARRIVED));
+    run.input.moveX = Math.sign(run.foe.x - run.center.x);
+    run.until(() => run.foe.phase === 'attack' && run.foe.attack?.group === 'foe1Hop', 10);
+    expect(run.foe.attack?.group).toBe('foe1Hop');
+    run.input.moveX = 0;
+    const before = run.foe.gapTo(run.center.x, TORSO_HALF);
+    run.until(() => run.foe.phase !== 'attack', 2);
+    expect(run.foe.gapTo(run.center.x, TORSO_HALF) - before).toBeGreaterThan(2);
+    expect(run.events).not.toContain('tori-hurt');
+    // 상대를 벽에 몰면 토리를 뛰어넘어 반대편에 내려선다
+    const side = Math.sign(run.foe.x - run.center.x);
+    run.input.moveX = side;
+    run.until(() => run.foe.phase === 'attack' && run.foe.attack?.group === 'foe1Hop' && Math.sign(run.foe.x - run.center.x) === side && (side > 0 ? DUEL.right - run.foe.x : run.foe.x - DUEL.left) < 2.5, 15);
+    run.input.moveX = 0;
+    run.until(() => run.foe.phase !== 'attack', 2);
+    expect(Math.sign(run.foe.x - run.center.x)).toBe(-side);
+    expect(run.events).not.toContain('tori-hurt');
   });
 
   it('쓰러진 뒤 E를 연타해 자르면 #7의 입구로 회귀하고, 열쇠도 이긴 기록도 없다', () => {

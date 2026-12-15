@@ -43,6 +43,11 @@ const SILHOUETTE_WALL = { panel: SILHOUETTE.panel, frame: SILHOUETTE.frame };
 const WARN_HZ = 8;
 /** 예고 끝에 몸을 젖히는 거리와 웅크리는 높이, 공격할 때 앞으로 숙이는 거리(m) */
 const POSE = { windupLean: 0.16, windupCrouch: 0.14, attackLean: 0.2, recoverCrouch: 0.1, staggerLean: 0.14, leapCrouch: 0.3, groundedCrouch: 0.4 };
+/**
+ * 첫 전투 상대의 2페이즈(foe1Rage, 2026-12-15). 포효하는 동안 머리를 젖히고 몸이 빠르게 떤다(shake m, hz). 넘어간 뒤로는 눈이 붉고 커진다.
+ * 주황(곧 공격)과 하양(맞음), 붉은 불(타는 중)과 겹치지 않게 눈에만 색을 둔다.
+ */
+const RAGE = { eye: 0xff3b3b, eyeScale: 1.5, shake: 0.05, hz: 14, lean: 0.2 };
 /** 밀치기의 팔 굵기와 붙는 높이(몸 높이에 대한 비율, 발밑 0, 머리 1) */
 const ARM = { thickness: 0.16, height: 0.55 };
 /** 맞았을 때 하얗게 깜빡이는 시간(초) */
@@ -276,9 +281,10 @@ export class DuelView {
       fillPolygon(g, [place(-w / 2, -h * 0.05), place(w / 2, -h * 0.05), place(w / 2, -h * 0.3), place(-w / 2, -h * 0.3)]);
     }
     this.drawWear(foe, wear, place, fill, colors);
-    // 바라보는 쪽의 눈
+    // 바라보는 쪽의 눈. 2페이즈에 들어선 첫 전투 상대는 눈이 붉고 크다
     const eye = place(facing * w * 0.28, -h / 2 + 0.2);
-    g.fillStyle(colors.eye).fillCircle(eye.x, eye.y, toPx(0.05));
+    const enraged = foe.enraged && !foe.defeated;
+    g.fillStyle(enraged ? RAGE.eye : colors.eye).fillCircle(eye.x, eye.y, toPx(0.05 * (enraged ? RAGE.eyeScale : 1)));
     this.drawArm(foe, place);
     // 줄을 잡은 팔. 어깨에서 머리 위의 손까지 올린다
     if (foe.roped) {
@@ -355,12 +361,26 @@ export class DuelView {
       case 'windup': {
         const t = smooth(elapsed / Math.max(attack ? foe.windupSeconds : 1, 1e-3));
         const on = Math.floor(elapsed * WARN_HZ * 2) % 2 === 0;
+        // 뒤로 뛰기는 치지 않으므로 깜빡이지 않고 짧게 웅크리기만 한다. 내려찍기는 뛰기 전처럼 깊이 웅크린다
+        if (attack?.kind === 'hop') return { lean: 0, crouch: POSE.windupCrouch * t, color: FOE_COLORS.body };
+        if (attack?.kind === 'slam') return { lean: 0, crouch: POSE.leapCrouch * t, color: on ? FOE_COLORS.warn : FOE_COLORS.body };
         return { lean: -facing * POSE.windupLean * t, crouch: POSE.windupCrouch * t, color: on ? FOE_COLORS.warn : FOE_COLORS.body };
       }
       case 'attack':
+        // 뛰는 동안은 곧게 선다. 뒤로 뛰기는 토리 쪽으로 가슴을 내민 채 물러난다
+        if (attack?.kind === 'slam') return { lean: 0, crouch: 0, color: FOE_COLORS.body };
+        if (attack?.kind === 'hop') return { lean: facing * POSE.staggerLean, crouch: 0, color: FOE_COLORS.body };
         return { lean: facing * POSE.attackLean, crouch: 0, color: FOE_COLORS.body };
-      case 'recover':
-        return { lean: facing * POSE.attackLean * 0.3, crouch: POSE.recoverCrouch, color: FOE_COLORS.open };
+      // 공격 뒤의 쉬는 틈. 빈틈일 때만 흐린 색이다(토리를 맞힌 공격 뒤에는 빈틈이 아닌 상대가 있다). 내려찍은 뒤에는 깊이 주저앉는다
+      case 'recover': {
+        const crouch = attack?.kind === 'slam' ? POSE.groundedCrouch * 0.7 : POSE.recoverCrouch;
+        return { lean: facing * POSE.attackLean * 0.3, crouch, color: foe.opening ? FOE_COLORS.open : FOE_COLORS.body };
+      }
+      // 2페이즈로 넘어가며 포효한다. 머리를 젖히고 몸이 빠르게 떤다
+      case 'roar': {
+        const shake = Math.sin(this.time * RAGE.hz * Math.PI * 2) * RAGE.shake;
+        return { lean: -facing * RAGE.lean + shake, crouch: 0, color: FOE_COLORS.body };
+      }
       // 경직이 빈틈이 아닌 상대(첫 전투 상대, staggerOpens 꺼짐)는 젖히기만 하고 흐려지지 않는다. 흐린 색은 피해가 다 들어가는 때만이다
       case 'stagger':
         return { lean: -facing * POSE.staggerLean, crouch: 0, color: foe.opening ? FOE_COLORS.open : FOE_COLORS.body };

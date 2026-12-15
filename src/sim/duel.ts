@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import type { Abilities } from '../config/abilities';
 import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
-import type { SecondPhaseConfig } from '../config/opponents';
+import type { SecondPhaseConfig, WaveConfig } from '../config/opponents';
 import { collisionGroups } from '../physics/groups';
 import { markOneWay } from '../physics/world';
 import type { PhysicsWorld } from '../physics/world';
@@ -48,8 +48,35 @@ export type DuelEvent =
   | 'foe-attack'
   | 'foe-leap'
   | 'foe-stunned'
+  | 'foe-slam'
   | 'foe-hit'
   | EventSignal;
+
+/**
+ * 첫 전투 상대가 내려찍은 자리에서 한쪽으로 땅을 타고 가는 충격파(config/opponents.ts의 WaveConfig, 2026-12-15).
+ * x는 가운데, direction은 가는 쪽, travelled는 간 거리다. 정해 둔 빠르기로 옮기고 물리로 굴리지 않는다.
+ */
+export class Wave {
+  travelled = 0;
+  gone = false;
+  constructor(
+    public x: number,
+    readonly direction: 1 | -1,
+    readonly floorY: number,
+  ) {}
+
+  /** 한 스텝 간다. 가는 거리를 다 갔거나 결투장 끝(left, right)에 닿으면 사라진다. */
+  move(wave: WaveConfig, left: number, right: number): void {
+    const step = wave.speed * FIXED_DT;
+    this.x += this.direction * step;
+    this.travelled += step;
+    if (this.travelled >= wave.range || this.x - wave.width / 2 <= left || this.x + wave.width / 2 >= right) this.gone = true;
+  }
+
+  box(wave: WaveConfig): Box {
+    return { left: this.x - wave.width / 2, right: this.x + wave.width / 2, top: this.floorY - wave.height, bottom: this.floorY };
+  }
+}
 
 /** 결투장 벽의 두께(m, 자리값) */
 /** 결투장 벽의 두께(m). 전체 맵 보기의 설 자리 찾기(rooms/mapSheet.ts)도 이 값으로 벽 옆을 비킨다. */
@@ -119,6 +146,10 @@ export class Duel {
   vines: Vine[] = [];
   /** 보스가 깐 덩굴 덫 */
   snares: Snare[] = [];
+  /** 첫 전투 상대가 내려찍어 보낸 충격파 */
+  waves: Wave[] = [];
+  /** 첫 전투 상대가 2페이즈에 들어선 것을 알렸는지 */
+  private rageShown = false;
   /** 덩굴에 맞아 묶인 남은 시간 */
   vineBind = 0;
   /** 싸움 전 대사(DuelData.intro)를 띄웠는지. Simulation이 띄우고 적는다. 띄우기 전에는 결투가 시작되지 않는다. */
@@ -249,6 +280,16 @@ export class Duel {
     return { x: opponent.aimX, width: this.config.bossSnare.width, progress: opponent.elapsed / Math.max(opponent.windupSeconds, 1e-3) };
   }
 
+  /**
+   * 내려찍기를 예고하는 동안 상대가 내려설 자리(가운데 x)와 몸의 폭. 땅에 띠와 빛기둥을 띄운다(위에서 떨어지는 바위 조각의 표시와 같은 뜻).
+   * 예고 중이 아니면 없다.
+   */
+  get slamWarning(): { x: number; width: number; progress: number } | null {
+    const { opponent } = this;
+    if (opponent.phase !== 'windup' || opponent.attack?.kind !== 'slam') return null;
+    return { x: opponent.aimX, width: opponent.width, progress: opponent.elapsed / Math.max(opponent.windupSeconds, 1e-3) };
+  }
+
   /** 덩굴 쏘기를 예고하는 동안 덩굴이 날아갈 줄(시작 x, 쪽, 높이). 예고 중이 아니면 없다. */
   get shotWarning(): { x: number; y: number; direction: 1 | -1; progress: number } | null {
     const { opponent } = this;
@@ -332,11 +373,17 @@ export class Duel {
       const was = this.opponent.phase;
       this.opponent.step(this.order, tori.torso.translation().x, this.config.torso.length / 2);
       this.signalFoe(was);
+      // 첫 전투 상대가 빨라지는 2페이즈에 들어섰다. 꼬리에 맞아 넘어가면 단계가 스텝 사이에 바뀌므로 단계 대신 enraged를 본다
+      if (this.opponent.enraged && !this.rageShown) {
+        this.rageShown = true;
+        this.emit('phase-two');
+      }
     }
     if (this.phase === 'fighting') {
       this.stepSecond(tori, talking);
       this.stepVines(tori, input);
       this.stepRocks();
+      this.stepWaves();
     } else this.clearVines();
     return full;
   }
@@ -417,6 +464,38 @@ export class Duel {
     return Math.min(this.data.floorY, ...tops);
   }
 
+  /** 상대가 이번 스텝에 내려찍었으면 그 자리에서 양쪽으로 충격파를 보내고, 가는 충격파를 옮긴다 */
+  private stepWaves(): void {
+    const wave = this.config.foe1Wave;
+    const x = this.opponent.takeSlam();
+    const { left, right, floorY } = this.data;
+    const [inner, outer] = [left + WALL_WIDTH / 2, right - WALL_WIDTH / 2];
+    if (x !== null) {
+      for (const direction of [-1, 1] as const) this.waves.push(new Wave(x, direction, floorY));
+      this.emit('foe-slam');
+    }
+    for (const flying of this.waves) flying.move(wave, inner, outer);
+    this.waves = this.waves.filter(({ gone }) => !gone);
+  }
+
+  /**
+   * 충격파가 토리의 몸통이나 머리에 닿으면 피해를 받고 충격파가 가는 쪽으로 밀려 떠오른다. 대시로는 지나가지 못하고(돌진과 대응을 나눈다)
+   * 뛰어넘어야 한다. 맞은 뒤 다시 맞지 않는 동안에는 지나간다.
+   */
+  private hitWaves(tori: Tori): void {
+    const { foe1Wave: wave, duel } = this.config;
+    for (const flying of this.waves) {
+      if (this.invulnerable > 0) return;
+      if (!tori.colliders.some((collider) => boxOverlaps(collider, flying.box(wave)))) continue;
+      this.toriHealth = Math.max(this.guarding ? GUARD_HEALTH : 0, this.toriHealth - wave.damage);
+      this.stagger = duel.hurtStaggerSeconds;
+      this.invulnerable = duel.hurtInvulnSeconds;
+      tori.motion.stopDash();
+      tori.knockback(flying.direction, wave.knockback / Math.max(this.abilities.poise, 1e-3), wave.lift);
+      this.emit('tori-hurt');
+    }
+  }
+
   /** 보스가 이번 스텝에 떨어뜨린 바위 조각을 만들고, 떨어지는 조각을 진행한다 */
   private stepRocks(): void {
     const { bossRock } = this.config;
@@ -483,6 +562,7 @@ export class Duel {
     this.vines = [];
     this.snares = [];
     this.rocks = [];
+    this.waves = [];
     this.vineBind = 0;
   }
 
@@ -622,6 +702,7 @@ export class Duel {
     this.hitTori(tori);
     this.hitVines(tori);
     this.hitRocks(tori);
+    this.hitWaves(tori);
     if (this.toriHealth > 0) return;
     this.clearVines();
     this.enter('downed');
@@ -655,8 +736,10 @@ export class Duel {
   private signalFoe(was: FoePhase): void {
     const { phase, attack } = this.opponent;
     if (phase === was) return;
-    if (phase === 'windup' && was !== 'attack') this.emit('foe-windup');
+    // 뒤로 뛰기는 치지 않으므로 예고 소리를 내지 않는다. 이어 치는 공격의 둘째 타부터도 내지 않는다
+    if (phase === 'windup' && was !== 'attack' && attack?.kind !== 'hop') this.emit('foe-windup');
     else if (phase === 'attack' && attack?.kind === 'body') this.emit('foe-attack');
+    else if (phase === 'attack' && (attack?.kind === 'slam' || attack?.kind === 'hop')) this.emit('foe-leap');
     else if (phase === 'leap') this.emit('foe-leap');
     else if (phase === 'stunned') this.emit('foe-stunned');
   }

@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
 import { readOpponent } from '../config/opponents';
-import type { Attack, OpponentData, OpponentKind, SecondPhaseConfig } from '../config/opponents';
+import type { Attack, AttackGroup, OpponentData, OpponentKind, RageConfig, SecondPhaseConfig } from '../config/opponents';
 import { NO_RULES } from '../config/weapons';
 import type { HitRules } from '../config/weapons';
 import { collisionGroups, Group } from '../physics/groups';
@@ -14,6 +14,10 @@ import { seededRandom } from './random';
  * 여러 번 치는 공격(세 번 베기)은 공격이 끝날 때마다 예고로 돌아가 다시 친다. 돌진이 토리를 맞히지 못한 채 벽에 부딪히면
  * 빈틈 대신 굳음(stunned)으로 간다(PLAN 2.1의 첫 전투). 맞으면 경직됐다가 거리 재기로 돌아온다. 토리가 쓰러지면 물러나고, 체력이 0이 되면 쓰러진다.
  * 거리를 벌리는 상대(보스)는 벽에 몰린 채 cornerSeconds가 지나면 웅크려 예고(crouch)한 뒤 토리를 뛰어넘어(leap) 빠져나온다.
+ *
+ * 첫 전투 상대는 뛰는 공격도 한다(2026-12-15). 내려찍기(slam)는 예고 뒤 토리가 있던 자리로 뛰어 내려찍고 결투가 거기서 충격파를 보내며,
+ * 뒤로 뛰기(hop)는 치지 않고 물러난다. 둘 다 공격 단계 동안 정해 둔 곡선(Arc)을 따라 옮긴다. 체력이 foe1Rage.atHealth 아래로 내려가면
+ * 포효(roar)한 뒤 예고와 쉬는 틈이 줄고, 돌진이 돌아서 다시 오고, 내려찍기를 잇는다(RageConfig).
  *
  * 2페이즈가 있는 상대(보스, config/opponents.ts의 SecondPhaseConfig)는 체력이 atHealth가 되면 아래 다섯 단계로만 돈다(PLAN 7.9).
  * 대사하며 서 있기(taunt) → 천장 덩굴을 타고 올라가거나 옮겨 가기(ride) → 위쪽 발판 옆에 매달려 바위 조각 떨어뜨리기(hang) →
@@ -35,6 +39,7 @@ export type FoePhase =
   | 'hang'
   | 'plunge'
   | 'grounded'
+  | 'roar'
   | 'defeated';
 
 /** 2페이즈의 상대가 결투에 알리는 일. 결투(sim/duel.ts)가 takeSignals로 꺼내 그리기 쪽에 넘긴다. */
@@ -95,6 +100,10 @@ const FAR = 60;
 const CLIMB_RISE = 0.35;
 /** 매달릴 자리가 지금 자리에서 가로로 이 안이면 같은 쪽으로 본다(m). 넘어갈 높이까지 오르지 않고 곧게 오른다. */
 const SAME_SIDE = 1;
+/** 뒤로 뛰기는 등 뒤에 적어도 이만큼(m) 뛸 자리가 있을 때만 고른다 */
+const HOP_ROOM = 1.5;
+/** 등 뒤가 벽이라 토리를 뛰어넘을 때의 높이(m). 발밑이 토리의 머리 위를 지난다(보스의 뛰어넘기 leapHeight와 같다). */
+const OVER_HOP_HEIGHT = 2;
 /** 바위 조각을 떨어뜨릴 자리를 결투장 끝(벽 가운데)에서 이만큼 안으로 잡는다(m) */
 const DROP_INSET = 0.6;
 
@@ -104,6 +113,18 @@ interface Ride {
   from: { x: number; y: number };
   to: { x: number; y: number };
   top: number;
+  seconds: number;
+}
+
+/**
+ * 뛰는 공격(내려찍기, 뒤로 뛰기)의 곡선. from과 to는 몸 가운데, height는 가장 높은 곳까지 오르는 높이(m), rise는 시간 가운데 오르는 몫이다.
+ * 오를 때는 처음이 빠르고 꼭대기에서 느려지며, 떨어질 때는 꼭대기에서 느리다가 빨라진다.
+ */
+interface Arc {
+  from: { x: number; y: number };
+  to: number;
+  height: number;
+  rise: number;
   seconds: number;
 }
 
@@ -168,8 +189,21 @@ export class Opponent {
   perch: 1 | -1 = 1;
   /** 매달린 줄이 버티는 남은 타. 0이 되면 줄이 끊긴다. 올라갈 때마다 새 줄이다. */
   ropeLeft = 0;
+  /** 빨라지는 2페이즈(foe1Rage)에 들어섰는지. 한 번 들어서면 돌아가지 않는다. */
+  enraged = false;
   /** 독이 1초에 깎는 체력 */
   private poisonRate = 0;
+  /** 최근에 고른 공격들(오래된 것부터). 같은 공격을 maxRepeat번 넘게 잇지 않게 본다. */
+  private history: AttackGroup[] = [];
+  /** 뛰는 공격의 곡선. 내려찍기와 뒤로 뛰기의 공격 단계에서만 있다. */
+  private arc: Arc | null = null;
+  /** 내려선 몸이 토리와 겹쳐 있어 아직 지형하고만 부딪히는지. 겹침이 풀리면 다시 토리를 막는다. */
+  private phased = false;
+  /** 이번 스텝에 내려찍은 자리(x). 결투가 takeSlam으로 꺼내 충격파를 보낸다. */
+  private slammed: number | null = null;
+  /** 지난 스텝에 받은 토리의 x와 몸통 길이의 절반. 돌진이 돌아서고 뒤로 뛸 자리를 잴 때 쓴다. */
+  private toriX = 0;
+  private toriHalf = 0.5;
   /** 근접 강타 무기에 밀려나는 곡선(PLAN 10절 "싸움의 압박과 손맛" 2단계). 밀려나지 않을 때는 null이다. */
   private shove: Shove | null = null;
 
@@ -267,8 +301,11 @@ export class Opponent {
    * 그리기 쪽(view/duelView.ts)은 경직을 이 값으로 칠해서, 상대가 흐린 색일 때가 피해가 다 들어가는 때다.
    */
   get opening(): boolean {
-    const staggered = this.phase === 'stagger' && this.data.body.staggerOpens;
-    return this.phase === 'recover' || this.phase === 'stunned' || this.phase === 'grounded' || staggered || this.cornered;
+    const { staggerOpens, hitOpens } = this.data.body;
+    const staggered = this.phase === 'stagger' && staggerOpens;
+    // 토리를 맞힌 공격 뒤의 쉬는 틈은 hitOpens가 켜진 상대만 빈틈이다
+    const recovering = this.phase === 'recover' && (hitOpens || !this.landedAny);
+    return recovering || this.phase === 'stunned' || this.phase === 'grounded' || staggered || this.cornered;
   }
 
   /** 2페이즈의 단계에 있는지. 이 단계들은 정해 둔 곡선과 시간으로만 움직이고, 거리 재기와 1페이즈의 공격을 하지 않는다. */
@@ -306,17 +343,60 @@ export class Opponent {
     return fired;
   }
 
-  /** 지금 예고의 길이. 여러 번 치는 공격은 둘째 타부터 strikeWindupSeconds다. */
+  /** 이번 스텝에 내려찍은 자리를 꺼낸다. 한 번만 준다. */
+  takeSlam(): number | null {
+    const x = this.slammed;
+    this.slammed = null;
+    return x;
+  }
+
+  /** 들어선 2페이즈의 값. 아직 들어서지 않았거나 2페이즈가 없거나 꺼져 있으면 없다. */
+  get rage(): RageConfig | null {
+    const { rage } = this.data;
+    return this.enraged && rage?.enabled ? rage : null;
+  }
+
+  /** 지금 예고의 길이. 여러 번 치는 공격은 둘째 타부터 strikeWindupSeconds다. 2페이즈에서는 windupScale을 곱한다. */
   get windupSeconds(): number {
     if (!this.attack) return 0;
-    return this.strike === 0 ? this.attack.windupSeconds : this.attack.strikeWindupSeconds;
+    const seconds = this.strike === 0 ? this.attack.windupSeconds : this.attack.strikeWindupSeconds;
+    return seconds * (this.rage?.windupScale ?? 1);
+  }
+
+  /** 이 공격을 몇 번 잇는지. 2페이즈에서는 돌진이 돌아서 다시 오고(chargeReturns) 내려찍기를 잇는다(slamRepeats). */
+  private strikesOf(attack: Attack): number {
+    const rage = this.rage;
+    if (!rage) return attack.strikes;
+    if (attack.kind === 'body' && attack.wallStunSeconds > 0) return attack.strikes + rage.chargeReturns;
+    if (attack.kind === 'slam') return attack.strikes + rage.slamRepeats;
+    return attack.strikes;
+  }
+
+  /** 뛰는 공격의 곡선 위에서 지난 몫(0~1). 뛰는 중이 아니면 없다. */
+  get arcProgress(): number | null {
+    const arc = this.arc;
+    return this.phase === 'attack' && arc ? Math.min(1, this.elapsed / arc.seconds) : null;
+  }
+
+  /** 내려찍기가 떨어지는 중인지(꼭대기를 지났다). 이때만 몸에 판정이 있다. */
+  get diving(): boolean {
+    const progress = this.arcProgress;
+    return progress !== null && this.attack?.kind === 'slam' && progress >= (this.arc as Arc).rise;
   }
 
   /** 공격 판정 범위. 공격 중에만 있다. */
   get hitBox(): Box | null {
-    // 덩굴 쏘기와 덫 깔기는 몸에 판정이 없다. 덩굴과 덫이 따로 판정한다.
-    if (this.phase !== 'attack' || !this.attack || this.attack.kind !== 'body') return null;
+    // 덩굴 쏘기와 덫 깔기는 몸에 판정이 없다. 덩굴과 덫이 따로 판정한다. 뒤로 뛰기도 치지 않는다.
+    if (this.phase !== 'attack' || !this.attack) return null;
     const { x, y } = this.body.translation();
+    // 내려찍기는 떨어지는 동안 몸 전체에 판정이 있다. 충격파는 결투가 따로 판정한다
+    if (this.attack.kind === 'slam') {
+      if (!this.diving) return null;
+      const feet = y + this.height / 2;
+      const half = this.width / 2 + this.attack.reach;
+      return { left: x - half, right: x + half, top: feet - this.attack.hitTop, bottom: feet - this.attack.hitBottom };
+    }
+    if (this.attack.kind !== 'body') return null;
     const front = x + (this.facing * this.width) / 2;
     const inner = front - this.facing * HIT_INSET;
     const outer = front + this.facing * this.attack.reach;
@@ -342,8 +422,23 @@ export class Opponent {
     this.breakWait = Math.max(0, this.breakWait - FIXED_DT);
     const gap = this.gapTo(toriX, toriHalf);
     const toward = Math.sign(toriX - this.x) || this.facing;
+    this.toriX = toriX;
+    this.toriHalf = toriHalf;
+    // 내려선 몸이 토리와 겹쳐 있던 동안은 지형하고만 부딪혔다. 겹침이 풀리면 다시 토리를 막는다
+    if (this.phased && this.phase !== 'defeated' && gap > 0.05) {
+      this.phased = false;
+      this.collider.setCollisionGroups(collisionGroups('Enemy'));
+    }
 
     if (this.phase === 'defeated') return;
+    // 뛰는 공격도 내려설 때까지 곡선을 따라간다(뛰어넘기와 같다). 물러나라는 지시가 와 있으면 내려서자마자 물러난다.
+    // 독은 뛰는 동안에도 깎는다(뛰기를 자주 해서 멈추면 독이 거의 들지 않는다)
+    if (this.phase === 'attack' && this.arc) {
+      if (this.poisoned > 0 && this.takePoison(toward)) return;
+      this.flyArc();
+      if (this.phase !== 'attack' && order === 'retreat') this.enter('retreat');
+      return;
+    }
     // 뛰는 동안은 물러나라는 지시도 받지 않고 내려설 때까지 곡선을 따라간다. 독도 내려설 때까지 멈춘다
     if (this.phase === 'leap') {
       this.flyLeap();
@@ -380,20 +475,29 @@ export class Opponent {
           this.drive(away * body.backSpeed, body.accel);
           break;
         }
-        const choices = attacks.filter(({ minRange, maxRange }) => gap >= minRange && gap <= maxRange);
+        const choices = attacks.filter((attack) => this.usable(attack, gap, away));
         // 어느 공격의 거리도 아니면 다가간다
-        this.drive(choices.length === 0 ? toward * body.walkSpeed : 0, body.accel);
+        const walk = body.walkSpeed * (this.rage?.speedScale ?? 1);
+        this.drive(choices.length === 0 ? toward * walk : 0, body.accel);
         if (choices.length > 0 && this.elapsed >= this.measureFor) {
-          this.attack = choices[Math.floor(this.random() * choices.length)];
+          this.attack = this.choose(choices);
           this.strike = 0;
           this.landedAny = false;
-          this.aimX = toriX;
+          this.aimX = this.attack.kind === 'slam' ? this.landingFor(toriX) : toriX;
           this.enter('windup');
         }
         break;
       }
+      // 2페이즈로 넘어가며 서서 포효한다. 이 동안은 맞아도 경직되지 않는다
+      case 'roar':
+        this.face(toward);
+        this.drive(0, body.slideDecel);
+        if (this.elapsed + 1e-9 >= (this.data.rage?.roarSeconds ?? 0)) this.enterMeasure(body.measureMinSeconds * (this.rage?.measureScale ?? 1));
+        break;
       case 'windup':
         this.drive(0, body.accel);
+        // 돌아서 다시 오는 돌진(2페이즈)과 이어 내려찍기는 예고하는 동안 토리 쪽을 본다
+        if (this.strike > 0 && this.attack && (this.attack.kind === 'slam' || this.attack.wallStunSeconds > 0)) this.face(toward);
         // 공격 단계로 넘어가는 곳은 여기 하나다
         if (this.attack && this.elapsed + 1e-9 >= this.windupSeconds) this.startAttack();
         break;
@@ -447,7 +551,7 @@ export class Opponent {
     // 걸어가 공격만 눌러 7.7초에 이기고 체력이 82 남았다(2026-12-08 측정). 몰린 보스는 토리가 공격을 피해서 얻은 빈틈이 아니다.
     const missed = !(this.phase === 'recover' && this.landedAny);
     const staggered = this.phase === 'stagger' && body.staggerOpens;
-    const earned = this.phase === 'recover' || this.phase === 'stunned' || this.phase === 'grounded' || staggered;
+    const earned = (this.phase === 'recover' && this.opening) || this.phase === 'stunned' || this.phase === 'grounded' || staggered;
     const bonus = earned && (missed || !rules.openingNeedsMiss) ? rules.openingDamage : 1;
     const scale = (this.phase === 'stunned' ? body.stunDamage : this.opening ? 1 : body.guardDamage) * bonus;
     const dealt = Math.max(0, Math.min(this.health - this.healthFloor, damage * scale));
@@ -476,6 +580,7 @@ export class Opponent {
 
     if (this.health <= 0) this.fall(away);
     else if (this.rallies) this.startTaunt();
+    else if (this.rages) this.startRoar();
     else {
       const how = this.staggerBy(rules.breaksWindup);
       if (how === 'break') this.breakWait = body.windupBreakCooldownSeconds;
@@ -495,7 +600,9 @@ export class Opponent {
   private staggerBy(breaksWindup: boolean): 'stagger' | 'break' | null {
     const { armor, windupBreakable } = this.data.body;
     // 벽에 부딪혀 굳은 동안은 맞아도 굳음이 풀리지 않는다. 뛰기 예고도 맞아서 끊기지 않는다. 떨어져 굳은 동안도 같다.
-    if (this.phase === 'stagger' || this.phase === 'stunned' || this.phase === 'crouch' || this.phase === 'grounded') return null;
+    if (this.phase === 'stagger' || this.phase === 'stunned' || this.phase === 'crouch' || this.phase === 'grounded' || this.phase === 'roar') return null;
+    // 뛰는 동안은 경직되지 않는다(공중에서 멈추면 곡선을 벗어난다)
+    if (this.arc) return null;
     if (this.staggerWait > 0) return null;
     if (!(armor && (this.phase === 'windup' || this.phase === 'attack'))) return 'stagger';
     if (this.phase === 'windup' && breaksWindup && windupBreakable && this.breakWait <= 0) return 'break';
@@ -512,6 +619,10 @@ export class Opponent {
     this.health -= Math.max(0, Math.min(this.health - this.healthFloor, this.poisonRate * seconds));
     if (this.rallies) {
       this.startTaunt();
+      return true;
+    }
+    if (this.rages && this.health > 1e-9 && !this.arc) {
+      this.startRoar();
       return true;
     }
     if (this.health > 1e-9) return false;
@@ -557,20 +668,163 @@ export class Opponent {
   private enter(phase: FoePhase): void {
     this.phase = phase;
     this.elapsed = 0;
+    if (phase !== 'attack') this.arc = null;
     if (phase !== 'windup' && phase !== 'attack' && phase !== 'recover' && phase !== 'stunned') this.attack = null;
   }
 
   private enterMeasure(seconds?: number): void {
     const { measureMinSeconds, measureMaxSeconds } = this.data.body;
     const span = Math.max(0, measureMaxSeconds - measureMinSeconds);
-    this.measureFor = seconds ?? measureMinSeconds + span * this.random();
+    this.measureFor = seconds ?? (measureMinSeconds + span * this.random()) * (this.rage?.measureScale ?? 1);
     this.enter('measure');
+  }
+
+  /** 지금 쓸 수 있는 공격인지. 무게가 있고 거리 안이어야 한다. 뒤로 뛰기는 내려설 자리가 있어야 한다(hopTarget). away는 토리 반대쪽이다. */
+  private usable(attack: Attack, gap: number, away: number): boolean {
+    if (!(attack.weight > 0) || gap < attack.minRange || gap > attack.maxRange) return false;
+    if (attack.kind === 'hop') return this.hopTarget(attack, away) !== null;
+    return true;
+  }
+
+  /**
+   * 뒤로 뛰어 내려설 자리(몸 가운데 x)와 넘는 높이. 등 뒤에 HOP_ROOM 넘게 자리가 있으면 그쪽으로 leapDistance까지 물러난다.
+   * 없으면 토리를 뛰어넘어 토리 너머 HOP_ROOM 이상에 내려선다(높이는 leapHeight와 OVER_HOP_HEIGHT 가운데 큰 쪽). 그 자리도 없으면 null이다.
+   */
+  private hopTarget(attack: Attack, away: number): { x: number; height: number } | null {
+    const half = this.width / 2;
+    const distance = attack.leapDistance ?? 0;
+    const behind = this.wallDistance(away) - half - LAND_MARGIN;
+    if (behind >= HOP_ROOM) return { x: this.x + away * Math.min(distance, behind), height: attack.leapHeight ?? 1 };
+    const toward = -away;
+    const ahead = this.wallDistance(toward) - half - LAND_MARGIN;
+    const clear = Math.abs(this.toriX - this.x) + this.toriHalf + half + HOP_ROOM;
+    if (ahead < clear) return null;
+    return { x: this.x + toward * Math.min(Math.max(distance, clear), ahead), height: Math.max(attack.leapHeight ?? 1, OVER_HOP_HEIGHT) };
+  }
+
+  /**
+   * 거리에 맞는 공격 가운데 하나를 무게(weight)로 고른다. 방금 쓴 공격은 무게를 반으로 줄이고, maxRepeat번 이은 공격은 빼다
+   * (할로우 나이트의 호넷처럼 섞어 고르되 같은 것을 잇지 않는다, 2026-12-15). 모두 빠지면 거리에 맞는 것 전부에서 고른다.
+   * 무게가 모두 같고 maxRepeat가 0이면 예전처럼 고르게 고른다(보스).
+   */
+  private choose(choices: readonly Attack[]): Attack {
+    const { maxRepeat } = this.data.body;
+    const recent = this.history.slice(-Math.max(1, maxRepeat));
+    const repeated = maxRepeat > 0 && recent.length >= maxRepeat && recent.every((group) => group === recent[0]) ? recent[0] : null;
+    const allowed = choices.filter(({ group }) => group !== repeated);
+    const pool = allowed.length > 0 ? allowed : choices;
+    const last = this.history[this.history.length - 1];
+    const weights = pool.map(({ group, weight }) => (maxRepeat > 0 && group === last ? weight / 2 : weight));
+    const total = weights.reduce((sum, weight) => sum + weight, 0);
+    let pick = this.random() * total;
+    let chosen = pool[pool.length - 1];
+    for (let i = 0; i < pool.length; i += 1) {
+      pick -= weights[i];
+      if (pick < 0) {
+        chosen = pool[i];
+        break;
+      }
+    }
+    this.history = [...this.history, chosen.group].slice(-5);
+    return chosen;
+  }
+
+  /** 내려찍기가 내려설 자리(몸 가운데 x). 토리가 있던 자리로 가되 leapDistance보다 멀리 가지 않고, 결투장 벽 앞에서 멈춘다. */
+  private landingFor(toriX: number): number {
+    const attack = this.attack as Attack;
+    const from = this.x;
+    const direction = Math.sign(toriX - from) || this.facing;
+    const reach = Math.min(Math.abs(toriX - from), attack.leapDistance ?? 0);
+    const room = Math.max(0, this.wallDistance(direction) - this.width / 2 - LAND_MARGIN);
+    return from + direction * Math.min(reach, room);
   }
 
   private startAttack(): void {
     this.landed = false;
     this.enter('attack');
-    if (this.attack && this.attack.kind !== 'body') this.fired = this.attack;
+    const attack = this.attack;
+    if (attack && (attack.kind === 'shot' || attack.kind === 'trap')) this.fired = attack;
+    if (attack && (attack.kind === 'slam' || attack.kind === 'hop')) this.startArc(attack);
+  }
+
+  /**
+   * 뛰는 공격을 시작한다. 내려찍기는 예고에서 정한 자리(aimX)로, 뒤로 뛰기는 토리 반대쪽으로 leapDistance만큼(벽 앞까지) 뛴다.
+   * 뛰는 동안은 중력을 끄고 지형하고만 부딪힌다(토리 위를 지나간다). 2페이즈에서는 speedScale만큼 빨리 뛴다.
+   */
+  private startArc(attack: Attack): void {
+    const from = this.body.translation();
+    let to = this.aimX;
+    let height = attack.leapHeight ?? 1;
+    if (attack.kind === 'hop') {
+      const away = -(Math.sign(this.toriX - from.x) || this.facing);
+      const target = this.hopTarget(attack, away);
+      to = target?.x ?? from.x;
+      height = target?.height ?? height;
+    } else this.face(Math.sign(to - from.x) || this.facing);
+    const seconds = Math.max((attack.leapSeconds ?? 0.5) / (this.rage?.speedScale ?? 1), FIXED_DT * 2);
+    this.arc = { from: { x: from.x, y: from.y }, to, height, rise: attack.riseShare ?? 0.5, seconds };
+    this.shove = null;
+    this.body.setGravityScale(0, true);
+    this.collider.setCollisionGroups(collisionGroups('Fallen'));
+    this.steerArc();
+  }
+
+  /** 뛰는 곡선 위의 자리(몸 가운데). s는 0(뛴 자리)에서 1(내려설 자리)까지다. 가로는 천천히 떠나 천천히 닿는다. */
+  private arcPoint(s: number): { x: number; y: number } {
+    const { from, to, height, rise } = this.arc as Arc;
+    const t = Math.min(1, Math.max(0, s));
+    const k = t * t * (3 - 2 * t);
+    let up: number;
+    if (t < rise) {
+      const u = t / rise;
+      up = 1 - (1 - u) * (1 - u);
+    } else {
+      const u = (t - rise) / Math.max(1 - rise, 1e-6);
+      up = 1 - u * u;
+    }
+    return { x: from.x + (to - from.x) * k, y: from.y - height * up };
+  }
+
+  private steerArc(): void {
+    const arc = this.arc as Arc;
+    const next = this.arcPoint((this.elapsed + FIXED_DT) / arc.seconds);
+    const now = this.body.translation();
+    this.body.setLinvel({ x: (next.x - now.x) / FIXED_DT, y: (next.y - now.y) / FIXED_DT }, true);
+  }
+
+  /**
+   * 뛰는 중. 시간이 다 되면 내려선다. 토리와 겹쳐 내려섰으면 겹침이 풀릴 때까지 지형하고만 부딪힌다(phased).
+   * 내려찍기는 내려선 자리를 결투에 알리고(충격파), 이을 것이 남았으면 다시 예고하고, 아니면 빈틈을 보인다.
+   * 뒤로 뛰기는 짧게 서 있다가 거리를 재고, 2페이즈에서 hopChains가 켜져 있으면 곧바로 다음 공격을 고른다.
+   */
+  private flyArc(): void {
+    const arc = this.arc as Arc;
+    if (this.elapsed + 1e-9 < arc.seconds) {
+      this.steerArc();
+      return;
+    }
+    const attack = this.attack as Attack;
+    this.body.setGravityScale(1, true);
+    this.body.setLinvel({ x: 0, y: 0 }, true);
+    this.phased = true;
+    if (attack.kind === 'slam') this.slammed = this.x;
+    // 뛰는 동안 2페이즈로 넘어갈 체력이 됐으면 내려선 뒤에 포효한다
+    if (this.rages) {
+      this.arc = null;
+      this.startRoar();
+      return;
+    }
+    if (attack.kind === 'slam') {
+      if (this.strike + 1 < this.strikesOf(attack)) {
+        this.strike += 1;
+        this.landed = false;
+        this.aimX = this.landingFor(this.toriX);
+        this.enter('windup');
+      } else this.enter('recover');
+      return;
+    }
+    if (this.rage?.hopChains) this.enterMeasure(0);
+    else this.enter('recover');
   }
 
   /**
@@ -579,13 +833,18 @@ export class Opponent {
    */
   private lunge(): void {
     const attack = this.attack as Attack;
-    const speed = attack.lungeSpeed;
+    const speed = attack.lungeSpeed * (this.rage?.speedScale ?? 1);
     this.drive(this.facing * speed, speed / LUNGE_RISE);
     const blocked = speed > 0 && this.elapsed > BLOCKED_AFTER && this.facing * this.body.linvel().x < speed * BLOCKED_RATIO;
     if (this.elapsed + 1e-9 < attack.activeSeconds && !(attack.stopOnHit && this.landed) && !blocked) return;
+    const strikes = this.strikesOf(attack);
     if (blocked && !this.landed && attack.wallStunSeconds > 0 && this.againstWall()) {
-      this.enter('stunned');
-    } else if (this.strike + 1 < attack.strikes) {
+      // 2페이즈의 돌진은 벽에 닿으면 돌아서 한 번 더 온다. 마지막 돌진이 벽에 닿아야 굳는다
+      if (this.strike + 1 < strikes) {
+        this.strike += 1;
+        this.enter('windup');
+      } else this.enter('stunned');
+    } else if (this.strike + 1 < strikes && !(attack.wallStunSeconds > 0)) {
       this.strike += 1;
       this.enter('windup');
     } else {
@@ -686,6 +945,23 @@ export class Opponent {
     const { second } = this.data;
     if (this.second || !second?.enabled || !this.arena) return false;
     return this.health <= this.maxHealth * second.atHealth + 1e-9;
+  }
+
+  /** 빨라지는 2페이즈(foe1Rage)로 넘어갈 때가 됐는지 */
+  private get rages(): boolean {
+    const { rage } = this.data;
+    return !this.enraged && rage !== null && rage.enabled && this.health <= this.maxHealth * rage.atHealth + 1e-9;
+  }
+
+  /**
+   * 빨라지는 2페이즈로 넘어간다. 뛰는 중이면 내려선 뒤에 넘어간다(곡선을 끊지 않는다). 하던 공격과 밀려남을 그만두고 서서 포효한다.
+   * 결투가 단계가 바뀐 것을 보고 'phase-two'를 알린다.
+   */
+  private startRoar(): void {
+    if (this.arc) return;
+    this.enraged = true;
+    this.shove = null;
+    this.enter('roar');
   }
 
   /** 2페이즈로 넘어간다. 하던 공격과 밀려남을 그만두고 서서 대사를 한다. 결투가 대사를 띄우고, 닫히면 climb을 부른다. */

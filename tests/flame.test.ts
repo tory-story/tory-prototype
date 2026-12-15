@@ -89,7 +89,7 @@ const [DUEL] = GI_SECTION.duels;
 const AT_8: RoomData = { ...GI_SECTION, spawn: { x: DUEL.startX + 0.5, y: DUEL.floorY - 0.5 } };
 const ARRIVED: Partial<GameState> = { checkpoints: [2, 7], talkedTo: ['scene-4-boss'], rewinds: 1, lights: DEFAULTS.tail.sections - 1, weapon: 'heavy' };
 /** 상대가 다가오지도 치지도 않게 하는 설정 */
-const STILL = { 'foe1.walkSpeed': 0, 'foe1Dash.minRange': 50, 'foe1Dash.maxRange': 60, 'foe1Shove.minRange': 50, 'foe1Shove.maxRange': 60 };
+const STILL = { 'foe1.walkSpeed': 0, 'foe1Dash.weight': 0, 'foe1Shove.weight': 0, 'foe1Slam.weight': 0, 'foe1Hop.weight': 0 };
 const TORSO_HALF = DEFAULTS.torso.length / 2;
 
 function fighting(run: Duelist): Duelist {

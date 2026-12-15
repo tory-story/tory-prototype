@@ -63,6 +63,11 @@ const CHIP = { piece: 0.42, spread: 0.45, hop: 0.25, dust: 1.6 };
 /** 바위 조각이 떨어질 길에 띄우는 빛기둥의 진하기. 닿을 면의 띠에 대한 비율이다. */
 const DROP_BEAM = 0.28;
 /**
+ * 첫 전투 상대의 내려찍기가 보내는 충격파(2026-12-15). 땅에서 솟은 흙 조각 shards개가 가는 쪽으로 기울어 늘어서고, 윗변에 배경의 빛(INK.rim)이
+ * 돌며, 지나간 자리에 먼지(INK.haze)가 인다. 조각은 앞쪽이 가장 높다(높이는 설정의 충격파 높이). 그림이 올 때까지의 자리표시다.
+ */
+const WAVE = { shards: 3, lean: 0.12, jitter: 0.06, rimWidth: 0.025, dust: 0.16, dustAlpha: 0.35, flicker: 18 };
+/**
  * 보스가 깐 덫의 덤불 그림(2026-12-12, view/weaponArt.ts). 아래 끝을 바닥에서 sink(m)만큼 묻고, 솟는 동안 가로는 from배에서 1배로 는다.
  * 풀린 뒤 늘어지면 키가 sag만큼 낮아지고 fade만큼 흐려진다.
  */
@@ -195,6 +200,19 @@ export class HazardView {
         strokeLine(this.wrap, [px({ x: drop.x, y }), px({ x: drop.x, y: Math.max(top, y - WARN.dash) })]);
       }
     }
+    // 첫 전투 상대가 내려설 자리. 위에서 떨어지는 바위 조각의 표시와 같은 띠와 빛기둥이다(위에서 무엇이 떨어진다는 같은 뜻)
+    const slam = duel.slamWarning;
+    if (slam) {
+      const alpha = (0.35 + 0.55 * Math.min(1, slam.progress)) * (on ? 1 : 0.55);
+      const y = duel.data.floorY;
+      const top = y - this.config.foe1Slam.leapHeight - duel.opponent.height;
+      const left = slam.x - slam.width / 2;
+      this.trap.fillStyle(WARN.color, alpha * DROP_BEAM);
+      this.trap.fillRect(toPx(left), toPx(top), toPx(slam.width), toPx(y - top));
+      this.trap.fillStyle(WARN.color, alpha);
+      this.trap.fillRect(toPx(left), toPx(y - WARN.band), toPx(slam.width), toPx(WARN.band));
+    }
+    for (const wave of duel.waves) this.drawWave(wave.x, wave.direction, duel.data.floorY, wave.travelled);
     const snare = duel.snareWarning;
     if (snare) {
       const alpha = (0.35 + 0.55 * Math.min(1, snare.progress)) * (on ? 1 : 0.55);
@@ -219,6 +237,33 @@ export class HazardView {
         const to = shot.x + shot.direction * Math.min(WARN.reach, d + WARN.dash);
         strokeLine(this.wrap, [px({ x: from, y: shot.y }), px({ x: to, y: shot.y })]);
       }
+    }
+  }
+
+  /** 땅을 타고 가는 충격파 하나. x는 가운데, direction은 가는 쪽, floorY는 바닥 윗면이다. 토리 앞에 그린다. */
+  private drawWave(x: number, direction: 1 | -1, floorY: number, travelled: number): void {
+    const { width, height } = this.config.foe1Wave;
+    const g = this.wrap;
+    const back = x - (direction * width) / 2;
+    // 지나간 자리의 먼지. 뒤로 갈수록 흐리다
+    for (let i = 0; i < 3; i += 1) {
+      const at = back - direction * (i + 0.5) * WAVE.dust;
+      g.fillStyle(INK.haze, WAVE.dustAlpha * (1 - i / 3));
+      g.fillCircle(toPx(at), toPx(floorY - WAVE.dust * 0.6), toPx(WAVE.dust * (1 - i * 0.2)));
+    }
+    for (let i = 0; i < WAVE.shards; i += 1) {
+      const share = (i + 1) / WAVE.shards;
+      // 조각마다 높이가 조금씩 떨린다. 간 거리로 정해 그릴 때마다 같다
+      const wobble = Math.sin(travelled * WAVE.flicker + i * 2.1) * WAVE.jitter;
+      const top = floorY - height * (0.45 + 0.55 * share) - wobble;
+      const left = back + direction * (width * (i / WAVE.shards));
+      const right = left + direction * (width / WAVE.shards) * 1.3;
+      const peak = { x: (left + right) / 2 + direction * WAVE.lean, y: top };
+      const points = [{ x: left, y: floorY }, peak, { x: right, y: floorY }];
+      g.fillStyle(INK.dark, 1);
+      g.fillTriangle(toPx(points[0].x), toPx(points[0].y), toPx(peak.x), toPx(peak.y), toPx(points[2].x), toPx(points[2].y));
+      g.lineStyle(toPx(WAVE.rimWidth), INK.rim, 0.9);
+      strokeLine(g, [px(points[0]), px(peak), px(points[2])]);
     }
   }
 

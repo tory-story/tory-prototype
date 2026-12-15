@@ -223,7 +223,8 @@ describe('쓰러짐, 심판 카운트, 버둥거림', () => {
     run.seconds(COUNT_SECONDS + 0.5, () => {
       const { count } = run.duel;
       if (count !== null && count !== counts.at(-1)) counts.push(count);
-      phases.add(run.foe.phase);
+      // 뛰어 내려찍거나 뒤로 뛰던 중이면 내려설 때까지는 곡선을 따라간다(공중에서 멈추지 않는다). 내려서면 곧바로 물러난다
+      if (run.foe.arcProgress === null) phases.add(run.foe.phase);
     });
     expect(counts).toEqual(Array.from({ length: DEFAULTS.duel.countTo }, (_, i) => i + 1));
     expect(run.duel.phase).toBe('lost');
@@ -277,10 +278,10 @@ describe('결투 1 상대', () => {
       run.seconds(40, (time) => {
         spar(run, scheme, time);
         steps.push({ phase: run.foe.phase, attack: run.foe.attack?.group ?? null, elapsed: run.foe.elapsed, strike: run.foe.strike });
-        // 앞 스텝에서 토리가 맞았으면 그때 상대는 공격 단계였다
+        // 앞 스텝에서 토리가 맞았으면 그때 상대는 공격 단계였거나, 내려찍어 보낸 충격파가 가고 있었다
         if (run.events.includes('tori-hurt')) {
           hurt += 1;
-          expect(run.foe.phase).toBe('attack');
+          expect(run.foe.phase === 'attack' || run.duel.waves.length > 0).toBe(true);
         }
         run.events.length = 0;
       });

@@ -160,7 +160,7 @@ describe('대본 사건', () => {
 
   it('회귀한 뒤에는 벽과 상대 사이에 몰려 있어도, 예고를 보고 상대 쪽으로 비키면 상대가 물러나 피한다', () => {
     // 싸움이 시작되면 왼쪽 벽(x 8)까지 물러난다. 상대는 돌진 없이 베기 거리(foe1Shove.maxRange 안)까지 다가와 선다.
-    const closeIn = { ...PASSIVE, 'foe1Dash.minRange': 50, 'foe1Dash.maxRange': 60 };
+    const closeIn = { ...PASSIVE, 'foe1Dash.weight': 0, 'foe1Slam.weight': 0, 'foe1Hop.weight': 0 };
     const cornered = (initial: Partial<GameState>): { phase: EventPhase; gap: number; wall: number } => {
       const run = fight('B', { initial, config: closeIn });
       const event = run.sim.scripted[0];
