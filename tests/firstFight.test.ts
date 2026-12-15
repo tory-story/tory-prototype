@@ -226,18 +226,18 @@ describe('#8의 첫 전투', () => {
     }
   }
 
-  it('맨꼬리로 싸우면 상대는 네 동작을 모두 쓰고, 같은 공격을 다섯 번 잇지 않는다', () => {
+  it('맨꼬리로 싸우면 상대는 네 동작을 모두 쓰고, 같은 공격을 세 번 잇지 않는다', () => {
     const seen = new Set<string>();
     for (const aggressive of [false, true]) {
       const run = fighting(new Duelist('B', AT_8, {}, ARRIVED));
       const attacks = play(run, skilled(aggressive)).moves.filter((move) => move !== 'roar');
       for (const attack of attacks) seen.add(attack);
-      // 거리에 맞는 공격이 이미 두 번 이은 것뿐이면 그것을 또 고른다(sim/opponent.ts의 choose). 2타를 없앤 뒤(2026-12-15) 붙어서
-      // 1타만 치는 이 입력에 내려찍기를 네 번 이었다. 다섯 번은 잇지 않는다
+      // 거리에 맞는 공격이 이미 두 번 이은 것뿐이면 다른 공격이 닿는 거리로 걷는다(sim/opponent.ts의 shiftFor). 걷기 전에는 2타를 없앤 뒤(2026-12-15)
+      // 붙어서 1타만 치는 이 입력에 내려찍기를 네 번 이었다
       let streak = 1;
       for (let i = 1; i < attacks.length; i += 1) {
         streak = attacks[i] === attacks[i - 1] ? streak + 1 : 1;
-        expect(streak, `${aggressive} ${attacks.join(',')}`).toBeLessThanOrEqual(4);
+        expect(streak, `${aggressive} ${attacks.join(',')}`).toBeLessThanOrEqual(2);
       }
     }
     expect(seen).toEqual(new Set(['foe1Dash', 'foe1Shove', 'foe1Slam', 'foe1Hop']));

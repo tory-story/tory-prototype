@@ -543,10 +543,11 @@ export class Opponent {
           break;
         }
         const choices = attacks.filter((attack) => this.usable(attack, gap, away));
-        // 어느 공격의 거리도 아니면 다가간다
+        // 어느 공격의 거리도 아니면 다가간다. 거리에 맞는 공격이 이미 maxRepeat번 이은 것뿐이면, 다른 공격이 닿는 거리로 걷는다(known-issues 132번)
         const walk = body.walkSpeed * (this.rage?.speedScale ?? 1);
-        this.drive(choices.length === 0 ? toward * walk : 0, body.accel);
-        if (choices.length > 0 && this.elapsed >= this.measureFor) {
+        const shift = choices.length > 0 ? this.shiftFor(choices, gap, away, walk) : toward * walk;
+        this.drive(shift, body.accel);
+        if (choices.length > 0 && shift === 0 && this.elapsed >= this.measureFor) {
           this.attack = this.choose(choices);
           this.strike = 0;
           this.landedAny = false;
@@ -799,6 +800,31 @@ export class Opponent {
     return { x: this.x + toward * Math.min(Math.max(distance, clear), ahead), height: Math.max(attack.leapHeight ?? 1, OVER_HOP_HEIGHT) };
   }
 
+  /** 이미 maxRepeat번 이어서 이번에는 고르지 않을 공격 묶음. 없으면 null이다. */
+  private repeated(): AttackGroup | null {
+    const { maxRepeat } = this.data.body;
+    const recent = this.history.slice(-Math.max(1, maxRepeat));
+    return maxRepeat > 0 && recent.length >= maxRepeat && recent.every((group) => group === recent[0]) ? recent[0] : null;
+  }
+
+  /**
+   * 거리에 맞는 공격(choices)이 모두 이미 maxRepeat번 이은 것이면, 다른 공격이 닿는 거리로 가는 가로 속도를 준다. 아니면 0이다.
+   * 다가가는 쪽과 물러나는 쪽 가운데 덜 걸어도 되는 쪽으로 가고, 등 뒤가 벽이면 다가간다. 걷지 못하면(빠르기 0) 0이라 예전처럼 같은 공격을 고른다.
+   * 2026-12-15 2타를 없앤 뒤 붙어서 1타만 치는 토리가 1.6~3m에 서면 닿는 공격이 내려찍기뿐이라, 내려찍기를 네 번 이었다.
+   */
+  private shiftFor(choices: readonly Attack[], gap: number, away: number, walk: number): number {
+    const repeated = this.repeated();
+    if (repeated === null || choices.some(({ group }) => group !== repeated)) return 0;
+    const others = this.data.attacks.filter(({ group, weight }) => group !== repeated && weight > 0);
+    const closer = others.filter(({ maxRange }) => maxRange < gap).map(({ maxRange }) => gap - maxRange + 0.1);
+    const farther = this.wallAt(away, CORNER_PROBE) ? [] : others.filter(({ minRange }) => minRange > gap).map(({ minRange }) => minRange - gap + 0.1);
+    const near = Math.min(Infinity, ...closer);
+    const far = Math.min(Infinity, ...farther);
+    if (!Number.isFinite(near) && !Number.isFinite(far)) return 0;
+    const back = this.data.body.backSpeed > 0 ? this.data.body.backSpeed : walk;
+    return near <= far ? -away * walk : away * back;
+  }
+
   /**
    * 거리에 맞는 공격 가운데 하나를 무게(weight)로 고른다. 방금 쓴 공격은 무게를 반으로 줄이고, maxRepeat번 이은 공격은 빼다
    * (할로우 나이트의 호넷처럼 섞어 고르되 같은 것을 잇지 않는다, 2026-12-15). 모두 빠지면 거리에 맞는 것 전부에서 고른다. 무게가 0인 공격은 고르지 않는다.
@@ -809,8 +835,7 @@ export class Opponent {
     // 무게가 0인 공격은 고르지 않는다(무게를 0으로 해 끈 공격이 같은 것을 잇지 않으려다 뽑히지 않게)
     const weighted = all.filter(({ weight }) => weight > 0);
     const choices = weighted.length > 0 ? weighted : all;
-    const recent = this.history.slice(-Math.max(1, maxRepeat));
-    const repeated = maxRepeat > 0 && recent.length >= maxRepeat && recent.every((group) => group === recent[0]) ? recent[0] : null;
+    const repeated = this.repeated();
     const allowed = choices.filter(({ group }) => group !== repeated);
     const pool = allowed.length > 0 ? allowed : choices;
     const last = this.history[this.history.length - 1];
