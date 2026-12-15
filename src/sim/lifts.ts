@@ -27,10 +27,11 @@ const EDGE_SLACK = 0.1;
  *
  * 움직임: 멈춘 끝에서 토리가 새로 올라서면 lift.departSeconds 뒤에 반대쪽 끝으로 간다. 리프트가 없는 쪽 끝의 승강장(판과 같은 높이,
  * 판의 양 끝에서 lift.callReach 안)에 토리가 서면 그쪽으로 온다. 끝에 닿은 채 토리가 위에 남아 있으면 다시 떠나지 않고, 내렸다가 다시 올라서야 떠난다.
- * 부른 리프트가 승강장에 선 토리 밑으로 와서 멈추면 그때 올라선 것으로 쳐서 곧 떠난다. 가는 동안 토리가 뛰어내려도 끝까지 간다.
+ * 부른 리프트가 승강장에 선 토리 밑으로 와서 멈추면 그때 올라선 것으로 쳐서 곧 떠난다. 오는 동안 빈 통로로 떨어진 토리를 받아 태운 때도 같다. 가는 동안 토리가 뛰어내려도 끝까지 간다.
  *
  * 결투에 묶인 리프트(LiftData.duel, #8)는 결투가 시작되면 위로(LiftData.heldAt, 없으면 위 끝) 올라가 싸우는 동안 그 자리에 붙들린다. 올라가는 동안은 판이 단단하지 않아
- * 토리가 올라타 싸움을 빠져나가지 못한다. 이기면 아래 끝으로 내려오고, 그 밑에 서 있던 토리는 내렸다가 다시 올라서야 태워 간다.
+ * 토리가 올라타 싸움을 빠져나가지 못한다. 이기면 아래 끝으로 내려오고, 그 밑에 서 있던 토리는 lift.wonDepartSeconds를 기다렸다가 태워 간다.
+ * 2026-12-15까지는 내렸다가 다시 올라서야 태워 가서, 먼저 리프트 자리에 가서 기다린 토리는 리프트가 떠나지 않는 줄 알았다(known-issues 145번).
  */
 export class Lift {
   readonly data: LiftData;
@@ -53,8 +54,10 @@ export class Lift {
   private readonly holder: LiftHolder | null;
   /** 결투가 리프트를 붙들고 있는지 */
   private held = false;
-  /** 이겨서 내려가는 중인지. 닿았을 때 밑에 선 토리를 올라선 것으로 치지 않는다. */
+  /** 이겨서 내려가는 중인지. 닿았을 때 밑에 선 토리는 막 올라선 토리보다 오래 기다렸다가 태운다. */
   private released = false;
+  /** 승강장에 선 토리가 불러서 가는 중인지. 가는 동안 빈 통로로 떨어진 토리를 받아 태웠으면, 닿은 뒤에 올라선 것으로 쳐서 떠난다. */
+  private called = false;
 
   constructor(physics: PhysicsWorld, data: LiftData, holders: readonly LiftHolder[] = []) {
     this.data = data;
@@ -127,6 +130,7 @@ export class Lift {
         }
       } else if (!riding && this.waitingAt(tori, other, lift.callReach)) {
         this.target = other;
+        this.called = true;
       }
     }
     if (this.target === null) return;
@@ -151,7 +155,9 @@ export class Lift {
       if (this.released) {
         this.released = false;
         this.wasRiding = true;
-      }
+        this.wait = lift.wonDepartSeconds;
+      } else if (this.called && riding) this.wait = lift.departSeconds;
+      this.called = false;
     }
     const dy = this.y - before;
     this.body.setTranslation({ x: (this.data.left + this.data.right) / 2, y: this.y + this.data.thickness / 2 }, false);

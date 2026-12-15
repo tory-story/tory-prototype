@@ -526,6 +526,29 @@ describe('기 구간(방 5)', () => {
     expect(liftIn(below, lift.id).top).toBeCloseTo(lift.low, 6);
   });
 
+  // 2026-12-15까지는 토리가 리프트 자리에 먼저 와서 기다리면 닿은 리프트가 떠나지 않아, 내렸다가 다시 올라서야 했다(known-issues 145번)
+  it('리프트 자리 한가운데에 서서 부른 리프트는 닿은 뒤 토리를 태우고 떠난다', () => {
+    const lift = liftOf('scene-8-lift');
+    const run = new Walker({ ...WAY, spawn: { x: (lift.left + lift.right) / 2, y: lift.low - 0.5 } });
+    expect(run.walk(0, 12, () => !liftIn(run, lift.id).moving && run.center.y < lift.high)).toBe(true);
+  });
+
+  it('위에서 부른 세로 통로의 리프트가 빈 통로로 떨어진 토리를 받아 올라오면, 꼭대기에 닿은 뒤 다시 태우고 내려간다', () => {
+    const run = new Walker({ ...WAY, spawn: { x: m(7000), y: m(-1889) - 0.5 } }, DOOR_OPEN);
+    const lift = liftIn(run, LIFT.id);
+    expect(lift.top).toBeCloseTo(LIFT.low, 6);
+    // 리프트가 아직 올라오지 않은 빈 통로로 걸어 떨어진다
+    walkTo(run, (LIFT.left + LIFT.right) / 2);
+    let top = lift.top;
+    expect(
+      run.walk(0, 20, () => {
+        top = Math.min(top, lift.top);
+        return top < LIFT.high + 0.01 && !lift.moving && run.center.y > LIFT.low - 1;
+      }),
+    ).toBe(true);
+    expect(run.center.y).toBeLessThan(LIFT.low);
+  });
+
   it('위층 왼쪽 끝 방의 받침대에서 왼쪽으로 걸으면 바닥에 내려선다', () => {
     const spots = [[2735, -3200], [2000, -3160]];
     for (const [x, top] of spots) {
@@ -762,8 +785,7 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
     // 싸움이 없으면 리프트 밑에 서서 부르면 내려온다
     const calm = new Walker({ ...PATH_ONLY, duels: [], spawn }, AFTER_CUT);
     expect(walkTo(calm, (data.left + data.right) / 2)).toBe(true);
-    calm.walk(0, 4, () => false);
-    expect(liftIn(calm, data.id).top).toBeCloseTo(data.low, 6);
+    expect(calm.walk(0, 4, () => Math.abs(liftIn(calm, data.id).top - data.low) < 1e-6)).toBe(true);
     const run = new Walker({ ...PATH_ONLY, spawn }, AFTER_CUT);
     run.closeIntro();
     run.walk(0, DEFAULTS.duel.startSeconds + 0.2, () => false);
@@ -797,6 +819,21 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
     const viewTop = center - toMeters(VIEW_HEIGHT) / 2;
     // 화면 흔들림에도 걸리지 않게 판의 아랫면이 화면 위 끝보다 0.5m 넘게 위다
     expect(data.heldAt! + data.thickness).toBeLessThan(viewTop - 0.5);
+  });
+
+  it('이긴 뒤 리프트 밑에 먼저 가서 기다리면, 내려온 리프트가 lift.wonDepartSeconds 뒤에 토리를 태우고 올라간다', () => {
+    const run = new Walker({ ...PATH_ONLY, spawn: { x: duel.startX + 0.5, y: duel.floorY - 0.5 } }, AFTER_CUT);
+    run.closeIntro();
+    run.walk(0, DEFAULTS.duel.startSeconds + 0.2, () => false);
+    run.sim.duels[0].opponent.hurt(1000, 0, run.center.x);
+    const lift = liftIn(run, 'scene-8-lift');
+    expect(walkTo(run, (lift.data.left + lift.data.right) / 2)).toBe(true);
+    expect(lift.moving).toBe(true);
+    expect(run.walk(0, 4, () => !lift.moving)).toBe(true);
+    expect(lift.top).toBeCloseTo(lift.data.low, 6);
+    run.walk(0, DEFAULTS.lift.wonDepartSeconds - 0.1, () => false);
+    expect(lift.top).toBeCloseTo(lift.data.low, 6);
+    expect(run.walk(0, 8, () => !lift.moving && run.center.y < lift.data.high)).toBe(true);
   });
 
   it('싸우던 방을 다시 만들면 리프트는 받침대 높이로 돌아오고, 다시 싸우면 또 올라가 붙들린다', () => {

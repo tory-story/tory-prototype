@@ -347,6 +347,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     speed: number;
     easeSeconds: number;
     departSeconds: number;
+    wonDepartSeconds: number;
     callReach: number;
   };
   guard: {
@@ -1033,6 +1034,7 @@ export const DEFAULTS: GameConfig = {
     speed: 3, // m/s. 오르내리는 빠르기(새 계획 7.4의 자리값)
     easeSeconds: 0.35, // 출발할 때 빠르기가 붙고 멈출 때 잦아드는 시간. 0이면 한 스텝에 빠르기가 붙고 선다
     departSeconds: 0.4, // 토리가 올라선 뒤 출발할 때까지. 그 사이에 내리면 출발하지 않는다
+    wonDepartSeconds: 1.2, // 첫 전투를 이겨 내려온 리프트가, 먼저 그 밑에 와서 기다리던 토리를 태우고 떠날 때까지. 이기자마자 얼떨결에 실려 가지 않게 departSeconds보다 길다(자리값)
     callReach: 1, // m. 판의 양 끝에서 이만큼 바깥까지가 승강장이다. 리프트가 없는 쪽 끝의 이 폭 안, 판과 같은 높이에 서면 리프트가 온다
   },
   // 경비 몬스터(PLAN 2.3, 10절 묶음 거). 자리, 몸의 크기, 체력, 막는 높이는 방 데이터(rooms.ts의 guards)에 있다. 모두 자리값이다.
@@ -1616,6 +1618,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'lift.speed': { label: '리프트 빠르기 (m/s)', min: 0.5, max: 10, step: 0.1 },
   'lift.easeSeconds': { label: '리프트 출발과 멈춤의 부드러움 (초)', min: 0, max: 1.5, step: 0.05 },
   'lift.departSeconds': { label: '올라선 뒤 리프트가 떠나는 때 (초)', min: 0, max: 3, step: 0.1 },
+  'lift.wonDepartSeconds': { label: '이긴 뒤 온 리프트가 떠나는 때 (초)', min: 0, max: 5, step: 0.1 },
   'lift.callReach': { label: '리프트를 부르는 승강장 폭 (m)', min: 0, max: 3, step: 0.1 },
   'guard.noticeRange': { label: '밀치기 예고 시작 거리 (m)', min: 0.3, max: 5, step: 0.05 },
   'guard.windupSeconds': { label: '밀치기 예고 시간 (초)', min: 0.1, max: 3, step: 0.05 },
