@@ -10,7 +10,7 @@ const SIZE = { width: 537, height: 461, centerX: DEFAULTS.frames.naruCenterX };
 const PHASES: readonly FoePhase[] = [
   'idle', 'measure', 'windup', 'attack', 'recover', 'stunned', 'stagger', 'retreat', 'crouch', 'leap', 'taunt', 'ride', 'hang', 'plunge', 'grounded', 'roar', 'defeated',
 ];
-const ATTACKS = ['bossShot', 'bossTrap', 'bossVolley'];
+const ATTACKS = ['bossClaw', 'bossSpin', 'bossPounce', 'bossHop', 'bossShot', 'bossTrap', 'bossVolley'];
 
 /**
  * 그림(src/assets/naru/idle.png)이 칠해진 구간(px). 그물의 가로줄마다 왼쪽 끝과 오른쪽 끝이고, 2026-12-15에 그림의 투명도에서 쟀다.
@@ -81,13 +81,18 @@ describe('나루의 몸짓', () => {
     }
   });
 
-  it('세 공격의 예고는 몸의 윤곽이 서로 다르다', () => {
-    const top = (attack: string): { x: number; y: number } => bendPoint(415, 10, poseTarget(state('windup', attack, 0.75)), SIZE);
-    const [shot, trap, volley] = ATTACKS.map(top);
-    const far = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y);
-    // 그림의 px. 50px이 화면의 28px쯤이다
-    expect(far(shot, trap)).toBeGreaterThan(100);
-    expect(far(trap, volley)).toBeGreaterThan(100);
-    expect(far(shot, volley)).toBeGreaterThan(35);
+  it('공격마다 예고하는 몸의 윤곽이 서로 다르다', () => {
+    // 머리 꼭대기와 꼬리 끝과 앞발 끝. 셋 가운데 가장 크게 벌어진 거리를 본다
+    const marks = [[415, 10], [20, 372], [470, 250]] as const;
+    const shape = (attack: string): { x: number; y: number }[] => marks.map(([x, y]) => bendPoint(x, y, poseTarget(state('windup', attack, 0.75)), SIZE));
+    const far = (a: string, b: string): number => {
+      const [one, other] = [shape(a), shape(b)];
+      return Math.max(...one.map((at, i) => Math.hypot(at.x - other[i].x, at.y - other[i].y)));
+    };
+    // 그림의 px. 50px이 화면의 28px쯤이다. 뒤로 뛰기는 치지 않는 동작이라 견주지 않는다
+    const shown = ATTACKS.filter((attack) => attack !== 'bossHop');
+    for (const a of shown) for (const b of shown) if (a < b) expect(far(a, b), `${a} ${b}`).toBeGreaterThan(35);
+    expect(far('bossShot', 'bossTrap')).toBeGreaterThan(100);
+    expect(far('bossTrap', 'bossVolley')).toBeGreaterThan(100);
   });
 });

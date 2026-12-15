@@ -71,6 +71,8 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'foe-stunned': 'thud',
   // 보스의 패턴이 맞는 무기에 무너졌다(무기 상성). 가시덤불이 타 무너지거나 꽃망울이 시들어 주저앉는다
   'foe-break': ['crumble', 'thud'],
+  // 맞는 무기로 쳐 무너뜨리는 칸이 하나 찼다
+  'foe-crack': 'chop',
   // 첫 전투 상대가 뛰어 내려찍으면 땅이 울리며 충격파가 간다(2026-12-15)
   'foe-slam': ['thud', 'tremor'],
   'vine-shot': 'shot',

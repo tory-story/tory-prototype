@@ -10,7 +10,7 @@ import type { Star } from '../src/sim/shuriken';
 import { Simulation } from '../src/sim/simulation';
 import type { SimEvent } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
-import { ARRIVED, AT_10, fighting, hanging, mount, NO_ROCKS, QUIET } from './bossRun';
+import { ARRIVED, AT_10, FAR_ONLY, fighting, hanging, mount, NO_ROCKS, QUIET } from './bossRun';
 import { Duelist, duelRoom, faceToFace, PASSIVE } from './duelist';
 import { ground, room } from './testRooms';
 
@@ -159,7 +159,7 @@ describe('표창이 맞히는 것', () => {
   });
 
   it('보스가 쏜 덩굴을 꼬리가 닿기 전 먼 자리에서 끊는다', () => {
-    const run = fighting(new Duelist('B', AT_10, { 'bossTrap.minRange': 50, 'bossTrap.maxRange': 60 }, withWeapon('cutter')));
+    const run = fighting(new Duelist('B', AT_10, { ...FAR_ONLY, 'bossTrap.weight': 0 }, withWeapon('cutter')));
     run.until(() => run.duel.vines.length > 0, 10);
     const nearest = (): number => Math.min(Infinity, ...run.duel.vines.map((vine) => Math.abs(vine.tipX - run.center.x)));
     run.until(() => nearest() < 5, 4);

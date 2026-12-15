@@ -34,6 +34,8 @@ const FLAMES = { at: [[340, 240, 1], [252, 330, 0.85], [140, 350, 0.7], [395, 30
 const GLOW = { on: 0.1, off: 0.22, hz: 1.6, swell: 0.07, swellSeconds: 0.22 };
 /** 몸을 뒤집는 빠르기(1초에 몇 배로 다가가는지). 종이를 넘기듯 0.1초 안에 돌아선다 */
 const FLIP_RATE = 24;
+/** 꼬리 휩쓸기 동안 몸이 도는 바퀴 수. 그림 한 장이라 좌우로 얇아졌다 뒤집히며 도는 것으로 보인다 */
+const SPIN_TURNS = 1;
 
 /** 색을 덮는 그물. Phaser 4.2.1의 타입 파일에는 Mesh2D의 색 함수가 빠져 있다(src/gameobjects/mesh2d/Mesh2D.js에는 있다) */
 type TintedMesh = Phaser.GameObjects.Mesh2D & { setTint(color: number): TintedMesh; setTintMode(mode: number): TintedMesh };
@@ -76,7 +78,7 @@ export class NaruPuppet {
   private last: Point | null = null;
   private speed = { x: 0, y: 0 };
   /** 이번 프레임의 몸의 자리. place가 그림의 점을 화면 자리로 옮길 때 쓴다 */
-  private frame = { feet: { x: 0, y: 0 }, scale: 1, centerX: 0, handUp: 0 };
+  private frame = { feet: { x: 0, y: 0 }, scale: 1, centerX: 0, handUp: 0, spin: 1 };
 
   constructor(scene: Phaser.Scene, depth: number) {
     const { vertices, indices } = this.mesh;
@@ -153,6 +155,7 @@ export class NaruPuppet {
       scale: foe.height / NARU_IDLE_SIZE.height,
       centerX,
       handUp: foe.roped ? foe.height + handUp : 0,
+      spin: foe.phase === 'attack' && foe.attack?.kind === 'spin' ? spinScale(foe.elapsed / Math.max(foe.attack.activeSeconds, 1e-3)) : 1,
     };
     const { vertices, rest } = this.mesh;
     rest.forEach(({ x, y }, i) => {
@@ -170,8 +173,8 @@ export class NaruPuppet {
 
   /** 그림의 점(px)이 화면에서 놓이는 자리(m). 매달렸으면 줄을 잡은 손을, 아니면 발을 가운데로 돈다 */
   private place(x: number, y: number, pose: NaruPose): Point {
-    const { feet, scale, centerX, handUp } = this.frame;
-    const flip = this.flip ?? 1;
+    const { feet, scale, centerX, handUp, spin } = this.frame;
+    const flip = (this.flip ?? 1) * spin;
     const bent = bendPoint(x, y, pose, { ...NARU_IDLE_SIZE, centerX });
     const dx = bent.x * scale * flip;
     const dy = bent.y * scale + handUp;
@@ -282,6 +285,12 @@ export class NaruPuppet {
       star(g, at, size, STARS.color);
     }
   }
+}
+
+/** 도는 몸의 가로 폭(1에서 -1까지). 옆으로 완전히 얇아져 사라지지 않게 가장 얇은 때를 건너뛴다 */
+function spinScale(progress: number): number {
+  const wide = Math.cos(Math.min(1, progress) * SPIN_TURNS * Math.PI * 2);
+  return Math.sign(wide || 1) * Math.max(0.16, Math.abs(wide));
 }
 
 /** 다섯 모 별 */

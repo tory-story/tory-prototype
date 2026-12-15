@@ -9,6 +9,7 @@ import type { Box, Opponent, Weakness } from '../sim/opponent';
 import type { Simulation } from '../sim/simulation';
 import { SILHOUETTE } from './backdrops';
 import { drawBurst, drawKnotRope } from './bossMatchView';
+import { drawClaw, drawPips, drawSpin, PIP_SECONDS } from './bossStrikeView';
 import { HealthBars } from './healthBar';
 import { mix, px, strokeLine, VINE, vine } from './hazardView';
 import { drawMashMark, PULSE_SECONDS } from './mashMark';
@@ -167,6 +168,10 @@ export class DuelView {
   private readonly breaks = new Map<Duel, { broke: Weakness | null; weak: Weakness | null; color: number; since: number }>();
   private pulse = 0;
   private pulses = 0;
+  /** 보스가 마지막으로 몸으로 친 타. 친 뒤에도 자국이 잠깐 남는다 */
+  private readonly blows = new Map<Duel, { group: string; strike: number; heavy: boolean; since: number; active: number; reach: number; facing: number; at: Point }>();
+  /** 무너뜨리는 칸의 모습. 지난 프레임의 횟수와, 방금 채운 뒤와 비워진 뒤 지난 시간(초) */
+  private readonly pips = new Map<Duel, { cracked: number; mended: number; filled: number; pop: number; lost: number; lostCount: number }>();
 
   private readonly wallColors: { panel: number; frame: number };
 
@@ -207,6 +212,7 @@ export class DuelView {
       if (!foe.defeated) {
         const at = this.sim.poseOf(foe.body);
         this.bars.draw(duel.data.id, at.x, at.y - foe.height / 2, foe.health / foe.maxHealth, dt);
+        this.drawCracks(duel, at, realDt);
       }
     }
     this.bars.end();
@@ -404,10 +410,48 @@ export class DuelView {
     const grown = foe.phase === 'windup' && foe.strike === 0 ? smooth(foe.elapsed / Math.max(foe.windupSeconds, 1e-3)) : 1;
     const match = theme === null ? null : { color: theme, spikes: weakness === 'fire' ? grown : 0 };
     naru.update(foe, pose, dt, tint, frames.naruCenterX, ROPE.hand, this.foes, match);
+    this.drawBlows(duel, pose, dt);
     const broken = this.breaks.get(duel);
     if (broken) drawBurst(this.foes, pose, broken.since, BREAK, broken.color);
     if (flash.at && flash.since < BLOCK_SPARK.seconds) this.drawBlockSpark(flash.at, flash.since / BLOCK_SPARK.seconds, flash.color);
     return true;
+  }
+
+  /** 짝이 있는 패턴 동안 체력바 위에 무너뜨리는 칸을 띄운다. 맞는 무기로 치면 차고, 토리가 맞으면 하얗게 깜빡이며 빈다 */
+  private drawCracks(duel: Duel, at: Point, dt: number): void {
+    const foe = duel.opponent;
+    const meter = foe.crackMeter;
+    const last = this.pips.get(duel) ?? { cracked: foe.cracked, mended: foe.mended, filled: 0, pop: 0, lost: 0, lostCount: 0 };
+    last.pop = foe.cracked !== last.cracked ? 1 : Math.max(0, last.pop - dt / PIP_SECONDS);
+    if (foe.mended !== last.mended) Object.assign(last, { lost: 1, lostCount: last.filled });
+    else last.lost = Math.max(0, last.lost - dt / (PIP_SECONDS * 2));
+    Object.assign(last, { cracked: foe.cracked, mended: foe.mended, filled: meter?.filled ?? last.filled });
+    this.pips.set(duel, last);
+    if (!meter || duel.phase !== 'fighting') return;
+    drawPips(this.gauge, at.x, at.y - foe.height / 2, meter, matchColor(this.config, meter.weakness), last.pop, { count: last.lostCount, left: last.lost });
+  }
+
+  /** 보스가 몸으로 친 자국. 할퀴기는 앞에 세 줄, 꼬리 휩쓸기는 발밑의 낮은 고리다. 자국은 친 자리에 남는다 */
+  private drawBlows(duel: Duel, pose: Point, dt: number): void {
+    const foe = duel.opponent;
+    const { attack } = foe;
+    if (foe.phase === 'attack' && attack && (attack.kind === 'spin' || attack.group === 'bossClaw')) {
+      this.blows.set(duel, {
+        group: attack.group,
+        strike: foe.strike,
+        heavy: foe.strike === attack.strikes - 1,
+        since: foe.elapsed,
+        active: attack.activeSeconds,
+        reach: foe.width / 2 + attack.reach,
+        facing: foe.facing,
+        at: { x: pose.x, y: pose.y },
+      });
+    }
+    const blow = this.blows.get(duel);
+    if (!blow) return;
+    if (foe.phase !== 'attack' || foe.strike !== blow.strike) blow.since += dt;
+    if (blow.group === 'bossClaw') drawClaw(this.foes, blow.at, blow.facing, blow.reach, blow.since, blow.strike, blow.heavy);
+    else drawSpin(this.foes, { x: blow.at.x, y: blow.at.y + foe.height / 2 }, blow.facing, blow.reach, blow.since, blow.active);
   }
 
   /**

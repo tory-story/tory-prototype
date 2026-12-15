@@ -5,7 +5,7 @@ import { weaponStats } from '../src/config/weapons';
 import { initPhysics } from '../src/physics/world';
 import { LEARNED } from '../src/state/memory';
 import type { FoeHitRules } from '../src/sim/opponent';
-import { ARRIVED, AT_10, collect, fighting, hanging, NO_ROCKS, QUIET } from './bossRun';
+import { ARRIVED, AT_10, collect, FAR_ONLY, fighting, hanging, NO_ROCKS, QUIET } from './bossRun';
 import { Duelist } from './duelist';
 
 beforeAll(() => initPhysics());
@@ -23,7 +23,7 @@ const bare = weaponStats(DEFAULTS, null);
 
 /** 한 패턴만 쓰게 하고 싸움을 시작해 그 패턴의 예고가 시작될 때까지 돌린다 */
 function only(group: 'bossTrap' | 'bossVolley', extra: Record<string, ParamValue> = {}): Duelist {
-  const weights = { 'bossShot.weight': 0, 'bossTrap.weight': 0, 'bossVolley.weight': 0, [`${group}.weight`]: 1 };
+  const weights = { ...FAR_ONLY, 'bossShot.weight': 0, 'bossTrap.weight': 0, 'bossVolley.weight': 0, [`${group}.weight`]: 1 };
   const run = fighting(new Duelist('B', AT_10, { ...weights, ...extra }, ARRIVED));
   run.until(() => run.foe.phase === 'windup', 5);
   expect(run.foe.attack?.group).toBe(group);
@@ -156,7 +156,7 @@ describe('보스전의 무기 상성', () => {
   it('맞지 않는 무기가 막히면 맞는 무기를 지녔을 때만 바꾸기 키가 hint.swapSeconds 동안 다시 뜬다', () => {
     const shown = (run: Duelist): boolean => run.sim.hintMarks.some(({ keys }) => keys.includes('swap'));
     const trial = (picks: string[]): Duelist => {
-      const weights = { 'bossShot.weight': 0, 'bossVolley.weight': 0 };
+      const weights = { ...FAR_ONLY, 'bossShot.weight': 0, 'bossVolley.weight': 0 };
       const state = { ...ARRIVED, weaponsHeld: ['hidden', 'heavy', 'cutter'], weapon: null, bossPicks: picks, memory: { [LEARNED.swap]: true } };
       const run = collect(fighting(new Duelist('B', AT_10, weights, state)));
       // 예고 동안에 친다. 덫이 솟으면 서 있던 토리가 묶여 키 그림이 뜨지 않는다

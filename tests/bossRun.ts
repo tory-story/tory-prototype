@@ -52,6 +52,9 @@ export function fighting(run: Duelist): Duelist {
   return run;
 }
 
+/** 가까이에서 쓰는 공격과 뛰는 공격을 끈다. 멀리서 쓰는 공격 하나만 볼 때 쓴다 */
+export const FAR_ONLY = { 'bossClaw.weight': 0, 'bossSpin.weight': 0, 'bossHop.weight': 0, 'bossPounce.weight': 0 };
+
 /** 결투장 바닥에서 잰 높이(m). 위가 양수다. */
 export const above = (y: number): number => BOSS.floorY - y;
 

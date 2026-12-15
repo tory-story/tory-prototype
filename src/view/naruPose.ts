@@ -68,6 +68,17 @@ export function poseTarget(state: NaruState): NaruPose {
       // 예고는 공격마다 몸의 윤곽이 다르게 보여야 무엇이 오는지 읽힌다. 끝으로 갈수록 더 간다
       const deep = 0.55 + 0.45 * ready;
       const quiver = 0.018 * wave(time, 13) * ready;
+      // 할퀴기는 몸을 낮춰 턱을 당기고 앞발만 높이 치켜든다. 둘째는 아래로 당겼다가 올려 긋고, 셋째는 다시 크게 치켜든다
+      if (attack === 'bossClaw') {
+        return state.strike % 2 === 1
+          ? { bend: 0.16 * deep, head: 0.06, squash: 0.12 * deep + quiver, tail: 16, arm: -0.5 * deep, turn: 0 }
+          : { bend: -0.1 * deep, head: 0.2 * deep, squash: 0.14 * deep + quiver, tail: 56 * deep, arm: 1.5 * deep, turn: 0 };
+      }
+      // 꼬리 휩쓸기는 몸을 낮추고 꼬리를 높이 든다
+      if (attack === 'bossSpin') return { bend: 0.18 * deep, head: -0.14 * deep, squash: 0.26 * deep + quiver, tail: 92 * deep, arm: 0.1, turn: 0 };
+      // 덮치기는 뛰기 전에 깊이 웅크린다
+      if (attack === 'bossPounce') return { bend: 0.26 * deep, head: -0.24 * deep, squash: 0.36 * deep + quiver, tail: 34 * deep, arm: -0.1, turn: 0 };
+      if (attack === 'bossHop') return { bend: 0.1 * ready, head: 0, squash: 0.24 * ready, tail: 20, arm: 0, turn: 0 };
       // 덫 깔기는 땅을 짚으려고 낮게 엎드린다
       if (attack === 'bossTrap') return { bend: 0.2 * deep, head: 0.3 * deep, squash: 0.24 * deep + quiver, tail: 46 * deep, arm: 0, turn: 0 };
       // 연사는 몸을 높이 펴고 고개를 든다. 둘째 발부터는 짧게 움츠렸다 편다
@@ -79,10 +90,26 @@ export function poseTarget(state: NaruState): NaruPose {
       return { bend: -0.34 * deep, head: -0.2 * deep, squash: 0.07 * deep + quiver, tail: 18, arm: -0.26 * deep, turn: 0 };
     }
     case 'attack':
+      if (attack === 'bossClaw') {
+        return state.strike % 2 === 1
+          ? { bend: -0.12, head: -0.2, squash: -0.07, tail: -6, arm: 1.35, turn: 0 }
+          : { bend: 0.42, head: 0.1, squash: 0.06, tail: -8, arm: -0.1, turn: 0 };
+      }
+      // 도는 동안에는 몸을 낮게 편다. 도는 것은 그림을 좌우로 뒤집어 보인다(view/naruView.ts)
+      if (attack === 'bossSpin') return { bend: 0.1, head: -0.1, squash: 0.2, tail: -2, arm: 0.35, turn: 0 };
+      // 뛰어오를 때는 몸을 길게 펴고, 내리꽂을 때는 앞발을 내민다
+      if (attack === 'bossPounce') {
+        return state.rise > 0
+          ? { bend: -0.16, head: -0.28, squash: -0.12, tail: -30, arm: 0.9, turn: 0 }
+          : { bend: 0.3, head: 0.2, squash: -0.04, tail: 72, arm: 0.35, turn: 0 };
+      }
+      if (attack === 'bossHop') return { bend: -0.2, head: -0.1, squash: -0.04, tail: 40, arm: 0.5, turn: 0 };
       if (attack === 'bossTrap') return { bend: 0.24, head: 0.34, squash: 0.27 + 0.01 * wave(time, 7), tail: 40 + tailSway, arm: 0, turn: 0 };
       return { bend: 0.36, head: 0.16, squash: 0.05, tail: -4, arm: 0.75, turn: 0 };
     // 공격 뒤의 빈틈. 고개를 떨구고 숨을 몰아쉰다
     case 'recover':
+      // 내리꽂은 뒤에는 깊이 주저앉아 앞발로 땅을 짚는다
+      if (attack === 'bossPounce') return { bend: 0.3, head: 0.34, squash: 0.3 * (1 - smooth(0.5, 1.1, elapsed)) + 0.06, tail: 10, arm: -0.1, turn: 0 };
       return { bend: 0.14, head: 0.3, squash: 0.08 + 0.025 * wave(time, 1.5), tail: 0, arm: 0.1, turn: 0 };
     case 'stagger':
       return { bend: -0.26, head: -0.32, squash: 0.04, tail: 22, arm: 0.5, turn: 0 };

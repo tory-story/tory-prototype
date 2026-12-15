@@ -225,14 +225,14 @@ export class HazardView {
     if (slam) {
       const alpha = (0.35 + 0.55 * Math.min(1, slam.progress)) * (on ? 1 : 0.55);
       const y = duel.data.floorY;
-      const top = y - this.config.foe1Slam.leapHeight - duel.opponent.height;
+      const top = y - (duel.opponent.attack?.leapHeight ?? 0) - duel.opponent.height;
       const left = slam.x - slam.width / 2;
       this.trap.fillStyle(WARN.color, alpha * DROP_BEAM);
       this.trap.fillRect(toPx(left), toPx(top), toPx(slam.width), toPx(y - top));
       this.trap.fillStyle(WARN.color, alpha);
       this.trap.fillRect(toPx(left), toPx(y - WARN.band), toPx(slam.width), toPx(WARN.band));
     }
-    for (const wave of duel.waves) this.drawWave(wave.x, wave.direction, duel.data.floorY, wave.travelled);
+    for (const wave of duel.waves) this.drawWave(wave.x, wave.direction, duel.data.floorY, wave.travelled, duel.opponent.data.wave);
     // 보스의 예고는 그 패턴의 색으로 띄운다. 짝이 없는 패턴이면 길의 장치와 같은 주황이다
     const { weakness } = duel.opponent;
     const theme = weakness ? matchColor(this.config, weakness) : WARN.color;
@@ -288,8 +288,7 @@ export class HazardView {
   }
 
   /** 땅을 타고 가는 충격파 하나. x는 가운데, direction은 가는 쪽, floorY는 바닥 윗면이다. 토리 앞에 그린다. */
-  private drawWave(x: number, direction: 1 | -1, floorY: number, travelled: number): void {
-    const { width, height } = this.config.foe1Wave;
+  private drawWave(x: number, direction: 1 | -1, floorY: number, travelled: number, { width, height }: { width: number; height: number }): void {
     const g = this.wrap;
     const back = x - (direction * width) / 2;
     // 지나간 자리의 먼지. 뒤로 갈수록 흐리다
