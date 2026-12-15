@@ -340,6 +340,19 @@ describe('#8의 첫 전투', () => {
     expect(run.events).not.toContain('tori-hurt');
   });
 
+  it('포효한 뒤의 공격은 damageScale배로 아프다', () => {
+    /** 가만히 서서 처음 맞은 돌진이 깎은 체력 */
+    const hit = (raged: boolean): number => {
+      const run = fighting(new Duelist('B', AT_8, DASH_ONLY, ARRIVED));
+      if (raged) run.foe.hurt(DEFAULTS.foe1.maxHealth * (1 - DEFAULTS.foe1Rage.atHealth) / DEFAULTS.foe1.guardDamage + 1, 0, run.center.x);
+      const before = run.duel.toriHealth;
+      run.until(() => run.duel.toriHealth < before, 10);
+      return before - run.duel.toriHealth;
+    };
+    expect(hit(false)).toBeCloseTo(DEFAULTS.foe1Dash.damage, 6);
+    expect(hit(true)).toBeCloseTo(DEFAULTS.foe1Dash.damage * DEFAULTS.foe1Rage.damageScale, 6);
+  });
+
   it('뒤로 뛰기는 붙은 토리에게서 물러나며 치지 않고, 등 뒤가 벽이면 토리를 뛰어넘는다', () => {
     const HOP_ONLY = { 'foe1Shove.weight': 0, 'foe1Dash.weight': 0, 'foe1Slam.weight': 0, 'duel.toriHealth': 10000 };
     const run = fighting(new Duelist('B', AT_8, HOP_ONLY, ARRIVED));
