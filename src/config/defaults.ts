@@ -523,6 +523,26 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     swayDegrees: number;
     swayHz: number;
   };
+  /** 덩굴에서 나오는 애벌레(sim/caterpillars.ts, 2026-12-16 연출 담당) */
+  caterpillar: {
+    enabled: boolean;
+    every: number;
+    countMin: number;
+    countMax: number;
+    maxAlive: number;
+    speedShare: number;
+    length: number;
+    height: number;
+    gravity: number;
+    hangSeconds: number;
+    landSeconds: number;
+    lifeSeconds: number;
+    nearDistance: number;
+    guardSeconds: number;
+    legSlow: number;
+    sightRadius: number;
+    hintSeconds: number;
+  };
   /** 쓰러져 꼬리를 자른 뒤의 회귀 연출(ui/rewindScene.ts, 2026-12-16 연출 담당) */
   rewindScene: {
     enabled: boolean;
@@ -1374,6 +1394,27 @@ export const DEFAULTS: GameConfig = {
     swayDegrees: 0.8,
     swayHz: 0.45,
   },
+  // #8 중간보스 방의 덩굴에서 나오는 애벌레(2026-12-16 연출 담당). 붙으면 눈은 시야를 좁히고, 다리는 느리게 하고, 꼬리는 공격을 막는다.
+  // 대시하면 떨어지고 잠깐 다시 붙지 않는다. 체력은 깎지 않는다. 모두 자리값이다
+  caterpillar: {
+    enabled: true,
+    every: 10, // 이만큼(초)마다 나온다
+    countMin: 2, // 한 번에 나오는 수
+    countMax: 3,
+    maxAlive: 8, // 한꺼번에 있을 수 있는 수
+    speedShare: 1 / 3, // 토리가 걷는 빠르기(move.maxSpeed)에 곱하는 몫
+    length: 0.5, // 몸 길이(m). 토리 몸의 3분의 1쯤이다(연출 담당의 참고 그림)
+    height: 0.2, // 몸 높이(m)
+    gravity: 9.8, // 떨어질 때(m/s²)
+    hangSeconds: 0.5, // 늘어진 덩굴 끝에 매달려 고개를 내미는 시간
+    landSeconds: 0.5, // 바닥에 부딪혀 일어나는 시간
+    lifeSeconds: 16, // 나온 뒤 사라질 때까지
+    nearDistance: 20, // 토리가 이 거리(m) 안에 있는 덩굴에서만 나온다
+    guardSeconds: 3, // 대시로 떨친 뒤 다시 붙지 않는 시간
+    legSlow: 1 / 3, // 다리에 붙었을 때 걷는 빠르기에 곱하는 몫
+    sightRadius: 1.6, // 눈에 붙었을 때 보이는 둥근 자리의 반지름(m)
+    hintSeconds: 4, // 처음 붙었을 때 SHIFT 그림과 속말이 떠 있는 시간
+  },
   // 쓰러져 E를 꾹 눌러 꼬리를 자른 뒤의 회귀 연출(2026-12-16 연출 담당). 오프닝의 전화선을 자르는 영상을 자르는 순간까지 틀고, 하얀 섬광이
   // 화면을 가득 채웠다가 걷히며 흐릿하게 흔들리는 화면에서 바닥에 남은 꼬리 끝을 당겨 비춘다. 그동안 게임은 멈춘다. 모두 자리값이다
   rewindScene: {
@@ -1990,6 +2031,23 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'intro.swayPx': { label: '눈 뜰 때 흔들리는 폭 (px)', min: 0, max: 40, step: 1 },
   'intro.swayDegrees': { label: '눈 뜰 때 기우는 각 (도)', min: 0, max: 5, step: 0.1 },
   'intro.swayHz': { label: '눈 뜰 때 1초에 흔들리는 횟수', min: 0.1, max: 3, step: 0.05 },
+  'caterpillar.enabled': { label: '애벌레 나오기' },
+  'caterpillar.every': { label: '애벌레가 나오는 간격 (초)', min: 1, max: 60, step: 1 },
+  'caterpillar.countMin': { label: '한 번에 나오는 수 (최소)', min: 1, max: 6, step: 1 },
+  'caterpillar.countMax': { label: '한 번에 나오는 수 (최대)', min: 1, max: 6, step: 1 },
+  'caterpillar.maxAlive': { label: '한꺼번에 있는 수 (최대)', min: 1, max: 20, step: 1 },
+  'caterpillar.speedShare': { label: '애벌레 빠르기 (토리 대비)', min: 0.05, max: 1, step: 0.05 },
+  'caterpillar.length': { label: '애벌레 몸 길이 (m)', min: 0.1, max: 1.5, step: 0.02 },
+  'caterpillar.height': { label: '애벌레 몸 높이 (m)', min: 0.05, max: 0.8, step: 0.02 },
+  'caterpillar.gravity': { label: '애벌레 떨어지는 가속 (m/s²)', min: 1, max: 30, step: 0.5 },
+  'caterpillar.hangSeconds': { label: '덩굴 끝에 매달린 시간 (초)', min: 0, max: 3, step: 0.1 },
+  'caterpillar.landSeconds': { label: '떨어져 일어나는 시간 (초)', min: 0, max: 3, step: 0.1 },
+  'caterpillar.lifeSeconds': { label: '애벌레가 사라지기까지 (초)', min: 2, max: 60, step: 1 },
+  'caterpillar.nearDistance': { label: '애벌레가 나오는 거리 (m)', min: 2, max: 60, step: 1 },
+  'caterpillar.guardSeconds': { label: '떨친 뒤 무적 시간 (초)', min: 0, max: 10, step: 0.5 },
+  'caterpillar.legSlow': { label: '다리에 붙으면 걷는 빠르기 (배)', min: 0.05, max: 1, step: 0.05 },
+  'caterpillar.sightRadius': { label: '눈에 붙으면 보이는 반지름 (m)', min: 0.3, max: 5, step: 0.1 },
+  'caterpillar.hintSeconds': { label: '첫 안내가 떠 있는 시간 (초)', min: 0.5, max: 10, step: 0.5 },
   'rewindScene.enabled': { label: '꼬리 자른 뒤 회귀 연출' },
   'rewindScene.videoRate': { label: '가위 영상 빠르기 (배)', min: 0.5, max: 4, step: 0.1 },
   'rewindScene.cutAt': { label: '섬광이 터지는 영상 시점 (초)', min: 0, max: 5, step: 0.1 },
@@ -2156,6 +2214,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   physics: '물리',
   view: '화면',
   intro: '오프닝 뒤 첫 화면',
+  caterpillar: '애벌레',
   rewindScene: '꼬리 자른 뒤 회귀 연출',
   parallax: '패럴랙스 배경',
   sound: '소리',

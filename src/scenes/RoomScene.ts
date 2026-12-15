@@ -50,6 +50,7 @@ import { onSettingsChange, withUserVolume } from '../config/userSettings';
 import { SoundPlayer } from '../view/soundPlayer';
 import { TailOverlay } from '../view/tailOverlay';
 import { ToriView } from '../view/toriView';
+import { CaterpillarView } from '../view/caterpillarView';
 import { WakeView } from '../view/wakeView';
 import { IntroWake, IntroZoom, introBounds } from '../view/introView';
 import { resetNaruActs } from '../view/naruTalk';
@@ -125,6 +126,7 @@ export class RoomScene extends Phaser.Scene {
   private revealView!: ArenaRevealView;
   private roomView?: RoomView;
   private toriView?: ToriView;
+  private caterpillarView?: CaterpillarView;
   private duelView?: DuelView;
   /** 보스전 결투장의 장치와 분위기(2026-12-16) */
   private arenaView?: ArenaView;
@@ -324,6 +326,7 @@ export class RoomScene extends Phaser.Scene {
     const { tori } = this.sim;
     this.roomView?.update(view.backdropShade, this.paused ? 0 : dt, this.session.config);
     this.duelView?.update(this.paused ? 0 : dt);
+    this.caterpillarView?.update(this.paused ? 0 : dt, this.session.config);
     this.arenaView?.update(this.paused ? 0 : dt);
     this.eventView?.update(this.paused ? 0 : dt);
     this.hazardView?.update(this.paused ? 0 : dt);
@@ -777,6 +780,7 @@ export class RoomScene extends Phaser.Scene {
     this.fallView = null;
     this.toriView?.destroy();
     this.overlay?.destroy();
+    this.caterpillarView?.destroy();
     const { backdrop } = this.session.config.view;
     this.loadBackdrops(backdrop);
     this.roomView = new RoomView(this, this.sim, backdrop, this.session.config.look.detail, this.session.config);
@@ -795,6 +799,7 @@ export class RoomScene extends Phaser.Scene {
     this.soulView = new SoulView(this, this.sim, this.session.config);
     this.bridgeView = backdrop ? new BridgeView(this, this.sim, this.session.config) : undefined;
     this.overlay = new TailOverlay(this, this.sim);
+    this.caterpillarView = new CaterpillarView(this, this.sim);
     this.follow.enterRoom(this.sim.roomData);
     this.viewAreas = viewAreas(this.sim.roomData);
     this.standY = this.sim.toriLook().torso.y;
@@ -861,6 +866,8 @@ export class RoomScene extends Phaser.Scene {
     this.breakableView = undefined;
     this.toriView = undefined;
     this.overlay = undefined;
+    this.caterpillarView?.destroy();
+    this.caterpillarView = undefined;
   }
 }
 

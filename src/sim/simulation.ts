@@ -1,4 +1,5 @@
 import RAPIER from '@dimforge/rapier2d-compat';
+import type { Caterpillars } from './caterpillars';
 import { abilitiesFor } from '../config/abilities';
 import type { Abilities } from '../config/abilities';
 import { FIXED_DT } from '../config/defaults';
@@ -45,7 +46,7 @@ import { MoveCues } from './moveCues';
 import type { MoveEvent } from './moveCues';
 import { cycleWeapon, handOver, hostOf, picksDone, reachableWeapon, received, STORE, storedWeapons, storeSlots, swappable, takeWeapon } from './weapons';
 import { ArenaEntrance } from './arenaEntrance';
-import { HEARD, LEARNED, SEEN_ENTRANCE, SEEN_MACHINE } from '../state/memory';
+import { HEARD, LEARNED, SEEN_CATERPILLAR, SEEN_ENTRANCE, SEEN_MACHINE } from '../state/memory';
 import type { GroundWeapon } from './weapons';
 import { weaponStats } from '../config/weapons';
 import type { WeaponStats } from '../config/weapons';
@@ -521,6 +522,52 @@ export class Simulation {
     return true;
   }
 
+  /** 덩굴에서 나오는 애벌레(sim/caterpillars.ts) */
+  get caterpillars(): Caterpillars {
+    return this.room.caterpillars;
+  }
+
+  /** 애벌레를 처음 떨치라는 안내(SHIFT 그림과 속말)가 남은 시간(초). 그리기 쪽이 띄운다 */
+  caterpillarHint = 0;
+
+  /**
+   * 덩굴에서 나오는 애벌레를 진행한다(sim/caterpillars.ts, 2026-12-16 연출 담당). 회귀 연출 중에는 멈춘다.
+   * 처음 붙으면 대시로 떨치라는 안내를 한 번 띄운다(state.memory의 SEEN_CATERPILLAR).
+   */
+  private stepCaterpillars(): void {
+    const { caterpillars, hazards } = this.room;
+    this.caterpillarHint = Math.max(0, this.caterpillarHint - FIXED_DT);
+    if (this.sequence.active || this.waking) return;
+    const { x, y } = this.tori.position;
+    const foot = y + this.tori.standDistance;
+    const duel = this.room.duels.find((one) => one.active);
+    caterpillars.step(
+      FIXED_DT,
+      { box: { left: x - 0.45, right: x + 0.45, top: y - 0.35, bottom: foot }, dashing: this.tori.dashing, x, y },
+      this.config,
+      (trap) => trap.data.duel === undefined || hazards.activeDuels.has(trap.data.duel),
+      (gx, gy) => this.groundBelow(gx, gy, 4),
+      duel ? { left: duel.data.left, right: duel.data.right } : null,
+    );
+    if (caterpillars.justAttached && !this.state.memory[SEEN_CATERPILLAR]) {
+      this.state.memory[SEEN_CATERPILLAR] = true;
+      this.caterpillarHint = this.config.caterpillar.hintSeconds;
+    }
+  }
+
+  /** 애벌레가 다리에 붙었으면 걷는 빠르기를 줄이고, 꼬리에 붙었으면 꼬리 공격을 막는다 */
+  private caterpillarInput(input: InputState): InputState {
+    const { caterpillars } = this.room;
+    if (!caterpillars.slowsLegs && !caterpillars.blocksTail) return input;
+    const live = { ...input, held: { ...input.held }, pressed: { ...input.pressed } };
+    if (caterpillars.slowsLegs) live.moveX *= this.config.caterpillar.legSlow;
+    if (caterpillars.blocksTail) {
+      live.held.attack = false;
+      live.pressed.attack = false;
+    }
+    return live;
+  }
+
   /** 쌓인 일을 꺼낸다. 그리기 쪽이 프레임마다 부른다. */
   drainEvents(): SimEvent[] {
     return this.events.splice(0);
@@ -660,10 +707,11 @@ export class Simulation {
     }
     this.room.hazards.activeDuels = new Set(this.room.duels.filter((duel) => duel.active).map((duel) => duel.data.id));
     if (this.room.hazards.beforeStep(this.tori, input, canCut(this.state))) this.cutTail();
+    this.stepCaterpillars();
     this.room.releaseHanging(this.tori.position.x);
     this.hints.step(this.hintContext(), input, this.control() === 'free');
     for (const scarecrow of this.room.scarecrows) scarecrow.step(this.config);
-    const live = this.liveInput(input);
+    const live = this.caterpillarInput(this.liveInput(input));
     const { tori, config } = this;
     tori.canDash = this.dashUnlocked;
     tori.weapon = weaponStats(config, this.state.weapon);

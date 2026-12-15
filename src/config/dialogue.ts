@@ -51,6 +51,9 @@ export const INTRO_MONOLOGUE = '이 기억은 뭐지? 어디선가 겪은 적 �
  * 첫 속말 뒤에 토리가 앞으로 갈수록 하나씩 뜨는 속말(2026-12-16 연출 담당이 준 글 그대로). 둘째 줄은 화면이 넓어지고 나루가 보일 때 뜬다
  * (ui/introCaption.ts)
  */
+/** 애벌레가 처음 붙었을 때 화면 아래에 뜨는 토리의 속말(2026-12-16 연출 담당이 준 글 그대로, view/caterpillarView.ts) */
+export const CATERPILLAR_LINE = '애벌레다..! 빠르게 움직이면 떨어질 지도 몰라.';
+
 export const INTRO_FOLLOW_LINES = ['꼬리가 뻐근하네.. 오늘따라 기분도 이상해', '나루다!', '나루와 여길 함께 왔었지.'] as const;
 
 /**
