@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { cloneConfig, DEFAULTS, FIXED_DT, VIEW_HEIGHT } from '../src/config/defaults';
+import { cloneConfig, DEFAULTS, FIXED_DT, VIEW_FIT, VIEW_HEIGHT } from '../src/config/defaults';
 import { initPhysics, toMeters } from '../src/physics/world';
 import { GI_ARENA, GI_LOOP, GI_SECTION, THORN_4 } from '../src/rooms/giSection';
 import type { Point, RoomData } from '../src/rooms/rooms';
@@ -816,7 +816,9 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
   it('싸우는 동안 붙들린 리프트는 결투 화면 위로 벗어나 보이지 않는다(받침대 높이에서는 판의 아랫부분이 화면 위 끝에 걸렸다)', () => {
     const data = liftOf('scene-8-lift');
     const center = duelHold(duel, DEFAULTS.torso)!.standY - DEFAULTS.camera.offsetY;
+    // 세로가 긴 창에서는 화면이 VIEW_FIT.maxHeight까지 높아지고, 늘어난 만큼 위가 더 보인다(ui/viewFit.ts)
     const viewTop = center - toMeters(VIEW_HEIGHT) / 2;
+    expect(data.heldAt! + data.thickness).toBeLessThan(viewTop - toMeters(VIEW_FIT.maxHeight - VIEW_HEIGHT) - 0.3);
     // 화면 흔들림에도 걸리지 않게 판의 아랫면이 화면 위 끝보다 0.5m 넘게 위다
     expect(data.heldAt! + data.thickness).toBeLessThan(viewTop - 0.5);
   });

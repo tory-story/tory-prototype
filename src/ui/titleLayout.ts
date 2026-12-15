@@ -1,10 +1,10 @@
-import { VIEW_HEIGHT, VIEW_WIDTH } from '../config/defaults';
 import { TITLE } from '../config/title';
 import type { TitleConfig, TitleRect } from '../config/title';
+import { fitView } from './viewFit';
 
 /** 창 크기에 맞춰 계산한 타이틀의 자리(화면 px). */
 export interface TitleLayout {
-  /** 게임 화면과 같은 16:9 상자. 창의 왼쪽 위에서 잰다. 상자 밖은 게임 화면의 둘레처럼 비워 둔다 */
+  /** 게임 화면과 같은 상자(ui/viewFit.ts). 창의 왼쪽 위에서 잰다. 보통은 창 전체다 */
   frame: TitleRect;
   /** 세 겹의 자리. frame의 왼쪽 위에서 잰다 */
   background: TitleRect;
@@ -16,34 +16,25 @@ export interface TitleLayout {
   scale: number;
 }
 
-/**
- * 게임 화면이 창에 놓이는 상자. Phaser의 Scale.FIT과 CENTER_BOTH(main.ts)가 캔버스를 놓는 계산과 같다.
- * 비율을 지킨 채 창에 들어가는 가장 큰 크기로 키우고, 남는 쪽의 여백을 둘로 나눠 내림한다(ScaleManager의 updateCenter).
- */
-export function gameFrame(viewWidth: number, viewHeight: number, width = VIEW_WIDTH, height = VIEW_HEIGHT): TitleRect {
-  const aspect = width / height;
-  const [frameWidth, frameHeight] = viewWidth / viewHeight > aspect ? [viewHeight * aspect, viewHeight] : [viewWidth, viewWidth / aspect];
-  return {
-    x: Math.floor((viewWidth - frameWidth) / 2),
-    y: Math.floor((viewHeight - frameHeight) / 2),
-    width: frameWidth,
-    height: frameHeight,
-  };
-}
+/** 위를 자를 때 로고 위에 남기는 높이(배경 그림 높이에 대한 비율). 자리값이다 */
+const LOGO_ROOM = 0.05;
 
 /**
  * 타이틀의 세 겹을 놓는다(2026-12-05 사용자 지시로 게임 화면과 같은 상자에 넣었다).
- * 창의 비율과 상관없이 게임 화면과 같은 16:9 상자(gameFrame) 안에만 그리고, 상자 밖은 게임을 할 때처럼 비워 둔다.
- * 배경 그림(6365:3567)은 16:9보다 0.4% 넓어서, 상자의 높이에 맞추고 좌우를 같은 만큼 조금 자른다.
- * 로고와 글자는 배경과 같은 배율로 놓아, 피그마에서 배경 위에 놓인 자리 그대로 보인다. 둘 다 배경 그림 안에 있으므로 잘리지 않는다.
+ * 게임 화면이 창을 채우게 되면서(2026-12-15) 타이틀도 창을 채운다. 배경 그림(6365:3567)이 상자를 덮게 키우고 넘치는 쪽을 자른다.
+ * 좌우는 같은 만큼 자르고, 위아래는 하늘이 있는 위부터 자른다. 가운데를 남기면 그림 아래 끝에 앉은 토리의 몸이 잘린다.
+ * 로고 위에는 stage 높이의 LOGO_ROOM만큼 남기고, 그래도 넘치는 만큼만 아래에서 자른다.
+ * 로고와 글자는 배경과 같은 배율로 놓아, 피그마에서 배경 위에 놓인 자리 그대로 보인다. 상자의 비율이 VIEW_FIT의 범위 안이면 잘리지 않는다.
  */
 export function layoutTitle(viewWidth: number, viewHeight: number, title: TitleConfig = TITLE): TitleLayout {
-  const frame = gameFrame(viewWidth, viewHeight);
+  const { frame } = fitView(viewWidth, viewHeight);
   const { stage, logo, press, menu } = title;
   const scale = Math.max(frame.width / stage.width, frame.height / stage.height);
+  const hidden = stage.height * scale - frame.height;
+  const top = Math.min(hidden, (logo.y - LOGO_ROOM * stage.height) * scale);
   const place = (rect: TitleRect): TitleRect => ({
     x: frame.width / 2 + (rect.x - stage.width / 2) * scale,
-    y: frame.height / 2 + (rect.y - stage.height / 2) * scale,
+    y: rect.y * scale - top,
     width: rect.width * scale,
     height: rect.height * scale,
   });

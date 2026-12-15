@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULTS, FIXED_DT, PPM, VIEW_HEIGHT, VIEW_WIDTH } from '../src/config/defaults';
+import { DEFAULTS, FIXED_DT, PPM, VIEW_FIT, VIEW_HEIGHT, VIEW_WIDTH } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
 import { standDistance, surfacesAt } from '../src/rooms/mapSheet';
 import { confineView, viewAreas } from '../src/rooms/viewAreas';
 import type { GameState } from '../src/state/gameState';
-import { cameraGoalX, duelHold, FollowCamera } from '../src/view/camera';
+import { cameraGoalX, duelHold, FollowCamera, viewOffsetY } from '../src/view/camera';
 import { Duelist } from './duelist';
 
 beforeAll(() => initPhysics());
@@ -110,6 +110,12 @@ describe('카메라', () => {
     // 화면 높이나 몸의 치수를 바꾸면 offsetY도 다시 셈해야 한다. 2026-12-05까지 1.15m였다(known-issues 69번).
     const floorAboveBottom = VIEW_HEIGHT / PPM / 2 - DEFAULTS.camera.offsetY - standDistance(DEFAULTS.torso);
     expect(floorAboveBottom).toBeCloseTo(1.0, 2);
+  });
+
+  it('세로가 긴 창에서 화면이 높아져도 바닥 선은 화면 아래 끝에서 1.0m 위에 있다(2026-12-15)', () => {
+    const half = VIEW_FIT.maxHeight / PPM / 2;
+    expect(half - viewOffsetY(DEFAULTS.camera.offsetY, half) - standDistance(DEFAULTS.torso)).toBeCloseTo(1.0, 2);
+    expect(viewOffsetY(DEFAULTS.camera.offsetY, HALF_H)).toBeCloseTo(DEFAULTS.camera.offsetY, 9);
   });
 
 

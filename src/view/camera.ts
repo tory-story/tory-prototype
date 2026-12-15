@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { PPM, VIEW_HEIGHT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
 import { toMeters, toPx } from '../physics/world';
 import { standDistance } from '../rooms/mapSheet';
@@ -39,6 +40,14 @@ export function cameraGoalX(
   if (!hold) return x;
   const [low, high] = [hold.left + halfWidth, hold.right - halfWidth];
   return low > high ? (hold.left + hold.right) / 2 : Math.min(high, Math.max(low, x));
+}
+
+/**
+ * 화면 가운데를 몸통보다 얼마나 위에 둘지(m). camera.offsetY는 화면 높이 720에서 잰 값이라, 세로가 긴 창에서 화면이 높아지면(ui/viewFit.ts)
+ * 늘어난 반높이만큼 더 올린다. 그래야 바닥 선이 화면 아래에서 1.0m 위에 그대로 있고, 늘어난 만큼은 위쪽이 더 보인다.
+ */
+export function viewOffsetY(offsetY: number, halfHeight: number): number {
+  return offsetY + halfHeight - VIEW_HEIGHT / PPM / 2;
 }
 
 /** FollowCamera.update에 넘기는 것. 모두 없어도 되고, 없으면 서 있는 토리를 그대로 따라간다. */
@@ -100,7 +109,7 @@ export class FollowCamera {
     const air = camera.holdInAir && !grounded;
     // 공중에서 방에 들어오거나 장면이 바뀌면(placed가 아니면) 붙잡을 높이가 없어 지금 높이에서 시작한다
     if (!air || !this.placed) this.groundY = target.y;
-    let goalY = (hold?.standY ?? this.groundY) - camera.offsetY;
+    let goalY = (hold?.standY ?? this.groundY) - viewOffsetY(camera.offsetY, halfHeight);
     if (air && !hold) goalY = Math.min(goalY, target.y + halfHeight - camera.airTopMargin);
     this.look += (facing * camera.lookAhead - this.look) * step(camera.lookSeconds);
     const goal = confine(

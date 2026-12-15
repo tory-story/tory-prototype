@@ -106,7 +106,13 @@ export class MapScene extends Phaser.Scene {
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => this.onDown(pointer));
     this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => this.onMove(pointer));
     this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => this.onUp(pointer));
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanUp());
+    // 창 크기가 바뀌면 화면 크기도 바뀐다(ui/viewFit.ts). 범례와 안내까지 새 크기에 맞게 다시 연다
+    const reopen = (): void => void this.scene.restart(this.opened);
+    this.scale.on(Phaser.Scale.Events.RESIZE, reopen);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.scale.off(Phaser.Scale.Events.RESIZE, reopen);
+      this.cleanUp();
+    });
   }
 
   /** 다녀간 그림을 모두 덮는 네모. 다녀간 그림이 없으면 방 전체다. 처음 열 때 이 네모가 화면에 들어오게 한다. */

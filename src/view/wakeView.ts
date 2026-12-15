@@ -48,13 +48,11 @@ export class WakeView {
   /** 가운데가 비고 바깥으로 갈수록 짙어지는 검은 판과, 그 밖을 같은 짙기로 덮는 판 */
   private readonly shade: Phaser.GameObjects.Image;
   private readonly shadeEdge: Phaser.GameObjects.Graphics;
-  private readonly width: number;
-  private readonly height: number;
+  private readonly scene: Phaser.Scene;
   private drawn = false;
 
   constructor(scene: Phaser.Scene) {
-    this.width = scene.scale.width;
-    this.height = scene.scale.height;
+    this.scene = scene;
     paintRadial(scene, IRIS_KEY, [
       [0, 'rgba(0,0,0,0)'],
       [IRIS_HOLE, 'rgba(0,0,0,0)'],
@@ -71,6 +69,15 @@ export class WakeView {
     this.shadeEdge = scene.add.graphics().setScrollFactor(0).setDepth(DEPTH);
     this.hole = scene.add.image(0, 0, IRIS_KEY).setScrollFactor(0).setDepth(DEPTH).setVisible(false);
     this.graphics = scene.add.graphics().setScrollFactor(0).setDepth(DEPTH);
+  }
+
+  /** 화면 크기(게임 px). 창 크기가 바뀌면 달라지므로 그릴 때마다 읽는다(ui/viewFit.ts) */
+  private get width(): number {
+    return this.scene.scale.width;
+  }
+
+  private get height(): number {
+    return this.scene.scale.height;
   }
 
   /**

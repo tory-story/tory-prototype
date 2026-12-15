@@ -121,7 +121,7 @@ export class StartScreen {
       keyList(systemKeys(false).filter(([key]) => key !== 'F1' && key !== 'F2')),
     );
 
-    // 세 겹과 메뉴는 게임 화면과 같은 16:9 상자 안에만 그린다. 상자 밖은 게임을 할 때처럼 비어 있다(titleLayout.ts의 gameFrame)
+    // 세 겹과 메뉴는 게임 화면과 같은 상자 안에만 그린다. 보통은 창 전체다(ui/viewFit.ts)
     // 오프닝의 나뭇잎을 날리는 캔버스와 가장자리를 어둡게 하는 막은 배경 그림과 로고 사이에 놓는다(2026-12-15).
     // 검은 막(title-curtain)은 맨 위에 두고 "게임 시작"을 고르면 내린다
     this.leaves = LEAF ? new TitleLeaves(LEAF, 'title-leaves') : null;

@@ -2,7 +2,8 @@ import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { TITLE } from '../src/config/title';
-import { gameFrame, layoutTitle } from '../src/ui/titleLayout';
+import { layoutTitle } from '../src/ui/titleLayout';
+import { fitView } from '../src/ui/viewFit';
 
 // 타이틀 화면(2026-12-02). 배경, 로고, "press to start" 글자를 따로 겹쳐 띄운다(src/ui/startScreen.ts, docs/art-spec.md의 "타이틀 화면").
 const ASSETS = join(__dirname, '../src/assets');
@@ -77,36 +78,24 @@ describe('타이틀 화면', () => {
     }
   });
 
-  it('창의 비율이 16:9가 아니면 게임 화면과 같은 상자에 넣고, 상자 밖은 비워 둔다(2026-12-05)', () => {
+  it('창이 넓거나 세로로 길어도 게임 화면과 같은 상자에 놓고, 로고와 글자와 메뉴는 잘리지 않는다(2026-12-15)', () => {
     for (const [width, height] of [...COMMON_VIEWS, [1000, 760], [1920, 500], [3440, 900], [600, 1000], [400, 300]]) {
       const view = `${width}×${height}`;
-      const { frame, background, logo, press, scale } = layoutTitle(width, height);
-      // 상자는 게임 화면(Phaser의 Scale.FIT, CENTER_BOTH)과 같다
-      expect(frame, view).toEqual(gameFrame(width, height));
-      expect(frame.width / frame.height, view).toBeCloseTo(16 / 9, 9);
-      expect(frame.x, view).toBeGreaterThanOrEqual(0);
-      expect(frame.y, view).toBeGreaterThanOrEqual(0);
-      expect(right(frame), view).toBeLessThanOrEqual(width + 1e-6);
-      expect(bottom(frame), view).toBeLessThanOrEqual(height + 1e-6);
-      expect(Math.max(frame.width - width, frame.height - height), view).toBeCloseTo(0, 6);
-      // 배경은 상자를 덮고, 로고와 글자는 상자 안에 있다
+      const { frame, background, logo, press, menu } = layoutTitle(width, height);
+      expect(frame, view).toEqual(fitView(width, height).frame);
+      // 배경은 상자를 덮고, 로고와 글자와 메뉴는 상자 안에 있다
       expect(background.x, view).toBeLessThanOrEqual(1e-6);
       expect(background.y, view).toBeLessThanOrEqual(1e-6);
       expect(right(background), view).toBeGreaterThanOrEqual(frame.width - 1e-6);
       expect(bottom(background), view).toBeGreaterThanOrEqual(frame.height - 1e-6);
-      for (const rect of [logo, press]) {
+      // 최대화한 브라우저까지는 위만 잘라, 그림 아래 끝에 앉은 토리가 다 보인다
+      if (frame.width / frame.height < 2.05) expect(bottom(background), view).toBeCloseTo(frame.height, 6);
+      for (const rect of [logo, press, menu]) {
         expect(rect.x, view).toBeGreaterThanOrEqual(0);
         expect(rect.y, view).toBeGreaterThanOrEqual(0);
         expect(right(rect), view).toBeLessThanOrEqual(frame.width);
         expect(bottom(rect), view).toBeLessThanOrEqual(frame.height);
       }
-      // 상자 안의 모습은 1920×1080 화면을 같은 비율로 줄이거나 키운 것이다
-      expect(scale * TITLE.stage.height, view).toBeCloseTo(frame.height, 6);
     }
-  });
-
-  it('상자의 자리는 Phaser가 캔버스를 놓는 계산과 같다(남는 여백을 둘로 나눠 내림)', () => {
-    expect(gameFrame(1000, 760)).toEqual({ x: 0, y: 98, width: 1000, height: 562.5 });
-    expect(gameFrame(1921, 1000)).toEqual({ x: 71, y: 0, width: 1000 * (16 / 9), height: 1000 });
   });
 });

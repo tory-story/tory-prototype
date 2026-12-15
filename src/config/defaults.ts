@@ -15,9 +15,16 @@ import type { WeaponGroups } from './weapons';
 export const FIXED_DT = 1 / 60;
 /** 1미터당 픽셀(자리값). 물리와 화면을 잇는 상수는 이것 하나다. 물리도 화면처럼 y가 아래로 커진다. */
 export const PPM = 100;
-/** 화면 크기(픽셀, 자리값) */
+/** 화면 크기(픽셀, 자리값). 창이 16:9일 때의 크기이고, 비율이 다른 창에서는 ui/viewFit.ts가 옆이나 위를 더 보여 준다 */
 export const VIEW_WIDTH = 1280;
 export const VIEW_HEIGHT = 720;
+/**
+ * 게임 화면이 창을 채우는 범위(ui/viewFit.ts, 2026-12-15). 비율(가로 ÷ 세로)이 이 범위 밖인 창에서만 둘레가 빈다.
+ * maxHeight는 화면 높이의 끝(픽셀)이다. 720일 때 화면 위 끝은 바닥에서 6.2m, 760이면 6.6m 위다. 첫 전투 동안 리프트를 감춰 두는 자리가
+ * 바닥에서 7.0m 위부터라(rooms/giSection.ts의 FAR_WEST_LIFT.heldAt, 판의 아랫면), 화면이 흔들려도 보이지 않게 이보다 높이지 않는다.
+ * maxAspect를 2.7보다 키우면 타이틀의 "press to start"가 잘린다(tests/title.test.ts). 모두 자리값이다.
+ */
+export const VIEW_FIT = { minAspect: 4 / 3, maxAspect: 2.4, maxHeight: 760 };
 /** 도를 라디안으로 */
 export const DEG = Math.PI / 180;
 

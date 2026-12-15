@@ -7,7 +7,8 @@ import type { AreaData, CameraAreaData, Point } from '../src/rooms/rooms';
 import { clampViewX, sideOf } from '../src/rooms/sceneCuts';
 import { confineView, spanThrough, viewAreas } from '../src/rooms/viewAreas';
 import { WALL_WIDTH } from '../src/sim/duel';
-import { cameraGoalX, FollowCamera } from '../src/view/camera';
+import { fitView } from '../src/ui/viewFit';
+import { cameraGoalX, FollowCamera, viewOffsetY } from '../src/view/camera';
 
 // 카메라가 맵 그림이 끝나는 쪽을 따라가지 않는다(2026-12-05 사용자 지시, src/rooms/viewAreas.ts).
 // 방 5의 숫자는 피그마 px이고 150px이 1m다(src/rooms/giSection.ts).
@@ -27,12 +28,14 @@ function standing(x: number, y: number): Point {
 }
 
 /** 토리가 서 있고(lift만큼 뛰어오른) 카메라가 다 따라왔을 때의 화면 가운데. FollowCamera와 같은 순서로 계산한다 */
-function restView(torso: Point, facing: 1 | -1, lift = 0): Point {
+function restView(torso: Point, facing: 1 | -1, lift = 0, half = HALF): Point {
   const { camera } = DEFAULTS;
   const cuts = GI_SECTION.sceneCuts ?? [];
   const shown = cuts.map((cut) => sideOf(cut, torso.x));
-  const x = clampViewX(cuts, shown, torso.y, cameraGoalX(torso.x, facing * camera.lookAhead, HALF.x, camera.anchorX, null), HALF.x);
-  return confineView(AREAS, torso, { x, y: torso.y - lift - camera.offsetY }, HALF, camera.confineMinWidth);
+  const x = clampViewX(cuts, shown, torso.y, cameraGoalX(torso.x, facing * camera.lookAhead, half.x, camera.anchorX, null), half.x);
+  const goal = { x, y: torso.y - lift - viewOffsetY(camera.offsetY, half.y) };
+  const { x: centerX, y } = confineView(AREAS, torso, goal, half, camera.confineMinWidth);
+  return { x: clampViewX(cuts, shown, torso.y, centerX, half.x), y };
 }
 
 const left = (view: Point): number => view.x - HALF.x;
@@ -194,7 +197,18 @@ describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다'
     expect(restView(corridor, 1).x).toBeCloseTo(cameraGoalX(corridor.x, DEFAULTS.camera.lookAhead, HALF.x, DEFAULTS.camera.anchorX, null), 9);
   });
 
-  it('설 수 있는 모든 자리에서 토리가 화면 안에 있다', () => {
+  // 16:9, 최대화한 브라우저, 노트북의 브라우저, 21:9, 16:10, 3:2, 4:3 창(ui/viewFit.ts). 창의 비율에 따라 보이는 범위가 달라진다
+  it.each([
+    [1920, 1080],
+    [1920, 950],
+    [1536, 730],
+    [2560, 1080],
+    [1920, 1200],
+    [1500, 1000],
+    [1024, 768],
+  ])('설 수 있는 모든 자리에서 토리가 화면 안에 있다(창 %i×%i)', (windowWidth, windowHeight) => {
+    const { view: size } = fitView(windowWidth, windowHeight);
+    const half: Point = { x: size.width / PPM / 2, y: size.height / PPM / 2 };
     const body = standBody(DEFAULTS.torso, MAP_VIEW.stand, { width: WALL_WIDTH, height: DEFAULTS.duel.wallHeight });
     const { bounds } = GI_SECTION;
     const outside: string[] = [];
@@ -205,8 +219,8 @@ describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다'
         // 끊기는 선 0.5m 안은 토리가 선을 넘어 화면 밖으로 걸어 나가게 둔 자리라 뺀다(sceneChange.margin, PLAN 10절 묶음 차)
         if ((GI_SECTION.sceneCuts ?? []).some((cut) => Math.abs(cut.x - x) < 0.5 && torso.y >= cut.top && torso.y <= cut.bottom)) continue;
         for (const facing of [1, -1] as const) {
-          const view = restView(torso, facing);
-          const margin = Math.min(torso.x - left(view), right(view) - torso.x, torso.y - top(view), top(view) + 2 * HALF.y - torso.y);
+          const view = restView(torso, facing, 0, half);
+          const margin = Math.min(half.x - Math.abs(torso.x - view.x), half.y - Math.abs(torso.y - view.y));
           if (margin < 0.3) outside.push(`${Math.round(x * 150)},${Math.round(torso.y * 150)} 여유 ${margin.toFixed(2)}m`);
         }
       }

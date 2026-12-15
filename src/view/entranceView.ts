@@ -28,15 +28,22 @@ const LOOK = {
 
 export class EntranceView {
   private readonly graphics: Phaser.GameObjects.Graphics;
-  private readonly width: number;
-  private readonly height: number;
+  private readonly scene: Phaser.Scene;
   private video: HTMLVideoElement | null = null;
   private time = 0;
 
   constructor(scene: Phaser.Scene) {
-    this.width = scene.scale.width;
-    this.height = scene.scale.height;
+    this.scene = scene;
     this.graphics = scene.add.graphics().setScrollFactor(0).setDepth(DEPTH);
+  }
+
+  /** 화면 크기(게임 px). 창 크기가 바뀌면 달라지므로 그릴 때마다 읽는다(ui/viewFit.ts) */
+  private get width(): number {
+    return this.scene.scale.width;
+  }
+
+  private get height(): number {
+    return this.scene.scale.height;
   }
 
   /** passage는 통로를 걸은 비율(0~1)이고, 통로가 아니면 null이다 */
