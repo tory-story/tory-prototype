@@ -139,6 +139,8 @@ export class Guard {
    */
   burning = 0;
   private burnRate = 0;
+  /** 타서 깎였지만 아직 꼬리 게이지로 세지 않은 체력(takeBurned) */
+  private charred = 0;
 
   constructor(physics: PhysicsWorld, data: GuardData, armorPoints = 0) {
     this.data = data;
@@ -650,11 +652,22 @@ export class Guard {
     if (this.phase === 'down' || this.burning <= 0) return false;
     const seconds = Math.min(FIXED_DT, this.burning);
     this.burning = Math.max(0, this.burning - FIXED_DT);
+    this.charred += Math.min(this.health, this.burnRate * seconds);
     this.health -= this.burnRate * seconds;
     if (this.health > 1e-6) return false;
     this.burning = 0;
     this.fall();
     return true;
+  }
+
+  /**
+   * 타서 깎인 체력을 한 칸씩 꺼낸다. 꼬리 게이지는 맞힐 때마다 차므로, 타서 깎인 한 칸을 한 번 맞힌 것으로 센다. 세지 않던 때는 불을 든 사람이
+   * 길의 몬스터를 다 잡아도 게이지를 0.72밖에 모으지 못했다(맨꼬리 1.46, 2026-12-16)
+   */
+  takeBurned(): number {
+    const whole = Math.floor(this.charred + (this.phase === 'down' ? 0.5 : 1e-6));
+    this.charred -= whole;
+    return whole;
   }
 
   /** 쓰러진다. 벽이 사라져 길이 열린다. 뛰어오른 채 쓰러지면 땅에 내려놓는다. */
@@ -791,7 +804,9 @@ export class Guards {
   ): void {
     // 불에 타는 몬스터는 스텝마다 체력이 깎이고, 다 깎이면 맞아서 쓰러질 때처럼 기록한다
     for (const guard of this.list) {
-      if (!guard.burn()) continue;
+      const fell = guard.burn();
+      for (let i = guard.takeBurned(); i > 0; i -= 1) this.hits.push(guard.data);
+      if (!fell) continue;
       if (!state.guardsDown.includes(guard.data.id)) state.guardsDown.push(guard.data.id);
       this.emit('guard-down');
     }

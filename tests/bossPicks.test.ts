@@ -306,7 +306,8 @@ function armed(picks: string[]): Duelist {
  * 보스의 공격을 모두 피할 수 있는지와 어느 조합으로도 이길 수 있는지만 본다. 사람이 얼마나 지는지는 npm run balance로 잰다(새 계획 6.5).
  */
 describe('보스전의 무기 조합 밸런스', () => {
-  it('실수하지 않으면 어느 무기 둘로도 20~80초에 체력을 남기고 이긴다', () => {
+  // 2026-12-16에 공격을 일곱으로 늘리고 장치와 끝 부분을 더한 뒤 60~105초다. 그 전에는 23~46초였다
+  it('실수하지 않으면 어느 무기 둘로도 40~150초에 체력을 남기고 이긴다', () => {
     for (const picks of [['hidden', 'heavy'], ['hidden', 'cutter'], ['heavy', 'cutter']]) {
       const run = armed(picks);
       const { fly, weakness } = humanBoss(run, new Flawless());
@@ -318,12 +319,11 @@ describe('보스전의 무기 조합 밸런스', () => {
         fly(time);
         time += FIXED_DT;
         return run.duel.phase !== 'fighting';
-      }, 100);
+      }, 150);
       expect(run.duel.phase, name).toBe('won');
-      expect(time, name).toBeGreaterThan(20);
-      expect(time, name).toBeLessThan(80);
+      expect(time, name).toBeGreaterThan(40);
     }
-  });
+  }, 120_000);
 
   // 2026-12-07에 사용자가 짚은 "붙어서 J만 누르면 이긴다"에 무기 바꾸기를 더한 입력이다
   it('보스 쪽으로 걸으며 J만 누르고 2초마다 무기를 바꿔도 보스의 체력을 절반 밑으로 깎지 못한다', () => {

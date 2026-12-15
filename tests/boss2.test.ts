@@ -6,7 +6,8 @@ import type { WeaponId } from '../src/config/weapons';
 import { initPhysics } from '../src/physics/world';
 import type { SimEvent } from '../src/sim/simulation';
 import { Duelist, mashE } from './duelist';
-import { above, ARRIVED, AT_10, BOSS, fighting, hanging, mount, NO_ROCKS, pilot, QUIET, rallied, walkTo } from './bossRun';
+import { above, ARRIVED, AT_10, BOSS, cutRope, FAR_ONLY, fighting, hanging, KEEP_AWAY, mount, NO_ROCKS, QUIET, rallied, walkTo } from './bossRun';
+import { Flawless, humanBoss } from './humanPlayer';
 
 beforeAll(() => initPhysics());
 
@@ -20,7 +21,7 @@ const SCREEN_TOP = 6.2;
 const feet = (run: Duelist): number => above(run.foe.body.translation().y + run.foe.height / 2);
 const count = (run: Duelist, event: SimEvent): number => run.events.filter((seen) => seen === event).length;
 const withWeapon = (weapon: WeaponId | null) => ({ ...ARRIVED, weapon });
-/** 쓰러지지 않는 토리. 정해 둔 입력(pilot)은 덩굴을 끊기만 하고 피하지 않아, 실제 피해로는 끝까지 가지 못한다 */
+/** 쓰러지지 않는 토리. 이긴 뒤의 차례를 볼 때 값이 바뀌어도 끝까지 가게 한다. 예전의 정해 둔 입력(pilot)은 덩굴을 끊기만 하고 피하지 않아, 실제 피해로는 끝까지 가지 못한다 */
 const STURDY = { 'duel.toriHealth': 10000 };
 
 /**
@@ -101,10 +102,14 @@ describe('#10의 보스전 2페이즈', () => {
     expect(run.foe.hurt(10, 0, run.center.x)).toBe(0);
   });
 
-  it('덩굴을 끊는 무기는 줄을 한 번에 끊고, ropeHits가 0이면 그 무기로만 끊긴다', () => {
+  // 2026-12-16까지는 표창 한 번에 끊겨, 매달리는 부분이 표창 한 번에 끝났다
+  it('덩굴을 끊는 무기는 한 번에 줄의 절반을 끊고, ropeHits가 0이면 그 무기로만 끊긴다', () => {
     const cutter = weaponStats(DEFAULTS, 'cutter');
     expect(cutter.cutsVines).toBe(true);
     const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, ...NO_ROCKS }, ARRIVED)));
+    run.foe.hurt(10, 0, run.center.x, cutter);
+    expect(run.foe.phase).toBe('hang');
+    expect(run.foe.ropeLeft).toBe(Math.floor(boss2.ropeHits / 2));
     run.foe.hurt(10, 0, run.center.x, cutter);
     expect(run.foe.phase).toBe('plunge');
 
@@ -116,7 +121,6 @@ describe('#10의 보스전 2페이즈', () => {
   });
 
   it('줄이 끊긴 보스는 그 자리의 바닥에 떨어져 stunSeconds 동안 굳고, 그동안 피해를 다 받은 뒤 토리에게서 먼 쪽으로 다시 오른다', () => {
-    const cutter = weaponStats(DEFAULTS, 'cutter');
     const hidden = weaponStats(DEFAULTS, 'hidden');
     for (const toriSide of [-1, 1]) {
       // 한 번 떨어져 깎이는 체력의 상한(fallDamage)은 아래의 따로 된 테스트가 본다. 표창으로 끊어 더 크게 다치는 것(무기 상성)은
@@ -125,7 +129,7 @@ describe('#10의 보스전 2페이즈', () => {
       // 보스는 오른쪽 자리에 매달려 있다. 토리가 오른쪽 발판 밑으로 가 있으면 떨어진 보스는 왼쪽 자리로 오른다
       if (toriSide > 0) walkTo(run, BOSS.right - boss2.platformInset - boss2.platformWidth / 2);
       const x = run.foe.x;
-      run.foe.hurt(10, 0, run.center.x, cutter);
+      cutRope(run);
       let fell = 0;
       run.until(() => {
         fell += FIXED_DT;
@@ -168,9 +172,8 @@ describe('#10의 보스전 2페이즈', () => {
 
   // 2026-12-15. 숨은 무기는 떨어진 보스를 한 번에 2페이즈 끝까지 깎았고, 근접 강타 무기는 네 번 넘게 떨어뜨려야 했다
   it('한 번 떨어진 동안 fallDamage만큼 깎이면 일찍 다시 오르고, 다음에 줄이 끊길 때까지 그 밑으로 깎이지 않는다', () => {
-    const cutter = weaponStats(DEFAULTS, 'cutter');
     const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, ...NO_ROCKS, 'bossMatch.enabled': false }, ARRIVED)));
-    run.foe.hurt(10, 0, run.center.x, cutter);
+    cutRope(run);
     run.until(() => run.foe.phase === 'grounded', boss2.fallSeconds + 0.2);
     const health = run.foe.health;
     const cap = run.foe.maxHealth * boss2.fallDamage;
@@ -183,7 +186,7 @@ describe('#10의 보스전 2페이즈', () => {
     expect(run.foe.phase).toBe('ride');
     run.until(() => run.foe.phase === 'hang', boss2.climbSeconds + 0.5);
     // 매달린 동안 타는 줄만 상하고, 다시 끊기면 새로 깎을 수 있다
-    run.foe.hurt(10, 0, run.center.x, cutter);
+    cutRope(run);
     run.until(() => run.foe.phase === 'grounded', boss2.fallSeconds + 0.2);
     run.foe.hurt(5, 0, run.center.x);
     expect(health - cap - run.foe.health).toBeCloseTo(5, 6);
@@ -351,8 +354,7 @@ describe('#10의 보스전 2페이즈', () => {
       mount(run, 1);
       run.input.pressed.attack = true;
       run.seconds(1.3);
-      if (weaponStats(DEFAULTS, weapon).cutsVines) expect(run.events).toContain('rope-cut');
-      else expect(run.foe.ropeLeft).toBeLessThan(boss2.ropeHits);
+      expect(run.foe.ropeLeft, `${weapon}`).toBeLessThanOrEqual(weaponStats(DEFAULTS, weapon).cutsVines ? boss2.ropeHits / 2 : boss2.ropeHits - 1);
       expect(run.foe.health).toBeCloseTo(run.foe.maxHealth * boss2.atHealth, 6);
     }
   });
@@ -452,14 +454,24 @@ describe('#10의 보스전 2페이즈', () => {
     expect(run.duel.perches).toHaveLength(0);
   });
 
-  it('정해 둔 입력으로 이기면 이긴 뒤 대사가 뜨고, 닫으면 이긴 쪽 엔딩의 선택지가 뜬다', () => {
-    // 이긴 뒤의 차례만 본다. 이길 만한지는 실수하지 않는 플레이어로 tests/bossPicks.test.ts가 본다
+  it('무기가 하나도 없어도 이길 수 있고, 이기면 이긴 뒤 대사가 뜨고, 닫으면 이긴 쪽 엔딩의 선택지가 뜬다', () => {
+    // 무기 둘로 이길 만한지는 실수하지 않는 플레이어로 tests/bossPicks.test.ts가 본다
     const run = fighting(new Duelist('B', AT_10, STURDY, ARRIVED));
-    const fly = pilot(run);
-    run.seconds(150, (time) => (run.duel.phase === 'fighting' ? fly(time) : undefined));
+    const { fly } = humanBoss(run, new Flawless());
+    let time = 0;
+    run.until(() => {
+      fly(time);
+      time += FIXED_DT;
+      return run.duel.phase !== 'fighting';
+    }, 300);
+    run.input.moveX = 0;
+    run.seconds(FIXED_DT);
     expect(run.duel.phase).toBe('won');
     expect(run.events).toContain('phase-two');
     expect(run.events).toContain('rope-cut');
+    // 매달리는 부분이 끝나면 발판이 떨어지고 바닥에서 끝까지 싸운다
+    expect(run.events).toContain('perch-fall');
+    expect(run.foe.finale).toBe(true);
     expect(run.sim.state.duelsWon).toContain(BOSS.id);
     // 상대가 쓰러지는 것을 보여 준 뒤 이긴 뒤 대사가 뜬다. 그동안은 엔딩이 아니다.
     run.until(() => run.sim.dialogue !== null, 2);
@@ -467,33 +479,15 @@ describe('#10의 보스전 2페이즈', () => {
     expect(run.sim.ending).toBeNull();
     run.closeLines();
     expect(run.sim.ending).toBe('won');
-  });
-
-  // 2026-12-09 측정(시드 셋): 맨꼬리 35~64초(줄 3~4번), 숨은 무기 14~23초(1번), 근접 강타 무기 54~59초(3번), 덩굴을 끊는 무기 28~32초(3번)
-  it('무기를 달고도 정해 둔 입력으로 이긴다. 덩굴을 끊는 무기는 맨꼬리보다 빨리 이긴다', () => {
-    const seconds = (weapon: WeaponId | null): number => {
-      const run = fighting(new Duelist('B', AT_10, STURDY, withWeapon(weapon)));
-      const fly = pilot(run);
-      let time = 0;
-      run.until(() => {
-        fly(time);
-        time += FIXED_DT;
-        return run.duel.phase !== 'fighting';
-      }, 150);
-      expect(run.duel.phase, `${weapon}`).toBe('won');
-      return time;
-    };
-    const bare = seconds(null);
-    for (const weapon of ['hidden', 'heavy'] as const) expect(seconds(weapon)).toBeLessThan(150);
-    expect(seconds('cutter')).toBeLessThan(bare);
-  });
+  }, 120_000);
 });
 
-describe('#10의 보스전 1페이즈에서 묶음 더에 고친 것', () => {
+// 물러나기와 몰림은 2026-12-16부터 게임에서 꺼 두었다(KEEP_AWAY)
+describe('#10의 보스전에서 물러나기(keepAwayGap)를 켰을 때', () => {
   it('숨은 무기의 빈틈 피해 배율은 몰리기만 한 동안에는 곱하지 않는다', () => {
     const hidden = weaponStats(DEFAULTS, 'hidden');
     expect(hidden.openingDamage).toBeGreaterThan(1);
-    const run = fighting(new Duelist('B', AT_10, QUIET, ARRIVED));
+    const run = fighting(new Duelist('B', AT_10, { ...QUIET, ...KEEP_AWAY }, ARRIVED));
     run.input.moveX = 1;
     run.until(() => run.foe.cornered, 10);
     run.input.moveX = 0;
@@ -506,7 +500,7 @@ describe('#10의 보스전 1페이즈에서 묶음 더에 고친 것', () => {
 
   it('몰린 채 cornerSeconds가 지났으면 공격 뒤의 빈틈을 끝까지 보이지 않고 바로 웅크린다', () => {
     // 가까이서도 덩굴을 쏘게 해 몰린 채로 공격하게 한다. 덫은 깔지 않는다
-    const settings = { 'bossShot.minRange': 0, 'bossTrap.minRange': 50, 'bossTrap.maxRange': 60, 'bossVolley.weight': 0, 'duel.toriHealth': 10000 };
+    const settings = { ...KEEP_AWAY, ...FAR_ONLY, 'bossStage.enabled': false, 'bossShot.minRange': 0, 'bossTrap.weight': 0, 'bossVolley.weight': 0, 'duel.toriHealth': 10000 };
     const run = fighting(new Duelist('B', AT_10, settings, ARRIVED));
     let cornered = 0;
     let previous = run.foe.phase;

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ART_PIECES, artUrl, BUSH_ART, NOZZLE, WEAPON_ART } from '../src/view/weaponArt';
+import { DEFAULTS } from '../src/config/defaults';
+import { ART_PIECES, artUrl, BUSH_ART, NOZZLE, VINE_TOP, WEAPON_ART } from '../src/view/weaponArt';
 
 /** PNG 파일의 크기(px). IHDR 덩어리의 가로와 세로를 읽는다. */
 function pngSize(key: string): { width: number; height: number } {
@@ -33,8 +34,10 @@ describe('기획 담당의 무기와 덤불 그림(2026-12-12)', () => {
     expect(NOZZLE.y).toBeLessThan(can.hold.y);
   });
 
-  it('덤불 두 장을 나란히 놓은 폭이 보스가 까는 덫의 폭(1.8m)과 5% 안으로 같다', () => {
-    const natural = BUSH_ART.reduce((sum, { width }) => sum + width, 0) / 200;
-    expect(Math.abs(natural / 1.8 - 1)).toBeLessThan(0.05);
+  // 2026-12-16부터 덫 하나에 덩굴 한 덩이를 덫의 폭에 맞춰 늘여 놓는다(연출 담당, view/hazardView.ts의 drawBushes)
+  it('보스가 까는 덫의 폭에 맞춰 늘인 덩굴이 뛰어넘을 수 있어 보인다. 키가 보통 점프의 3분의 2를 넘지 않는다', () => {
+    const [vine] = BUSH_ART;
+    const height = ((vine.hold.y - VINE_TOP) / vine.width) * DEFAULTS.bossSnare.width;
+    expect(height).toBeLessThan((DEFAULTS.jump.height * 2) / 3);
   });
 });

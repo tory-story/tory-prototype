@@ -60,6 +60,12 @@ export const PANEL_LEGACY: readonly { label: string; params: readonly string[]; 
   { label: '방 4의 물건', params: ['hit.power', 'hit.maxLaunch', 'hit.lift', 'hit.pushMass', 'hit.cooldownSeconds', 'props'] },
   // 위쪽 인물이 구조물을 떨어뜨리는 대본 사건은 방 4의 결투에만 있다
   { label: '방 4의 대본 사건', params: ['scripted'] },
+  // 물러나다가 벽에 몰리면 토리를 뛰어넘는 움직임은 keepAwayGap이 0이면 일어나지 않는다. 보스는 2026-12-16에 가까이에서 쓰는 공격과 뒤로 뛰기로
+  // 바꾸며 껐고, 첫 전투 상대는 처음부터 쓰지 않았다
+  ...(['boss', 'foe1'] as const).map((body) => ({
+    label: `${body === 'boss' ? '보스' : '첫 전투 상대'}의 물러나기와 뛰어넘기`,
+    params: ['keepAwayGap', 'cornerSeconds', 'leapWindupSeconds', 'leapSeconds', 'leapHeight', 'leapGap'].map((key) => `${body}.${key}`),
+  })),
   // 미끄러운 바닥(rooms.ts의 Surface)은 어느 방에도 없다
   { label: '미끄러운 바닥', params: ['ground.slipperyAccel', 'ground.slipperyDecel'] },
   // 2026-12-14부터 꼬리는 잘려 짧아지지 않아(PLAN 6.2) 프레임의 꼬리를 끊어 그리는 일이 없다. 끊어 그리는 코드는 남겼다(view/toriFrames.ts)

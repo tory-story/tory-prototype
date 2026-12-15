@@ -4,11 +4,11 @@ import type { Point } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import type { Action, InputState } from '../src/sim/inputState';
 import type { Simulation } from '../src/sim/simulation';
-import { pilot, wantWeapon } from './bossRun';
+import { wantWeapon } from './bossRun';
 import type { Duelist } from './duelist';
 import { skilled } from './firstFightBot';
 import { groupPolicy } from './foeBot';
-import { humanBoss, humanFirstFight } from './humanPlayer';
+import { Flawless, humanBoss, humanFirstFight } from './humanPlayer';
 import type { Human } from './humanPlayer';
 
 /**
@@ -751,13 +751,12 @@ const GOALS: readonly Goal[] = [
         yield* play.rest(DEFAULTS.weapon.dropSeconds + 0.05);
         yield* play.until(() => play.sim.droppingWeapons.length === 0, 4, () => (play.out.moveX = 1));
       }
-      const { human } = play.options;
-      const person = human ? humanBoss(play as unknown as Duelist, human) : null;
-      const fly = person?.fly ?? pilot(play as unknown as Duelist);
+      // 사람 흉내를 주지 않으면 실수하지 않는 플레이어로 싸운다. 예전의 정해 둔 입력(bossRun.ts의 pilot)은 가까이에서 쓰는 공격을 피할 줄 몰라 진다
+      const { fly, weakness } = humanBoss(play as unknown as Duelist, play.options.human ?? new Flawless());
       const start = play.time;
       let swapped = 0;
       while (duel().phase === 'fighting' && play.time - start < 240) {
-        const want = wantWeapon((person ? { foe: { weakness: person.weakness() } } : play) as unknown as Duelist, picks);
+        const want = wantWeapon({ foe: { weakness: weakness() } } as unknown as Duelist, picks);
         if (want && play.sim.state.weapon !== want && play.sim.canSwap && play.time - swapped > 0.17) {
           play.out.pressed.swap = true;
           swapped = play.time;
