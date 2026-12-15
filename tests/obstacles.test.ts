@@ -3,7 +3,7 @@ import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import type { GameConfig } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
-import type { BoulderData, GuardData, Point, RoomData } from '../src/rooms/rooms';
+import type { GuardData, Point, RoomData } from '../src/rooms/rooms';
 import { sceneAt } from '../src/rooms/scenes';
 import { createInputState } from '../src/sim/inputState';
 import type { SimEvent } from '../src/sim/simulation';
@@ -310,60 +310,6 @@ describe('#9의 덩굴을 쏘는 장치', () => {
   });
 });
 
-describe('계기 선으로 굴러오는 바위(#9의 구르는 바위는 10절 1단계에서 뺐다)', () => {
-  const floor = m(-1889);
-  /** 예전 #9의 첫째 바위와 같은 값으로 시험용 바위 하나만 둔 방. 계기 선을 장면 안에서만 보는 규칙(known-issues 80번)을 잰다. */
-  const boulder: BoulderData = {
-    id: 'test-boulder',
-    x: m(10350),
-    y: floor,
-    direction: -1,
-    endX: m(8236),
-    diameter: 1.5,
-    speed: 3,
-    trigger: { pastX: m(9150), scene: 9 },
-    scene: 9,
-  };
-  const alone = (rock: BoulderData): RoomData => ({ ...GI_SECTION, launchers: [], boulders: [rock] });
-
-  it('#9의 구르는 바위가 없다', () => {
-    expect((GI_SECTION.boulders ?? []).filter(({ scene }) => scene === 9)).toEqual([]);
-  });
-
-  it('같은 x의 다른 층에서 계기 선을 넘어도 굴러오지 않는다', () => {
-    const pastX = boulder.trigger.pastX!;
-    // 위층 복도 6m 아래에 임시 바닥을 깐 방. 그 바닥은 #9의 그림 밖이다.
-    const below = floor + 6;
-    const slab = { x: pastX - 2, right: pastX + 2 };
-    const room: RoomData = {
-      ...alone(boulder),
-      terrain: [
-        ...GI_SECTION.terrain,
-        {
-          points: [
-            { x: slab.x, y: below },
-            { x: slab.right, y: below },
-            { x: slab.right, y: below + 0.4 },
-            { x: slab.x, y: below + 0.4 },
-          ],
-          surface: 'normal',
-        },
-      ],
-    };
-    const walkPast = (y: number): string => {
-      const run = Run.on(room, { x: pastX - 1, y });
-      run.input.moveX = 1;
-      run.until(2, () => run.x > pastX + 0.8);
-      run.wait(0.3);
-      return run.sim.hazards.boulders[0].phase;
-    };
-    expect(sceneAt(room, { x: pastX, y: below - 0.5 })?.number).not.toBe(9);
-    expect(walkPast(below)).toBe('waiting');
-    // 선을 넘으면 흔들리기 시작해 hazard.boulderWarnSeconds 뒤에 구른다
-    expect(['warning', 'rolling']).toContain(walkPast(floor));
-  });
-});
-
 describe('#9 지나가기', () => {
   it('#9의 입구에서 정해 둔 입력(대시)으로 장치 둘을 지나 복도 끝의 덩굴을 끊는 무기에 닿는다', () => {
     const run = Run.scene(9);
@@ -377,18 +323,10 @@ describe('#9 지나가기', () => {
     for (let i = 0; i < Math.round(40 / FIXED_DT); i += 1) {
       const t = i * FIXED_DT;
       run.input.moveX = 1;
-      const grounded = run.sim.tori.grounded;
-      const rolling = hazards.boulders.find((rock) => rock.phase === 'rolling' && rock.x > run.x && rock.x - run.x <= 4);
       const vine = hazards.vines.find((each) => {
         const box = each.box(DEFAULTS.launcher);
         return box.right > run.x && box.left - run.x < 1.5;
       });
-      if (rolling && grounded && t - lastDash > DEFAULTS.dash.cooldownSeconds) {
-        // 바위가 4m 안에 오면 대시 점프한다
-        run.press('dash', 'jump', 1);
-        lastDash = t;
-        continue;
-      }
       if (vine && t - lastDash > DEFAULTS.dash.cooldownSeconds) {
         // 덩굴이 1.5m 안에 오면 대시로 지나간다
         run.input.pressed.dash = true;
@@ -401,7 +339,6 @@ describe('#9 지나가기', () => {
       }
     }
     expect(reached).toBe(true);
-    expect(run.events).not.toContain('boulder-hit');
     expect(run.events).not.toContain('vine-bind');
     expect(run.count('launcher-shot')).toBeGreaterThan(0);
   });

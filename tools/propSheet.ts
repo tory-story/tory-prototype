@@ -1,6 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { boulderPaints, dustPaints } from '../src/art/boulder';
 import { cratePaints, crateStackLayout, stackDamage } from '../src/art/crate';
 import { grateLidPaints } from '../src/art/grate';
 import { stoneWallPaints } from '../src/art/stoneWall';
@@ -163,8 +162,6 @@ function page(sheet: Sheet): { html: string; width: number; height: number } {
 const TRAP_2 = GI_SECTION.traps![0];
 const TRAP_7 = GI_SECTION.traps![1];
 const SLOPE_2 = -Math.atan(0.384);
-/** 위층 복도 바닥(#9)과 등이 달린 방의 긴 발판(#5), 세로 통로 왼쪽 위 방의 바닥(#7) */
-const UPPER = { x: m(10350), y: m(-1889) };
 const GUARD_1 = GI_SECTION.guards![0];
 const GUARD_2 = GI_SECTION.guards![1];
 const ARENA = GI_SECTION.duels?.find((duel) => duel.finale) ?? GI_SECTION.duels?.[0];
@@ -241,38 +238,6 @@ function plantSheet(): Sheet {
     }
   }
   return { name: 'plant', cells, columns: 3 };
-}
-
-function rockSheet(): Sheet {
-  const cells: Cell[] = [];
-  const rock2 = GI_SECTION.boulders![0];
-  for (const [i, angle] of [0, -0.9, -1.8, -2.9].entries()) {
-    const at = { x: UPPER.x - 2 + i * 0.4, y: UPPER.y - 0.75 };
-    cells.push({
-      title: `#9 지름 1.5m, 굴러감 ${angle} rad (2배)`,
-      center: { x: at.x, y: UPPER.y - 0.9 },
-      size: [3.2, 2.6],
-      zoom: 2,
-      back: [...dustPaints(at.x + 0.55, UPPER.y, 0.75, i === 0 ? 0 : 1, i * 0.37), ...boulderPaints({ x: at.x, y: at.y, radius: 0.75, angle, seed: 9 })],
-    });
-  }
-  const slope = { x: rock2.x - 4.5, y: rock2.y + 4.5 * 0.384 };
-  cells.push({
-    title: '#2 지름 0.9m, 오르막 (2배)',
-    center: { x: slope.x, y: slope.y - 0.8 },
-    size: [4.2, 3],
-    zoom: 2,
-    back: [...dustPaints(slope.x + 0.4, slope.y - 0.1, 0.45, 1, 0.5), ...boulderPaints({ x: slope.x, y: slope.y - 0.45, radius: 0.45, angle: -1.2, seed: 2 })],
-  });
-  cells.push({
-    title: '#9 게임 화면 크기',
-    center: { x: UPPER.x - 3, y: UPPER.y - 2.6 },
-    size: [12.8, 7.2],
-    zoom: 1,
-    tori: { x: UPPER.x - 7, y: UPPER.y - 0.255 },
-    back: [...dustPaints(UPPER.x - 2.4, UPPER.y, 0.75, 1, 0.2), ...boulderPaints({ x: UPPER.x - 3, y: UPPER.y - 0.75, radius: 0.75, angle: -2.2, seed: 9 })],
-  });
-  return { name: 'rock', cells, columns: 4 };
 }
 
 /** 경비 몬스터 칸의 보이는 범위. 꼬리 끝(뒤로 1.45m)과 달려든 머리(앞으로 1.3m), 펼친 목도리(위로 2.2m)가 다 들어온다. */
@@ -447,7 +412,7 @@ function woodSheet(): Sheet {
   return { name: 'wood', cells, columns: 3 };
 }
 
-export const SHEETS: Record<string, () => Sheet> = { plant: plantSheet, rock: rockSheet, guard: guardSheet, 'guard-motion': guardMotionSheet, wood: woodSheet };
+export const SHEETS: Record<string, () => Sheet> = { plant: plantSheet, guard: guardSheet, 'guard-motion': guardMotionSheet, wood: woodSheet };
 
 export async function makeSheets(outDir: string, only: readonly string[]): Promise<{ name: string; file: string; width: number; height: number }[]> {
   mkdirSync(outDir, { recursive: true });

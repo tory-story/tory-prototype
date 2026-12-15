@@ -193,7 +193,7 @@ describe('표창이 맞히는 것', () => {
 
   it('경비 몬스터를 멀리서 맞히고, 방어구에 튕겨도 토리는 밀려나지 않는다', () => {
     const guard = GI_SECTION.guards?.find(({ id }) => id === 'scene-7-guard') as GuardData;
-    const room: RoomData = { ...GI_SECTION, traps: [], boulders: [] };
+    const room: RoomData = { ...GI_SECTION, traps: [] };
     const shoot = (armor: boolean): { events: SimEvent[]; health: number; moved: number } => {
       const config: GameConfig = cloneConfig(DEFAULTS);
       config.guard.armor = armor;

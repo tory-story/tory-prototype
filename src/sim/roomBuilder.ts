@@ -48,7 +48,7 @@ export class Room {
   readonly events: readonly ScriptedEvent[];
   /** 친구 NPC 자리. 회귀 횟수로 거른다. */
   readonly npcs: readonly NpcData[];
-  /** 덩굴 덫과 구르는 바위(PLAN 2.3). 회귀 횟수로 거른다. */
+  /** 덩굴 덫과 덩굴 장치(PLAN 2.3). 덫은 회귀 횟수로 거른다. */
   readonly hazards: Hazards;
   /** 결투를 이기면 나오는 열쇠와 열쇠 문(PLAN 2.4) */
   readonly keys: Keys;

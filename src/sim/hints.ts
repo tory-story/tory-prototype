@@ -193,8 +193,8 @@ export class Hints {
   }
 
   /**
-   * 대시 점프의 키를 띄울 때인지. 대시가 열렸고(첫 회귀 뒤), 아직 덫과 바위를 넘어 본 적이 없고, 그 장면에서 덫의 앞(dashShowAhead)부터
-   * 다 넘은 자리(doneX)까지다. 덫에 묶였거나 바위에 맞아 돌아가는 동안에는 띄우지 않는다.
+   * 대시 점프의 키를 띄울 때인지. 대시가 열렸고(첫 회귀 뒤), 아직 덫을 넘어 본 적이 없고, 그 장면에서 덫의 앞(dashShowAhead)부터
+   * 다 넘은 자리(doneX)까지다. 덫에 묶였거나 밀려 돌아가는 동안에는 띄우지 않는다.
    */
   private showsDash({ tori, state, hazards, dashUnlocked }: HintContext): boolean {
     const { dash } = this.lessons;
@@ -206,13 +206,8 @@ export class Hints {
     return sceneAt(this.room, tori.position)?.number === dash.scene;
   }
 
-  /** 덫을 넘었고, 그 뒤에 굴러온 바위도 토리의 뒤로 지나갔는지. 바위가 없는 자리면 덫만 본다. */
-  private cleared({ tori, hazards }: HintContext, trap: TrapData): boolean {
-    const { x } = tori.position;
-    if (x <= trap.x + trap.width / 2) return false;
-    const id = this.lessons.dash?.boulder;
-    const boulder = id ? hazards.boulders.find(({ data }) => data.id === id) : undefined;
-    if (!boulder || boulder.phase === 'gone') return true;
-    return boulder.phase === 'rolling' && boulder.x + boulder.radius < x;
+  /** 덫을 넘었는지 */
+  private cleared({ tori }: HintContext, trap: TrapData): boolean {
+    return tori.position.x > trap.x + trap.width / 2;
   }
 }

@@ -46,7 +46,6 @@ export function thingsIn(room: RoomData): Thing[] {
   room.talkers.forEach(({ id, x, y, door }) => add(door ? 'door' : 'talker', id, door ?? { x, y }));
   room.duels.forEach(({ id, startX, floorY }) => add('duel', id, { x: startX, y: floorY }));
   (room.traps ?? []).forEach(({ id, x, y }) => add('trap', id, { x, y }));
-  (room.boulders ?? []).forEach(({ id, x, y }) => add('boulder', id, { x, y }));
   (room.launchers ?? []).forEach(({ id, x, y }) => add('launcher', id, { x, y }));
   (room.guards ?? []).forEach(({ id, x, y }) => add('guard', id, { x, y }));
   (room.vineWalls ?? []).forEach(({ id, x, y, burnOnly }) => add(burnOnly ? 'thorn' : 'wall', id, { x, y }));

@@ -18,7 +18,7 @@ beforeAll(() => initPhysics());
  */
 const FULL = DEFAULTS.tail.sections;
 /** 덫과 바위를 뺀 방 */
-const NO_HAZARDS: RoomData = { ...GI_SECTION, traps: [], boulders: [] };
+const NO_HAZARDS: RoomData = { ...GI_SECTION, traps: [] };
 const [CRATE] = GI_SECTION.crates ?? [];
 const SMALL = GI_SECTION.guards?.find(({ id }) => id === 'scene-1-guard');
 

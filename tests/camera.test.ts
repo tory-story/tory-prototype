@@ -185,20 +185,19 @@ describe('카메라', () => {
     expect(lowestTorso).toBeGreaterThanOrEqual(DEFAULTS.camera.airBottomMargin - 1e-6);
   });
 
-  it('#9 복도에서 뛰어도 화면이 따라 올라가지 않아, 바닥을 구르는 바위와 날아오는 덩굴이 화면 안에 남는다', () => {
+  it('#9 복도에서 뛰어도 화면이 따라 올라가지 않아, 바닥과 날아오는 덩굴이 화면 안에 남는다', () => {
     // 2026-12-12 사용자 지적(known-issues 110번). 공중에서도 몸통을 따라 올라갔더니 대시 점프 때 화면이 1.93m 올라가
     // 바닥 선이 화면 아래 끝보다 0.93m 밑으로 내려갔고, 바닥에서 0.4m 위로 날아오는 덩굴이 화면 밖으로 나갔다.
     const { launcher, camera } = DEFAULTS;
-    const boulder = Math.max(...(GI_SECTION.boulders ?? []).filter((b) => b.id.startsWith('scene-9')).map((b) => b.diameter));
     for (const dash of [false, true]) {
       const jump = filmJump(8500 / 150, -1889 / 150, dash, 0.5);
       // 대시 점프의 높이는 설정에서 읽는다(2026-12-15에 2.4m에서 보통 점프 가까이 낮췄다, 10절 8단계)
       expect(jump.rise).toBeGreaterThan(dash ? DEFAULTS.dash.jumpHeight * 0.9 : 1.2);
       // 화면이 뛴 높이에 머물러 바닥 선이 1.0m 아래로 내려가지 않는다
       expect(jump.lowestFloorLine).toBeGreaterThanOrEqual(1.0 - 1e-6);
-      // 덩굴의 아래 끝과 바위의 윗면이 화면 안에 있다
+      // 덩굴의 아래 끝이 화면 안에 있고, 뛴 화면의 위 끝은 뛴 자리의 바닥에서 1.5m(떨어지는 바위 조각이 보이는 높이) 넘게 위다
       expect(jump.lowestFloorLine + launcher.height - launcher.thickness / 2).toBeGreaterThan(0);
-      expect(jump.takeoffFloor - boulder).toBeGreaterThan(jump.highestTop);
+      expect(jump.takeoffFloor - 1.5).toBeGreaterThan(jump.highestTop);
       // 토리도 화면 위 끝의 여유 띠에 들어가지 않는다
       expect(jump.minBelowTop).toBeGreaterThan(camera.airTopMargin);
       expect(jump.minAboveBottom).toBeGreaterThanOrEqual(camera.airBottomMargin - 1e-6);

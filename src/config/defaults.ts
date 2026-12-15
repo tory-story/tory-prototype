@@ -261,32 +261,16 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     trapSeconds: number;
     trapAttackCut: number;
     trapReach: number;
-    firstCutForced: boolean;
-    firstCutWhileBound: boolean;
-    firstCutPerInput: number;
-    boundWiggle: number;
-    cutStopSeconds: number;
-    firstCutCounted: boolean;
-    repinCuts: boolean;
-    hitPush: number;
-    hitLift: number;
     returnSeconds: number;
     flashSeconds: number;
-    pinLift: number;
-    pinAhead: number;
     trapStirAhead: number;
     trapStirShake: number;
-    boulderWarnSeconds: number;
-    boulderWarnShake: number;
-    boulderRollShake: number;
-    boulderStartShake: number;
     rockStartShake: number;
     startShakeSeconds: number;
   };
   road: {
     health: number;
     guardDamage: number;
-    boulderDamage: number;
     pitDamage: number;
     pitSafeMargin: number;
     cutWhenDown: boolean;
@@ -516,7 +500,7 @@ export const DEFAULTS: GameConfig = {
     // 켜면 공중에서 시작한 대시는 가로만 바꾸고, 세로는 뛰던 곡선 그대로 오르내린다(2026-12-14 팀 회의). 점프한 뒤 대시해도 꼭대기는 보통 점프 높이다.
     // 끄면 2026-12-14 전처럼 공중 대시 동안 떨어지지 않는다(할로우 나이트, 셀레스트)
     airArc: true,
-    // m. 대시 점프의 높이. 보통 점프는 1.33m다. 2026-12-06에 #2 오르막의 바위를 넘으려고 2.4m로 올렸는데, 기획 담당의 글과 팀의 플레이 메모가
+    // m. 대시 점프의 높이. 보통 점프는 1.33m다. 2026-12-06에 #2 오르막의 구르는 바위(2026-12-15에 뺐다)를 넘으려고 2.4m로 올렸는데, 기획 담당의 글과 팀의 플레이 메모가
     // 모두 위로 솟구친다고 해서 2026-12-15에 보통 점프 가까이 낮추고 앞으로 가는 거리를 늘렸다(PLAN 10절 8단계와 11절). 셀레스트에서 땅의 대시 중에
     // 뛰면 높이는 보통 점프 그대로이고 옆으로 빨리 멀리 가는 것을 본떴다. 그래서 대시 점프로만 넘는 것은 높은 것이 아니라 넓은 것이다.
     // 오르막에서는 앞으로 빨리 갈수록 발밑의 땅도 빨리 올라와, #2의 21도 오르막에서는 보통 점프(0.78m)보다 덜 뜬다(0.45~0.52m, known-issues 75번)
@@ -791,49 +775,21 @@ export const DEFAULTS: GameConfig = {
     pinSeconds: 0.15, // 깔린 몸이 구조물 밑으로 끌려 들어가는 시간
     lingerSeconds: 1, // 빗나간 구조물이 바닥에 남아 있다가 사라질 때까지
   },
-  // 길의 위험(PLAN 2.3, 10절 묶음 타). 덫과 바위마다의 자리, 크기, 빠르기는 방 데이터(rooms.ts의 traps, boulders)에 있다. 모두 자리값이다.
-  // 길에는 체력이 없어 덫과 바위는 토리를 묶거나 밀어낸다. #2의 첫 절단만 바위에 깔려 꼬리를 자른다(PLAN 2.2).
+  // 길의 위험(PLAN 2.3, 10절 묶음 타). 덫마다의 자리와 크기는 방 데이터(rooms.ts의 traps)에 있다. 모두 자리값이다.
+  // 덫은 묶기만 하고 길의 체력을 깎지 않는다
   hazard: {
     trapSeconds: 2.5, // 덩굴 덫에 묶여 움직이지 못하는 시간
     trapAttackCut: 0.4, // 묶인 동안 꼬리 공격을 한 번 누를 때마다 줄어드는 시간
     trapReach: 0.6, // m. 발밑이 덫의 땅에서 위아래로 이 안이어야 걸린다. 덫 위를 뛰어 지나가면 걸리지 않는다
-    // 켜면 회귀 0번에는 덫에서 풀리지 않고, 바위에 맞으면 반드시 깔린다(옛 계획 2.2의 첫 절단). 2026-12-14에 개발 담당이 첫 절단을 없애
-    // 꺼 두었다(PLAN 3.5, 8.2). 꺼져 있으면 처음 온 #2도 회귀한 뒤의 #2와 같다(덫은 풀리고, 바위에 맞으면 PLAN 6.1대로 된다)
-    firstCutForced: false,
-    // 정리의 #2: 덫에 묶이고 바위가 굴러오는 동안 꼬리에 연타 표시가 뜨고, 그때 꼬리를 자른다. 켜면 묶인 순간부터 연타 게이지가 찬다.
-    // 바위가 닿을 때까지 다 채우지 못하면 깔린 채로 이어서 채운다(정리에 없는 자리라 [제안]이다). 끄면 2026-12-08 전처럼 깔린 뒤에만 찬다.
-    firstCutWhileBound: true,
-    // 첫 절단에서 한 번 누를 때 차는 게이지. 6번이면 찬다. 묶인 뒤 바위가 닿기까지 2.6초라(2026-12-08 측정), 1초 늦게 알아채고
-    // 1초에 4번을 눌러도(1 + 6/4 = 2.5초) 닿기 전에 찬다(tests/hazards.test.ts가 잰다). 8번이면 그 사람은 깔린 뒤에야 자른다.
-    // 결투에서 쓰러졌을 때는 duel.strugglePerInput(13번)을 쓴다. 자리값이다.
-    firstCutPerInput: 0.17,
-    boundWiggle: 0.4, // 묶인 채 서서 연타할 때 꼬리를 흔드는 폭. 쓰러져 버둥거릴 때(duel.struggleWiggleDeg)의 몇 배인지다
-    cutStopSeconds: 0.3, // 꼬리를 자른 뒤 굴러오던 바위가 느려지다 멈추는 데 걸리는 시간. 결투에서 자르면 상대가 멈추는 것과 같다
-    // 깔린 동안 심판이 센다(결투의 duel.countTo와 countSeconds). 다 세도록 자르지 않으면 탈락이다. 끄면 자를 때까지 기다린다(PLAN 11.5의 [제안] 기본)
-    firstCutCounted: false,
-    // 회귀한 뒤 바위에 맞으면 처음처럼 깔려 꼬리를 자른다. 끄면 꼬리는 그대로 두고 그 위험 앞의 안전한 자리(BoulderData.safe)로 돌려보낸다(새 계획 6.1)
-    repinCuts: false,
-    hitPush: 4, // m/s. 바위에 맞아 밀려나는 가로 속도
-    hitLift: 3, // m/s. 바위에 맞아 튀어 오르는 속도
-    // 땅의 위험(바위, 구덩이)에 맞아 밀려난 뒤 안전한 자리에 다시 서기까지. 그동안 입력을 막는다. 화면은 어둡게 하지 않는다(새 계획 6.1).
-    // 2026-12-14까지는 0.7초 동안 화면이 어두워져 장면 입구로 돌아갔다. 자리값이다
+    // 경비 몬스터의 밀치기에 맞아 밀려난 뒤(guard.sendBack) 장면 입구에 다시 서기까지. 그동안 입력을 막는다. 화면은 어둡게 하지 않는다
     returnSeconds: 0.5,
-    flashSeconds: 0.6, // 다시 선 토리가 하얗게 번쩍이는 시간. 회귀의 어두워짐과 가르려고 밝게 번쩍인다(새 계획 6.1). 자리값이다
-    pinLift: 0.15, // m. 토리를 깐 바위의 아랫면이 땅에서 뜬 높이. 납작해진 토리 위에 얹힌다
-    pinAhead: 0.3, // m. 토리를 깐 바위의 가운데가 토리보다 앞(보는 쪽)에 있는 거리. 꼬리가 바위 뒤로 나온다
+    flashSeconds: 0.6, // 다시 선 토리가 하얗게 번쩍이는 시간. 회귀의 어두워짐과 가르려고 밝게 번쩍인다(PLAN 6.1). 자리값이다
     // 조짐(2026-12-14 팀 회의 "덩굴이 너무 갑자기 나온다, 화면이 흔들린다거나 해서 조짐이 보이게"). 모두 자리값이다.
-    // 숨은 덫(#2의 첫 방문)에 이만큼(m) 다가오면 묶기 전에 땅이 들썩이며 덤불 끝이 떨고 흙이 튄다. 걷는 빠르기(4m/s)로 0.6초 앞이다. 0이면 끈다
+    // 숨은 덫에 이만큼(m) 다가오면 묶기 전에 땅이 들썩이며 덤불 끝이 떨고 흙이 튄다. 걷는 빠르기(4m/s)로 0.6초 앞이다. 0이면 끈다
     trapStirAhead: 2.5,
     trapStirShake: 0.002, // 덫이 들썩이는 동안 화면이 흔들리는 폭(화면 크기에 대한 비율). 맞았을 때(0.006)의 3분의 1이다
-    // 바위가 계기를 받고 구르기 전에 제자리에서 흔들리는 시간(초). 그동안 땅이 울리고 화면이 점점 세게 흔들린다. Spelunky의 우상 바위,
-    // 슈퍼 마리오의 도넛 블록처럼 무너지기 전에 떨어 알린다. 0이면 예전처럼 바로 구른다
-    boulderWarnSeconds: 0.8,
-    boulderWarnShake: 0.006, // 바위가 구르기 직전에 화면이 흔들리는 폭(화면 크기에 대한 비율). 흔들리기 시작할 때는 이것의 40%다
-    boulderRollShake: 0.002, // 바위가 구르는 동안 화면이 흔들리는 폭. 0이면 구르는 동안에는 흔들지 않는다
-    // 구르는 바위(#2)와 떨어지는 바위 조각(보스전 2페이즈, #9)이 움직이기 시작하는 순간 화면이 짧게 한 번 흔들리고 땅이 낮게 울린다
-    // (10절 8단계, 2026-12-14 팀 메모). 흔들림의 폭은 화면 크기에 대한 비율이고 0이면 흔들지 않는다. 맞았을 때(0.006)보다 세고,
-    // 구조물이 떨어질 때(0.012)보다 약하게 잡은 자리값이다. 바위 조각은 보스전에서 여러 번 떨어져서 바위보다 약하게 둔다.
-    boulderStartShake: 0.009,
+    // 떨어지는 바위 조각(보스전 2페이즈, #9)이 움직이기 시작하는 순간 화면이 짧게 한 번 흔들리고 땅이 낮게 울린다(10절 8단계,
+    // 2026-12-14 팀 메모). 흔들림의 폭은 화면 크기에 대한 비율이고 0이면 흔들지 않는다. 맞았을 때(0.006)와 비슷하게 잡은 자리값이다
     rockStartShake: 0.005,
     startShakeSeconds: 0.3, // 움직이기 시작할 때의 흔들림이 이어지는 시간(초). 자리값이다
   },
@@ -843,9 +799,6 @@ export const DEFAULTS: GameConfig = {
   road: {
     health: 8, // 길에서 맞아도 되는 횟수. 0이면 길에 체력이 없다(2026-12-07까지의 동작. 묶이거나 밀려나기만 한다)
     guardDamage: 1, // 경비 몬스터의 밀치기에 맞으면 깎이는 양
-    // 회귀한 뒤 구르는 바위에 맞으면 깎이는 양. 맞으면 예전처럼 그 장면의 입구로 돌아간다. 기획 담당의 글("회귀 후에도 실패하면
-    // 빠른 엔딩")대로 해 보려면 이 값을 health 이상으로 두고 cutWhenDown을 끈다
-    boulderDamage: 1,
     // 구덩이에 떨어지면 깎이는 양(PLAN 2.10). 마지막으로 디딘 자리로 돌아간다(할로우 나이트의 가시와 같은 규칙). 자리값이다
     pitDamage: 1,
     // m. 구덩이에서 가로로 이만큼 넘게 떨어진 땅을 디뎌야 마지막으로 디딘 자리로 적는다. 구덩이 끝에 서서 다시 떨어지지 않게 한다
@@ -920,7 +873,7 @@ export const DEFAULTS: GameConfig = {
     blockPush: 2, // m/s. 꼬리가 튕겨 날 때 토리가 몬스터 반대쪽으로 밀려나는 가로 속도. 서 있던 토리가 약 0.3m 밀린다(2026-12-07 측정)
     blockFlashSeconds: 0.12, // 튕길 때 몬스터가 회색으로 번쩍이는 시간
     blockStrength: 0.6, // 튕길 때의 히트스톱 세기(auto.hitStopSeconds에 곱한다. 최소값보다 짧으면 최소값)
-    // 켜면 밀치기에 맞을 때 구르는 바위처럼 그 장면(방 데이터 guards의 scene)의 입구로 돌아간다. 끄면 밀려나기만 하고 길의 체력이 깎인다.
+    // 켜면 밀치기에 맞을 때 그 장면(방 데이터 guards의 scene)의 입구로 돌아간다. 끄면 밀려나기만 하고 길의 체력이 깎인다.
     // 2026-12-07에 [제안]으로 켰는데, 어두워졌다가 입구에 서는 것이 꼬리를 자르지 않은 자동 회귀처럼 보여서 2026-12-12에 사용자가 껐다
     // (known-issues 109번). 끈 채로 공격만 연타하면 1은 8.6~13.1초, 2는 4.4~6.7초에 쓰러지고 길의 체력을 2~6칸 잃는다.
     // 예고를 보고 물러났다가 쉬는 틈에 치면 1은 6.3~8.7초, 2는 3.7~4.1초라, 맞으면서 치는 쪽이 느리고 비싸다(83번).
@@ -998,7 +951,7 @@ export const DEFAULTS: GameConfig = {
     // 화면 가장자리에 이 폭(m)보다 좁게 걸친 그림은 위로 따라 올라갈 곳으로 세지 않는다. 자리값이다
     confineMinWidth: 1,
     // 공중에서는 화면 높이를 마지막으로 선 높이에 붙잡고, 내려선 뒤에 새 높이로 옮겨 간다(2026-12-12 사용자 결정, view/camera.ts).
-    // 공중에서도 몸통을 따라 올라갔더니 #9에서 뛸 때마다 바닥의 바위와 덩굴이 화면 아래로 밀려났다(known-issues 110번).
+    // 공중에서도 몸통을 따라 올라갔더니 #9에서 뛸 때마다 바닥과 날아오는 덩굴이 화면 아래로 밀려났다(known-issues 110번).
     // 끄면 예전처럼 공중에서도 몸통을 따라간다.
     holdInAir: true,
     // 공중에서 몸통이 화면 위 끝에 이 거리보다 가까워지면 그만큼 따라 올라간다. 서 있을 때 몸통은 화면 위 끝에서
@@ -1035,7 +988,7 @@ export const DEFAULTS: GameConfig = {
     volume: 0.8, // 전체 크기(0~1)
     moveVolume: 0.7, // 꼬리 공격, 독니, 대시, 점프, 착지, 버둥거림
     hitVolume: 0.9, // 맞힘, 맞음, 쓰러짐, 깔림, 꼬리가 끊김
-    worldVolume: 0.8, // 덫, 바위, 덩굴, 경비 몬스터의 예고, 상대의 공격, 무기와 열쇠, 문, 보스전 2페이즈
+    worldVolume: 0.8, // 덫, 바위 조각, 덩굴, 경비 몬스터의 예고, 상대의 공격, 무기와 열쇠, 문, 보스전 2페이즈
     signalVolume: 0.7, // 싸움 시작, 심판 카운트, 이김과 짐, 회귀, 입구로 돌아감
     sirenVolume: 0.6, // 빠른 엔딩(탈락 화면)의 사이렌
     // 소리 폴더(src/assets/sounds)의 녹음 파일을 사용한다. 끄면 모든 소리를 코드로 합성한 소리로 낸다. 둘을 들어 보고 고르려는 것이다
@@ -1420,30 +1373,14 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'hazard.trapSeconds': { label: '덫에 묶이는 시간 (초)', min: 0.2, max: 6, step: 0.1 },
   'hazard.trapAttackCut': { label: '공격 한 번에 풀리는 시간 (초)', min: 0, max: 2, step: 0.05 },
   'hazard.trapReach': { label: '덫에 걸리는 높이 (m)', min: 0.05, max: 2, step: 0.05 },
-  'hazard.firstCutForced': { label: '처음에는 반드시 깔림' },
-  'hazard.firstCutWhileBound': { label: '묶인 동안 연타로 자르기' },
-  'hazard.firstCutPerInput': { label: '첫 절단 한 번에 차는 양', min: 0.01, max: 0.5, step: 0.005 },
-  'hazard.boundWiggle': { label: '묶인 채 꼬리 흔들기 (배)', min: 0, max: 1.5, step: 0.05 },
-  'hazard.cutStopSeconds': { label: '자른 뒤 바위 멈춤 (초)', min: 0, max: 2, step: 0.05 },
-  'hazard.firstCutCounted': { label: '깔리면 심판이 셈' },
-  'hazard.repinCuts': { label: '회귀 뒤 바위에 맞으면 자르기' },
-  'hazard.hitPush': { label: '바위에 밀려나는 속도 (m/s)', min: 0, max: 10, step: 0.1 },
-  'hazard.hitLift': { label: '바위에 튀는 속도 (m/s)', min: 0, max: 8, step: 0.1 },
   'hazard.returnSeconds': { label: '맞고 다시 서기까지 (초)', min: 0.1, max: 3, step: 0.05 },
   'hazard.flashSeconds': { label: '다시 서서 번쩍이는 시간 (초)', min: 0, max: 2, step: 0.05 },
-  'hazard.pinLift': { label: '깐 바위가 뜬 높이 (m)', min: 0, max: 0.6, step: 0.01 },
-  'hazard.pinAhead': { label: '깐 바위 앞으로 (m)', min: -1, max: 1, step: 0.05 },
   'hazard.trapStirAhead': { label: '숨은 덫이 들썩이는 거리 (m)', min: 0, max: 6, step: 0.1 },
   'hazard.trapStirShake': { label: '덫이 들썩일 때 화면 흔들림', min: 0, max: 0.02, step: 0.0005 },
-  'hazard.boulderWarnSeconds': { label: '바위가 구르기 전 흔들림 (초)', min: 0, max: 3, step: 0.05 },
-  'hazard.boulderWarnShake': { label: '바위 구르기 직전 화면 흔들림', min: 0, max: 0.03, step: 0.0005 },
-  'hazard.boulderRollShake': { label: '바위 구르는 동안 화면 흔들림', min: 0, max: 0.02, step: 0.0005 },
-  'hazard.boulderStartShake': { label: '바위가 구르기 시작할 때 흔들림', min: 0, max: 0.03, step: 0.0005 },
   'hazard.rockStartShake': { label: '바위 조각이 떨어질 때 흔들림', min: 0, max: 0.03, step: 0.0005 },
   'hazard.startShakeSeconds': { label: '움직이기 시작할 때 흔들림 (초)', min: 0, max: 1, step: 0.05 },
   'road.health': { label: '길에서 맞아도 되는 횟수', min: 0, max: 20, step: 1 },
   'road.guardDamage': { label: '밀치기에 깎이는 양', min: 0, max: 20, step: 1 },
-  'road.boulderDamage': { label: '바위에 깎이는 양', min: 0, max: 20, step: 1 },
   'road.pitDamage': { label: '구덩이에 깎이는 양', min: 0, max: 20, step: 1 },
   'road.pitSafeMargin': { label: '구덩이 끝에서 돌아갈 자리까지 (m)', min: 0.3, max: 4, step: 0.1 },
   'road.cutWhenDown': { label: '쓰러지면 연타로 자르기' },
@@ -1580,7 +1517,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   duel: '결투 공통',
   ...OPPONENT_LABELS,
   scripted: '대본 사건',
-  hazard: '덫과 바위',
+  hazard: '덫과 땅의 위험',
   road: '길의 체력',
   crisis: '위기 표현 (붉은 화면)',
   tailGauge: '꼬리 게이지',

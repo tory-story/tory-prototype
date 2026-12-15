@@ -6,7 +6,7 @@ import type { GameConfig } from '../config/defaults';
 import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
 import type { Duel } from '../sim/duel';
-import type { Boulder, Launcher, Trap } from '../sim/hazards';
+import type { Launcher, Trap } from '../sim/hazards';
 import { ROCK_BREAK_SECONDS } from '../sim/vines';
 import type { Rock, Vine } from '../sim/vines';
 import type { Simulation } from '../sim/simulation';
@@ -18,17 +18,18 @@ import { PropSurface } from './propSurface';
 import { ART_PX_PER_M, artReady, BUSH_ART } from './weaponArt';
 
 /**
- * 길의 위험을 그린다(PLAN 10절 묶음 타, 너). 덩굴 덫, 구르는 바위, #9의 덩굴을 쏘는 장치, #2의 첫 절단에서 꼬리 위에 뜨는 연타 표시다.
- * 디자인 담당의 그림이 올 때까지 코드로 그린 자리표시다. 덫 식물, 감긴 줄기, 바위, 날아가는 덩굴의 그림은 src/art/가 도형 목록으로
+ * 길의 위험을 그린다(PLAN 10절 묶음 타, 너). 덩굴 덫, #9의 덩굴을 쏘는 장치, 길에서 쓰러졌을 때 꼬리 위에 뜨는 연타 표시다.
+ * 보스전의 덫, 덩굴, 떨어지는 바위 조각도 여기서 그린다.
+ * 디자인 담당의 그림이 올 때까지 코드로 그린 자리표시다. 덫 식물, 감긴 줄기, 바위 조각, 날아가는 덩굴의 그림은 src/art/가 도형 목록으로
  * 만들고(배경 그림의 검은 실루엣과 가장자리의 가는 빛을 따른다, known-issues 91번), 여기서는 단계마다의 움직임을 정해 캔버스에 올린다.
  * 장치의 꼬투리, 예고 표시, 연타 표시는 Graphics로 그린다. 방을 다시 만들면 새로 만든다.
  */
 
 /**
  * 서 있는 식물은 토리 뒤에 선다. 묶은 줄기는 몸통 뒤로 돌아가는 부분을 토리 뒤에, 앞으로 넘어오는 부분을 토리 앞에 그려 감긴 것으로
- * 보이게 한다(토리는 20). 바위와 날아가는 덩굴은 토리 앞에 온다. 연타 표시는 결투의 게이지와 같은 높이다.
+ * 보이게 한다(토리는 20). 바위 조각과 날아가는 덩굴은 토리 앞에 온다. 연타 표시는 결투의 게이지와 같은 높이다.
  */
-const DEPTH = { trap: 10, plant: 11, wrapBack: 19, wrap: 22, boulder: 24, mash: 48 };
+const DEPTH = { trap: 10, plant: 11, wrapBack: 19, wrap: 22, rock: 24, mash: 48 };
 /**
  * 덩굴 색. 배경의 앞 실루엣처럼 검은 몸에 안개 색의 밝은 줄을 얹는다. 장치의 뿌리와 덩굴 벽(breakableView)이 이 색으로 그린다.
  * 예전의 밝은 초록(#34501f, #7f9d43)은 배경과 따로 놀았다(known-issues 91번).
@@ -49,15 +50,13 @@ const SURFACE = { plant: 2.6, wrap: 2.6, creeper: 3.2, dart: 2.4, pod: 2.4, chip
  * 토리가 다가오거나 예고가 시작되면 프레임마다 칠한다.
  */
 const IDLE_HZ = 15;
-/** 바위의 캔버스 한 변과 먼지가 이는 자리(바위 반지름에 대한 비). 구르기 시작해 먼지가 다 이는 데 걸리는 시간(초) */
-const ROCK = { surface: 5.4, behind: 0.55, dustSeconds: 0.25 };
 /**
  * 보스의 예고 표시(묶음 하). 상대의 예고 깜빡임과 같은 주황이다. 덫 깔기는 땅에 깜빡이는 띠와 위로 솟는 가시를, 덩굴 쏘기는
  * 덩굴이 날아갈 높이에 점선을 띄운다. 끝으로 갈수록 진해진다. dash와 gap은 점선 한 칸과 빈칸(m), reach는 점선의 길이(m)다.
  */
 const WARN = { color: INK.ember, hz: 8, band: 0.07, spike: 0.22, dash: 0.3, gap: 0.2, reach: 4.5, line: 0.035 };
 /**
- * 2페이즈의 보스가 떨어뜨리는 바위 조각(PLAN 7.9). 구르는 바위와 같은 그림을 작게 쓴다. 부서지면 조각 셋(pieces, 크기는 조각의 piece배)이
+ * 2페이즈의 보스가 떨어뜨리는 바위 조각(PLAN 7.9). 부서지면 조각 셋(pieces, 크기는 조각의 piece배)이
  * 옆으로 spread(m)까지 튀며 hop(m)만큼 솟았다 떨어지고, 닿은 자리에 먼지가 인다(dust는 먼지의 크기를 조각 반지름의 배수로).
  */
 const CHIP = { piece: 0.42, spread: 0.45, hop: 0.25, dust: 1.6 };
@@ -84,7 +83,6 @@ const STIR = { peek: 0.22, jitter: 0.025, hz: 22, grains: 7, spread: 0.32, hop: 
  * 바위가 구르기 전에 흔들릴 때(warning, 2026-12-14 팀 회의). 좌우로 amplitude(m) 폭, hz번 떨며 그만큼 제자리에서 구르다 말고,
  * 밑동 양옆에 먼지가 dust만큼 인다. 끝으로 갈수록 세진다.
  */
-const ROCK_SHIVER = { amplitude: 0.035, hz: 16, dust: 0.55 };
 /** 덫 하나의 그림 상태 */
 interface PlantLook {
   stand: PropSurface;
@@ -112,13 +110,6 @@ interface PlantLook {
   stir: number;
 }
 
-/** 바위 하나의 그림 상태 */
-interface RockLook {
-  surface: PropSurface;
-  dust: number;
-  seed: number;
-}
-
 export class HazardView {
   private readonly scene: Phaser.Scene;
   private readonly sim: Simulation;
@@ -130,7 +121,6 @@ export class HazardView {
   private pulse = 0;
   private pulses = 0;
   private readonly plants = new Map<Trap, PlantLook>();
-  private readonly rocks = new Map<Boulder, RockLook>();
   private readonly pods = new Map<Launcher, PropSurface>();
   /** 날아가는 덩굴의 캔버스. 덩굴 수만큼 늘린다. */
   private readonly darts: PropSurface[] = [];
@@ -164,7 +154,6 @@ export class HazardView {
     for (const flying of hazards.vines) this.drawVine(flying, this.config.launcher);
     // 날아온 덩굴에 묶였을 때도 덫과 같게 감아 오른다. 덫에도 묶여 있으면 덫이 그린다.
     this.drawBound(hazards.vineBind > 0 && !hazards.traps.some(({ phase }) => phase === 'holding'), dt);
-    for (const boulder of hazards.boulders) this.drawBoulder(boulder, dt);
     for (const duel of this.sim.duels) this.drawBossVines(duel, dt);
     this.drawMash(dt);
     // 이번 프레임에 없던 덫(보스의 덫이 사라졌다)과 남는 덩굴 캔버스를 치운다
@@ -246,11 +235,11 @@ export class HazardView {
   }
 
   /**
-   * 떨어지는 바위 조각. 구르는 바위의 그림을 조각의 크기로 그린다. 닿아 부서지면 작은 조각 셋이 튀고 먼지가 일며 흐려진다.
+   * 떨어지는 바위 조각. 닿아 부서지면 작은 조각 셋이 튀고 먼지가 일며 흐려진다.
    * 토리 앞에 그린다.
    */
   private drawRock(rock: Rock): void {
-    if (this.chipCount >= this.chips.length) this.chips.push(new PropSurface(this.scene, SURFACE.chip, DEPTH.boulder));
+    if (this.chipCount >= this.chips.length) this.chips.push(new PropSurface(this.scene, SURFACE.chip, DEPTH.rock));
     const surface = this.chips[this.chipCount];
     this.chipCount += 1;
     const r = this.config.bossRock.size / 2;
@@ -285,10 +274,8 @@ export class HazardView {
       for (const surface of [look.stand, look.back, look.front]) surface.destroy();
       for (const image of [...(look.bushes ?? []), ...(look.clump?.images ?? [])]) image.destroy();
     }
-    for (const look of this.rocks.values()) look.surface.destroy();
     for (const surface of [...this.darts, ...this.chips, ...this.pods.values(), this.bound.back, this.bound.front]) surface.destroy();
     this.plants.clear();
-    this.rocks.clear();
   }
 
   // ---- #9의 덩굴을 쏘는 장치(묶음 너) ----
@@ -589,56 +576,11 @@ export class HazardView {
     this.showWrap({ ...this.bound, held: this.boundFor, squeeze }, null, false, 0.7);
   }
 
-  // ---- 바위 ----
-
-  /**
-   * 구르는 바위. 깎인 면이 구르는 각에 따라 빛을 받고, 구르는 동안 땅에 닿은 자리 뒤로 먼지와 돌 조각이 인다.
-   * 토리를 깔고 멈추면 먼지가 가라앉는다. 구르기 직전(warning)에는 제자리에서 떨며 밑동 양옆에 먼지가 인다.
-   */
-  private drawBoulder(boulder: Boulder, dt: number): void {
-    let look = this.rocks.get(boulder);
-    if (!look) {
-      look = { surface: new PropSurface(this.scene, ROCK.surface * boulder.radius, DEPTH.boulder), dust: 0, seed: this.rocks.size * 7 + 2 };
-      this.rocks.set(boulder, look);
-    }
-    if (boulder.phase === 'gone') {
-      look.surface.hide();
-      return;
-    }
-    const rock = look;
-    rock.dust = approach(rock.dust, boulder.phase === 'rolling' ? 1 : 0, dt / ROCK.dustSeconds);
-    const r = boulder.radius;
-    const back = boulder.data.direction > 0 ? -1 : 1;
-    const ground = boulder.y + r;
-    const warning = boulder.phase === 'warning';
-    const warn = warning ? clamp01(boulder.warned / Math.max(this.config.hazard.boulderWarnSeconds, 1e-6)) : 0;
-    const shiver = warning ? ROCK_SHIVER.amplitude * (0.3 + 0.7 * warn) * Math.sin(this.time * ROCK_SHIVER.hz * Math.PI * 2) : 0;
-    const x = boulder.x + shiver;
-    const stir = ROCK_SHIVER.dust * warn;
-    // 구르지 않고 먼지도 가라앉은 바위는 자리와 각이 그대로인 동안 다시 칠하지 않는다
-    const still = boulder.phase !== 'rolling' && !warning && rock.dust <= 0;
-    const stamp = still ? `${boulder.x.toFixed(3)},${boulder.y.toFixed(3)},${boulder.angle.toFixed(3)}` : null;
-    rock.surface.show(
-      { x: boulder.x + back * r * 0.9, y: boulder.y - r * 0.15 },
-      () => [
-        // 땅에 닿은 자리의 그늘
-        { kind: 'ellipse', x, y: ground - 0.01, rx: r * 0.95, ry: r * 0.14, fill: [[0, 0x000000, 0.5], [1, 0x000000, 0]] },
-        ...dustPaints(boulder.x + back * r * ROCK.behind, ground, r, rock.dust, this.time, back),
-        ...dustPaints(x - r * 0.45, ground, r * 0.6, stir, this.time, -1),
-        ...dustPaints(x + r * 0.45, ground, r * 0.6, stir, this.time, 1),
-        ...boulderPaints({ x, y: boulder.y, radius: r, angle: boulder.angle + shiver / r, seed: rock.seed }),
-      ],
-      this.config.look.detail,
-      1,
-      stamp,
-    );
-  }
-
   // ---- 연타 표시 ----
 
   /**
-   * #2의 첫 절단에서 덫에 묶인 순간부터(다 못 채우고 깔리면 깔린 채로도) 꼬리의 잘릴 자리 위에 고리 게이지와 E 키 그림을 띄운다.
-   * 정리의 "꼬리 부분에 E 연타 UI"다(PLAN 2.2). 이때 토리는 계산한 꼬리로 그려지므로(ToriView.tailBusy) 계산한 꼬리의 자리에 붙인다.
+   * 길에서 쓰러진 동안 꼬리의 잘릴 자리 위에 고리 게이지와 E 키 그림을 띄운다(PLAN 6.4). 이때 토리는 계산한 꼬리로 그려지므로
+   * (ToriView.tailBusy) 계산한 꼬리의 자리에 붙인다.
    */
   private drawMash(dt: number): void {
     const { hazards, tori } = this.sim;

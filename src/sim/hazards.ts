@@ -1,9 +1,8 @@
-import RAPIER from '@dimforge/rapier2d-compat';
 import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
 import { surfacesAt } from '../rooms/mapSheet';
 import { appears } from '../rooms/rooms';
-import type { BoulderData, LauncherData, Point, RoomData, TerrainData, TrapData } from '../rooms/rooms';
+import type { LauncherData, Point, RoomData, TerrainData, TrapData } from '../rooms/rooms';
 import { sceneAt } from '../rooms/scenes';
 import type { Tori } from '../tori/body';
 import type { InputState } from './inputState';
@@ -13,13 +12,10 @@ import { StruggleGauge } from './struggle';
 import { Vine } from './vines';
 
 /**
- * 길의 위험(PLAN 2.3, 10절 묶음 타): 덩굴 덫과 구르는 바위, 그리고 #2의 첫 절단.
- * 길에는 체력이 없다. 덫은 한 자리에서 위로 말려 자란 식물 한 줄기이고, 그 줄기에 들어서면 토리를 묶는다.
- * 바위는 토리를 밀어내 그 위험 앞의 안전한 자리(BoulderData.safe, 없으면 장면 입구)에 다시 세운다(새 계획 6.1). 회귀 0번에 #2에 들어서면 덫에 묶이고 바위가 굴러온다. 묶인 순간부터
- * 결투의 버둥거림과 같은 게이지가 꼬리 위에 뜨고, E를 연타해 다 채우면 바위가 닿기 전에 꼬리를 자른다(정리의 #2, PLAN 2.2).
- * 다 채우기 전에 바위가 닿으면 깔린 채로 이어서 채운다. 심판 카운트는 없고, 자를 때까지 기다린다.
- * 덫과 바위는 물리 바디가 아니다. 판정은 이 파일이 하고, 바위는 땅의 윗면(방 데이터의 지형)을 따라 코드가 옮긴다(CLAUDE.md 반드시 지킬 것 4번).
- * 방을 다시 만들면 처음 배치로 돌아간다. 그래서 회귀하거나 입구로 돌아가면 덫과 바위가 처음 자리에 있다.
+ * 길의 위험: 덩굴 덫과 덩굴을 쏘는 장치, 그리고 길의 체력이 다 깎여 쓰러졌을 때의 꼬리 자르기(PLAN 6.1).
+ * 덫은 한 자리에서 위로 말려 자란 식물 한 줄기이고, 그 줄기에 들어서면 토리를 묶는다. 묶기만 하고 체력은 깎지 않는다.
+ * 덫은 물리 바디가 아니다. 판정은 이 파일이 한다(CLAUDE.md 반드시 지킬 것 4번). 방을 다시 만들면 처음 배치로 돌아간다.
+ * 2026-12-15까지 #2에는 구르는 바위도 있었다. 반드시 죽게 하던 첫 절단을 위한 것이라 개발 담당이 함께 뺐다.
  */
 
 /** 그리기 쪽이 연출을 붙일 일 */
@@ -27,10 +23,6 @@ export type HazardEvent =
   | 'trap-caught'
   | 'trap-free'
   | 'trap-stir'
-  | 'boulder-warn'
-  | 'boulder-roll'
-  | 'boulder-hit'
-  | 'pinned'
   | 'struggle'
   | 'down'
   | 'launcher-shot'
@@ -39,12 +31,6 @@ export type HazardEvent =
 
 /** 덫의 단계. 걸리기를 기다림(armed) → 묶음(holding) → 풀림(spent). 풀린 덫은 토리가 덫 밖으로 나가면 다시 걸리기를 기다린다. */
 export type TrapPhase = 'armed' | 'holding' | 'spent';
-
-/**
- * 바위의 단계. 멈춰 있음(waiting) → 구르기 전에 제자리에서 흔들림(warning) → 굴러감(rolling) → 토리를 깔고 멈춤(resting) 또는 사라짐(gone).
- * 흔들리는 동안(hazard.boulderWarnSeconds) 땅이 울리고 화면이 흔들린다(2026-12-14 팀 회의, 조짐).
- */
-export type BoulderPhase = 'waiting' | 'warning' | 'rolling' | 'resting' | 'gone';
 
 /** 숨은 덫이 들썩이는 것을 보는 높이(m). 토리의 발이 뿌리의 땅에서 위아래로 이 안이어야 한다. 다른 층을 지날 때는 들썩이지 않는다. */
 const STIR_HEIGHT = 1.5;
@@ -61,8 +47,6 @@ export class Trap {
   remaining = 0;
   /** 화면에 보이는지. 숨은 덫은 걸리면 보인다. */
   revealed: boolean;
-  /** 첫 절단의 덫인지. 꼬리를 자르거나 바위가 깔 때까지 풀리지 않고, 묶인 동안 연타 게이지가 찬다. */
-  readonly first: boolean;
   /**
    * 숨은 덫에 토리가 다가와 땅이 들썩이는 중인지와 들썩인 시간(초). 토리가 hazard.trapStirAhead 안에 오면 묶기 전에 들썩여,
    * 덫이 갑자기 솟지 않게 한다(2026-12-14 팀 회의). 그리는 쪽은 덤불 끝을 내밀어 떨고 흙을 튀기며, 화면이 조금 흔들린다.
@@ -73,14 +57,13 @@ export class Trap {
   /** 덫이 덮은 땅의 윗면. 왼쪽 끝부터 오른쪽 끝까지 고르게 잰 점이고, 그리는 쪽이 덩굴을 이 선을 따라 깐다. */
   readonly ground: readonly Point[];
 
-  constructor(data: TrapData, rewinds: number, terrain: readonly TerrainData[], first = false) {
+  constructor(data: TrapData, rewinds: number, terrain: readonly TerrainData[]) {
     this.ground = Array.from({ length: TRAP_SAMPLES }, (_, i) => {
       const x = data.x - data.width / 2 + (data.width * i) / (TRAP_SAMPLES - 1);
       return { x, y: nearestTop(terrain, x, data.y) ?? data.y };
     });
     this.data = data;
     this.revealed = rewinds >= (data.visibleFrom ?? 0);
-    this.first = first;
   }
 
   /** 덫 위(가로 폭 안)에 있는지 */
@@ -110,65 +93,6 @@ export class Trap {
     if (foot <= y - height || foot > y + reach) return false;
     const half = width / 2 + margin;
     return Math.max(fromX, x) >= this.data.x - half && Math.min(fromX, x) <= this.data.x + half;
-  }
-}
-
-export class Boulder {
-  readonly data: BoulderData;
-  phase: BoulderPhase = 'waiting';
-  /** 가운데 */
-  x: number;
-  y: number;
-  /** 구른 각(라디안). 그리는 쪽이 금을 돌린다. */
-  angle = 0;
-  /** 첫 절단의 바위인지. 끝까지 멈추지 않고, 맞으면 반드시 깐다. */
-  readonly first: boolean;
-  /** 토리가 계기 선(trigger.pastX)의 왼쪽에 있은 적이 있는지 */
-  seenLeft = false;
-  /** 구르기 전에 제자리에서 흔들린 시간(초). 흔들리는 동안(warning)에만 는다. */
-  warned = 0;
-
-  private readonly terrain: readonly TerrainData[];
-  /** 지금 굴러가는 땅 윗면의 y */
-  private groundY: number;
-
-  constructor(data: BoulderData, terrain: readonly TerrainData[], first: boolean) {
-    this.data = data;
-    this.terrain = terrain;
-    this.first = first;
-    this.x = data.x;
-    this.groundY = nearestTop(terrain, data.x, data.y) ?? data.y;
-    this.y = this.groundY - this.radius;
-  }
-
-  get radius(): number {
-    return this.data.diameter / 2;
-  }
-
-  /** 땅의 윗면을 따라 한 스텝 굴러간다. 땅이 없거나 끝에 닿으면 사라진다. scale은 빠르기의 배수다(자른 뒤 느려질 때 1보다 작다). */
-  roll(scale = 1): void {
-    const { direction, speed, endX } = this.data;
-    const dx = direction * speed * scale * FIXED_DT;
-    const x = this.x + dx;
-    const top = nearestTop(this.terrain, x, this.groundY);
-    const ended = !this.first && (x - endX) * direction >= 0;
-    if (top === null || ended) {
-      this.phase = 'gone';
-      return;
-    }
-    this.x = x;
-    this.groundY = top;
-    this.y = top - this.radius;
-    this.angle += dx / Math.max(this.radius, 1e-3);
-  }
-
-  /** 깐 토리 위에 얹힌다. 가운데는 토리보다 ahead만큼 앞이고, 아랫면은 땅에서 lift만큼 떠 있다. */
-  restOn(x: number, lift: number): void {
-    this.phase = 'resting';
-    const top = nearestTop(this.terrain, x, this.groundY) ?? this.groundY;
-    this.x = x;
-    this.groundY = top;
-    this.y = top - lift - this.radius;
   }
 }
 
@@ -222,26 +146,21 @@ export class Launcher {
 }
 
 /**
- * 한 방의 덫과 바위, 덩굴을 쏘는 장치. Simulation이 스텝마다 앞뒤로 부른다. 방을 다시 만들면 새로 만든다.
- * 묶인 동안(bound)은 꼬리 공격만 받고, 깔린 동안(pinned)과 입구로 돌아가는 동안(returning)은 입력을 모두 막는다.
- * 첫 절단의 덫에 묶였거나 깔린 동안(mashing)에는 연타(E)를 읽어 게이지를 채운다.
+ * 한 방의 덫과 덩굴을 쏘는 장치. Simulation이 스텝마다 앞뒤로 부른다. 방을 다시 만들면 새로 만든다.
+ * 묶인 동안(bound)은 꼬리 공격만 받고, 쓰러진 동안(collapsed)과 입구로 돌아가는 동안(returnScene)은 입력을 모두 막는다.
+ * 쓰러진 동안(mashing)에는 E를 읽어 게이지를 채운다.
  */
 export class Hazards {
   readonly traps: readonly Trap[];
-  readonly boulders: readonly Boulder[];
   readonly launchers: readonly Launcher[];
   /** 장치가 쏘아 날아가는 덩굴 */
   vines: Vine[] = [];
   /** 날아온 덩굴에 묶여 남은 시간(초). 0보다 크면 덫처럼 꼬리 공격만 된다. */
   vineBind = 0;
   readonly gauge = new StruggleGauge();
-  /** 토리를 깐 바위. 깔린 동안 버둥거림 게이지가 찬다. */
-  pinnedBy: Boulder | null = null;
-  /** 게이지가 다 차서 꼬리를 잘랐는지. 회귀할 때까지 게이지를 가득 찬 채로 보여 주고, 굴러오던 바위는 느려지다 멈춘다. */
+  /** 게이지가 다 차서 꼬리를 잘랐는지. 회귀할 때까지 게이지를 가득 찬 채로 보여 준다. */
   cut = false;
-  /** 자른 뒤 지난 시간(초) */
-  private cutElapsed = 0;
-  /** 깔린 뒤 심판이 센 시간(hazard.firstCutCounted를 켰을 때만) */
+  /** 쓰러진 뒤 심판이 센 시간 */
   private countElapsed = 0;
   /**
    * 세상이 흐르는 빠르기(1이면 그대로). 위기에 세상이 느려지면 Simulation이 스텝마다 넣는다(cut.crisisSlow).
@@ -254,40 +173,24 @@ export class Hazards {
   lost = false;
   /** 길의 체력이 다 깎여 쓰러져 있는지(road.health, PLAN 2.3). 심판이 세는 동안 연타하면 게이지가 차서 꼬리를 자른다. */
   collapsed = false;
-  /** 이번 스텝에 토리를 밀어낸 바위가 굴러가던 쪽. Simulation이 길의 체력을 깎으며 꺼내 간다(takeStruck). */
-  private struck: number | null = null;
-  /** 바위에 맞아 돌아갈 장면. 돌아가기 전까지 입력을 막는다. 화면은 어둡게 하지 않는다(새 계획 6.1). */
+  /** 밀치기에 맞아 돌아갈 장면. 돌아가기 전까지 입력을 막는다. 화면은 어둡게 하지 않는다(PLAN 6.1). */
   returnScene: number | null = null;
-  /** 돌아가서 설 안전한 자리(발밑)와 보는 쪽. null이면 returnScene의 입구로 간다. */
-  returnTo: { at: Point; facing: 1 | -1 } | null = null;
-  /** 바위에 맞은 뒤 지난 시간 */
+  /** 돌아가기 시작한 뒤 지난 시간 */
   returnElapsed = 0;
   /** 지난 스텝에 본 토리의 가로 자리. 서 있는 식물이 지나온 자리를 볼 때 쓴다. */
   private lastX: number | null = null;
 
   private readonly config: GameConfig;
   private readonly emit: (event: HazardEvent) => void;
-  /** 방 좌표의 한 점이 든 장면의 번호. 장치와 바위의 계기가 토리가 그 장면에 있는지 본다(known-issues 80번). */
+  /** 방 좌표의 한 점이 든 장면의 번호. 장치가 토리가 그 장면에 있는지 본다(known-issues 80번). */
   private readonly sceneOf: (point: Point) => number | null;
 
-  /**
-   * rewinds는 방을 만들 때의 회귀 횟수다. 회귀 횟수 범위(minRewinds, maxRewinds) 밖의 덫과 바위는 놓지 않는다.
-   * 회귀 0번이고 hazard.firstCutForced가 켜져 있으면 첫 절단의 덫과 바위(firstCut)는 풀리지 않고 반드시 깐다(PLAN 2.2).
-   */
+  /** rewinds는 방을 만들 때의 회귀 횟수다. 회귀 횟수 범위(minRewinds, maxRewinds) 밖의 덫은 놓지 않는다. */
   constructor(room: RoomData, config: GameConfig, rewinds: number, emit: (event: HazardEvent) => void) {
     this.config = config;
     this.emit = emit;
     this.sceneOf = (point) => sceneAt(room, point)?.number ?? null;
-    const traps = room.traps ?? [];
-    const firstVisit = rewinds === 0 && config.hazard.firstCutForced;
-    this.traps = traps.filter((trap) => appears(trap, rewinds)).map((trap) => new Trap(trap, rewinds, room.terrain, firstVisit && trap.firstCut === true));
-    this.boulders = (room.boulders ?? [])
-      .filter((boulder) => appears(boulder, rewinds))
-      .map((boulder) => new Boulder(boulder, room.terrain, firstVisit && boulder.firstCut === true));
-    for (const boulder of this.boulders) {
-      const { trap } = boulder.data.trigger;
-      if (trap && !traps.some(({ id }) => id === trap)) throw new Error(`바위 ${boulder.data.id}의 계기 덫 ${trap}가 방에 없다`);
-    }
+    this.traps = (room.traps ?? []).filter((trap) => appears(trap, rewinds)).map((trap) => new Trap(trap, rewinds, room.terrain));
     this.launchers = (room.launchers ?? []).map((launcher) => new Launcher(launcher));
   }
 
@@ -296,26 +199,17 @@ export class Hazards {
     return this.vineBind > 0 || this.traps.some((trap) => trap.phase === 'holding');
   }
 
-  /** 첫 절단의 덫에 묶여 있는지(바위가 닿기 전). 이 덫은 스스로 풀리지 않는다. */
-  get firstBind(): boolean {
-    return this.traps.some((trap) => trap.first && trap.phase === 'holding');
-  }
-
-  /**
-   * 꼬리 위에 연타 표시를 띄우고 게이지를 채울 때인지. 바위에 깔려 있거나, 첫 절단의 덫에 묶여 있을 때다(hazard.firstCutWhileBound).
-   * 정리의 #2는 묶이고 바위가 굴러오는 "피할 수 없는 상황"에 표시가 뜨고 그때 자른다고 적었다(PLAN 2.2).
-   */
+  /** 꼬리 위에 연타 표시를 띄우고 게이지를 채울 때인지. 길에서 쓰러져 있을 때다. */
   get mashing(): boolean {
-    if (this.lost) return false;
-    return this.pinnedBy !== null || this.collapsed || (this.config.hazard.firstCutWhileBound && this.firstBind);
+    return !this.lost && this.collapsed;
   }
 
-  /** 입력을 모두 막아야 하는지(깔렸거나, 길에서 쓰러졌거나, 바위에 맞아 다시 서기 전) */
+  /** 입력을 모두 막아야 하는지(길에서 쓰러졌거나, 밀치기에 맞아 다시 서기 전) */
   get holdsTori(): boolean {
-    return this.pinnedBy !== null || this.collapsed || this.returnScene !== null;
+    return this.collapsed || this.returnScene !== null;
   }
 
-  /** 돌아갈 때가 됐는지. Simulation이 스텝 끝에서 보고 방을 다시 만든다(안전한 자리가 있으면 거기, 없으면 장면 입구). */
+  /** 돌아갈 때가 됐는지. Simulation이 스텝 끝에서 보고 방을 다시 만들어 장면 입구에 세운다. */
   get returnDue(): boolean {
     return this.returnScene !== null && this.returnElapsed + 1e-9 >= this.config.hazard.returnSeconds;
   }
@@ -327,15 +221,7 @@ export class Hazards {
   sendBack(scene: number): void {
     if (this.returnScene !== null || this.collapsed) return;
     this.returnScene = scene;
-    this.returnTo = null;
     this.returnElapsed = 0;
-  }
-
-  /** 이번 스텝에 구르는 바위가 토리를 밀어냈으면 바위가 굴러가던 쪽을 주고 지운다. 아니면 null이다. */
-  takeStruck(): number | null {
-    const side = this.struck;
-    this.struck = null;
-    return side;
   }
 
   /**
@@ -348,7 +234,6 @@ export class Hazards {
     for (const trap of this.traps) this.release(trap);
     this.vineBind = 0;
     this.returnScene = null;
-    this.returnTo = null;
     this.collapsed = true;
     this.countElapsed = 0;
     this.gauge.reset();
@@ -359,55 +244,27 @@ export class Hazards {
   }
 
   /**
-   * 물리 스텝 직전. input은 막기 전의 입력이다(묶였거나 깔려 있어도 연타는 읽는다). canCut은 자를 구간이 남았는지다.
+   * 물리 스텝 직전. input은 막기 전의 입력이다(묶였거나 쓰러져 있어도 연타는 읽는다). canCut은 자를 구간이 남았는지다.
    * 버둥거림 게이지가 다 찬 스텝에 true를 준다. 그때 자르는 것은 Simulation이 한다.
    */
   beforeStep(tori: Tori, input: InputState, canCut: boolean): boolean {
     if (this.returnScene !== null) this.returnElapsed += FIXED_DT;
-    if (this.cut) this.cutElapsed += FIXED_DT;
     let full = false;
     if (this.mashing && !this.cut) full = this.struggle(tori, input, canCut);
     this.stepTraps(tori, input);
     this.stepLaunchers(tori, input);
-    for (const boulder of this.boulders) {
-      // 꼬리를 자른 뒤에는 새로 굴러오지 않는다. 흔들리던 바위는 제자리에 선다
-      if (this.cut && boulder.phase === 'warning') boulder.phase = 'waiting';
-      if (!this.cut && boulder.phase === 'waiting' && this.triggered(boulder, tori)) {
-        boulder.phase = 'warning';
-        boulder.warned = 0;
-        this.emit('boulder-warn');
-      }
-      if (boulder.phase === 'warning') {
-        boulder.warned += FIXED_DT;
-        if (boulder.warned + 1e-9 >= this.config.hazard.boulderWarnSeconds) {
-          boulder.phase = 'rolling';
-          this.emit('boulder-roll');
-        }
-      }
-      if (boulder.phase === 'rolling') this.roll(boulder, tori);
-    }
     return full;
   }
 
-  /** 물리 스텝 직후. 날아가는 덩굴과 굴러가는 바위가 토리의 몸통이나 머리에 닿았는지 본다. */
+  /** 물리 스텝 직후. 날아가는 덩굴이 토리의 몸통이나 머리에 닿았는지 본다. */
   afterStep(tori: Tori): void {
-    if (this.pinnedBy || this.collapsed || this.returnScene !== null) return;
+    if (this.collapsed || this.returnScene !== null) return;
     this.hitVines(tori);
-    for (const boulder of this.boulders) {
-      if (boulder.phase !== 'rolling' || !touches(tori, boulder)) continue;
-      this.hit(tori, boulder);
-      return;
-    }
   }
 
-  /**
-   * 꼬리를 자른 스텝에 Simulation이 부른다. 회귀할 때까지 게이지를 가득 찬 채로 두고, 굴러오던 바위를 세운다.
-   * 연타 표시가 떠 있던 때(묶였거나 깔렸을 때)에만 그렇다.
-   */
+  /** 꼬리를 자른 스텝에 Simulation이 부른다. 쓰러져서 자른 것이면 회귀할 때까지 게이지를 가득 찬 채로 둔다. */
   markCut(): void {
-    if (!this.mashing || this.cut) return;
-    this.cut = true;
-    this.cutElapsed = 0;
+    if (this.mashing) this.cut = true;
   }
 
   /**
@@ -473,7 +330,7 @@ export class Hazards {
       switch (trap.phase) {
         case 'armed':
           if (!trap.revealed) this.stir(trap, x, foot);
-          // 서 있는 식물은 몸이 닿으면, 깔린 띠는 땅에 디딘 채 그 위에 오면 걸린다. 깔려 있거나 쓰러져 있으면 걸리지 않는다.
+          // 서 있는 식물은 몸이 닿으면, 깔린 띠는 땅에 디딘 채 그 위에 오면 걸린다. 쓰러져 있으면 걸리지 않는다.
           if (tori.downed) break;
           if (trap.standing ? !trap.reaches(from, x, foot, hazard.trapReach) : !tori.grounded || !trap.covers(x) || Math.abs(foot - trap.data.y) > hazard.trapReach) break;
           trap.phase = 'holding';
@@ -481,13 +338,9 @@ export class Hazards {
           trap.revealed = true;
           trap.stirring = false;
           tori.motion.stopDash();
-          // 첫 절단의 덫은 묶인 순간부터 연타 게이지가 찬다. 빈 게이지에서 시작한다
-          if (trap.first) this.gauge.reset();
           this.emit('trap-caught');
           break;
         case 'holding':
-          // 첫 절단에서는 꼬리를 자르거나 바위가 깔 때까지 풀리지 않는다
-          if (trap.first) break;
           trap.remaining -= FIXED_DT;
           // 덩굴을 끊는 무기를 달았으면 꼬리 공격 한 번에 풀린다(PLAN 2.4, 10절 묶음 거)
           if (input.pressed.attack) trap.remaining -= tori.weapon.cutsVines ? trap.remaining : hazard.trapAttackCut;
@@ -519,120 +372,34 @@ export class Hazards {
     this.emit('trap-free');
   }
 
-  // ---- 바위 ----
+  // ---- 쓰러짐 ----
 
   /**
-   * 굴러가는 바위를 한 스텝 옮긴다. 꼬리를 자른 뒤에는 hazard.cutStopSeconds에 걸쳐 느려지다 멈추고, 토리에 닿기 전에 선다.
-   * 묶인 채 자르면 회귀하기까지의 2초 동안 바위가 토리를 지나쳐 굴러가기 때문이다. 결투에서 자르면 상대가 멈추는 것과 같다.
-   */
-  private roll(boulder: Boulder, tori: Tori): void {
-    if (!this.cut) {
-      boulder.roll();
-      return;
-    }
-    const scale = 1 - this.cutElapsed / Math.max(this.config.hazard.cutStopSeconds, FIXED_DT);
-    if (scale <= 0) return;
-    const reach = boulder.data.speed * scale * FIXED_DT;
-    if (!touches(tori, boulder, reach)) boulder.roll(scale);
-  }
-
-  /** 계기 가운데 하나라도 맞는지. 덫은 지금 묶고 있으면 맞는다. */
-  private triggered(boulder: Boulder, tori: Tori): boolean {
-    const { trigger } = boulder.data;
-    if (trigger.trap && this.traps.some(({ data, phase }) => data.id === trigger.trap && phase === 'holding')) return true;
-    if (trigger.pastX === undefined) return false;
-    // 그 장면의 그림 안에서만 본다. 같은 x의 다른 층을 걸을 때는 굴러오지 않는다(known-issues 80번)
-    if (trigger.scene !== undefined && this.sceneOf(tori.position) !== trigger.scene) return false;
-    const { x } = tori.position;
-    // 왼쪽에서 넘어올 때만이다. 다음 장면에서 거꾸로 걸어 들어오면 처음부터 선의 오른쪽이라 굴러오지 않는다.
-    if (x <= trigger.pastX) boulder.seenLeft = true;
-    // 뛰어서 선을 넘는 동안에는 기다리고, 땅에 내려선 뒤에 굴러온다. 덫을 넘어 내려서기도 전에 바위가 굴러와
-    // 내려서자마자 다시 뛰어야 했다(2026-12-06 사용자 지적, known-issues 75번)
-    return boulder.seenLeft && x > trigger.pastX && tori.grounded;
-  }
-
-  /**
-   * 바위가 토리에 닿았다. 첫 절단이거나 다시 깔리게 둔 설정(hazard.repinCuts)이면 토리를 깔고 멈춘다.
-   * 아니면 토리를 바위가 가는 쪽으로 밀어내고, returnSeconds 뒤에 그 위험 앞의 안전한 자리(safe, 없으면 장면 입구)에 다시 세운다.
-   * 화면은 어둡게 하지 않는다. 꼬리는 그대로이고 길의 체력이 깎인다(새 계획 6.1, Simulation이 takeStruck으로 깎는다).
-   */
-  private hit(tori: Tori, boulder: Boulder): void {
-    const { hazard } = this.config;
-    // 묶인 동안 채우던 게이지는 깔려도 이어서 채운다
-    const filling = this.mashing;
-    for (const trap of this.traps) this.release(trap);
-    this.vineBind = 0;
-    if (boulder.first || hazard.repinCuts) {
-      const { x } = tori.position;
-      tori.motion.stopDash();
-      tori.pinDown(x);
-      boulder.restOn(x + tori.facing * hazard.pinAhead, hazard.pinLift);
-      this.pinnedBy = boulder;
-      if (!filling) this.gauge.reset();
-      this.countElapsed = 0;
-      this.emit('pinned');
-      return;
-    }
-    tori.motion.stopDash();
-    tori.knockback(boulder.data.direction, hazard.hitPush, hazard.hitLift);
-    this.goBack(boulder);
-    this.struck = boulder.data.direction;
-    this.emit('boulder-hit');
-  }
-
-  /** 바위 앞의 안전한 자리(없으면 그 장면의 입구)로 돌아가기 시작한다. 토리는 바위가 오는 쪽을 보고 선다. */
-  private goBack({ data }: Boulder): void {
-    this.returnScene = data.scene;
-    this.returnTo = data.safe ? { at: data.safe, facing: data.direction === 1 ? -1 : 1 } : null;
-    this.returnElapsed = 0;
-  }
-
-  /** 심판이 세는 때인지. 길에서 쓰러졌으면 늘 세고, 바위에 깔렸으면 설정(hazard.firstCutCounted)을 켰을 때만 센다. */
-  private get counted(): boolean {
-    return this.collapsed || (this.config.hazard.firstCutCounted && this.pinnedBy !== null);
-  }
-
-  /** 심판 카운트(1부터). 세지 않으면 null이다. 결투의 카운트와 같은 값으로 센다. 쓰러지거나 깔린 뒤에만 센다. */
-  get count(): number | null {
-    if (!this.counted || this.cut || this.lost) return null;
-    const { countSeconds, countTo } = this.config.duel;
-    return Math.min(countTo, Math.floor(this.countElapsed / Math.max(countSeconds, FIXED_DT)) + 1);
-  }
-
-  /**
-   * 첫 절단의 덫에 묶였거나 바위에 깔렸거나 길에서 쓰러져 있을 때. 연타하면 게이지가 차고, 다 차면 true를 준다.
-   * 첫 절단에는 심판 카운트가 없고(PLAN 2.2), 길에서 쓰러졌을 때는 결투처럼 센다. 다 세면 탈락이다.
-   * 깔렸는데 자를 구간이 없으면 게이지가 차지 않으므로, 잠시 뒤 바위 앞의 안전한 자리(없으면 장면 입구)로 돌려보내 갇히지 않게 한다.
-   * 쓰러졌는데 자를 구간이 없으면 결투에서처럼 카운트가 끝나 탈락한다.
+   * 길에서 쓰러져 있을 때. 연타하면 게이지가 차고, 다 차면 true를 준다. 결투처럼 심판이 세고, 다 세면 탈락이다.
+   * 자를 구간이 없으면 게이지가 차지 않아 카운트가 끝나 탈락한다.
    */
   private struggle(tori: Tori, input: InputState, canCut: boolean): boolean {
-    if (this.lost) return false;
-    const { hazard, duel } = this.config;
-    if (this.counted) {
-      this.countElapsed += FIXED_DT / this.pace;
-      const { countSeconds, countTo } = duel;
-      // 처음 쓰러졌을 때는 다 세어도 탈락하지 않고 자르기를 기다린다(spare, PLAN 6.4)
-      if (!this.spare && this.countElapsed + 1e-9 >= countTo * countSeconds) {
-        this.lost = true;
-        return false;
-      }
+    const { duel } = this.config;
+    this.countElapsed += FIXED_DT / this.pace;
+    // 처음 쓰러졌을 때는 다 세어도 탈락하지 않고 자르기를 기다린다(spare, PLAN 6.4)
+    if (!this.spare && this.countElapsed + 1e-9 >= duel.countTo * duel.countSeconds) {
+      this.lost = true;
+      return false;
     }
-    // 첫 절단(묶였을 때와 그 바위에 깔렸을 때)은 바위가 닿기 전에 다 채울 수 있게 한 번에 차는 양이 따로 있다
-    const first = this.collapsed ? false : this.pinnedBy ? this.pinnedBy.first : true;
-    const full = this.gauge.step(input, this.config, canCut, first ? hazard.firstCutPerInput : duel.strugglePerInput, FIXED_DT / this.pace);
+    const full = this.gauge.step(input, this.config, canCut, duel.strugglePerInput, FIXED_DT / this.pace);
     if (this.gauge.pulses > 0) {
       tori.struggle(this.gauge.count % 2 === 0 ? 1 : -1);
       this.emit('struggle');
     }
-    if (!canCut && this.returnScene === null && this.pinnedBy) this.goBack(this.pinnedBy);
     return full;
   }
-}
 
-/** 바위가 토리의 몸통이나 머리에 닿았는지. margin만큼 바위를 크게 잰다. */
-function touches(tori: Tori, boulder: Boulder, margin = 0): boolean {
-  const ball = new RAPIER.Ball(boulder.radius + margin);
-  return tori.colliders.some((collider) => collider.intersectsShape(ball, { x: boulder.x, y: boulder.y }, 0));
+  /** 심판 카운트(1부터). 길에서 쓰러져 있지 않으면 null이다. 결투의 카운트와 같은 값으로 센다. */
+  get count(): number | null {
+    if (!this.collapsed || this.cut || this.lost) return null;
+    const { countSeconds, countTo } = this.config.duel;
+    return Math.min(countTo, Math.floor(this.countElapsed / Math.max(countSeconds, FIXED_DT)) + 1);
+  }
 }
 
 /** x에서 near에 가장 가까운 땅 윗면의 y. 그 x에 땅이 없으면 null이다. */

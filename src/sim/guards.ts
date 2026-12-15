@@ -191,7 +191,7 @@ export class Guards {
 
   /**
    * 물리 스텝 직전. 몬스터마다 밀칠 예고를 하고 밀쳐 낸다. 밀치기가 맞았으면 토리가 밀려난 쪽과, 장면 입구로 돌아가야 하면
-   * (config의 guard.sendBack) 그 장면 번호를 준다. 길의 체력을 깎는 것과 돌려보내는 것(바위와 같은 길인 Hazards.sendBack)은
+   * (config의 guard.sendBack) 그 장면 번호를 준다. 길의 체력을 깎는 것과 돌려보내는 것(Hazards.sendBack)은
    * Simulation이 한다.
    */
   act(tori: Tori, config: GameConfig): GuardShove | null {

@@ -18,7 +18,7 @@ beforeAll(async () => {
 });
 
 const m = (px: number): number => px / 150;
-const WAY: RoomData = { ...GI_SECTION, duels: [], keyDoors: [], guards: [], traps: [], boulders: [], launchers: [], pits: [] };
+const WAY: RoomData = { ...GI_SECTION, duels: [], keyDoors: [], guards: [], traps: [], launchers: [], pits: [] };
 /** 등이 달린 방의 긴 발판(그림, 한쪽 발판). 바닥에서 3.55m 위다. */
 const LONG = { left: m(5686), right: m(6926), top: m(206) };
 

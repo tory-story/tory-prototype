@@ -24,7 +24,6 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'tori-hurt': 'hurt',
   'road-hurt': 'hurt',
   'guard-shove': 'hurt',
-  'boulder-hit': 'crush',
   pinned: 'crush',
   down: 'down',
   cut: 'snap',
@@ -35,8 +34,6 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'vine-bind': 'bind',
   'trap-free': 'free',
   'trap-stir': 'rustle',
-  'boulder-warn': null,
-  'boulder-roll': 'tremor',
   'launcher-shot': 'shot',
   'vine-cut': 'slice',
   'crate-break': 'crate',
@@ -60,7 +57,7 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'snare-laid': 'rustle',
   'phase-two': 'quake',
   'boss-climb': 'creak',
-  // 구르는 바위와 떨어지는 바위 조각이 움직이기 시작하면 땅이 한 번 낮게 울린다(10절 8단계)
+  // 떨어지는 바위 조각이 움직이기 시작하면 땅이 한 번 낮게 울린다(10절 8단계)
   'rock-fall': ['tremor', 'pebbles'],
   'rock-break': 'crumble',
   'rope-hit': 'creak',
@@ -75,7 +72,6 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   // 회귀와 돌아감
   rewind: 'rewind',
   'back-to-entry': 'return',
-  respawn: 'return',
   'pit-fall': 'return',
   'no-room': null,
 };
@@ -83,7 +79,6 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
 /** 소리를 내지 않는 사건과 그 까닭 */
 export const SILENT: Partial<Record<SimEvent, string>> = {
   'no-room': '디버그 키로 아직 없는 방의 출구에 들어선 알림이라 소리를 붙이지 않는다',
-  'boulder-warn': '바위가 구르기 전에 흔들리는 동안 rumble을 점점 크게 이어서 낸다(heldLevels)',
 };
 
 /** 한 프레임에 쌓인 사건에서 낼 소리. 같은 소리는 한 번만, 처음 나온 차례대로 준다. */
@@ -115,8 +110,8 @@ export function sirenLevel(seconds: number | null, at: number, length: number): 
 }
 
 /**
- * 되풀이하는 소리의 지금 크기(0~1). rumble은 땅이 울리는 크기이고(바위가 구르는 동안 1, 구르기 전에 흔들리는 동안 0.4에서 1로,
- * 숨은 덫이 들썩이는 동안 0.35, RoomScene.playHeld), 사이렌은 탈락 화면에서다. 예전처럼 참과 거짓을 주면 구르는 동안 1이다.
+ * 되풀이하는 소리의 지금 크기(0~1). rumble은 땅이 울리는 크기이고(숨은 덫이 들썩이는 동안 0.35, sim/rumble.ts), 사이렌은 탈락 화면에서다.
+ * 참과 거짓을 주면 참일 때 1이다.
  */
 export function heldLevels(rumble: boolean | number, siren: number): Partial<Record<SoundName, number>> {
   return { rumble: typeof rumble === 'number' ? Math.min(1, Math.max(0, rumble)) : rumble ? 1 : 0, siren };

@@ -338,7 +338,7 @@ export interface ScriptedEventData extends Appearance {
  * 묶이는 시간과 공격으로 줄어드는 시간은 config의 hazard에 있다. 자리, 폭, 높이는 자리값이다.
  */
 export interface TrapData extends Appearance {
-  /** 방이 달라도 겹치면 안 된다. 바위의 계기(BoulderTrigger.trap)가 이 이름을 가리킨다. */
+  /** 방이 달라도 겹치면 안 된다. 조작 안내(DashLessonData.trap)가 이 이름을 가리킨다. */
   id: string;
   /** 가운데의 x와 그 자리 땅 윗면의 y */
   x: number;
@@ -353,51 +353,6 @@ export interface TrapData extends Appearance {
   height?: number;
   /** 회귀를 이만큼 한 뒤부터 밟기 전에도 보인다. 그 전에는 숨어 있다가 걸리면 보인다(#2의 덫은 1). 없으면 늘 보인다. */
   visibleFrom?: number;
-  /** #2의 첫 절단에 쓰는 덫인지. 회귀 0번이고 hazard.firstCutForced가 켜져 있으면 바위가 깔 때까지 풀리지 않는다(PLAN 2.2). */
-  firstCut?: boolean;
-}
-
-/** 구르는 바위가 굴러오기 시작하는 계기. 적은 것 가운데 하나라도 맞으면 온다. */
-export interface BoulderTrigger {
-  /** 이 덫에 토리가 걸리면(TrapData.id) */
-  trap?: string;
-  /** 토리의 몸통 중심이 왼쪽에서 이 x를 넘은 뒤 땅에 내려서면. 뛰어서 넘는 동안에는 기다린다. */
-  pastX?: number;
-  /**
-   * 토리가 이 장면의 맵 그림 안에 있을 때만 pastX를 본다. 방 5는 그림이 위아래로 쌓인 한 방이라, 가로 자리만 보면 같은 x의 다른 층을
-   * 걸어도 굴러온다(known-issues 80번). 없으면 가로 자리만 본다.
-   */
-  scene?: number;
-}
-
-/**
- * 구르는 바위(PLAN 2.3, 10절 묶음 타). 물리로 굴리지 않고 코드가 땅의 윗면을 따라 옮긴다(CLAUDE.md 반드시 지킬 것 4번).
- * 계기가 오기 전에는 나오는 자리에 멈춰 있다. 토리가 맞으면 밀려나 scene 장면의 들어서는 자리로 돌아간다.
- * #2에 처음 들어섰을 때(회귀 0번)만은 토리를 깔고 꼬리를 자르게 한다(PLAN 2.2, config의 hazard.firstCutForced).
- * 자리, 지름, 빠르기는 자리값이다. 지름은 대시 점프로 넘을 수 있게 1.6m 이하로 둔다(PLAN 2.7).
- */
-export interface BoulderData extends Appearance {
-  id: string;
-  /** 처음 자리의 가운데 x. 그 자리의 땅 위에 놓인다. y는 땅을 찾을 높이(그 근처의 땅 윗면)다. */
-  x: number;
-  y: number;
-  /** 굴러가는 쪽. 왼쪽 -1, 오른쪽 1 */
-  direction: 1 | -1;
-  /** 여기까지 굴러가면 사라진다. 첫 절단에서는 토리를 깔 때까지 멈추지 않는다. */
-  endX: number;
-  diameter: number;
-  /** 가로로 가는 빠르기(m/s) */
-  speed: number;
-  trigger: BoulderTrigger;
-  /** 이 바위가 있는 장면(SceneData.number). 맞은 토리를 다시 세울 자리(safe)가 없으면 이 장면의 입구로 돌려보낸다. */
-  scene: number;
-  /**
-   * 맞은 토리를 다시 세울 자리(발밑). 그 위험 앞의 안전한 땅이다(새 계획 6.1). 토리는 바위가 오는 쪽을 보고 선다.
-   * 없으면 scene의 입구로 돌아간다. 자리값이다.
-   */
-  safe?: Point;
-  /** #2의 첫 절단에 쓰는 바위인지. 회귀 0번이고 hazard.firstCutForced가 켜져 있으면 사라지는 x를 무시하고 와서 토리를 깐다(PLAN 2.2). */
-  firstCut?: boolean;
 }
 
 /**
@@ -490,11 +445,9 @@ export interface AttackLessonData {
 export interface DashLessonData {
   /** 넘어야 하는 덫(TrapData.id) */
   trap: string;
-  /** 덫을 넘으면 굴러오는 바위(BoulderData.id). 있으면 이 바위까지 넘어야 다 넘은 것이다. */
-  boulder?: string;
   /** 토리가 이 장면의 맵 그림 안에 있을 때만 알려 준다(known-issues 80번) */
   scene: number;
-  /** 몸통 중심이 이 x를 넘어 땅에 서면 바위를 보지 않고도 다 넘은 것으로 친다. 바위가 나오는 자리로 잡는다. */
+  /** 몸통 중심이 이 x를 넘어 땅에 서면 덫을 넘은 것을 보지 못했어도 다 넘은 것으로 친다 */
   doneX: number;
 }
 
@@ -520,8 +473,6 @@ export interface RoomData {
   events: readonly ScriptedEventData[];
   /** 덩굴 덫. 없으면 덫이 없는 방이다. */
   traps?: readonly TrapData[];
-  /** 구르는 바위. 없으면 바위가 없는 방이다. */
-  boulders?: readonly BoulderData[];
   /** 결투를 이기면 나오는 열쇠 */
   keys?: readonly KeyData[];
   /** 열쇠가 있어야 열리는 문 */

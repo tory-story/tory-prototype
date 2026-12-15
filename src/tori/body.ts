@@ -288,7 +288,7 @@ export class Tori {
 
   /**
    * 버둥거린다. 몸을 side 쪽으로 조금 비틀고 꼬리를 흔든다. 입력마다 눈에 보이게 반응한다(PLAN 7.6).
-   * 쓰러졌을 때와 깔렸을 때, 그리고 #2의 첫 절단에서 덫에 묶인 채 서 있을 때 부른다(sim/hazards.ts).
+   * 쓰러졌을 때와 깔렸을 때 부른다(sim/duel.ts, sim/hazards.ts).
    */
   struggle(side: number): void {
     const { duel } = this.config;
@@ -343,7 +343,7 @@ export class Tori {
     this.torso.setNextKinematicTranslation(this.at);
     if (this.motion.grounded && primed) this.groundY = this.castDown(this.at.x, this.at.y, this.standDistance + this.config.torso.probeReach, true);
 
-    this.rig.step(dt, this.bodyState(), this.downed ? this.limp() : this.strain(command), (x, y, max) => this.castDown(x, y, max, false));
+    this.rig.step(dt, this.bodyState(), this.downed ? this.limp() : command, (x, y, max) => this.castDown(x, y, max, false));
     this.placeSensors();
     this.looks = { previous: this.looks.current, current: this.rig.look() };
   }
@@ -503,16 +503,6 @@ export class Tori {
     const bend = this.wiggle();
     const rest = this.tail.restPose(this.turn);
     return { pose: rest.map((angle, i) => (i === 0 ? angle : 0) + bend), strength: 1, grab: false, idle: false };
-  }
-
-  /**
-   * 서 있는 채 버둥거릴 때의 꼬리(#2의 첫 절단에서 덫에 묶여 연타할 때). 하던 자세에 흔들림만 얹고, 흔들림이 없으면 그대로 둔다.
-   * 쓰러졌을 때보다 작게 흔든다(hazard.boundWiggle).
-   */
-  private strain(command: TailCommand): TailCommand {
-    if (this.flail <= 0) return command;
-    const bend = this.wiggle() * this.config.hazard.boundWiggle;
-    return { ...command, pose: command.pose.map((angle) => angle + bend) };
   }
 
   /** 버둥거릴 때 꼬리 관절마다 얹는 각(라디안). 한 번 버둥거리면 struggleWiggleSeconds 동안 한쪽으로 휘었다 돌아온다. */
