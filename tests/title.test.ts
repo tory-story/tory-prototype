@@ -41,6 +41,16 @@ describe('타이틀 화면', () => {
     }
   });
 
+  it('메뉴는 배경 그림 안, 로고 아래에 있고 가로 가운데가 "press to start"와 같다(2026-12-15)', () => {
+    const { menu, logo, press, stage } = TITLE;
+    expect(menu.x).toBeGreaterThanOrEqual(0);
+    expect(right(menu)).toBeLessThanOrEqual(stage.width);
+    expect(bottom(menu)).toBeLessThanOrEqual(stage.height);
+    expect(menu.y).toBeGreaterThanOrEqual(bottom(logo));
+    expect(menu.x + menu.width / 2).toBeCloseTo(press.x + press.width / 2, -1);
+    expect(menu.rows).toBeGreaterThanOrEqual(3);
+  });
+
   it('깜빡임은 가장 흐릴 때도 조금 보이고, 한 번에 걸리는 시간이 0보다 길다', () => {
     expect(TITLE.blink.minOpacity).toBeGreaterThan(0);
     expect(TITLE.blink.minOpacity).toBeLessThan(1);

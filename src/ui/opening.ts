@@ -6,7 +6,7 @@ import { element } from './dom';
 /**
  * 오프닝 씬 일곱(2026-12-14 연출 담당). 타이틀에서 시작한 뒤 게임 앞에 한 번 나온다.
  * 화면은 DOM 위에 영상과 나뭇잎 그림, 검은 화면의 대사를 겹쳐 올리고, 소리는 WebAudio로 낸다. 시간과 크기는 src/config/opening.ts에 있다.
- * Esc를 누르면 건너뛴다. 영상이나 소리를 열지 못해도 멈추지 않고 다음 씬으로 간다.
+ * 스페이스 키를 꾹 누르고 있거나 Esc를 누르면 건너뛴다. 도중에 키를 누르면 오른쪽 아래에 건너뛰는 방법이 떠오른다(2026-12-15). 영상이나 소리를 열지 못해도 멈추지 않고 다음 씬으로 간다.
  */
 
 const FILES = import.meta.glob<string>('../assets/opening/*', { eager: true, query: '?url&no-inline', import: 'default' });
@@ -28,6 +28,31 @@ type ClipName = keyof typeof CLIPS;
 
 /** 건너뛰면 기다리던 씬이 모두 끝난다 */
 class Skipped extends Error {}
+
+/**
+ * 눌린 채인 키를 뗄 때까지, 그 키가 되풀이해 들어오는 것을 게임(Phaser의 키보드)이 받지 못하게 한다.
+ * Phaser는 window에서 키를 듣는다. 캡처 단계에서 먼저 받아 멈춘다
+ */
+function swallowUntilRelease(code: string): void {
+  const block = (event: KeyboardEvent): void => {
+    if (event.code !== code) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  const release = (event: KeyboardEvent): void => {
+    if (event.code !== code) return;
+    block(event);
+    done();
+  };
+  const done = (): void => {
+    window.removeEventListener('keydown', block, true);
+    window.removeEventListener('keyup', release, true);
+    window.removeEventListener('blur', done);
+  };
+  window.addEventListener('keydown', block, true);
+  window.addEventListener('keyup', release, true);
+  window.addEventListener('blur', done);
+}
 
 /** 오프닝을 틀고, 끝나거나 건너뛰면 화면을 치운 뒤 돌아온다 */
 export async function playOpening(root: HTMLElement): Promise<void> {
@@ -59,10 +84,37 @@ class OpeningPlayer {
   private readonly audio = new OpeningAudio();
   private skipped = false;
   private readonly wakers = new Set<() => void>();
+  /** 오른쪽 아래의 건너뛰기 안내 글과, 스페이스 키를 누르고 있는 동안 차는 줄 */
+  private readonly skipHint = element('div', '');
+  private readonly skipBar = element('div', '');
+  private hintTimer = 0;
+  private holdFrame = 0;
+  /** 스페이스 키를 누르기 시작한 때(performance.now). 누르고 있지 않으면 0 */
+  private holdStart = 0;
+  /** 오프닝이 시작된 뒤에 누른 스페이스 키가 아직 눌려 있는지. 건너뛴 뒤에도 눌려 있으면 게임이 받지 않게 막는다 */
+  private holdKeyDown = false;
   private readonly onKey = (event: KeyboardEvent): void => {
-    if (event.key !== OPENING.skipKey || this.skipped) return;
-    this.skipped = true;
-    for (const wake of this.wakers) wake();
+    if (this.skipped) return;
+    if (event.code === OPENING.holdSkip.code) {
+      event.preventDefault();
+      // 타이틀에서 누른 채 넘어온 키는 되풀이(repeat)로만 들어오므로 세지 않는다
+      if (!event.repeat) {
+        this.holdKeyDown = true;
+        this.startHold();
+      }
+    }
+    this.showHint();
+    if (event.key === OPENING.skipKey) this.skip();
+  };
+  private readonly onKeyUp = (event: KeyboardEvent): void => {
+    if (event.code !== OPENING.holdSkip.code) return;
+    this.holdKeyDown = false;
+    this.stopHold();
+  };
+  /** 창을 벗어나면 키를 뗀 것을 받지 못하므로 뗀 것으로 친다 */
+  private readonly onBlur = (): void => {
+    this.holdKeyDown = false;
+    this.stopHold();
   };
 
   constructor(root: HTMLElement) {
@@ -117,14 +169,91 @@ class OpeningPlayer {
     this.tailStill.src = file('s3-tail.jpg');
     this.tailStill.alt = '';
     Object.assign(this.tailStill.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', objectFit: 'cover', visibility: 'hidden' });
-    this.box.append(this.tailStill, this.vignette, this.leaf, this.cover, this.caption);
+    const h = OPENING.holdSkip;
+    this.skipHint.textContent = h.text;
+    Object.assign(this.skipHint.style, {
+      position: 'absolute',
+      right: '3vw',
+      bottom: '3vw',
+      fontFamily: `${CAPTION_FONT}, serif`,
+      fontSize: 'clamp(14px, 1.25vw, 26px)',
+      color: t.color,
+      letterSpacing: '0.04em',
+      whiteSpace: 'nowrap',
+      textShadow: '0 0 0.5em rgba(0,0,0,0.8)',
+      opacity: '0',
+      transition: `opacity ${h.fadeSeconds}s ease`,
+      zIndex: '6',
+      pointerEvents: 'none',
+    });
+    Object.assign(this.skipBar.style, {
+      height: '2px',
+      marginTop: '0.5em',
+      background: 'currentColor',
+      transform: 'scaleX(0)',
+      transformOrigin: 'left center',
+    });
+    this.skipHint.append(this.skipBar);
+    this.box.append(this.tailStill, this.vignette, this.leaf, this.cover, this.caption, this.skipHint);
     root.append(this.box);
     window.addEventListener('keydown', this.onKey);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.onBlur);
+  }
+
+  /** 건너뛴다. 기다리던 씬이 모두 끝난다 */
+  private skip(): void {
+    if (this.skipped) return;
+    this.skipped = true;
+    this.stopHold();
+    for (const wake of this.wakers) wake();
+  }
+
+  /** 안내 글을 서서히 띄우고, 마지막으로 키를 누른 뒤 showSeconds가 지나면 다시 서서히 지운다(누르고 있는 동안은 그대로) */
+  private showHint(): void {
+    this.skipHint.style.opacity = '0.85';
+    window.clearTimeout(this.hintTimer);
+    if (!this.holdStart) this.hideHintLater();
+  }
+
+  private hideHintLater(): void {
+    window.clearTimeout(this.hintTimer);
+    this.hintTimer = window.setTimeout(() => (this.skipHint.style.opacity = '0'), OPENING.holdSkip.showSeconds * 1000);
+  }
+
+  /** 스페이스 키를 누르고 있는 동안 줄을 채우고, 다 차면 건너뛴다 */
+  private startHold(): void {
+    this.holdStart = performance.now();
+    window.clearTimeout(this.hintTimer);
+    this.skipBar.style.transition = 'none';
+    const tick = (now: number): void => {
+      const progress = (now - this.holdStart) / (OPENING.holdSkip.seconds * 1000);
+      this.skipBar.style.transform = `scaleX(${Math.min(1, Math.max(0, progress))})`;
+      if (progress >= 1) this.skip();
+      else this.holdFrame = requestAnimationFrame(tick);
+    };
+    this.holdFrame = requestAnimationFrame(tick);
+  }
+
+  /** 다 차기 전에 떼면 줄이 빠르게 비고, 안내 글은 조금 뒤에 사라진다 */
+  private stopHold(): void {
+    cancelAnimationFrame(this.holdFrame);
+    if (!this.holdStart) return;
+    this.holdStart = 0;
+    this.skipBar.style.transition = 'transform 0.2s ease-out';
+    this.skipBar.style.transform = 'scaleX(0)';
+    if (!this.skipped) this.hideHintLater();
   }
 
   destroy(): void {
     window.clearInterval(this.snapshotTimer);
+    window.clearTimeout(this.hintTimer);
+    cancelAnimationFrame(this.holdFrame);
     window.removeEventListener('keydown', this.onKey);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.onBlur);
+    // 스페이스 키를 꾹 눌러 건너뛰면 키가 눌린 채로 게임이 시작된다. 키를 뗄 때까지 되풀이해 들어오는 키를 게임이 받지 않게 한다(점프, 대사 넘기기)
+    if (this.holdKeyDown) swallowUntilRelease(OPENING.holdSkip.code);
     this.audio.close();
     for (const video of Object.values(this.videos)) video.pause();
     this.box.remove();

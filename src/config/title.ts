@@ -11,6 +11,7 @@ export interface TitleConfig {
   logo: TitleRect;
   press: TitleRect;
   blink: { minOpacity: number; periodSeconds: number };
+  menu: TitleRect & { rows: number };
 }
 
 /**
@@ -42,4 +43,9 @@ export const TITLE: TitleConfig = {
     /** 한 번 깜빡이는 데 걸리는 시간(초). 절반 동안 흐려지고 절반 동안 돌아온다. 더 느리게 하려면 이 값을 키운다 */
     periodSeconds: 2.4,
   },
+  /**
+   * "press to start" 다음에 뜨는 메뉴(2026-12-15). 항목은 위에서부터 rows칸에 한 줄씩 놓이고, 글자 크기는 칸 높이의 절반이다.
+   * 로고 아래(y 2002)와 배경 그림 아래쪽의 토리(y 2950쯤부터) 사이에 둔다. 가로 가운데는 "press to start"와 같다. 임시값이다
+   */
+  menu: { x: 2183, y: 2290, width: 2000, height: 600, rows: 3 },
 };

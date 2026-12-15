@@ -1,6 +1,8 @@
 import { TITLE } from '../config/title';
 import type { TitleRect } from '../config/title';
+import { commonKeys, keyList, SCHEME_GUIDES, systemKeys } from './controlsGuide';
 import { element } from './dom';
+import './startScreen.css';
 import { layoutTitle } from './titleLayout';
 
 // 디자인 담당의 타이틀 그림 세 겹(배경, 로고, "press to start" 글자). 피그마에 따로 놓여 있는 것을 따로 받아 겹쳐 띄운다.
@@ -29,13 +31,40 @@ const TITLE_LAYERS = titleLayers();
 /** 타이틀 그림 세 장이 모두 빌드에 들어 있는지. 없으면 첫 화면 없이 바로 게임을 연다. */
 export const hasTitle = (): boolean => TITLE_LAYERS !== null;
 
-/** 타이틀에서 눌러도 넘어가지 않는 키. 새로고침(F5)과 개발자 도구(F12), 창 전환 같은 브라우저 동작을 막지 않는다. */
+/** 타이틀에서 눌러도 넘어가지 않는 키. 새로고침(F5)과 전체 화면(F11), 개발자 도구(F12), 창 전환 같은 브라우저 동작을 막지 않는다. */
 const PASS_KEYS = /^(F\d+|Tab|Alt|Control|Shift|Meta|OS|ContextMenu|AltGraph|CapsLock|NumLock|ScrollLock)$/;
+/** 메뉴에서 위아래로 옮기는 키 */
+const UP_KEYS = new Set(['ArrowUp', 'KeyW']);
+const DOWN_KEYS = new Set(['ArrowDown', 'KeyS']);
+/** 메뉴의 항목을 고르는 키. 게임의 공격 키(J, X)로도 고른다 */
+const CONFIRM_KEYS = new Set(['Enter', 'NumpadEnter', 'Space', 'KeyJ', 'KeyX']);
+/** 조작법 창을 닫는 키 */
+const CLOSE_KEYS = new Set(['Escape', 'Backspace', ...CONFIRM_KEYS]);
+
+/** 화면 오른쪽 아래의 키 안내. 메뉴와 조작법 창에서 다르다 */
+const HINTS = {
+  menu: '↑↓ 이동   Enter 선택',
+  controls: 'Esc 뒤로',
+} as const;
+/** 전체 화면으로 바꾸지 못했을 때 안내 줄에 잠깐 띄우는 글 */
+const FULLSCREEN_FAILED = '전체 화면으로 바꾸지 못했습니다. F11 키를 눌러 주세요.';
+
+type Stage = 'press' | 'menu' | 'controls';
+
+interface MenuItem {
+  button: HTMLButtonElement;
+  label: () => string;
+  run: () => void;
+}
+
+const isFullscreen = (): boolean => document.fullscreenElement !== null;
 
 /**
- * 첫 화면. 디자인 담당의 타이틀 그림을 띄우고, 아무 키나 눌렀다 떼거나 클릭하면 onStart를 부른다.
+ * 첫 화면. 디자인 담당의 타이틀 그림을 띄우고, 아무 키나 눌렀다 떼거나 클릭하면 메뉴가 뜬다(2026-12-15).
+ * 메뉴는 게임 시작, 조작법, 전체 화면 셋이다. 사용자가 예전에 만든 Eyes on You의 시작 화면(로고 아래의 세로 메뉴, 구석의 키 안내)과
+ * 팀의 본보기 게임인 할로우 나이트의 메인 메뉴(고른 항목만 밝고 양옆에 장식)를 본떴다. 고른 항목 양옆의 "-"는 "press to start" 그림의 것을 따랐다.
  * 예전에는 그 뒤에 꼬리 조작 방식을 고르는 화면이 있었는데, 2026-12-05에 사용자가 지우기로 해 게임이 바로 B 방식으로 시작한다.
- * 키 안내는 게임 안의 도움말(F3)에 있다. 타이틀 그림이 없으면 이 화면을 만들지 않는다(hasTitle).
+ * 타이틀 그림이 없으면 이 화면을 만들지 않는다(hasTitle).
  */
 export class StartScreen {
   private readonly root: HTMLElement;
@@ -50,31 +79,103 @@ export class StartScreen {
 
   private showTitle(layers: TitleLayers): void {
     const title = element('div', 'title-screen');
-    title.setAttribute('role', 'img');
-    title.setAttribute('aria-label', 'TORY, press to start');
     // 깜빡임의 숫자는 config/title.ts 한 곳에 있고, style.css의 title-blink가 이 값을 읽는다
     title.style.setProperty('--title-blink-min', String(TITLE.blink.minOpacity));
     title.style.setProperty('--title-blink-half', `${TITLE.blink.periodSeconds / 2}s`);
 
-    const layer = (className: string, url: string): HTMLImageElement => {
+    const layer = (className: string, url: string, alt: string): HTMLImageElement => {
       const image = element('img', className);
-      image.alt = '';
+      image.alt = alt;
       image.draggable = false;
       // 세 겹이 같은 프레임에 그려지게 한다. 기본값(auto)이면 큰 그림이 작은 그림보다 한두 프레임 늦게 그려질 수 있다
       image.decoding = 'sync';
       image.src = url;
       return image;
     };
-    const bg = layer('title-bg', layers.bg);
-    const logo = layer('title-logo', layers.logo);
-    const press = layer('title-press', layers.press);
-    // 세 겹은 게임 화면과 같은 16:9 상자 안에만 그린다. 상자 밖은 게임을 할 때처럼 비어 있다(titleLayout.ts의 gameFrame)
+    const bg = layer('title-bg', layers.bg, '');
+    const logo = layer('title-logo', layers.logo, 'TORY');
+    const press = layer('title-press', layers.press, 'press to start');
+
+    // 메뉴. 항목마다 단추 하나이고, 키보드로 고른 항목과 마우스를 올린 항목이 같다
+    const menu = element('div', 'title-menu');
+    menu.setAttribute('role', 'menu');
+    const hint = element('div', 'title-hint');
+    const controls = element('div', 'title-controls');
+    controls.setAttribute('role', 'dialog');
+    controls.setAttribute('aria-label', '조작법');
+    // 대시는 첫 회귀 뒤에 열리므로 넣지 않는다. 화면 키 가운데 물리 디버그(F1)와 튜닝 패널(F2)은 만드는 사람의 것이라 뺀다
+    controls.append(
+      element('h2', '', '조작법'),
+      keyList([...commonKeys(false), ...SCHEME_GUIDES.B.keys]),
+      keyList(systemKeys(false).filter(([key]) => key !== 'F1' && key !== 'F2')),
+    );
+
+    // 세 겹과 메뉴는 게임 화면과 같은 16:9 상자 안에만 그린다. 상자 밖은 게임을 할 때처럼 비어 있다(titleLayout.ts의 gameFrame)
     const frame = element('div', 'title-frame');
-    frame.append(bg, logo, press);
+    frame.append(bg, logo, press, menu, controls, hint);
     title.append(frame);
     this.root.replaceChildren(title);
 
-    // 상자와 세 겹의 자리와 크기를 창 크기에 맞춰 px로 적는다. 창 크기가 바뀌면 다시 적는다
+    let stage: Stage = 'press';
+    let selected = 0;
+    let noteTimer = 0;
+
+    const setHint = (text: string): void => {
+      window.clearTimeout(noteTimer);
+      hint.textContent = text;
+    };
+    const note = (text: string): void => {
+      setHint(text);
+      noteTimer = window.setTimeout(() => setHint(stage === 'controls' ? HINTS.controls : HINTS.menu), 4000);
+    };
+
+    const toggleFullscreen = (): void => {
+      const change = isFullscreen() ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+      change.catch(() => note(FULLSCREEN_FAILED));
+    };
+
+    const items: MenuItem[] = [];
+    const addItem = (label: () => string, run: () => void): void => {
+      const button = element('button', 'title-menu-item');
+      button.type = 'button';
+      button.tabIndex = -1;
+      button.setAttribute('role', 'menuitem');
+      const index = items.length;
+      button.addEventListener('mouseenter', () => select(index));
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (stage !== 'menu') return;
+        select(index);
+        run();
+      });
+      items.push({ button, label, run });
+      menu.append(button);
+    };
+    const renderItems = (): void => {
+      items.forEach((item, i) => {
+        item.button.textContent = item.label();
+        item.button.classList.toggle('selected', i === selected);
+      });
+    };
+    const select = (index: number): void => {
+      selected = (index + items.length) % items.length;
+      renderItems();
+    };
+
+    const setStage = (next: Stage): void => {
+      stage = next;
+      title.dataset.stage = next;
+      if (next === 'menu') setHint(HINTS.menu);
+      if (next === 'controls') setHint(HINTS.controls);
+    };
+
+    addItem(() => '게임 시작', () => this.next());
+    addItem(() => '조작법', () => setStage('controls'));
+    addItem(() => (isFullscreen() ? '창 모드' : '전체 화면'), toggleFullscreen);
+    renderItems();
+    setStage('press');
+
+    // 상자와 세 겹, 메뉴의 자리와 크기를 창 크기에 맞춰 px로 적는다. 창 크기가 바뀌면 다시 적는다
     const put = (target: HTMLElement, rect: TitleRect): void => {
       target.style.left = `${rect.x}px`;
       target.style.top = `${rect.y}px`;
@@ -87,6 +188,10 @@ export class StartScreen {
       put(bg, placed.background);
       put(logo, placed.logo);
       put(press, placed.press);
+      put(menu, placed.menu);
+      // 메뉴의 글자는 칸 높이의 절반이고, 안내 줄과 조작법 창의 글자는 상자 높이에 맞춘다(1080px 높이에서 각각 22px, 24px)
+      menu.style.setProperty('--row', `${placed.menu.height / TITLE.menu.rows}px`);
+      frame.style.setProperty('--ui', `${placed.frame.height / 1080}px`);
     };
     layout();
 
@@ -103,28 +208,41 @@ export class StartScreen {
       });
     void Promise.all([bg, logo, press].map(settled)).then(() => title.classList.add('ready'));
 
-    // 키를 뗄 때 넘어간다. 누를 때 넘어가면 같은 키를 떼는 순간 게임이 그 키를 받는다(스페이스면 점프).
+    // 고르는 키는 뗄 때 듣는다. 누를 때 넘어가면 같은 키를 떼는 순간 다음 화면이 그 키를 받는다(스페이스면 오프닝 건너뛰기나 점프).
     // 이 화면이 뜬 뒤에 누른 키만 센다. 새로고침 단축키처럼 뜨기 전에 누른 키를 떼도 넘어가지 않게 한다.
     const pressed = new Set<string>();
     const onKeyDown = (event: KeyboardEvent): void => {
       if (PASS_KEYS.test(event.key) || event.ctrlKey || event.metaKey || event.altKey) return;
       event.preventDefault();
       pressed.add(event.code);
+      if (stage !== 'menu') return;
+      if (UP_KEYS.has(event.code)) select(selected - 1);
+      if (DOWN_KEYS.has(event.code)) select(selected + 1);
     };
     const onKeyUp = (event: KeyboardEvent): void => {
-      if (!pressed.has(event.code)) return;
+      if (!pressed.delete(event.code)) return;
       event.preventDefault();
-      this.next();
+      if (stage === 'press') setStage('menu');
+      else if (stage === 'menu' && CONFIRM_KEYS.has(event.code)) items[selected]?.run();
+      else if (stage === 'menu' && event.code === 'Escape') setStage('press');
+      else if (stage === 'controls' && CLOSE_KEYS.has(event.code)) setStage('menu');
     };
-    const onClick = (): void => this.next();
+    const onClick = (): void => {
+      if (stage === 'press') setStage('menu');
+      else if (stage === 'controls') setStage('menu');
+    };
+    const onFullscreen = (): void => renderItems();
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('resize', layout);
+    document.addEventListener('fullscreenchange', onFullscreen);
     title.addEventListener('click', onClick);
     this.detach = () => {
+      window.clearTimeout(noteTimer);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('resize', layout);
+      document.removeEventListener('fullscreenchange', onFullscreen);
       title.removeEventListener('click', onClick);
     };
   }

@@ -10,6 +10,8 @@ export interface TitleLayout {
   background: TitleRect;
   logo: TitleRect;
   press: TitleRect;
+  /** "press to start" 다음에 뜨는 메뉴의 자리 */
+  menu: TitleRect;
   /** 배율(화면 px ÷ 피그마 px). 세 겹이 같은 배율이다 */
   scale: number;
 }
@@ -37,7 +39,7 @@ export function gameFrame(viewWidth: number, viewHeight: number, width = VIEW_WI
  */
 export function layoutTitle(viewWidth: number, viewHeight: number, title: TitleConfig = TITLE): TitleLayout {
   const frame = gameFrame(viewWidth, viewHeight);
-  const { stage, logo, press } = title;
+  const { stage, logo, press, menu } = title;
   const scale = Math.max(frame.width / stage.width, frame.height / stage.height);
   const place = (rect: TitleRect): TitleRect => ({
     x: frame.width / 2 + (rect.x - stage.width / 2) * scale,
@@ -50,6 +52,7 @@ export function layoutTitle(viewWidth: number, viewHeight: number, title: TitleC
     background: place({ x: 0, y: 0, width: stage.width, height: stage.height }),
     logo: place(logo),
     press: place(press),
+    menu: place(menu),
     scale,
   };
 }

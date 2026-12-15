@@ -1,0 +1,142 @@
+/* 타이틀의 메뉴, 조작법 창, 오른쪽 아래의 키 안내(2026-12-15, startScreen.ts).
+   자리는 startScreen.ts가 px로 적고, 글자 크기는 두 값으로 맞춘다. --row는 메뉴 한 칸의 높이, --ui는 상자 높이 1080px에 대한 1px이다.
+   그림 세 겹과 깜빡임은 style.css의 .title-screen에 있다. */
+
+.title-screen .title-menu,
+.title-screen .title-hint,
+.title-screen .title-controls {
+  position: absolute;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.4s ease,
+    visibility 0s linear 0.4s;
+  color: #f4f1e6;
+  text-shadow: 0 0 0.5em rgb(0 0 0 / 70%);
+}
+
+/* "press to start"는 메뉴가 뜨면 서서히 사라진다 */
+.title-screen.ready .title-press {
+  transition: opacity 0.3s ease;
+}
+
+.title-screen.ready[data-stage='menu'] .title-press,
+.title-screen.ready[data-stage='controls'] .title-press {
+  animation: none;
+  opacity: 0;
+}
+
+.title-screen[data-stage='menu'] {
+  cursor: default;
+}
+
+.title-screen.ready[data-stage='menu'] .title-menu,
+.title-screen.ready[data-stage='menu'] .title-hint,
+.title-screen.ready[data-stage='controls'] .title-controls,
+.title-screen.ready[data-stage='controls'] .title-hint {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.4s ease;
+}
+
+.title-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.title-menu-item {
+  height: var(--row);
+  padding: 0 1em;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: calc(var(--row) * 0.5);
+  letter-spacing: 0.14em;
+  text-shadow: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+}
+
+.title-menu-item:focus {
+  outline: none;
+}
+
+/* 고른 항목만 밝고, "press to start" 그림처럼 양옆에 "-"가 붙는다 */
+.title-menu-item.selected {
+  opacity: 1;
+}
+
+.title-menu-item.selected::before {
+  content: '-\00a0';
+}
+
+.title-menu-item.selected::after {
+  content: '\00a0-';
+}
+
+.title-hint {
+  right: calc(var(--ui) * 40);
+  bottom: calc(var(--ui) * 32);
+  font-size: calc(var(--ui) * 22);
+  letter-spacing: 0.06em;
+  white-space: pre;
+  opacity: 0;
+}
+
+.title-screen.ready[data-stage='menu'] .title-hint,
+.title-screen.ready[data-stage='controls'] .title-hint {
+  opacity: 0.7;
+}
+
+/* 조작법 창. 상자 전체를 어둡게 덮고 가운데에 키 목록을 둔다 */
+.title-controls {
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgb(5 8 6 / 82%);
+  font-size: calc(var(--ui) * 24);
+  cursor: pointer;
+}
+
+.title-controls h2 {
+  margin: 0 0 1em;
+  font-size: 1.4em;
+  font-weight: normal;
+  letter-spacing: 0.14em;
+}
+
+.title-controls .key-list {
+  min-width: 22em;
+}
+
+.title-controls .key-list + .key-list {
+  margin-top: 1.2em;
+  padding-top: 1.2em;
+  border-top: 1px solid rgb(244 241 230 / 20%);
+}
+
+.title-controls .key-row {
+  margin: 0.45em 0;
+}
+
+.title-controls .key-row kbd {
+  min-width: 10em;
+  margin-right: 1em;
+  font-size: inherit;
+  opacity: 0.65;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title-screen .title-menu,
+  .title-screen .title-hint,
+  .title-screen .title-controls,
+  .title-menu-item {
+    transition: none;
+  }
+}
