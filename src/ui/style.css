@@ -798,14 +798,114 @@ kbd {
   }
 }
 
+/* 오프닝처럼 검은 화면에서 배경, 로고, "press to start"가 차례로 떠오른다(2026-12-15). 걸리는 시간은 config/title.ts의 mood에 있고
+   startScreen.ts가 --title-intro로 넘긴다. 배경은 오프닝의 첫 장면처럼 천천히 흐르고(--title-drift), 로고는 오프닝의 대사처럼
+   번진 데서 또렷해진다. "press to start"는 다 떠오른 뒤부터 깜빡인다. */
+@keyframes title-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes title-logo-in {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+  }
+
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+@keyframes title-drift {
+  from {
+    transform: scale(var(--title-drift-scale)) translate(-1.2%, -0.6%);
+  }
+
+  to {
+    transform: scale(var(--title-drift-scale)) translate(1.2%, 0.4%);
+  }
+}
+
+.title-screen.ready .title-bg {
+  animation:
+    title-fade-in calc(var(--title-intro) * 0.6) ease-out both,
+    title-drift var(--title-drift) ease-in-out infinite alternate;
+}
+
+.title-screen.ready .title-logo {
+  animation: title-logo-in calc(var(--title-intro) * 0.55) ease-out calc(var(--title-intro) * 0.3) both;
+}
+
 .title-screen.ready .title-press {
-  animation: title-blink var(--title-blink-half) ease-in-out infinite alternate;
+  animation:
+    title-fade-in calc(var(--title-intro) * 0.25) ease-out calc(var(--title-intro) * 0.75) both,
+    title-blink var(--title-blink-half) ease-in-out var(--title-intro) infinite alternate;
+}
+
+/* 오프닝의 나뭇잎을 날리는 캔버스(titleLeaves.ts)와 가장자리를 어둡게 하는 막. 배경 그림과 함께 떠오른다 */
+.title-leaves,
+.title-shade,
+.title-curtain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.title-leaves,
+.title-shade {
+  opacity: 0;
+}
+
+.title-shade {
+  background: radial-gradient(ellipse 75% 70% at 50% 42%, transparent 55%, rgb(0 0 0 / 55%) 100%);
+}
+
+.title-screen.ready .title-leaves,
+.title-screen.ready .title-shade {
+  animation: title-fade-in calc(var(--title-intro) * 0.6) ease-out both;
+}
+
+/* "게임 시작"을 고르면 내려오는 검은 막. 다 덮인 뒤에 오프닝이 시작된다(startScreen.ts의 next) */
+.title-curtain {
+  background: #000;
+  opacity: 0;
+  transition: opacity var(--title-leave) ease-in;
+}
+
+.title-screen.leaving {
+  cursor: default;
+}
+
+.title-screen.leaving .title-curtain {
+  opacity: 1;
 }
 
 /* OS의 움직임 줄이기 설정이 켜져 있으면 깜빡이지 않고 그대로 둔다. */
 @media (prefers-reduced-motion: reduce) {
-  .title-screen.ready .title-press {
+  .title-screen.ready .title-press,
+  .title-screen.ready .title-bg,
+  .title-screen.ready .title-logo,
+  .title-screen.ready .title-shade {
     animation: none;
+  }
+
+  .title-shade {
+    opacity: 1;
+  }
+
+  .title-leaves {
+    display: none;
+  }
+
+  .title-curtain {
+    transition: none;
   }
 
   /* 탈락 화면의 제목은 깜빡이지 않고 같은 시간 동안 떠 있다가 사라지고, 붉은 가장자리는 뛰지 않는다 */

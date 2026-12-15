@@ -12,6 +12,8 @@ export interface TitleConfig {
   press: TitleRect;
   blink: { minOpacity: number; periodSeconds: number };
   menu: TitleRect & { rows: number };
+  mood: { introSeconds: number; driftSeconds: number; driftScale: number; leaveSeconds: number };
+  leaves: { count: number; size: readonly [number, number]; speed: readonly [number, number]; alpha: readonly [number, number]; blur: number };
 }
 
 /**
@@ -48,4 +50,23 @@ export const TITLE: TitleConfig = {
    * 로고 아래(y 2002)와 배경 그림 아래쪽의 토리(y 2950쯤부터) 사이에 둔다. 가로 가운데는 "press to start"와 같다. 임시값이다
    */
   menu: { x: 2183, y: 2290, width: 2000, height: 600, rows: 3 },
+  /**
+   * 오프닝 씬에 맞춘 움직임(2026-12-15). 오프닝처럼 검은 화면에서 배경, 로고, "press to start"가 차례로 떠오르고,
+   * 배경은 오프닝의 첫 장면처럼 천천히 흐르며, "게임 시작"을 고르면 화면이 검게 덮인 뒤 오프닝이 시작된다. 모두 임시값이다
+   */
+  mood: {
+    /** 검은 화면에서 세 겹이 다 떠오를 때까지(초). 배경, 로고, 글자 순서로 이 시간을 나눠 쓴다 */
+    introSeconds: 2.6,
+    /** 배경이 한 번 오가는 시간(초)과 그동안 키워 두는 배율. 배율만큼 둘레가 남아 흘러도 상자 끝이 드러나지 않는다 */
+    driftSeconds: 26,
+    driftScale: 1.06,
+    /** "게임 시작"을 고른 뒤 화면이 검게 덮이는 시간(초) */
+    leaveSeconds: 0.7,
+  },
+  /**
+   * 오프닝의 나뭇잎(src/assets/opening/leaf.png)을 검은 실루엣으로 바람에 날린다(2026-12-15, ui/titleLeaves.ts).
+   * 크기는 상자 높이에 대한 잎의 길이, 빠르기는 1초에 상자 폭의 몇 배를 가는지이고, [먼 잎, 가까운 잎]으로 적는다.
+   * 먼 잎일수록 작고 느리고 흐리며 blur(1080px 높이에서의 px)만큼 번진다. 모두 임시값이다
+   */
+  leaves: { count: 7, size: [0.035, 0.085], speed: [0.035, 0.09], alpha: [0.45, 0.9], blur: 2.5 },
 };

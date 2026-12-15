@@ -4,6 +4,7 @@ import { commonKeys, keyList, SCHEME_GUIDES, systemKeys } from './controlsGuide'
 import { element } from './dom';
 import './startScreen.css';
 import { layoutTitle } from './titleLayout';
+import { TitleLeaves } from './titleLeaves';
 
 // 디자인 담당의 타이틀 그림 세 겹(배경, 로고, "press to start" 글자). 피그마에 따로 놓여 있는 것을 따로 받아 겹쳐 띄운다.
 // 놓는 자리는 config/title.ts에, 그림을 바꾸는 방법은 docs/art-spec.md의 "타이틀 화면"에 있다.
@@ -27,6 +28,9 @@ function titleLayers(): TitleLayers | null {
 }
 
 const TITLE_LAYERS = titleLayers();
+
+/** 오프닝의 나뭇잎. 타이틀에서도 검은 실루엣으로 바람에 날린다(titleLeaves.ts). 없으면 날리지 않는다 */
+const LEAF = Object.values(import.meta.glob<string>('../assets/opening/leaf.png', { eager: true, query: '?url&no-inline', import: 'default' }))[0] ?? '';
 
 /** 타이틀 그림 세 장이 모두 빌드에 들어 있는지. 없으면 첫 화면 없이 바로 게임을 연다. */
 export const hasTitle = (): boolean => TITLE_LAYERS !== null;
@@ -70,6 +74,8 @@ export class StartScreen {
   private readonly root: HTMLElement;
   private readonly onStart: () => void;
   private detach: (() => void) | null = null;
+  private leaves: TitleLeaves | null = null;
+  private leaveTimer = 0;
 
   constructor(root: HTMLElement, onStart: () => void) {
     this.root = root;
@@ -82,6 +88,11 @@ export class StartScreen {
     // 깜빡임의 숫자는 config/title.ts 한 곳에 있고, style.css의 title-blink가 이 값을 읽는다
     title.style.setProperty('--title-blink-min', String(TITLE.blink.minOpacity));
     title.style.setProperty('--title-blink-half', `${TITLE.blink.periodSeconds / 2}s`);
+    // 오프닝에 맞춘 움직임의 숫자도 config/title.ts의 mood에 있고, style.css의 title-intro, title-drift, title-curtain이 읽는다
+    title.style.setProperty('--title-intro', `${TITLE.mood.introSeconds}s`);
+    title.style.setProperty('--title-drift', `${TITLE.mood.driftSeconds}s`);
+    title.style.setProperty('--title-drift-scale', String(TITLE.mood.driftScale));
+    title.style.setProperty('--title-leave', `${TITLE.mood.leaveSeconds}s`);
 
     const layer = (className: string, url: string, alt: string): HTMLImageElement => {
       const image = element('img', className);
@@ -111,9 +122,14 @@ export class StartScreen {
     );
 
     // 세 겹과 메뉴는 게임 화면과 같은 16:9 상자 안에만 그린다. 상자 밖은 게임을 할 때처럼 비어 있다(titleLayout.ts의 gameFrame)
+    // 오프닝의 나뭇잎을 날리는 캔버스와 가장자리를 어둡게 하는 막은 배경 그림과 로고 사이에 놓는다(2026-12-15).
+    // 검은 막(title-curtain)은 맨 위에 두고 "게임 시작"을 고르면 내린다
+    this.leaves = LEAF ? new TitleLeaves(LEAF, 'title-leaves') : null;
+    const shade = element('div', 'title-shade');
+    const curtain = element('div', 'title-curtain');
     const frame = element('div', 'title-frame');
-    frame.append(bg, logo, press, menu, controls, hint);
-    title.append(frame);
+    frame.append(bg, ...(this.leaves ? [this.leaves.canvas] : []), shade, logo, press, menu, controls, hint);
+    title.append(frame, curtain);
     this.root.replaceChildren(title);
 
     let stage: Stage = 'press';
@@ -189,6 +205,7 @@ export class StartScreen {
       put(logo, placed.logo);
       put(press, placed.press);
       put(menu, placed.menu);
+      this.leaves?.resize(placed.frame.width, placed.frame.height);
       // 메뉴의 글자는 칸 높이의 절반이고, 안내 줄과 조작법 창의 글자는 상자 높이에 맞춘다(1080px 높이에서 각각 22px, 24px)
       menu.style.setProperty('--row', `${placed.menu.height / TITLE.menu.rows}px`);
       frame.style.setProperty('--ui', `${placed.frame.height / 1080}px`);
@@ -206,7 +223,10 @@ export class StartScreen {
         image.addEventListener('load', () => resolve(), { once: true });
         image.addEventListener('error', () => resolve(), { once: true });
       });
-    void Promise.all([bg, logo, press].map(settled)).then(() => title.classList.add('ready'));
+    void Promise.all([bg, logo, press].map(settled)).then(() => {
+      title.classList.add('ready');
+      this.leaves?.start();
+    });
 
     // 고르는 키는 뗄 때 듣는다. 누를 때 넘어가면 같은 키를 떼는 순간 다음 화면이 그 키를 받는다(스페이스면 오프닝 건너뛰기나 점프).
     // 이 화면이 뜬 뒤에 누른 키만 센다. 새로고침 단축키처럼 뜨기 전에 누른 키를 떼도 넘어가지 않게 한다.
@@ -250,12 +270,23 @@ export class StartScreen {
   private next(): void {
     this.detach?.();
     this.detach = null;
-    this.onStart();
+    // 화면이 검게 덮인 뒤에 오프닝을 시작한다. 오프닝도 검은 화면에서 시작하므로 이음매가 보이지 않는다(style.css의 title-curtain).
+    // 덮인 채로 두므로 오프닝이 끝나고 방이 열리기 전에 타이틀이 한 프레임 비치지 않는다
+    const title = this.root.querySelector<HTMLElement>('.title-screen');
+    title?.classList.add('leaving');
+    const wait = title && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? TITLE.mood.leaveSeconds * 1000 : 0;
+    this.leaveTimer = window.setTimeout(() => {
+      this.leaves?.stop();
+      this.onStart();
+    }, wait);
   }
 
   destroy(): void {
     this.detach?.();
     this.detach = null;
+    window.clearTimeout(this.leaveTimer);
+    this.leaves?.stop();
+    this.leaves = null;
     this.root.replaceChildren();
   }
 }
