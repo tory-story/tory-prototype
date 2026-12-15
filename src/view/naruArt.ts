@@ -38,8 +38,8 @@ export const NARU_TALK_SIZE = { width: 612, height: 477, feet: 455 };
  * 같은 크기의 네모로 넣어 장마다 발 자리와 몸 가운데가 같다. 그림은 오른쪽을 본다.
  */
 const moveUrls = (name: string): string[] =>
-  Object.entries(import.meta.glob<string>('../assets/naru/*-0[1-9].png', { eager: true, query: '?url&no-inline', import: 'default' }))
-    .filter(([path]) => path.includes(`/${name}-`))
+  Object.entries(import.meta.glob<string>('../assets/naru/naru-*-0[1-9].png', { eager: true, query: '?url&no-inline', import: 'default' }))
+    .filter(([path]) => path.includes(`/naru-${name}-`))
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([, url]) => url);
 const naruWalkUrls = moveUrls('walk');
