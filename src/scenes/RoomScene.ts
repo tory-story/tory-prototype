@@ -27,6 +27,7 @@ import { HazardView } from '../view/hazardView';
 import { HintView } from '../view/hintView';
 import { SoulView } from '../view/soulView';
 import { GuardView } from '../view/guardView';
+import { PlayView } from '../view/playView';
 import { BreakableView } from '../view/breakableView';
 import { InputReader } from '../view/inputReader';
 import { PixelFilter } from '../view/pixelFilter';
@@ -81,6 +82,7 @@ export class RoomScene extends Phaser.Scene {
   private eventView?: EventView;
   private hazardView?: HazardView;
   private guardView?: GuardView;
+  private playView?: PlayView;
   private breakableView?: BreakableView;
   private hintView?: HintView;
   private soulView?: SoulView;
@@ -218,6 +220,7 @@ export class RoomScene extends Phaser.Scene {
     this.eventView?.update(this.paused ? 0 : dt);
     this.hazardView?.update(this.paused ? 0 : dt);
     this.breakableView?.update(this.paused ? 0 : dt);
+    this.playView?.update(this.paused ? 0 : dt);
     this.toriView?.update(this.paused ? 0 : dt);
     // 꼬리 끝 무기는 이번 장의 토리 그림에 붙이므로 토리 다음에 그린다
     this.guardView?.update(this.paused ? 0 : dt);
@@ -491,6 +494,7 @@ export class RoomScene extends Phaser.Scene {
     this.eventView?.destroy();
     this.hazardView?.destroy();
     this.guardView?.destroy();
+    this.playView?.destroy();
     this.breakableView?.destroy();
     this.hintView?.destroy();
     this.soulView?.destroy();
@@ -503,6 +507,7 @@ export class RoomScene extends Phaser.Scene {
     this.eventView = new EventView(this, this.sim, this.session.config, this.roomView.silhouette);
     this.hazardView = new HazardView(this, this.sim, this.session.config);
     this.breakableView = new BreakableView(this, this.sim, this.session.config);
+    this.playView = new PlayView(this, this.sim, this.session.config);
     this.guardView = new GuardView(this, this.sim, this.session.config, () => this.toriView?.frameTailTip() ?? null);
     // 배경 그림이 없는 자리는 검게 둔다(PLAN 9.1). 그림이 없는 방은 게임의 기본 배경색 그대로다.
     this.cameras.main.setBackgroundColor(this.roomView.silhouette ? '#000000' : 'rgba(0,0,0,0)');

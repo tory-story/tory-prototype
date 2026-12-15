@@ -52,6 +52,11 @@ function frameFiles(motion: FrameSet): { key: string; url: string }[] {
   return orderFrames(Object.keys(FILES), motion).map((path) => ({ key: `tori-${baseName(path)}`, url: FILES[path] }));
 }
 
+/** 움직임의 프레임 텍스처 키(번호 순서). #1의 친구 인물이 색을 돌려 쓴다(view/playView.ts). */
+export function frameKeys(set: FrameSet): string[] {
+  return SETS[set].map(({ key }) => key);
+}
+
 /** 프레임을 불러오기 목록에 넣는다. 게임을 열 때 한 번 부른다(scenes/BootScene.ts). */
 export function queueToriFrames(scene: Phaser.Scene): void {
   for (const { key, url } of [...SETS.walk, ...SETS.attack1, ...SETS.fang]) if (!scene.textures.exists(key)) scene.load.image(key, url);

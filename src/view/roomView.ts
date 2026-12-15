@@ -135,7 +135,8 @@ export class RoomView {
       ...(look ? [] : [drawGrid(scene, roomData)]),
       drawTerrain(scene, roomData.terrain.filter(({ vanishWith }) => !vanishWith), look ? SILHOUETTE_SURFACE : SURFACE_COLORS, look),
       drawBranches(scene, roomData),
-      drawTalkers(scene, sim.talkers.map(({ data }) => data)),
+      // #1의 친구 인물은 움직이므로 view/playView.ts가 그린다
+      drawTalkers(scene, sim.talkers.filter(({ id }) => id !== roomData.lessons?.play?.friend).map(({ data }) => data)),
       drawNpcs(scene, sim.npcs),
       drawDecor(scene, roomData.decor, look),
       drawPits(scene, roomData),
@@ -191,7 +192,7 @@ export class RoomView {
     // 말을 걸 수 있으면 인물의 머리 위에 빈 말풍선을 띄운다. 글은 쓰지 않는다(PLAN 2.5).
     this.bubble.clear();
     const near = this.sim.nearTalker;
-    if (near) drawBubble(this.bubble, near.data);
+    if (near) drawBubble(this.bubble, near);
   }
 
   /** 리프트의 판을 보간한 자리로 옮기고, 판이 움직였으면 줄을 다시 긋는다 */
@@ -490,7 +491,7 @@ function drawKey(g: Phaser.GameObjects.Graphics, { x, y }: KeyData, time: number
 }
 
 /** 꼬리가 인물 쪽으로 붙은 둥근 말풍선과 점 세 개 */
-function drawBubble(g: Phaser.GameObjects.Graphics, { x, y }: TalkerData): void {
+function drawBubble(g: Phaser.GameObjects.Graphics, { x, y }: Point): void {
   const { height, head } = TALKER_SIZE;
   const [width, tall] = [toPx(0.42), toPx(0.26)];
   const bottom = toPx(y - height - head * 1.8 - BUBBLE_GAP);
