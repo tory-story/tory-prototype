@@ -826,4 +826,4 @@
 
 - 증상: 2026-12-15 "#2의 ..."로 시작하는 커밋을 `origin/main` 위로 다시 얹다가 충돌을 풀었다. 다시 만든 커밋의 제목이 `Co-Authored-By` 줄만 남았다.
 - 원인: `rebase --continue`는 커밋 글을 편집기용 파일로 다시 읽으며 `#`으로 시작하는 줄을 지운다. `GIT_EDITOR=true`로 편집기를 건너뛰어도 같다. `commit -m`은 지우지 않아 처음 커밋 때는 드러나지 않았다.
-- 규칙: 충돌을 풀고 이어 간 뒤에는 `git log -1`로 제목을 본다. 지워졌으면 올리기 전에 `git commit --amend -m`으로 다시 쓴다.
+- 규칙: `#`으로 시작하는 커밋이 있으면 `git -c core.commentChar=";" rebase --continue`로 이어 간다. 이어 간 뒤에는 `git log -2`로 제목을 본다. 지워졌으면 올리기 전에 마지막 커밋은 `git commit --amend -m`으로, 그 앞의 커밋은 `git commit-tree`로 글만 바꿔 다시 만든다.
