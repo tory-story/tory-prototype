@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { countTicked, heldLevels, sirenLevel, soundsFor } from '../audio/cues';
+import { isMuted } from '../audio/mute';
 import type { SoundName } from '../audio/sounds';
 import type { GameConfig } from '../config/defaults';
 import { MAP_VIEW } from '../config/mapView';
@@ -145,6 +146,7 @@ export class RoomScene extends Phaser.Scene {
     // 오프닝의 되감기 뒤에는 회귀한 뒤처럼 깜깜한 데서 눈을 뜨며 첫 장면이 열린다(config cut.wakeAfterOpening)
     if (data?.fromOpening && session.config.cut.wakeAfterOpening) this.sim.wakeUp();
     this.soundPlayer = new SoundPlayer(this, () => session.config.sound);
+    if (isMuted()) this.sound.mute = true;
     this.follow = new FollowCamera(this.cameras.main);
     this.pixels = new PixelFilter(this.cameras.main);
     this.sceneChange = new SceneChange();
@@ -215,12 +217,13 @@ export class RoomScene extends Phaser.Scene {
     // 브라우저 콘솔에서 상태를 들여다보는 용도. 팀용 주소의 빌드에는 디버그 키를 켤 때(주소 끝의 ?debug=1)만 넣는다.
     // 브랜치가 main 하나가 된 뒤로 배포된 주소에서 확인하려면 이것이 있어야 한다(known-issues 7번).
     if (!__BUILD_VERSION__.startsWith('main') || session.debug) {
-      Object.assign(window, { tori: { sim: this.sim, input: this.reader.state, sounds: this.soundPlayer.played, camera: this.cameras.main } });
+      Object.assign(window, { tori: { sim: this.sim, input: this.reader.state, sounds: this.soundPlayer.played, audio: this.sound, camera: this.cameras.main } });
     }
   }
 
   override update(_time: number, deltaMs: number): void {
     const dt = Math.min(deltaMs / 1000, MAX_VIEW_SECONDS);
+    if (isMuted() && !this.sound.mute) this.sound.mute = true;
     this.reader.poll(this.cameras.main);
     // 엔딩 화면이 뜨면 게임을 멈춘다
     const ended = this.updateFinale(deltaMs);

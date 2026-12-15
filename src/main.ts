@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { mute } from './audio/mute';
 import { parseShare } from './config/share';
 import { initPhysics } from './physics/world';
 import { BootScene } from './scenes/BootScene';
@@ -39,6 +40,8 @@ async function start(): Promise<void> {
     banner: false,
     scene: [new BootScene(session), new StartScene(), new RoomScene(session), new MapScene()],
   });
+  // Claude는 브라우저에서 스크립트로 키를 보내 확인한다. 그때는 소리를 내지 않는다(audio/mute.ts)
+  if (session.debug) window.addEventListener('keydown', ({ isTrusted }) => { if (!isTrusted) mute(); }, true);
   // 창 크기가 바뀌면 보이는 범위를 다시 정한다. 카메라의 크기는 Phaser가 따라 바꾼다
   window.addEventListener('resize', () => {
     const { width, height } = placeGame();

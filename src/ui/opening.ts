@@ -1,4 +1,5 @@
 import { ambience, glitch, MUSIC_BOX, pocketWatch, ROUGH_WIND, rush, thuds, warmWind, WIND } from '../audio/openingSounds';
+import { isMuted } from '../audio/mute';
 import { render, type Recipe } from '../audio/synth';
 import { OPENING } from '../config/opening';
 import { element } from './dom';
@@ -748,7 +749,7 @@ class OpeningAudio {
       compressor.threshold.value = -10;
       compressor.ratio.value = 4;
       const out = context.createGain();
-      out.gain.value = OPENING.volume.master;
+      out.gain.value = isMuted() ? 0 : OPENING.volume.master;
       out.connect(compressor).connect(context.destination);
       this.out = out;
     }

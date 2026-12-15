@@ -187,7 +187,7 @@ describe('길의 경비 몬스터(2026-12-15 다시 짬)', () => {
     }
   });
 
-  it('길에서 처음 만나는 적은 큰 방 아래층의 돌진 하나다. 들어선 자리에 서 있으면 돌진이 닿지 않는다', () => {
+  it('길에서 처음 만나는 적은 큰 방 아래층의 돌진 하나다. 다가가기 전에는 토리를 알아보지 못하고, 알아본 뒤에도 들어선 자리로 물러나면 돌진이 닿지 않는다', () => {
     const first = guardData('scene-4-guard-first');
     // 아래층에는 이 몬스터뿐이고, 다리를 건너 들어서는 자리보다 오른쪽에 선다
     const entry = GI_SECTION.scenes?.find(({ number }) => number === 4)?.entry;
@@ -198,14 +198,25 @@ describe('길의 경비 몬스터(2026-12-15 다시 짬)', () => {
     sim.enterRoom(NO_HAZARDS, { x: entry.x, y: entry.y });
     let charges = 0;
     let hurts = 0;
-    hold(sim, Math.round(20 / FIXED_DT), (input) => {
-      // 알아볼 때까지 한 걸음 다가갔다가 선다
-      input.moveX = charges === 0 && sim.tori.position.x < entry.x + 0.6 ? 1 : 0;
-      for (const event of sim.drainEvents()) {
-        if (event === 'guard-lunge') charges += 1;
-        if (event === 'guard-shove') hurts += 1;
-      }
-    });
+    /** goal까지 걸어가서 선다 */
+    const stay = (seconds: number, goal: number): void =>
+      hold(sim, Math.round(seconds / FIXED_DT), (input) => {
+        const gap = goal - sim.tori.position.x;
+        input.moveX = Math.abs(gap) > 0.1 ? Math.sign(gap) : 0;
+        for (const event of sim.drainEvents()) {
+          if (event === 'guard-lunge') charges += 1;
+          if (event === 'guard-shove') hurts += 1;
+        }
+      });
+    // 들어서서 3m를 걸어 들어가 10초를 지켜봐도 달려들지 않는다
+    stay(10, entry.x + 3);
+    expect({ charges, awake: guardIn(sim, first.id).awake }).toEqual({ charges: 0, awake: false });
+    // 더 다가가면 알아보되, 곧바로 달려들지 않고 쉬었다가(guard.wakeSeconds) 예고한다
+    for (let i = 0; i < 60 && !guardIn(sim, first.id).awake; i += 1) stay(FIXED_DT, entry.x + 5);
+    expect(guardIn(sim, first.id).awake).toBe(true);
+    stay(DEFAULTS.guard.wakeSeconds + DEFAULTS.foeCharge.windupSeconds - 0.1, entry.x);
+    expect(charges).toBe(0);
+    stay(15, entry.x);
     expect(charges).toBeGreaterThan(1);
     expect(hurts).toBe(0);
   });

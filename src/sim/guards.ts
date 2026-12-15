@@ -224,7 +224,7 @@ export class Guard {
     const crossed = this.level(y) && x > front && x < behind;
     if (!leaderDown && !crossed) return;
     this.awake = true;
-    if (leaderDown) this.cooldown = Math.max(this.cooldown, guard.wakeSeconds);
+    if (leaderDown || this.data.after.id === undefined) this.cooldown = Math.max(this.cooldown, guard.wakeSeconds);
   }
 
   /** 행동을 한 스텝 진행한다. 이번 스텝에 공격이 토리에 맞았으면 토리가 밀려날 쪽을 준다. */
@@ -704,7 +704,7 @@ export class Guards {
     for (const guard of this.list) {
       const { after } = guard.data;
       // 쓰러뜨린 뒤 다시 만든 방에는 앞의 몬스터가 목록에 없다
-      if (after) guard.notice(tori.position, !this.list.some(({ data, phase }) => data.id === after.id && phase !== 'down'), config);
+      if (after) guard.notice(tori.position, after.id !== undefined && !this.list.some(({ data, phase }) => data.id === after.id && phase !== 'down'), config);
       const hit = guard.act(tori, config, this.spits, this.emit, this.mercy <= 0 && side === null);
       if (hit !== null) hurt(guard, hit);
     }

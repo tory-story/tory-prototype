@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { isMuted } from '../audio/mute';
 
 /**
  * 보스전 결투장에 들어서는 통로 연출(2026-12-15, sim/arenaEntrance.ts). 화면이 깜깜한 동안 어두운 통로를 걷는다. 끝의 밝은 문이 점점 다가오고,
@@ -112,7 +113,7 @@ export class EntranceView {
     if (!this.video && VIDEO) {
       const video = document.createElement('video');
       video.src = VIDEO;
-      video.muted = false;
+      video.muted = isMuted();
       video.playsInline = true;
       Object.assign(video.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', objectFit: 'cover', background: '#000', zIndex: '50', pointerEvents: 'none' });
       document.body.appendChild(video);

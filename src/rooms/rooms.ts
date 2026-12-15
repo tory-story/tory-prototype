@@ -321,8 +321,9 @@ export interface GuardData {
   /**
    * 먼저 만날 몬스터(id). 그 몬스터가 쓰러지기 전에는 토리를 알아보지 못하고 여기 적은 좁은 구역(m)만 오간다. 그 전이라도 토리가 이 구역에
    * 들어오거나 이 몬스터를 치면 알아보고, 그때부터 위의 zone 전체를 쓴다. 한 판에 여럿을 놓고 하나를 먼저 만나게 할 때 적는다(#4 고리의 긴 판).
+   * id를 적지 않으면 토리가 이 구역에 들어올 때까지 알아보지 못하는 것만 남는다. 지켜보다가 다가갈지 고르게 할 때 적는다(#4 아래층).
    */
-  after?: { id: string; zone: readonly [number, number] };
+  after?: { id?: string; zone: readonly [number, number] };
   /** 공격에 맞으면 돌아갈 장면 번호(config의 guard.sendBack). 없으면 밀려나기만 한다. */
   scene?: number;
   /** false면 설정(guard.armor)이 켜져 있어도 방어구를 두르지 않아 언제든 꼬리가 들어간다. */

@@ -239,6 +239,8 @@ export function humanFirstFight(run: Duelist, human: Human): (time: number) => v
     if (phase === 'attack' && was === 'windup' && foe.attack?.kind === 'slam') wave = { right: human.answers('wave'), slip: human.slip(), tried: false, jumped: false };
     const group = foe.attack?.group ?? '';
     if (phase === 'windup' && (!BUSY.has(was) || attack.group !== group)) attack = { at: time + human.react(), right: human.answers(group), slip: human.slip(), group };
+    // 화가 난 뒤에는 벽에 닿은 돌진이 되돌아오고 내려찍기가 이어진다. 처음 보는 사람은 앞에서 배운 대로 빈틈인 줄 알고 다가가므로 따로 배운다
+    else if (phase === 'windup' && was === 'attack' && foe.strike > 0 && group !== 'foe1Shove') attack = { at: time + human.react(), right: human.answers(`${group}-again`), slip: human.slip(), group };
     else if (phase === 'attack' && was === 'windup') attack.slip = human.slip();
     if (OPEN.has(phase) && !OPEN.has(was)) openAt = time + human.react(true);
     was = phase;
