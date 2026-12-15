@@ -1,6 +1,8 @@
 import type Phaser from 'phaser';
+import type { GameConfig } from '../config/defaults';
 import type { WeaponId } from '../config/weapons';
 import type { Point } from '../rooms/rooms';
+import type { Weakness } from '../sim/opponent';
 
 /**
  * 기획 담당이 색연필로 그려 스캔한 무기와 덤불 그림(2026-12-12). 받은 그림은 가로세로 1600~4400px이라, 바깥의 얼룩과
@@ -86,4 +88,14 @@ export function queueWeaponArt(scene: Phaser.Scene): void {
 /** 그림을 다 불러왔는지 */
 export function artReady(scene: Phaser.Scene, pieces: readonly ArtPiece[]): boolean {
   return pieces.every(({ key }) => scene.textures.exists(key));
+}
+
+/**
+ * 보스전의 무기 상성(config/opponents.ts의 MatchConfig)을 무기의 색으로 보여 준다. 패턴마다 통하는 무기의 색 하나가 보스의 둘레와 몸의 깜빡임,
+ * 공격의 표시, 잡은 밧줄에 함께 나오고, 땅에 놓인 무기의 고리와 토리가 든 무기의 빛도 같은 색이다(설정의 weaponHeavy, weaponHidden, weaponCutter의 color).
+ * 2026-12-15 저녁까지는 갈색 가시 가지와 등에서 돋는 보라 줄기로 그렸는데, 무엇인지도 어느 무기의 것인지도 읽히지 않는다는 지적을 받고 색으로 바꿨다.
+ */
+export function matchColor(config: GameConfig, weakness: Weakness): number {
+  const { weaponHeavy, weaponHidden, weaponCutter } = config;
+  return { fire: weaponHeavy.color, fang: weaponHidden.color, star: weaponCutter.color }[weakness];
 }

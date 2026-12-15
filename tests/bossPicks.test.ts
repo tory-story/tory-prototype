@@ -1,3 +1,4 @@
+import { ArenaEntrance } from '../src/sim/arenaEntrance';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
@@ -149,6 +150,26 @@ describe('보스전 들어서기', () => {
     expect(run.sim.dialogue).not.toBeNull();
     expect(run.sim.blackout.darkness).toBe(0);
     expect(run.center.x).toBeGreaterThan(BOSS.startX);
+  });
+
+  it('한 번 본 뒤의 들어서기는 짧고, 스페이스를 누르면 통로가 끝의 빛으로 넘어간다', () => {
+    const { quickOutSeconds, quickPassageSeconds, quickInSeconds, skipSeconds } = entrance;
+    expect(quickOutSeconds + quickPassageSeconds + quickInSeconds).toBeLessThanOrEqual(1.6);
+    expect(entrance.passageSeconds + entrance.fadeInSeconds).toBeLessThanOrEqual(7);
+    const run = pastDoor();
+    run.until(() => run.sim.entrancePassage !== null, 1);
+    run.input.pressed.jump = true;
+    run.seconds(FIXED_DT);
+    run.until(() => run.sim.entranceReveal.reveal !== null, skipSeconds + 0.1);
+    expect(run.sim.entranceReveal.reveal).not.toBeNull();
+    const again = new ArenaEntrance();
+    again.start(true);
+    let seconds = 0;
+    while (again.blocking && seconds < 10) {
+      again.step(FIXED_DT, DEFAULTS, false);
+      seconds += FIXED_DT;
+    }
+    expect(seconds).toBeLessThanOrEqual(1.6);
   });
 
   it('카운트가 끝나면 맡긴 둘이 토리 앞 바닥에 떨어지고, 닿으면 집으며, 바꾸기 키는 집은 것 사이를 바꾼다', () => {

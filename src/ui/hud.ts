@@ -196,6 +196,11 @@ export class Hud {
     this.count.classList.add('pop');
   }
 
+  /** 장면을 보여 주는 동안 왼쪽 위의 꼬리와 체력 그림을 감춘다(결투장에 들어설 때, 2026-12-16) */
+  setCinema(on: boolean): void {
+    this.root.classList.toggle('cinema', on);
+  }
+
   /**
    * 토리의 위기 단계(PLAN 2.3). 1이면 화면 가장자리가 옅게 붉어지고, 2면 짙어져 천천히 뛴다. 0이면 걷힌다.
    * 프레임마다 불러도 단계가 바뀔 때만 고친다.

@@ -148,8 +148,9 @@ describe('길의 체력(2026-12-08)', () => {
     expect(EARLY_ENDINGS.road.note.join(' ')).toBe(
       "우린 매번 더 나은 선택을 할걸.. 하고 과거를 후회합니다. 하지만 지금도 충분히 괜찮은 삶이고, 여러분이 살고 있는 ‘지금'에 충실하세요!!",
     );
-    // 첫 전투에서 탈락했을 때의 글은 정리에 없어 자리표시다
-    expect(EARLY_ENDINGS.duel.story).toEqual(['배드엔딩 글 1']);
+    // 첫 전투에서 탈락했을 때의 글은 정리에 없어 개발 쪽에서 채웠다. 자리표시가 화면에 뜨지 않는지만 본다
+    expect(EARLY_ENDINGS.duel.story.join(' ')).not.toMatch(/글 \d/);
+    expect(EARLY_ENDINGS.duel.note).toEqual(EARLY_ENDINGS.road.note);
     expect(idle.hazards.count).toBeNull();
     expect(idle.hazards.mashing).toBe(false);
 

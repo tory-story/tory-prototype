@@ -5,18 +5,20 @@ import type { Point } from '../rooms/rooms';
 import { crisisStage } from '../sim/crisis';
 import type { CrisisStage } from '../sim/crisis';
 import type { Duel } from '../sim/duel';
-import type { Box, Opponent } from '../sim/opponent';
+import type { Box, Opponent, Weakness } from '../sim/opponent';
 import type { Simulation } from '../sim/simulation';
 import { SILHOUETTE } from './backdrops';
-import { drawKnotRope, drawWeakness } from './bossMatchView';
+import { drawBurst, drawKnotRope } from './bossMatchView';
+import { drawClaw, drawPips, drawSpin, PIP_SECONDS } from './bossStrikeView';
 import { HealthBars } from './healthBar';
-import { px, strokeLine, VINE, vine } from './hazardView';
+import { mix, px, strokeLine, VINE, vine } from './hazardView';
 import { drawMashMark, PULSE_SECONDS } from './mashMark';
 import { NARU_IDLE_KEY } from './naruArt';
 import { FALL_SECONDS } from './naruPose';
 import { NaruPuppet } from './naruView';
 import { BURN_TINT, BurnMarks } from './burnMarks';
 import { drawTemporary } from './roomView';
+import { matchColor } from './weaponArt';
 
 /**
  * 상대의 자리표시 그림 색. 예고는 자세 변화(웅크리고 뒤로 젖힘)와 색 깜빡임으로 보여 준다(PLAN 7.7).
@@ -35,16 +37,19 @@ const FOE_COLORS = {
 };
 /**
  * 보스는 대화할 때의 인물 그림(view/roomView.ts의 하늘색)에 맞춘 색이다. 같은 인물이라는 것을 글 없이 알린다(PLAN 2.1).
- * 그림이 올 때까지의 자리표시다.
+ * 그림이 올 때까지의 자리표시다. 예고는 노란색이다. 다른 상대의 예고(주황)를 그대로 쓰면 불에 약한 패턴의 빨강과 헷갈린다.
+ * 노랑은 어느 무기든 통하는 패턴이고, 상성이 있는 패턴은 통하는 무기의 색으로 깜빡인다(view/weaponArt.ts의 matchColor)
  */
-const BOSS_COLORS = { ...FOE_COLORS, body: 0x7fa8d8, armor: 0x4d6f99, open: 0xc5d8ee, fallen: 0x4a5a70 };
+const BOSS_COLORS = { ...FOE_COLORS, body: 0x7fa8d8, armor: 0x4d6f99, open: 0xc5d8ee, fallen: 0x4a5a70, warn: 0xffd24a };
 /** 보스의 그림 위에 덮는 색과 진하기. 그림의 선이 비치게 옅게 덮는다 */
 const NARU_TINT = {
   warn: { color: BOSS_COLORS.warn, alpha: 0.62 },
+  /** 상성이 있는 패턴의 예고. 몸이 하늘색이라 표창의 하늘색은 흰 쪽으로 star만큼 밝혀야 깜빡임이 보인다 */
+  match: { alpha: 0.68, star: 0.6 },
   open: { color: 0xe6f0fa, alpha: 0.42 },
   hurt: { color: 0xffffff, alpha: 0.85 },
-  // 맞지 않는 무기가 막혔을 때. 하얗게 번쩍이는 제대로 된 타와 달리 어두운 잿빛이다
-  block: { color: 0x55606c, alpha: 0.5 },
+  // 맞지 않는 무기가 막혔을 때. 하얗게 번쩍이는 제대로 된 타와 달리, 막은 색(통하는 무기의 색)이 짙게 덮인다
+  block: { color: 0x55606c, alpha: 0.72 },
   // 쓰러진 뒤 주저앉으며 어두워진다
   fallen: { color: 0x18222e, alpha: 0.4 },
   fallenSeconds: 0.5,
@@ -68,8 +73,10 @@ const RAGE = { eye: 0xff3b3b, eyeScale: 1.5, shake: 0.05, hz: 14, lean: 0.2 };
 const ARM = { thickness: 0.16, height: 0.55 };
 /** 맞았을 때 하얗게 깜빡이는 시간(초) */
 const FLASH_SECONDS = 0.1;
-/** 맞지 않는 무기가 막혔을 때 튀는 불꽃. lines줄이 from에서 to(m)까지 seconds초 동안 퍼진다 */
+/** 맞지 않는 무기가 막혔을 때 튀는 불꽃. lines줄이 from에서 to(m)까지 seconds초 동안 퍼진다. 상성이 있으면 막은 색으로 튄다 */
 const BLOCK_SPARK = { lines: 7, from: 0.07, to: 0.42, width: 0.035, seconds: 0.24, color: 0xfff1c8 };
+/** 맞는 무기에 패턴이 무너지거나 밧줄이 끊긴 순간, 몸에서 그 무기의 색으로 퍼지는 빛(m, 초) */
+const BREAK = { from: 0.5, to: 2.3, ringSeconds: 0.45, rays: 10, raySeconds: 0.36, ray: 1.7 };
 
 /**
  * 보스를 쓰러뜨린 마지막 타에 가슴에서 퍼지는 빛. 고리 하나가 from에서 to(m)까지 ringSeconds초 동안 퍼지고, 빛줄기 rays개가 함께 뻗었다 사라진다.
@@ -86,13 +93,15 @@ interface HitFlash {
   at: Point | null;
   /** 막힌 뒤 지난 시간(초) */
   since: number;
+  /** 막은 색. 상성이 없으면 null이다 */
+  color: number | null;
 }
 /**
  * 독(빠른 무기)이 든 동안 초록으로 번쩍이는 모습. 1초에 hz번, 그 가운데 share만큼 초록이다. 색은 빠른 무기의 꼬리 끝 색과 같아
  * 어느 무기의 독인지 글 없이 이어진다. 예고의 주황 깜빡임과 맞았을 때의 하양이 먼저다(PLAN 10절 "싸움의 압박과 손맛" 2단계).
  */
 const POISON = { color: 0x9dff5c, hz: 3, share: 0.4 };
-/** 근접 강타 무기의 불에 타는 동안(Opponent.burning) 독 대신 번쩍이는 색. 예고의 주황(colors.warn)과 헷갈리지 않게 붉은색이다. 번쩍임은 독과 같다(2026-12-12). */
+/** 근접 강타 무기의 불에 타는 동안(Opponent.burning) 독 대신 번쩍이는 색. 보스는 번쩍이는 대신 몸에 작은 불꽃이 붙는다(view/naruView.ts). 예고의 주황(colors.warn)과 헷갈리지 않게 붉은색이다. 번쩍임은 독과 같다(2026-12-12). */
 const BURN_COLOR = 0xe23b1a;
 /**
  * 체력바 대신 상대의 겉모습으로 남은 체력을 알린다(PLAN 2.3의 [결정]). 체력이 crisis.foeWornBelow 아래로 내려가면 가슴의 방어구에 금이 가고,
@@ -156,8 +165,14 @@ export class DuelView {
   private readonly lowered = new Map<Duel, number>();
   /** 보스의 줄. left는 남은 횟수, shake는 맞아 떠는 남은 시간, snap은 끊긴 뒤 딸려 올라가는 남은 시간, hand는 마지막으로 줄을 잡고 있던 자리다. */
   private readonly ropes = new Map<Duel, { left: number; shake: number; snap: number; hand: Point }>();
+  /** 맞는 무기에 무너진 순간의 빛. broke는 지난 프레임의 brokenBy, weak은 지난 프레임의 약점이다 */
+  private readonly breaks = new Map<Duel, { broke: Weakness | null; weak: Weakness | null; color: number; since: number }>();
   private pulse = 0;
   private pulses = 0;
+  /** 보스가 마지막으로 몸으로 친 타. 친 뒤에도 자국이 잠깐 남는다 */
+  private readonly blows = new Map<Duel, { group: string; strike: number; heavy: boolean; since: number; active: number; reach: number; facing: number; at: Point }>();
+  /** 무너뜨리는 칸의 모습. 지난 프레임의 횟수와, 방금 채운 뒤와 비워진 뒤 지난 시간(초) */
+  private readonly pips = new Map<Duel, { cracked: number; mended: number; filled: number; pop: number; lost: number; lostCount: number }>();
 
   private readonly wallColors: { panel: number; frame: number };
 
@@ -211,6 +226,7 @@ export class DuelView {
       if (!foe.defeated) {
         const at = this.sim.poseOf(foe.body);
         this.bars.draw(duel.data.id, at.x, at.y - foe.height / 2, foe.health / foe.maxHealth, dt);
+        this.drawCracks(duel, at, realDt);
       }
     }
     this.bars.end();
@@ -280,7 +296,7 @@ export class DuelView {
       if (rope.snap <= 0) return;
       const end = ceiling + (rope.hand.y - ceiling) * (rope.snap / ROPE.snapSeconds);
       const left = [{ x: rope.hand.x, y: ceiling }, { x: rope.hand.x, y: end }];
-      if (this.config.bossMatch.enabled) drawKnotRope(g, left, ROPE.thin, this.config.weaponCutter.color);
+      if (this.config.bossMatch.enabled) drawKnotRope(g, left, ROPE.thin, this.config.weaponCutter.color, this.time);
       else vine(g, left, 1, ROPE.scale * ROPE.thin);
       return;
     }
@@ -297,8 +313,8 @@ export class DuelView {
       const s = i / 8;
       return { x: hand.x + sway * Math.sin(Math.PI * s), y: ceiling + (hand.y - ceiling) * s };
     });
-    // 무기 상성을 켜면 #9 끝의 밧줄 발처럼 하늘색 매듭을 감은 밧줄로 그린다(표창으로 끊는다, view/bossMatchView.ts)
-    if (this.config.bossMatch.enabled) drawKnotRope(g, points, scale / ROPE.scale, this.config.weaponCutter.color);
+    // 무기 상성을 켜면 표창의 색으로 빛나는 매듭 밧줄로 그린다(표창으로 끊는다, view/bossMatchView.ts)
+    if (this.config.bossMatch.enabled) drawKnotRope(g, points, scale / ROPE.scale, this.config.weaponCutter.color, this.time);
     else vine(g, points, 1, scale);
     // 맞은 횟수만큼 손 위에 풀린 올. 덩굴의 밝은 줄 색으로 양옆에 짧게 삐친다
     g.lineStyle(toPx(0.025), VINE.light, 1);
@@ -313,7 +329,7 @@ export class DuelView {
   private drawFoe(duel: Duel, dt: number): void {
     const foe = duel.opponent;
     // 꼬리에 맞아 체력이 준 때만 하얗게 번쩍인다. 독으로 주는 체력은 스텝마다 조금씩 줄어서 체력으로 보면 내내 하얗다
-    const flash = this.flash.get(duel) ?? { struck: foe.struck, deflected: foe.deflected, left: 0, blocked: false, at: null, since: 0 };
+    const flash = this.flash.get(duel) ?? { struck: foe.struck, deflected: foe.deflected, left: 0, blocked: false, at: null, since: 0, color: null };
     flash.since += dt;
     flash.left = Math.max(0, flash.left - dt);
     if (foe.struck !== flash.struck) {
@@ -324,11 +340,14 @@ export class DuelView {
         const body = this.sim.poseOf(foe.body);
         flash.at = mark ? { x: mark.x, y: mark.y } : { x: body.x + foe.facing * foe.width * 0.5, y: body.y };
         flash.since = 0;
+        flash.color = foe.weakness && matchColor(this.config, foe.weakness);
+        this.naru.get(duel)?.swell();
       }
     }
     flash.struck = foe.struck;
     flash.deflected = foe.deflected;
     this.flash.set(duel, flash);
+    this.watchBreak(duel, dt);
     if (this.drawNaru(duel, flash, dt)) return;
 
     const colors = foe.kind === 'boss' ? BOSS_COLORS : FOE_COLORS;
@@ -358,7 +377,11 @@ export class DuelView {
     const enraged = foe.enraged && !foe.defeated;
     g.fillStyle(enraged ? RAGE.eye : colors.eye).fillCircle(eye.x, eye.y, toPx(0.05 * (enraged ? RAGE.eyeScale : 1)));
     this.drawArm(foe, place);
-    drawWeakness(g, foe, this.sim.poseOf(foe.body), this.time, this.config.weaponHidden.color);
+    // 보스의 그림을 끈 때에는 네모의 둘레를 통하는 무기의 색으로 두른다
+    if (foe.weakness) {
+      g.lineStyle(toPx(0.07), matchColor(this.config, foe.weakness), 1);
+      strokeLine(g, [place(-ew, eh), place(ew, eh), place(ew, -eh), place(-ew, -eh), place(-ew, eh)]);
+    }
     // 줄을 잡은 팔. 어깨에서 머리 위의 손까지 올린다
     if (foe.roped) {
       const half = ARM.thickness / 2;
@@ -370,7 +393,8 @@ export class DuelView {
 
   /**
    * 보스면 디자인 담당의 그림을 놓고 true를 낸다(view/naruView.ts). 발을 판정 상자의 밑변에, 몸 가운데(frames.naruCenterX)를 상자 가운데에
-   * 두고 그림 높이를 상자의 키에 맞춘다. 예고의 주황 깜빡임, 빈틈의 흐린 색, 맞은 순간의 하양은 그림 위에 옅게 덮어 선이 비치게 한다.
+   * 두고 그림 높이를 상자의 키에 맞춘다. 예고의 깜빡임, 빈틈의 흐린 색, 맞은 순간의 하양은 그림 위에 옅게 덮어 선이 비치게 한다.
+   * 상성이 있는 패턴 동안에는 통하는 무기의 색이 몸의 둘레를 두르고, 예고도 그 색으로 깜빡인다.
    */
   private drawNaru(duel: Duel, flash: HitFlash, dt: number): boolean {
     const foe = duel.opponent;
@@ -383,12 +407,16 @@ export class DuelView {
     }
     const { color } = this.look(foe, BOSS_COLORS, 0);
     // 독은 1초에 POISON.hz번 초록으로, 불은 1초에 한 번 붉게 번쩍인다(view/burnMarks.ts, 2026-12-15 밤 연출 담당)
+    const { weakness } = foe;
+    const theme = weakness && matchColor(this.config, weakness);
     const poisonOn = foe.poisoned > 0 && !foe.burning && (this.time * POISON.hz) % 1 < POISON.share;
     const burnOn = this.burnFlash.has(duel);
     const tint = flash.left > 0
-      ? flash.blocked ? NARU_TINT.block : NARU_TINT.hurt
+      ? flash.blocked ? { color: flash.color ?? NARU_TINT.block.color, alpha: NARU_TINT.block.alpha } : NARU_TINT.hurt
       : color === BOSS_COLORS.warn
-        ? NARU_TINT.warn
+        ? theme === null
+          ? NARU_TINT.warn
+          : { color: weakness === 'star' ? mix(theme, 0xffffff, NARU_TINT.match.star) : theme, alpha: NARU_TINT.match.alpha }
         : burnOn
           ? { color: BURN_TINT, alpha: 0.55 }
           : poisonOn
@@ -399,46 +427,86 @@ export class DuelView {
               ? { color: NARU_TINT.fallen.color, alpha: NARU_TINT.fallen.alpha * smooth((naru.phaseSeconds - FALL_SECONDS) / NARU_TINT.fallenSeconds) }
               : null;
     const pose = this.sim.poseOf(foe.body);
-    naru.update(foe, pose, dt, tint, frames.naruCenterX, ROPE.hand, this.foes);
-    drawWeakness(this.foes, foe, pose, this.time, this.config.weaponHidden.color, naru.back);
-    if (flash.at && flash.since < BLOCK_SPARK.seconds) this.drawBlockSpark(flash.at, flash.since / BLOCK_SPARK.seconds);
+    // 가시는 첫 예고 동안 자라고, 그 뒤로는 다 자라 있다
+    const grown = foe.phase === 'windup' && foe.strike === 0 ? smooth(foe.elapsed / Math.max(foe.windupSeconds, 1e-3)) : 1;
+    const match = theme === null ? null : { color: theme, spikes: weakness === 'fire' ? grown : 0 };
+    naru.update(foe, pose, dt, tint, frames.naruCenterX, ROPE.hand, this.foes, match);
+    this.drawBlows(duel, pose, dt);
+    const broken = this.breaks.get(duel);
+    if (broken) drawBurst(this.foes, pose, broken.since, BREAK, broken.color);
+    if (flash.at && flash.since < BLOCK_SPARK.seconds) this.drawBlockSpark(flash.at, flash.since / BLOCK_SPARK.seconds, flash.color);
     return true;
+  }
+
+  /** 짝이 있는 패턴 동안 체력바 위에 무너뜨리는 칸을 띄운다. 맞는 무기로 치면 차고, 토리가 맞으면 하얗게 깜빡이며 빈다 */
+  private drawCracks(duel: Duel, at: Point, dt: number): void {
+    const foe = duel.opponent;
+    const meter = foe.crackMeter;
+    const last = this.pips.get(duel) ?? { cracked: foe.cracked, mended: foe.mended, filled: 0, pop: 0, lost: 0, lostCount: 0 };
+    last.pop = foe.cracked !== last.cracked ? 1 : Math.max(0, last.pop - dt / PIP_SECONDS);
+    if (foe.mended !== last.mended) Object.assign(last, { lost: 1, lostCount: last.filled });
+    else last.lost = Math.max(0, last.lost - dt / (PIP_SECONDS * 2));
+    Object.assign(last, { cracked: foe.cracked, mended: foe.mended, filled: meter?.filled ?? last.filled });
+    this.pips.set(duel, last);
+    if (!meter || duel.phase !== 'fighting') return;
+    drawPips(this.gauge, at.x, at.y - foe.height / 2, meter, matchColor(this.config, meter.weakness), last.pop, { count: last.lostCount, left: last.lost });
+  }
+
+  /** 보스가 몸으로 친 자국. 할퀴기는 앞에 세 줄, 꼬리 휩쓸기는 발밑의 낮은 고리다. 자국은 친 자리에 남는다 */
+  private drawBlows(duel: Duel, pose: Point, dt: number): void {
+    const foe = duel.opponent;
+    const { attack } = foe;
+    if (foe.phase === 'attack' && attack && (attack.kind === 'spin' || attack.group === 'bossClaw')) {
+      this.blows.set(duel, {
+        group: attack.group,
+        strike: foe.strike,
+        heavy: foe.strike === attack.strikes - 1,
+        since: foe.elapsed,
+        active: attack.activeSeconds,
+        reach: foe.width / 2 + attack.reach,
+        facing: foe.facing,
+        at: { x: pose.x, y: pose.y },
+      });
+    }
+    const blow = this.blows.get(duel);
+    if (!blow) return;
+    if (foe.phase !== 'attack' || foe.strike !== blow.strike) blow.since += dt;
+    if (blow.group === 'bossClaw') drawClaw(this.foes, blow.at, blow.facing, blow.reach, blow.since, blow.strike, blow.heavy);
+    else drawSpin(this.foes, { x: blow.at.x, y: blow.at.y + foe.height / 2 }, blow.facing, blow.reach, blow.since, blow.active);
+  }
+
+  /**
+   * 맞는 무기에 패턴이 무너지거나 표창에 밧줄이 끊긴 순간을 찾는다. 둘레의 빛이 터지고(NaruPuppet.shatter) 그 무기의 색이 퍼진다(BREAK).
+   * 다른 무기로 상하게 해 끊긴 밧줄에는 터뜨리지 않는다.
+   */
+  private watchBreak(duel: Duel, dt: number): void {
+    const foe = duel.opponent;
+    const last = this.breaks.get(duel) ?? { broke: null, weak: null, color: 0xffffff, since: Infinity };
+    last.since += dt;
+    const broke = foe.brokenBy !== last.broke ? foe.brokenBy : null;
+    const fell = last.weak === 'star' && foe.phase === 'plunge' && foe.starCut ? ('star' as const) : null;
+    const by = broke ?? fell;
+    if (by) {
+      last.color = matchColor(this.config, by);
+      last.since = 0;
+      this.naru.get(duel)?.shatter();
+    }
+    last.broke = foe.brokenBy;
+    last.weak = foe.weakness;
+    this.breaks.set(duel, last);
   }
 
   /** 보스를 쓰러뜨린 마지막 타의 빛. 가슴에서 고리와 빛줄기가 퍼진다 */
   private drawFinish(duel: Duel, realDt: number): void {
     const seconds = this.fallen.get(duel) ?? 0;
     this.fallen.set(duel, seconds + realDt);
-    const { from, to, ringSeconds, rays, raySeconds, ray, color } = FINISH;
-    if (seconds >= Math.max(ringSeconds, raySeconds)) return;
-    const { x, y } = this.sim.poseOf(duel.opponent.body);
-    const g = this.foes;
-    const out = (t: number): number => 1 - (1 - t) ** 3;
-    const ring = Math.min(1, seconds / ringSeconds);
-    if (ring < 1) {
-      const radius = toPx(from + (to - from) * out(ring));
-      g.lineStyle(toPx(0.22 * (1 - ring)), color, 0.3 * (1 - ring)).strokeCircle(toPx(x), toPx(y), radius);
-      g.lineStyle(toPx(0.07 * (1 - ring) + 0.01), color, 0.95 * (1 - ring)).strokeCircle(toPx(x), toPx(y), radius);
-    }
-    const t = Math.min(1, seconds / raySeconds);
-    for (let i = 0; t < 1 && i < rays; i += 1) {
-      const angle = ((i + 0.35 * Math.sin(i * 7.3)) / rays) * Math.PI * 2;
-      const far = ray * (0.65 + 0.35 * Math.abs(Math.sin(i * 3.7)));
-      const [near, tip] = [0.45 + far * out(t) * 0.7, 0.45 + far * Math.min(1, out(t) + 0.2)];
-      const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
-      const half = toPx(0.045 * (1 - t));
-      // 몸 쪽이 두껍고 끝이 뾰족한 빛줄기
-      g.fillStyle(color, 0.9 * (1 - t)).fillTriangle(
-        toPx(x + cos * near) - sin * half, toPx(y + sin * near) + cos * half,
-        toPx(x + cos * near) + sin * half, toPx(y + sin * near) - cos * half,
-        toPx(x + cos * tip), toPx(y + sin * tip),
-      );
-    }
+    drawBurst(this.foes, this.sim.poseOf(duel.opponent.body), seconds, FINISH, FINISH.color);
   }
 
   /** 맞지 않는 무기가 막힌 자리에서 사방으로 튀는 짧은 불꽃. t는 지난 비율(0~1)이다 */
-  private drawBlockSpark({ x, y }: Point, t: number): void {
-    const { lines, from, to, width, color } = BLOCK_SPARK;
+  private drawBlockSpark({ x, y }: Point, t: number, match: number | null): void {
+    const { lines, from, to, width } = BLOCK_SPARK;
+    const color = match === null ? BLOCK_SPARK.color : mix(match, 0xffffff, 0.45);
     const out = 1 - (1 - t) * (1 - t);
     const [near, far] = [from + (to - from) * out * 0.7, from + (to - from) * Math.min(1, out + 0.25)];
     this.foes.lineStyle(toPx(width * (1 - t * 0.6)), color, 1 - t);

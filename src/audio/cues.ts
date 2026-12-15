@@ -20,9 +20,9 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'foe-hit': 'hit',
   'guard-hit': 'hit',
   'heavy-hit': 'heavy',
-  'guard-block': 'armor',
-  // 보스의 가시덤불 갑옷이나 꽃망울에 맞지 않는 무기가 막힘. 경비 몬스터의 방어구에 튕긴 것과 같은 소리다
-  'foe-block': 'armor',
+  'guard-block': null,
+  // 보스의 가시덤불 갑옷이나 꽃망울에 맞지 않는 무기가 막힘
+  'foe-block': null,
   'tori-hurt': 'hurt',
   'road-hurt': 'hurt',
   'guard-shove': 'hurt',
@@ -31,8 +31,8 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   pinned: 'crush',
   down: 'down',
   cut: 'snap',
-  // 꼬리 게이지가 가득 차 다음 불빛을 쓸 수 있게 됨(PLAN 6.2). 소리가 따로 오기 전까지 열쇠를 주운 소리를 함께 쓴다
-  'tail-full': 'key',
+  // 꼬리 게이지가 가득 차 다음 불빛을 쓸 수 있게 됨(PLAN 6.2)
+  'tail-full': null,
   // 길의 덫과 장치
   'trap-caught': 'bind',
   'vine-bind': 'bind',
@@ -61,7 +61,7 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'guard-down': 'thud',
   'guard-spit': 'shot',
   'guard-land': 'land',
-  'guard-break': ['armor', 'crumble'],
+  'guard-break': 'crumble',
   'spit-pop': 'slice',
   // 첫 전투와 보스전
   'duel-start': 'whistle',
@@ -71,19 +71,21 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'foe-stunned': 'thud',
   // 보스의 패턴이 맞는 무기에 무너졌다(무기 상성). 가시덤불이 타 무너지거나 꽃망울이 시들어 주저앉는다
   'foe-break': ['crumble', 'thud'],
+  // 맞는 무기로 쳐 무너뜨리는 칸이 하나 찼다
+  'foe-crack': 'chop',
   // 첫 전투 상대가 뛰어 내려찍으면 땅이 울리며 충격파가 간다(2026-12-15)
   'foe-slam': ['thud', 'tremor'],
   'vine-shot': 'shot',
   'snare-laid': 'rustle',
   'phase-two': 'quake',
-  'boss-climb': 'creak',
+  'boss-climb': null,
   // 구르는 바위와 떨어지는 바위 조각이 움직이기 시작하면 땅이 한 번 낮게 울린다(10절 8단계)
   'rock-fall': ['tremor', 'pebbles'],
   'rock-break': 'crumble',
-  'rope-hit': 'creak',
+  'rope-hit': 'chop',
   'rope-cut': 'rope-snap',
   'boss-crash': 'thud',
-  won: 'win',
+  won: null,
   lost: 'lose',
   // 대본 사건(방 4의 시험용 결투에만 있다)
   'event-warn': 'creak',
@@ -101,6 +103,11 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
 
 /** 소리를 내지 않는 사건과 그 까닭 */
 export const SILENT: Partial<Record<SimEvent, string>> = {
+  'guard-block': '방어구에 튕길 때 나던 금속 소리가 거슬려 뺐다(2026-12-15 개발 담당). 막힌 것은 불꽃으로 보이고, 휘두르는 소리는 그대로 난다',
+  'foe-block': 'guard-block과 같은 까닭이다. 막힌 것은 회색 번쩍임과 불꽃으로 보인다',
+  'tail-full': '몬스터를 잡을 때마다 열쇠 소리가 나 게임과 어울리지 않아 뺐다(2026-12-16 개발 담당). 게이지가 찬 것은 토리에게서 퍼지는 고리로 보인다',
+  'boss-climb': '보스가 덩굴을 타고 옮겨 다닐 때마다 삐걱이는 소리가 거슬려 뺐다(2026-12-16 개발 담당)',
+  won: '이겼을 때의 오르는 세 음이 게임과 어울리지 않아 뺐다(2026-12-16 개발 담당). 전투 곡이 잦아드는 것으로 끝을 알린다',
   'no-room': '디버그 키로 아직 없는 방의 출구에 들어선 알림이라 소리를 붙이지 않는다',
   'weapon-drop': '보스전의 무기가 떨어지기 시작한 때다. 싸움 시작 소리와 겹치고, 토리가 닿아 집을 때 weapon-taken이 소리를 낸다',
   'arena-entrance': '결투장에 들어서기 시작한 때다. 관중 소리(crowd)를 되풀이하는 소리로 점점 크게 낸다(heldLevels)',
@@ -118,6 +125,9 @@ export function soundsFor(events: readonly SimEvent[]): SoundName[] {
   }
   return names;
 }
+
+/** 사건이 아니라 화면의 장면에 맞춰 RoomScene이 바로 내는 소리. 카운트의 숫자, 결투장에 들어서는 장면의 발소리와 등이 켜지는 소리다 */
+export const VIEW_SOUNDS: readonly SoundName[] = ['tock', 'step-echo', 'lamp-on'];
 
 /** 심판 카운트의 숫자가 새로 떴는지. 숫자 하나마다 tock을 한 번 낸다. */
 export function countTicked(shown: number | null, next: number | null): boolean {

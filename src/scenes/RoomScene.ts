@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { countTicked, heldLevels, sirenLevel, soundsFor } from '../audio/cues';
+import { musicLevels } from '../audio/music';
 import { isMuted } from '../audio/mute';
 import type { SoundName } from '../audio/sounds';
 import type { GameConfig } from '../config/defaults';
@@ -40,6 +41,7 @@ import { InputReader } from '../view/inputReader';
 import { PixelFilter } from '../view/pixelFilter';
 import type { SystemCommands } from '../view/inputReader';
 import { RoomView } from '../view/roomView';
+import { MusicPlayer } from '../view/musicPlayer';
 import { SoundPlayer } from '../view/soundPlayer';
 import { TailOverlay } from '../view/tailOverlay';
 import { ToriView } from '../view/toriView';
@@ -47,7 +49,9 @@ import { WakeView } from '../view/wakeView';
 import { IntroZoom, introBounds } from '../view/introView';
 import { resetNaruActs } from '../view/naruTalk';
 import { IntroCaption } from '../ui/introCaption';
+import { ArenaRevealView } from '../view/arenaRevealView';
 import { EntranceView } from '../view/entranceView';
+import { cutLine } from '../view/toriFrames';
 import type { MapSceneData } from './MapScene';
 
 /** 탭을 떠났다 돌아왔을 때 다리 그림과 카메라가 한 번에 움직일 시간의 상한(초) */
@@ -67,6 +71,8 @@ const FINALE_DELAY_MS = 1200;
 const DROP_SHAKE = { ms: 250, intensity: 0.012 };
 /** 땅이 울리는 동안 이어 붙이는 화면 흔들림 한 번의 길이(ms). 세기는 설정의 hazard 값이다(groundRumble). */
 const RUMBLE_SHAKE_MS = 120;
+/** 결투장의 등이 하나씩 켜질 때(view/arenaRevealView.ts) */
+const LAMP_SHAKE = { ms: 110, intensity: 0.0025 };
 /** 장면 전환에서 화면을 덮는 검은 판. 디버그 그림(1000)보다도 앞이다. */
 const DARKNESS_DEPTH = 2000;
 
@@ -96,6 +102,8 @@ export class RoomScene extends Phaser.Scene {
   private wake!: WakeView;
   /** 보스전 결투장에 들어서는 통로(view/entranceView.ts) */
   private entranceView!: EntranceView;
+  /** 통로가 끝나고 결투장이 드러나는 순간(view/arenaRevealView.ts) */
+  private revealView!: ArenaRevealView;
   private roomView?: RoomView;
   private toriView?: ToriView;
   private duelView?: DuelView;
@@ -126,6 +134,7 @@ export class RoomScene extends Phaser.Scene {
   private finaleFor: number | null = null;
   /** 효과음(PLAN 3.1). Phaser 장면의 sound와 헷갈리지 않게 이름을 달리 붙였다 */
   private soundPlayer!: SoundPlayer;
+  private musicPlayer!: MusicPlayer;
   /** 소리를 껐는지(audio/mute.ts). 첫 입력 전에는 소리 장치가 멎어 있어 Phaser의 sound.mute를 읽어서는 껐는지 알 수 없다 */
   private silenced = false;
   /** 마지막으로 소리를 낸 심판 카운트의 숫자 */
@@ -156,6 +165,7 @@ export class RoomScene extends Phaser.Scene {
     // 오프닝의 되감기 뒤에는 회귀한 뒤처럼 깜깜한 데서 눈을 뜨며 첫 장면이 열린다(config cut.wakeAfterOpening)
     if (data?.fromOpening && session.config.cut.wakeAfterOpening) this.sim.wakeUp();
     this.soundPlayer = new SoundPlayer(this, () => session.config.sound);
+    this.musicPlayer = new MusicPlayer(this);
     this.silenced = false;
     if (isMuted()) this.silence();
     this.follow = new FollowCamera(this.cameras.main);
@@ -176,6 +186,7 @@ export class RoomScene extends Phaser.Scene {
       .setAlpha(0);
     this.wake = new WakeView(this);
     this.entranceView = new EntranceView(this);
+    this.revealView = new ArenaRevealView(this);
     this.debugDraw = new DebugDraw(this);
 
     const commands: SystemCommands = {
@@ -233,7 +244,7 @@ export class RoomScene extends Phaser.Scene {
     // 브라우저 콘솔에서 상태를 들여다보는 용도. 팀용 주소의 빌드에는 디버그 키를 켤 때(주소 끝의 ?debug=1)만 넣는다.
     // 브랜치가 main 하나가 된 뒤로 배포된 주소에서 확인하려면 이것이 있어야 한다(known-issues 7번).
     if (!__BUILD_VERSION__.startsWith('main') || session.debug) {
-      Object.assign(window, { tori: { sim: this.sim, input: this.reader.state, sounds: this.soundPlayer.played, audio: this.sound, camera: this.cameras.main } });
+      Object.assign(window, { tori: { sim: this.sim, input: this.reader.state, sounds: this.soundPlayer.played, music: this.musicPlayer, audio: this.sound, camera: this.cameras.main } });
     }
   }
 
@@ -254,6 +265,7 @@ export class RoomScene extends Phaser.Scene {
       console.warn('플레이테스트 기록을 남기지 못했습니다.', error);
     }
     this.playHeld(deltaMs / 1000);
+    this.playMusic(deltaMs / 1000, ended);
     // 회귀하면 마지막 저장 지점의 방으로 돌아간다
     if (this.sim.state.room !== this.session.room && hasRoom(this.sim.state.room)) {
       this.session.room = this.sim.state.room;
@@ -289,6 +301,7 @@ export class RoomScene extends Phaser.Scene {
     const anchor = { x: torso.x, y: this.standY };
     // 끊긴 다리에 빠지면 카메라는 빠진 자리에 멈추고, 토리는 화면 아래로 떨어져 사라진다(sim/bridgeFall.ts). 회귀하면 방을 다시 그리며 풀린다
     if (this.sim.bridgeFall.active && !this.fallView) this.fallView = { ...this.sim.bridgeFall.at };
+    this.cameras.main.setZoom(1);
     this.introZoom?.update(torso.x, this.paused ? 0 : dt, config);
     if (this.introZoom?.finished) this.introZoom = null;
     this.introCaption?.update(this.paused ? 0 : dt, config);
@@ -308,10 +321,40 @@ export class RoomScene extends Phaser.Scene {
     const screenY = (y: number): number => (toPx(y) - camera.scrollY - camera.height / 2) * camera.zoom + camera.height / 2;
     const center = { x: screenX(torso.x), y: screenY(torso.y) };
     this.wake.update(this.sim.blackout, screenY(head.y), center, this.sim.vignette);
-    this.entranceView.update(this.sim.entrancePassage, this.paused ? 0 : dt);
+    this.showEntrance(this.paused ? 0 : dt);
     this.pixels.update(view.pixelSize);
     this.debugDraw.draw(this.sim);
     this.panel.setFps(this.game.loop.actualFps);
+  }
+
+  /** 결투장에 들어서는 통로와, 빛이 걷히며 드러나는 결투장. 통로를 걷는 발소리도 여기서 낸다(view/entranceView.ts) */
+  private showEntrance(dt: number): void {
+    const { reveal, walked, seconds, quick } = this.sim.entranceReveal;
+    const { config } = this.session;
+    const { links } = this.sim.tori.tail;
+    const cuts = links.length > 0 ? Math.max(0, config.tail.sections - links[links.length - 1].section) : 0;
+    this.entranceView.update({ passage: this.sim.entrancePassage, clearing: reveal, quick, seconds, cut: cutLine(config.frames, cuts) ?? 0 }, dt);
+    if (this.entranceView.footfalls > 0) this.soundPlayer.play('step-echo');
+    this.hud.setCinema(this.sim.entering);
+    const boss = this.sim.bossDuel;
+    const picture = config.view.backdrop ? (this.sim.roomData.backdrops?.find(({ file }) => file === 'gi-arena') ?? null) : null;
+    this.revealView.update(
+      {
+        reveal,
+        walked,
+        quick,
+        over: !boss || boss.phase === 'fighting' || boss.phase === 'downed' || boss.phase === 'won' || boss.phase === 'lost',
+        generation: this.sim.generation,
+        tori: this.sim.tori.position,
+        boss: boss ? { x: boss.opponent.x, floorY: boss.data.floorY } : null,
+        picture,
+      },
+      dt,
+    );
+    if (this.revealView.thumps > 0) {
+      this.soundPlayer.play('lamp-on');
+      this.cameras.main.shake(LAMP_SHAKE.ms, LAMP_SHAKE.intensity);
+    }
   }
 
   /**
@@ -414,6 +457,7 @@ export class RoomScene extends Phaser.Scene {
     this.paused = paused;
     this.hud.setPaused(paused);
     this.soundPlayer.pause(paused || this.mapOpen);
+    this.musicPlayer.pause(paused || this.mapOpen);
   }
 
   /**
@@ -423,6 +467,22 @@ export class RoomScene extends Phaser.Scene {
   private startShake(intensity: number): void {
     const seconds = this.session.config.hazard.startShakeSeconds;
     if (intensity > 0 && seconds > 0) this.cameras.main.shake(seconds * 1000, intensity, true);
+  }
+
+  /** 길과 싸움의 배경음악을 바꾼다. 어느 때 어느 곡인지는 audio/music.ts가 정한다. */
+  private playMusic(seconds: number, ended: boolean): void {
+    const { sim } = this;
+    const { sound } = this.session.config;
+    const levels = musicLevels(
+      {
+        // 꼬리를 자르는 동안(cut)에도 길의 곡으로 넘어가지 않고 전투 곡을 줄인 채 둔다
+        fighting: sim.duel !== null,
+        downed: sim.duel?.phase === 'downed' || sim.hazards.count !== null || sim.tailCut !== null,
+        silent: ended || sim.eliminated || sim.entrancePassage !== null || sim.bridgeFall.active,
+      },
+      sound,
+    );
+    this.musicPlayer.update(levels, seconds, sound.musicFadeSeconds);
   }
 
   /**
@@ -495,6 +555,7 @@ export class RoomScene extends Phaser.Scene {
       notify: (message) => this.hud.notify(message),
     };
     this.soundPlayer.pause(true);
+    this.musicPlayer.pause(true);
     this.scene.launch('Map', data);
     this.scene.pause();
   }
@@ -507,6 +568,7 @@ export class RoomScene extends Phaser.Scene {
     this.reader.clear();
     this.hud.setMapOpen(false);
     this.soundPlayer.pause(this.paused);
+    this.musicPlayer.pause(this.paused);
   }
 
   /**
@@ -644,6 +706,9 @@ export class RoomScene extends Phaser.Scene {
     this.log.leave({ kind: 'title' });
     this.reader.dispose();
     this.soundPlayer.destroy();
+    this.musicPlayer.destroy();
+    this.entranceView.destroy();
+    this.revealView.destroy();
     this.panel.destroy();
     this.hud.destroy();
     this.sim.free();

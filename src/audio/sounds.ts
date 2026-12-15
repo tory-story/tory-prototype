@@ -110,6 +110,21 @@ const SOUND_DEFS = {
       ],
     },
   },
+  /** 결투장으로 가는 통로를 걷는 발소리(view/entranceView.ts). 낮고 무딘 한 걸음이 벽에 세 번 되돌아온다 */
+  'step-echo': {
+    group: 'move',
+    volume: 0.5,
+    jitter: true,
+    synth: {
+      layers: [
+        { wave: 'sine', freq: 120, to: 48, attack: 0.003, decay: 0.11, gain: 1 },
+        { wave: 'noise', attack: 0.003, decay: 0.05, gain: 0.5, filter: { type: 'low', freq: 700 } },
+        { wave: 'noise', attack: 0.01, decay: 0.12, gain: 0.26, delay: 0.13, filter: { type: 'low', freq: 520 } },
+        { wave: 'noise', attack: 0.02, decay: 0.16, gain: 0.15, delay: 0.27, filter: { type: 'low', freq: 400 } },
+        { wave: 'noise', attack: 0.03, decay: 0.22, gain: 0.08, delay: 0.42, filter: { type: 'low', freq: 320 } },
+      ],
+    },
+  },
   /** 쓰러지거나 묶였을 때 E를 한 번 누를 때마다 버둥거리는 소리 */
   struggle: {
     group: 'move',
@@ -153,20 +168,6 @@ const SOUND_DEFS = {
         { wave: 'sine', freq: 110, to: 36, attack: 0.002, decay: 0.32, gain: 1 },
         { wave: 'noise', attack: 0.002, decay: 0.18, gain: 0.7, filter: { type: 'low', freq: 500 } },
         { wave: 'noise', attack: 0.0008, decay: 0.025, gain: 0.5, filter: { type: 'band', freq: 2600, q: 1 } },
-      ],
-    },
-  },
-  /** 꼬리가 경비 몬스터의 방어구에 튕김 */
-  armor: {
-    group: 'hit',
-    volume: 0.5,
-    jitter: true,
-    synth: {
-      layers: [
-        { wave: 'sine', freq: 523, attack: 0.001, decay: 0.45, gain: 0.6 },
-        { wave: 'sine', freq: 1347, attack: 0.001, decay: 0.3, gain: 0.5 },
-        { wave: 'sine', freq: 2213, attack: 0.001, decay: 0.2, gain: 0.35 },
-        { wave: 'noise', attack: 0.0008, decay: 0.03, gain: 0.8, filter: { type: 'band', freq: 4000, q: 1.5 } },
       ],
     },
   },
@@ -651,20 +652,6 @@ const SOUND_DEFS = {
       ],
     },
   },
-  /** 싸움에서 이김. 오르는 세 음 */
-  win: {
-    group: 'signal',
-    volume: 0.5,
-    jitter: false,
-    synth: {
-      layers: [
-        { wave: 'triangle', freq: 523, attack: 0.005, decay: 0.35, gain: 0.8 },
-        { wave: 'triangle', freq: 659, attack: 0.005, decay: 0.35, gain: 0.8, delay: 0.11 },
-        { wave: 'triangle', freq: 784, attack: 0.005, decay: 0.45, gain: 0.8, delay: 0.22 },
-        { wave: 'sine', freq: 1047, attack: 0.005, hold: 0.1, decay: 0.6, gain: 0.6, delay: 0.33 },
-      ],
-    },
-  },
   /** 싸움에서 짐. 내려가는 세 음 */
   lose: {
     group: 'signal',
@@ -736,6 +723,20 @@ const SOUND_DEFS = {
           vibrato: { rate: 1 / 2.4, depth: 0.32 },
         },
         { wave: 'triangle', freq: 1900, attack: 0, decay: 0, gain: 0.25, vibrato: { rate: 1 / 2.4, depth: 0.32 } },
+      ],
+    },
+  },
+  /** 결투장의 큰 등이 켜지는 "텅". 무거운 스위치가 걸리는 낮은 울림에 전기가 웅 하고 도는 소리가 이어진다(view/arenaRevealView.ts) */
+  'lamp-on': {
+    group: 'world',
+    volume: 0.8,
+    jitter: true,
+    synth: {
+      layers: [
+        { wave: 'sine', freq: 105, to: 46, attack: 0.002, decay: 0.42, gain: 1 },
+        { wave: 'noise', attack: 0.002, decay: 0.09, gain: 0.8, filter: { type: 'low', freq: 750 } },
+        { wave: 'noise', attack: 0.012, decay: 0.55, gain: 0.22, delay: 0.05, filter: { type: 'low', freq: 360 } },
+        { wave: 'triangle', freq: 60, attack: 0.08, hold: 0.12, decay: 0.45, gain: 0.2, delay: 0.06, tremolo: { rate: 24, depth: 0.4 } },
       ],
     },
   },

@@ -69,3 +69,36 @@ export function queueNaruArt(scene: Phaser.Scene): void {
     if (!scene.textures.exists(NARU_RUN_KEYS[i])) scene.load.image(NARU_RUN_KEYS[i], url);
   });
 }
+
+/**
+ * 보스의 둘레를 감싸는 빛의 그림 두 장(흰색). 서 있는 그림의 윤곽을 rim(px)만큼 부풀린 띠와, 거기서 glow(px)까지 번지는 빛이다.
+ * 그림이 바뀌어도 따라가게 파일로 두지 않고 게임을 열 때 그림에서 만든다. pad는 그림 둘레에 남기는 여백(px)이다.
+ */
+export const NARU_AURA = { rimKey: 'naru-rim', glowKey: 'naru-glow', pad: 110, rim: 14, glow: 84, turns: 32 };
+
+/** 둘레의 빛 그림을 만든다. 이미 있거나 서 있는 그림이 없으면 아무 일도 하지 않는다 */
+export function makeNaruAura(scene: Phaser.Scene): void {
+  const { rimKey, glowKey, pad, rim, glow, turns } = NARU_AURA;
+  if (scene.textures.exists(rimKey) || !scene.textures.exists(NARU_IDLE_KEY)) return;
+  const picture = scene.textures.get(NARU_IDLE_KEY).getSourceImage() as CanvasImageSource;
+  const [width, height] = [NARU_IDLE_SIZE.width + pad * 2, NARU_IDLE_SIZE.height + pad * 2];
+  const band = scene.textures.createCanvas(rimKey, width, height);
+  const light = scene.textures.createCanvas(glowKey, width, height);
+  if (!band || !light) return;
+  const inner = band.getContext();
+  for (let i = 0; i < turns; i += 1) {
+    const angle = (i / turns) * Math.PI * 2;
+    inner.drawImage(picture, pad + Math.cos(angle) * rim, pad + Math.sin(angle) * rim, NARU_IDLE_SIZE.width, NARU_IDLE_SIZE.height);
+  }
+  inner.globalCompositeOperation = 'source-in';
+  inner.fillStyle = '#ffffff';
+  inner.fillRect(0, 0, width, height);
+  const outer = light.getContext();
+  outer.shadowColor = '#ffffff';
+  for (const blur of [glow, glow * 0.6, glow * 0.3]) {
+    outer.shadowBlur = blur;
+    outer.drawImage(band.getCanvas(), 0, 0);
+  }
+  band.refresh();
+  light.refresh();
+}

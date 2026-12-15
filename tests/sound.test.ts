@@ -1,7 +1,8 @@
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { countTicked, heldLevels, SILENT, SOUND_OF, sirenLevel, soundsFor } from '../src/audio/cues';
+import { countTicked, heldLevels, SILENT, SOUND_OF, sirenLevel, soundsFor, VIEW_SOUNDS } from '../src/audio/cues';
+import { MUSIC_NAMES, musicLevels } from '../src/audio/music';
 import { fileVariants, SOUND_NAMES, SOUNDS, soundOfFile, soundVolume } from '../src/audio/sounds';
 import { loudestPower, PEAK, render, seedOf, soundLength } from '../src/audio/synth';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
@@ -38,7 +39,7 @@ describe('사건과 소리의 표', () => {
 
   it('만든 소리는 모두 어느 사건이나 카운트, 되풀이하는 소리에서 쓰인다', () => {
     const fromEvents = soundsFor(Object.keys(SOUND_OF) as SimEvent[]);
-    const used = new Set<string>([...fromEvents, 'tock', ...Object.keys(heldLevels(true, 1))]);
+    const used = new Set<string>([...fromEvents, ...VIEW_SOUNDS, ...Object.keys(heldLevels(true, 1))]);
     for (const name of SOUND_NAMES) expect(used.has(name), name).toBe(true);
   });
 
@@ -56,6 +57,32 @@ describe('사건과 소리의 표', () => {
     const settings = { ...DEFAULTS.sound, volume: 0.5, hitVolume: 0.8 };
     expect(soundVolume(SOUNDS.hit, settings)).toBeCloseTo(0.5 * 0.8 * SOUNDS.hit.volume);
     expect(soundVolume(SOUNDS.hit, { ...settings, volume: 0 })).toBe(0);
+  });
+});
+
+describe('배경음악', () => {
+  const { sound } = DEFAULTS;
+  const ROAD = { fighting: false, downed: false, silent: false };
+
+  it('길에서는 길의 곡만, 싸울 때는 전투 곡만 난다', () => {
+    expect(musicLevels(ROAD, sound)).toMatchObject({ battle: 0 });
+    expect(musicLevels(ROAD, sound).road).toBeGreaterThan(0);
+    expect(musicLevels({ ...ROAD, fighting: true }, sound)).toMatchObject({ road: 0 });
+    expect(musicLevels({ ...ROAD, fighting: true }, sound).battle).toBeGreaterThan(0);
+  });
+
+  it('쓰러지면 작아지고, 음악 없이 두는 장면이나 소리를 끄면 나지 않는다', () => {
+    expect(musicLevels({ ...ROAD, downed: true }, sound).road).toBeCloseTo(musicLevels(ROAD, sound).road * sound.musicDowned);
+    expect(musicLevels({ ...ROAD, silent: true }, sound)).toEqual({ road: 0, battle: 0 });
+    expect(musicLevels(ROAD, { ...sound, enabled: false })).toEqual({ road: 0, battle: 0 });
+  });
+
+  it('곡마다 파일이 있고 한 개가 3MB를 넘지 않는다', () => {
+    for (const name of MUSIC_NAMES) {
+      const { size } = statSync(join(__dirname, `../src/assets/music/${name}.ogg`));
+      expect(size, name).toBeGreaterThan(0);
+      expect(size, name).toBeLessThanOrEqual(3 * 1024 * 1024);
+    }
   });
 });
 

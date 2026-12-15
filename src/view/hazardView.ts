@@ -15,7 +15,7 @@ import { BUSH_WALL, bushWallLayout, SHOOTER_HEIGHT } from './bushWall';
 import type { BushWallPiece } from './bushWall';
 import { drawMashMark, PULSE_SECONDS } from './mashMark';
 import { PropSurface } from './propSurface';
-import { ART_PX_PER_M, artReady, BUSH_ART } from './weaponArt';
+import { ART_PX_PER_M, artReady, BUSH_ART, matchColor } from './weaponArt';
 
 /**
  * 길의 위험을 그린다(PLAN 10절 묶음 타, 너). 덩굴 덫, 구르는 바위, #9의 덩굴을 쏘는 장치, 길에서 쓰러졌을 때 꼬리 위에 뜨는 연타 표시다.
@@ -225,31 +225,34 @@ export class HazardView {
     if (slam) {
       const alpha = (0.35 + 0.55 * Math.min(1, slam.progress)) * (on ? 1 : 0.55);
       const y = duel.data.floorY;
-      const top = y - this.config.foe1Slam.leapHeight - duel.opponent.height;
+      const top = y - (duel.opponent.attack?.leapHeight ?? 0) - duel.opponent.height;
       const left = slam.x - slam.width / 2;
       this.trap.fillStyle(WARN.color, alpha * DROP_BEAM);
       this.trap.fillRect(toPx(left), toPx(top), toPx(slam.width), toPx(y - top));
       this.trap.fillStyle(WARN.color, alpha);
       this.trap.fillRect(toPx(left), toPx(y - WARN.band), toPx(slam.width), toPx(WARN.band));
     }
-    for (const wave of duel.waves) this.drawWave(wave.x, wave.direction, duel.data.floorY, wave.travelled);
+    for (const wave of duel.waves) this.drawWave(wave.x, wave.direction, duel.data.floorY, wave.travelled, duel.opponent.data.wave);
+    // 보스의 예고는 그 패턴의 색으로 띄운다. 짝이 없는 패턴이면 길의 장치와 같은 주황이다
+    const { weakness } = duel.opponent;
+    const theme = weakness ? matchColor(this.config, weakness) : WARN.color;
     const snare = duel.snareWarning;
     if (snare) {
       const alpha = (0.35 + 0.55 * Math.min(1, snare.progress)) * (on ? 1 : 0.55);
       const y = duel.data.floorY;
       const left = snare.x - snare.width / 2;
-      this.trap.fillStyle(WARN.color, alpha);
+      this.trap.fillStyle(theme, alpha);
       this.trap.fillRect(toPx(left), toPx(y - WARN.band), toPx(snare.width), toPx(WARN.band));
       const spikes = Math.max(3, Math.round(snare.width / 0.3));
       const height = WARN.spike * Math.min(1, snare.progress);
-      this.trap.lineStyle(toPx(WARN.line), WARN.color, alpha);
+      this.trap.lineStyle(toPx(WARN.line), theme, alpha);
       for (let i = 0; i < spikes; i += 1) {
         const x = left + ((i + 0.5) / spikes) * snare.width;
         strokeLine(this.trap, [px({ x, y }), px({ x, y: y - height })]);
       }
     }
     const shot = duel.shotWarning;
-    if (shot) this.drawShotWarning(shot, shot.direction, WARN.reach, shot.progress);
+    if (shot) this.drawShotWarning(shot, shot.direction, WARN.reach, shot.progress, theme);
   }
 
   /**
@@ -273,10 +276,10 @@ export class HazardView {
   }
 
   /** 덩굴이 날아갈 높이에 reach(m)만큼 깜빡이는 점선. 보스와 길의 장치가 함께 쓴다. */
-  private drawShotWarning(from: Point, direction: 1 | -1, reach: number, progress: number): void {
+  private drawShotWarning(from: Point, direction: 1 | -1, reach: number, progress: number, color: number = WARN.color): void {
     const on = Math.floor(this.time * WARN.hz * 2) % 2 === 0;
     const alpha = (0.3 + 0.6 * Math.min(1, progress)) * (on ? 1 : 0.5);
-    this.wrap.lineStyle(toPx(WARN.line), WARN.color, alpha);
+    this.wrap.lineStyle(toPx(WARN.line), color, alpha);
     for (let d = 0; d < reach; d += WARN.dash + WARN.gap) {
       const a = from.x + direction * d;
       const b = from.x + direction * Math.min(reach, d + WARN.dash);
@@ -285,8 +288,7 @@ export class HazardView {
   }
 
   /** 땅을 타고 가는 충격파 하나. x는 가운데, direction은 가는 쪽, floorY는 바닥 윗면이다. 토리 앞에 그린다. */
-  private drawWave(x: number, direction: 1 | -1, floorY: number, travelled: number): void {
-    const { width, height } = this.config.foe1Wave;
+  private drawWave(x: number, direction: 1 | -1, floorY: number, travelled: number, { width, height }: { width: number; height: number }): void {
     const g = this.wrap;
     const back = x - (direction * width) / 2;
     // 지나간 자리의 먼지. 뒤로 갈수록 흐리다
@@ -321,7 +323,8 @@ export class HazardView {
     const surface = this.darts[this.dartCount];
     this.dartCount += 1;
     const center = { x: (box.left + box.right) / 2, y: flying.y };
-    surface.show(center, () => dartPaints({ x: tail, y: flying.y }, { x: head, y: flying.y }, size.thickness, this.time), this.config.look.detail);
+    const light = flying.weakness ? matchColor(this.config, flying.weakness) : undefined;
+    surface.show(center, () => dartPaints({ x: tail, y: flying.y }, { x: head, y: flying.y }, size.thickness, this.time, light), this.config.look.detail);
   }
 
   /**

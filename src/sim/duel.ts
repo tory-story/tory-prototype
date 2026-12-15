@@ -49,6 +49,7 @@ export type DuelEvent =
   | 'foe-leap'
   | 'foe-stunned'
   | 'foe-break'
+  | 'foe-crack'
   | 'foe-slam'
   | 'foe-hit'
   | 'foe-block'
@@ -181,6 +182,8 @@ export class Duel {
   private woundDamageSeen = 0;
   /** 마지막으로 본 상대의 deflected. 바뀌었으면 맞은 타가 막힌 것이라 'foe-block'을 알린다 */
   private deflectedSeen = 0;
+  /** 마지막으로 본 상대의 cracked. 바뀌었으면 맞는 무기로 칸을 채운 것이라 'foe-crack'을 알린다 */
+  private crackedSeen = 0;
   /** 마지막으로 본 상대의 struck(몸과 매달린 줄을 맞힌 횟수). 늘어난 만큼 무기마다의 횟수에 더한다(PLAN 11.10). */
   private struckSeen = 0;
   /** 방을 만들 때의 회귀 횟수 */
@@ -480,7 +483,7 @@ export class Duel {
 
   /** 상대가 이번 스텝에 내려찍었으면 그 자리에서 양쪽으로 충격파를 보내고, 가는 충격파를 옮긴다 */
   private stepWaves(): void {
-    const wave = this.config.foe1Wave;
+    const { wave } = this.opponent.data;
     const x = this.opponent.takeSlam();
     const { left, right, floorY } = this.data;
     const [inner, outer] = [left + WALL_WIDTH / 2, right - WALL_WIDTH / 2];
@@ -497,7 +500,8 @@ export class Duel {
    * 뛰어넘어야 한다. 맞은 뒤 다시 맞지 않는 동안에는 지나간다.
    */
   private hitWaves(tori: Tori): void {
-    const { foe1Wave: wave, duel } = this.config;
+    const { duel } = this.config;
+    const { wave } = this.opponent.data;
     for (const flying of this.waves) {
       if (this.invulnerable > 0) return;
       if (!tori.colliders.some((collider) => boxOverlaps(collider, flying.box(wave)))) continue;
@@ -531,7 +535,9 @@ export class Duel {
     const fired = this.opponent.takeFired();
     if (fired?.kind === 'shot') {
       const { x, y, direction } = this.muzzle;
-      this.vines.push(new Vine(x, y, direction));
+      const vine = new Vine(x, y, direction);
+      vine.weakness = this.opponent.weakness;
+      this.vines.push(vine);
       this.emit('vine-shot');
     } else if (fired?.kind === 'trap') {
       this.snareCount += 1;
@@ -555,6 +561,7 @@ export class Duel {
           trap.remaining = bossSnare.bindSeconds;
           tori.motion.stopDash();
           this.toriHealth = Math.max(0, this.toriHealth - bossSnare.damage);
+          this.opponent.mend();
           this.emit('tori-hurt');
         } else if (snare.age >= bossSnare.lifeSeconds) snare.gone = true;
       } else if (trap.phase === 'holding') {
@@ -730,16 +737,23 @@ export class Duel {
       this.emit(this.opponent.deflected === this.deflectedSeen ? 'foe-hit' : 'foe-block');
       this.deflectedSeen = this.opponent.deflected;
     }
+    if (this.opponent.cracked !== this.crackedSeen) {
+      this.crackedSeen = this.opponent.cracked;
+      this.emit('foe-crack');
+    }
     if (this.phase !== 'fighting') return;
     if (this.opponent.defeated) {
       this.win(state);
       return;
     }
+    const before = this.toriHealth;
     this.hitTori(tori);
     this.hitThorns(tori);
     this.hitVines(tori);
     this.hitRocks(tori);
     this.hitWaves(tori);
+    // 보스에게 맞으면 무너뜨리려고 쌓은 칸이 비고, 하던 공격 뒤의 빈틈도 없다(Opponent.mend). 밟은 덫은 stepVines에서 본다
+    if (this.toriHealth < before && this.opponent.kind === 'boss') this.opponent.mend();
     if (this.toriHealth > 0) return;
     this.clearVines();
     this.enter('downed');
@@ -775,7 +789,7 @@ export class Duel {
     if (phase === was) return;
     // 뒤로 뛰기는 치지 않으므로 예고 소리를 내지 않는다. 이어 치는 공격의 둘째 타부터도 내지 않는다
     if (phase === 'windup' && was !== 'attack' && attack?.kind !== 'hop') this.emit('foe-windup');
-    else if (phase === 'attack' && attack?.kind === 'body') this.emit('foe-attack');
+    else if (phase === 'attack' && (attack?.kind === 'body' || attack?.kind === 'spin')) this.emit('foe-attack');
     else if (phase === 'attack' && (attack?.kind === 'slam' || attack?.kind === 'hop')) this.emit('foe-leap');
     else if (phase === 'leap') this.emit('foe-leap');
     else if (phase === 'stunned') this.emit('foe-stunned');

@@ -476,6 +476,11 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     passageSeconds: number;
     fadeInSeconds: number;
     walkSeconds: number;
+    walkPace: number;
+    quickOutSeconds: number;
+    quickPassageSeconds: number;
+    quickInSeconds: number;
+    skipSeconds: number;
     crowdStart: number;
     crowdPeak: number;
     crowdFight: number;
@@ -526,6 +531,9 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     worldVolume: number;
     signalVolume: number;
     sirenVolume: number;
+    musicVolume: number;
+    musicDowned: number;
+    musicFadeSeconds: number;
     files: boolean;
     pitchJitter: number;
     landFrom: number;
@@ -1269,12 +1277,18 @@ export const DEFAULTS: GameConfig = {
   },
   // 맵 사이의 장면 전환(PLAN 10절 묶음 차). 시간은 자리값이고, 그동안 게임은 멈추지 않는다.
   // 2026-12-15 개발 담당의 "냅다 투기장에 떨어져서 전투하지 말고, 맵 이동이든 뭐든 연출 한 번 넣고". 모두 자리값이다.
-  // 연출 담당이 장면을 만들어 오면 config/arenaEntrance.ts에 파일을 적어 통로 그림 대신 튼다.
+  // 연출 담당이 장면을 만들어 오면 src/assets/arena-entrance/에 넣어 통로 그림 대신 튼다. 통로의 모습은 config/entranceLook.ts에 있다.
   entrance: {
-    fadeOutSeconds: 0.5, // 진행자의 문을 지나면 이 시간 동안 어두워진다
-    passageSeconds: 2.4, // 어두운 통로를 걷는 시간. 끝의 밝은 문이 다가오고 관중 소리가 커진다
-    fadeInSeconds: 0.6, // 결투장 옆문 앞에서 밝아지는 시간
-    walkSeconds: 1.6, // 밝아진 뒤 옆문에서 걸어 나오는 시간. 싸움이 시작되는 자리를 넘으면 일찍 끝난다
+    fadeOutSeconds: 0.45, // 진행자의 문을 지나면 이 시간 동안 어두워진다
+    passageSeconds: 3.2, // 어두운 통로를 걷는 시간. 끝의 밝은 문이 다가오고 관중 소리가 커지다가, 빛이 화면을 하얗게 덮는다
+    fadeInSeconds: 3.2, // 빛이 걷히고 결투장의 등이 하나씩 켜지며 카메라가 토리에게 내려오는 시간
+    walkPace: 0.42, // 옆문에서 걸어 나오는 빠르기(걷는 속도에 곱한다). 걷는 동안 보스에게 조명이 떨어진다
+    walkSeconds: 2.2, // 드러난 뒤 옆문에서 걸어 나오는 시간. 싸움이 시작되는 자리를 넘으면 일찍 끝난다
+    // 한 번 본 뒤(회귀해서 다시 들어설 때)의 짧은 들어서기. 셋을 더해 1.5초 안팎이다(2026-12-16)
+    quickOutSeconds: 0.25,
+    quickPassageSeconds: 0.75,
+    quickInSeconds: 0.5,
+    skipSeconds: 0.35, // 통로에서 스페이스를 누르면 이만큼 남은 때로 넘어가, 빛이 덮으며 끝난다
     crowdStart: 0.15, // 통로에 들어설 때 관중 소리
     crowdPeak: 1, // 통로 끝에서 관중 소리
     crowdFight: 0.45, // 보스전 동안 이어지는 관중 소리
@@ -1334,8 +1348,12 @@ export const DEFAULTS: GameConfig = {
     moveVolume: 0.7, // 꼬리 공격, 독니, 대시, 점프, 착지, 버둥거림
     hitVolume: 0.9, // 맞힘, 맞음, 쓰러짐, 깔림, 꼬리가 끊김
     worldVolume: 0.8, // 덫, 바위 조각, 덩굴, 경비 몬스터의 예고, 상대의 공격, 무기와 열쇠, 문, 보스전 2페이즈
-    signalVolume: 0.7, // 싸움 시작, 심판 카운트, 이김과 짐, 회귀, 입구로 돌아감
+    signalVolume: 0.7, // 싸움 시작, 심판 카운트, 짐, 회귀, 입구로 돌아감
     sirenVolume: 0.6, // 빠른 엔딩(탈락 화면)의 사이렌
+    // 배경음악(src/audio/music.ts). 효과음이 묻히지 않게 작게 깐다
+    musicVolume: 0.5,
+    musicDowned: 0.3, // 쓰러지거나 꼬리를 자르는 동안 음악 크기에 곱한다
+    musicFadeSeconds: 2, // 길의 곡과 전투 곡이 바뀌는 데 걸리는 시간(초)
     // 소리 폴더(src/assets/sounds)의 녹음 파일을 사용한다. 끄면 모든 소리를 코드로 합성한 소리로 낸다. 둘을 들어 보고 고르려는 것이다
     files: true,
     // 같은 소리를 낼 때마다 높낮이를 이만큼(%) 안에서 흔든다. 같은 소리가 되풀이되어 기계처럼 들리지 않게 하는 게임의 관례다
@@ -1869,8 +1887,13 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'camera.airBottomMargin': { label: '떨어질 때 화면 아래 끝 여유 (m)', min: 0, max: 1.25, step: 0.05 },
   'entrance.fadeOutSeconds': { label: '어두워지는 시간 (초)', min: 0, max: 3, step: 0.05 },
   'entrance.passageSeconds': { label: '통로를 걷는 시간 (초)', min: 0, max: 8, step: 0.1 },
-  'entrance.fadeInSeconds': { label: '밝아지는 시간 (초)', min: 0, max: 3, step: 0.05 },
+  'entrance.fadeInSeconds': { label: '결투장이 드러나는 시간 (초)', min: 0, max: 6, step: 0.05 },
   'entrance.walkSeconds': { label: '옆문에서 걸어 나오는 시간 (초)', min: 0, max: 5, step: 0.1 },
+  'entrance.walkPace': { label: '옆문에서 걸어 나오는 빠르기 (배)', min: 0.1, max: 1, step: 0.02 },
+  'entrance.quickOutSeconds': { label: '다시 볼 때 어두워지는 시간 (초)', min: 0, max: 2, step: 0.05 },
+  'entrance.quickPassageSeconds': { label: '다시 볼 때 통로 시간 (초)', min: 0, max: 4, step: 0.05 },
+  'entrance.quickInSeconds': { label: '다시 볼 때 드러나는 시간 (초)', min: 0, max: 4, step: 0.05 },
+  'entrance.skipSeconds': { label: '통로를 넘길 때 남는 시간 (초)', min: 0, max: 2, step: 0.05 },
   'entrance.crowdStart': { label: '통로 처음의 관중 소리', min: 0, max: 1, step: 0.05 },
   'entrance.crowdPeak': { label: '통로 끝의 관중 소리', min: 0, max: 1, step: 0.05 },
   'entrance.crowdFight': { label: '보스전 동안 관중 소리', min: 0, max: 1, step: 0.05 },
@@ -1907,6 +1930,9 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'sound.worldVolume': { label: '덫, 장치, 물건 소리 크기', min: 0, max: 1.5, step: 0.05 },
   'sound.signalVolume': { label: '싸움 시작, 카운트, 회귀 소리 크기', min: 0, max: 1.5, step: 0.05 },
   'sound.sirenVolume': { label: '탈락 화면 사이렌 크기', min: 0, max: 1.5, step: 0.05 },
+  'sound.musicVolume': { label: '배경음악 크기', min: 0, max: 1.5, step: 0.05 },
+  'sound.musicDowned': { label: '쓰러졌을 때 배경음악 줄이기 (배)', min: 0, max: 1, step: 0.05 },
+  'sound.musicFadeSeconds': { label: '배경음악이 바뀌는 시간 (초)', min: 0.1, max: 6, step: 0.1 },
   'sound.files': { label: '녹음 파일 사용 (끄면 합성음)' },
   'sound.pitchJitter': { label: '같은 소리 높낮이 흔들기 (%)', min: 0, max: 30, step: 1 },
   'sound.landFrom': { label: '착지 소리가 나는 빠르기 (m/s)', min: 0, max: 12, step: 0.1 },

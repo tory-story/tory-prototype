@@ -7,6 +7,7 @@ import type { RoomData } from '../src/rooms/rooms';
 import { findScene } from '../src/rooms/scenes';
 import type { GameState } from '../src/state/gameState';
 import type { Vine } from '../src/sim/vines';
+import { FAR_ONLY } from './bossRun';
 import { Duelist, mashE } from './duelist';
 
 beforeAll(() => initPhysics());
@@ -33,10 +34,10 @@ const ARRIVED: Partial<GameState> = {
 
 /** 보스가 덩굴만 쏘게 하는 설정과 덫만 깔게 하는 설정. 다른 공격은 닿을 수 없는 거리에만 쓴다. */
 // 연사(2026-12-15)는 무게 0으로 끈다. 연사는 아래 '덩굴 연사' 테스트가 따로 본다
-const SHOT_ONLY = { 'bossTrap.minRange': 50, 'bossTrap.maxRange': 60, 'bossVolley.weight': 0 };
-const TRAP_ONLY = { 'bossShot.minRange': 50, 'bossShot.maxRange': 60, 'bossVolley.weight': 0 };
+const SHOT_ONLY = { ...FAR_ONLY, 'bossTrap.weight': 0, 'bossVolley.weight': 0 };
+const TRAP_ONLY = { ...FAR_ONLY, 'bossShot.weight': 0, 'bossVolley.weight': 0 };
 /** 보스가 연사만 하게 하는 설정 */
-const VOLLEY_ONLY = { 'bossShot.weight': 0, 'bossTrap.weight': 0 };
+const VOLLEY_ONLY = { ...FAR_ONLY, 'bossShot.weight': 0, 'bossTrap.weight': 0 };
 
 /** 보스의 대사를 닫고 싸움이 시작될 때까지 돌린다 */
 function fighting(run: Duelist): Duelist {

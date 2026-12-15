@@ -211,10 +211,20 @@ export class Opponent {
   private stunFor: number | null = null;
   /** 맞는 무기에 무너진 약점. 결투가 takeBreak로 꺼내 그리기 쪽에 알린다 */
   private broke: Weakness | null = null;
-  /** 맞는 무기에 무너져 굳어 있는 동안 그 약점. 그리기 쪽이 타 버린 가시덤불과 시든 꽃망울을 그린다 */
+  /** 맞는 무기에 무너져 굳어 있는 동안 그 약점. 그리기 쪽이 그 무기의 색으로 터지는 빛을 그린다 */
   brokenBy: Weakness | null = null;
+  /**
+   * 약점마다 맞는 무기로 친 횟수(config/opponents.ts의 bossMatch.breakHits). 다 차면 무너지고, 토리가 맞으면 0으로 돌아간다(mend).
+   * 그리기 쪽이 체력바 밑의 칸으로 보여 준다.
+   */
+  private readonly cracks: Record<Weakness, number> = { fire: 0, fang: 0, star: 0 };
+  /** 약점마다 무너진 횟수. 무너질수록 더 쳐야 한다 */
+  private readonly broken: Record<Weakness, number> = { fire: 0, fang: 0, star: 0 };
+  /** 맞는 무기로 쳐 칸이 찬 횟수와, 토리가 맞아 칸이 빈 횟수. 결투와 그리기 쪽이 바뀐 것을 본다 */
+  cracked = 0;
+  mended = 0;
   /** 2페이즈에서 줄을 끊은 것이 표창이었는지. 떨어져 깎이는 상한과 굳는 시간이 달라진다 */
-  private starCut = false;
+  starCut = false;
   /** 이번에 떨어져 굳는 시간(초) */
   private groundFor = 0;
   /** 2페이즈에 들어섰는지. 한 번 들어서면 돌아가지 않는다. */
@@ -358,14 +368,34 @@ export class Opponent {
     return null;
   }
 
+  /** 이 약점을 무너뜨리는 데 드는 횟수 */
+  private breakNeed(weakness: Weakness): number {
+    const { breakHits, breakHitsGrow, breakHitsMax } = this.config.bossMatch;
+    return Math.max(1, Math.min(breakHitsMax, breakHits + breakHitsGrow * this.broken[weakness]));
+  }
+
+  /** 지금 패턴을 무너뜨리는 칸(찬 수와 모두 몇 칸인지). 짝이 있는 1페이즈의 패턴일 때만 있다. 매달린 줄은 줄이 가늘어지는 것으로 보인다 */
+  get crackMeter(): { filled: number; need: number; weakness: Weakness } | null {
+    const { weakness } = this;
+    if (!weakness || weakness === 'star') return null;
+    return { filled: this.cracks[weakness], need: this.breakNeed(weakness), weakness };
+  }
+
+  /**
+   * 토리가 보스의 공격에 맞았다. 쌓은 칸이 비고, 하던 공격 뒤에 빈틈을 보이지 않는다(hitOpens가 꺼져 있을 때). 덩굴, 덫, 가시처럼 몸에서 떨어진
+   * 것에 맞아도 같다. 맞으면서 때리는 것으로는 무너뜨리지 못하게 한다(2026-12-16).
+   */
+  mend(): void {
+    if (this.attack) this.landedAny = true;
+    if (this.cracks.fire + this.cracks.fang === 0) return;
+    this.cracks.fire = 0;
+    this.cracks.fang = 0;
+    this.mended += 1;
+  }
+
   /** 가시덤불 갑옷을 두르고 버티는 동안. 닿은 토리가 찔린다(sim/duel.ts) */
   get thorny(): boolean {
     return this.weakness === 'fire' && this.phase === 'attack';
-  }
-
-  /** 꽃망울 줄기가 피어 체력을 채우는 동안 */
-  get blooming(): boolean {
-    return this.weakness === 'fang' && (this.phase === 'windup' || this.phase === 'attack');
   }
 
   /** 가시덤불 갑옷이 찌르는 네모. 몸 둘레로 thornReach만큼 뻗는다 */
@@ -470,6 +500,12 @@ export class Opponent {
       const half = this.width / 2 + this.attack.reach;
       return { left: x - half, right: x + half, top: feet - this.attack.hitTop, bottom: feet - this.attack.hitBottom };
     }
+    // 꼬리 휩쓸기는 몸 양옆을 낮게 쓴다
+    if (this.attack.kind === 'spin') {
+      const feet = y + this.height / 2;
+      const half = this.width / 2 + this.attack.reach;
+      return { left: x - half, right: x + half, top: feet - this.attack.hitTop, bottom: feet - this.attack.hitBottom };
+    }
     if (this.attack.kind !== 'body') return null;
     const front = x + (this.facing * this.width) / 2;
     const inner = front - this.facing * HIT_INSET;
@@ -523,8 +559,6 @@ export class Opponent {
       return;
     }
     if (this.poisoned > 0 && this.takePoison(toward)) return;
-    // 꽃망울 줄기가 피어 있는 동안 체력을 채운다(무기 상성, 독니로 시들게 하면 끊긴다)
-    if (this.blooming) this.health = Math.min(this.maxHealth, this.health + this.config.bossMatch.bloomHeal * FIXED_DT);
     const away = -toward;
     const crowded = order === 'fight' && body.keepAwayGap > 0 && gap < body.keepAwayGap;
     this.cornered = crowded && this.wallAt(away, CORNER_PROBE);
@@ -554,8 +588,12 @@ export class Opponent {
         const choices = attacks.filter((attack) => this.usable(attack, gap, away));
         // 어느 공격의 거리도 아니면 다가간다. 거리에 맞는 공격이 이미 maxRepeat번 이은 것뿐이면, 다른 공격이 닿는 거리로 걷는다(known-issues 132번)
         const walk = body.walkSpeed * (this.rage?.speedScale ?? 1);
-        const shift = choices.length > 0 ? this.shiftFor(choices, gap, away, walk) : toward * walk;
-        this.drive(shift, body.accel);
+        // 쓸 수 있는 공격이 모두 더 먼 거리의 것이면 물러난다
+        const tooNear = attacks.every(({ minRange, weight }) => weight <= 0 || minRange > gap) && !this.wallAt(away, CORNER_PROBE);
+        const shift = choices.length > 0 ? this.shiftFor(choices, gap, away, walk) : tooNear ? away * walk : toward * walk;
+        // 때를 재는 동안에도 서 있지 않고 다가온다(보스). 공격은 다가오는 중에도 시작한다
+        const prowl = shift === 0 && body.prowlSpeed > 0 && gap > body.prowlGap ? toward * body.prowlSpeed : shift;
+        this.drive(prowl, body.accel);
         if (choices.length > 0 && shift === 0 && this.elapsed >= this.measureFor) {
           this.attack = this.choose(choices);
           this.strike = 0;
@@ -593,8 +631,9 @@ export class Opponent {
         // 맞는 무기에 무너진 굳기는 breakCap만큼 깎이면 일찍 일어나고, 일어나면 바닥을 거둔다(무기 상성)
         if (this.stunFor !== null && this.fallFloor > 0 && this.health <= this.fallFloor + 1e-9) this.elapsed = this.stunFor;
         if (this.elapsed + 1e-9 >= (this.stunFor ?? this.attack?.wallStunSeconds ?? 0)) {
-          if (this.stunFor !== null) this.fallFloor = 0;
-          this.enterMeasure();
+          const broken = this.stunFor !== null;
+          if (broken) this.fallFloor = 0;
+          if (!broken || !this.sweepUp(gap)) this.enterMeasure();
         }
         break;
       case 'stagger':
@@ -619,6 +658,21 @@ export class Opponent {
   }
 
   /**
+   * 무너져 굳었다 일어날 때 토리가 붙어 있으면 거리를 재지 않고 꼬리 휩쓸기를 예고한다. 굳은 동안 끝까지 욕심내 치던 토리가 물러나거나 뛰게 한다.
+   * 예고는 보통 때와 같은 길이다. 그 공격이 없거나 토리가 멀면 false다.
+   */
+  private sweepUp(gap: number): boolean {
+    const sweep = this.data.attacks.find(({ kind, weight }) => kind === 'spin' && weight > 0);
+    if (!sweep || gap > sweep.maxRange) return false;
+    this.face(Math.sign(this.toriX - this.x) || this.facing);
+    this.attack = sweep;
+    this.strike = 0;
+    this.landedAny = false;
+    this.enter('windup');
+    return true;
+  }
+
+  /**
    * 꼬리에 맞았다. 피해를 받고 토리 반대쪽으로 밀려나고, 경직될 수 있으면 경직된다. 실제로 받은 피해를 준다.
    * push는 밀려나는 속도(m/s)이고 넉백 배율(knockbackTaken)을 여기서 곱한다. rules는 꼬리 끝에 단 무기의 규칙이다(config/weapons.ts).
    */
@@ -631,8 +685,11 @@ export class Opponent {
     // 무기 상성: 맞는 무기면 패턴이 무너져 굳고 이번 타부터 다 받는다. 맞지 않는 무기면 그 패턴 동안 피해가 guard배다
     const weakness = this.weakness;
     let factor = 1;
-    if (weakness && matchesWeakness(weakness, rules)) this.breakDown(weakness);
-    else if (weakness) {
+    if (weakness && matchesWeakness(weakness, rules)) {
+      this.cracks[weakness] += 1;
+      this.cracked += 1;
+      if (this.cracks[weakness] >= this.breakNeed(weakness)) this.breakDown(weakness);
+    } else if (weakness) {
       factor = this.config.bossMatch.guard;
       this.deflected += 1;
     }
@@ -671,7 +728,8 @@ export class Opponent {
     }
 
     if (this.health <= 0) this.fall(away);
-    else if (this.rallies) this.startTaunt();
+    // 뛰어 덮치는 중이면 내려선 뒤에 넘어간다(flyArc)
+    else if (this.rallies && !this.arc) this.startTaunt();
     else if (this.rages) this.startRoar();
     else {
       const how = this.staggerBy(rules.breaksWindup);
@@ -691,6 +749,8 @@ export class Opponent {
   private breakDown(weakness: Weakness): void {
     const { bossMatch } = this.config;
     this.fired = null;
+    this.cracks[weakness] = 0;
+    this.broken[weakness] += 1;
     // 한 번 무너진 동안 깎이는 체력의 상한(breakCap). 2페이즈의 떨어지기(fallFloor)와 같은 바닥을 쓴다
     const floor = bossMatch.breakCap > 0 ? Math.max(0, this.health - this.maxHealth * bossMatch.breakCap) : 0;
     this.health -= Math.max(0, Math.min(this.health - Math.max(this.healthFloor, floor), this.maxHealth * bossMatch.breakDamage));
@@ -726,7 +786,7 @@ export class Opponent {
     const seconds = Math.min(FIXED_DT, this.poisoned);
     this.poisoned = Math.max(0, this.poisoned - FIXED_DT);
     this.health -= Math.max(0, Math.min(this.health - this.healthFloor, this.poisonRate * seconds));
-    if (this.rallies) {
+    if (this.rallies && !this.arc) {
       this.startTaunt();
       return true;
     }
@@ -946,7 +1006,13 @@ export class Opponent {
     this.body.setLinvel({ x: 0, y: 0 }, true);
     this.phased = true;
     if (attack.kind === 'slam') this.slammed = this.x;
-    // 뛰는 동안 2페이즈로 넘어갈 체력이 됐으면 내려선 뒤에 포효한다
+    // 뛰는 동안 넘어갈 체력이 됐으면 내려선 뒤에 넘어간다
+    if (this.rallies) {
+      this.arc = null;
+      this.slammed = null;
+      this.startTaunt();
+      return;
+    }
     if (this.rages) {
       this.arc = null;
       this.startRoar();
@@ -961,7 +1027,7 @@ export class Opponent {
       } else this.enter('recover');
       return;
     }
-    if (this.rage?.hopChains) this.enterMeasure(0);
+    if (this.rage?.hopChains || this.data.body.hopChains) this.enterMeasure(0);
     else this.enter('recover');
   }
 
@@ -1284,7 +1350,8 @@ export class Opponent {
   private fray(damage: number, cuts: boolean): number {
     const second = this.data.second as SecondPhaseConfig;
     if (!cuts && second.ropeHits <= 0) return 0;
-    this.ropeLeft = cuts ? 0 : this.ropeLeft - 1;
+    // 표창은 보통 공격 둘의 몫을 끊는다. 한 번에 끊기던 때는 2페이즈가 표창 한 번에 끝났다(2026-12-16)
+    this.ropeLeft = Math.max(0, this.ropeLeft - (cuts ? Math.max(1, Math.ceil(second.ropeHits / 2)) : 1));
     this.starCut = cuts;
     this.struck += 1;
     if (this.ropeLeft <= 0) this.startPlunge();

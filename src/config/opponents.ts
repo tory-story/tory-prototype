@@ -82,6 +82,11 @@ export interface FoeConfig {
    * 빈틈은 공격을 피해서 얻는 것이다(known-issues 83번). 2026-12-15에 첫 전투 상대를 다시 짜며 더했다.
    */
   hitOpens: boolean;
+  /** 공격할 때를 재는 동안 토리 쪽으로 다가오는 빠르기(m/s). 0이면 그 자리에 서서 잰다(첫 전투 상대). 간격이 prowlGap보다 좁으면 다가오지 않는다 */
+  prowlSpeed: number;
+  prowlGap: number;
+  /** 뒤로 뛴 뒤 거리를 재지 않고 곧바로 다음 공격을 고른다. 첫 전투 상대는 2페이즈(foe1Rage.hopChains)에서만 그렇다 */
+  hopChains: boolean;
 }
 
 /**
@@ -92,7 +97,10 @@ export interface FoeConfig {
  * 공격의 종류. body는 몸으로 치고(돌진, 베기), shot과 trap은 덩굴을 쏘거나 덫을 깔고, slam은 뛰어올라 내려찍으며 땅을 타는 충격파를 보내고,
  * hop은 치지 않고 뒤로 뛰어 거리를 벌린다(2026-12-15, 첫 전투 상대).
  */
-export type AttackKind = 'body' | 'shot' | 'trap' | 'slam' | 'hop';
+/**
+ * spin은 제자리에서 몸을 돌려 꼬리로 양옆을 낮게 쓴다(2026-12-16, 보스). 뛰어넘어야 한다.
+ */
+export type AttackKind = 'body' | 'shot' | 'trap' | 'slam' | 'hop' | 'spin';
 
 /**
  * 공격 하나. 거리는 상대의 몸 앞쪽 끝에서 토리 몸통 끝까지의 간격(m)이다.
@@ -330,6 +338,14 @@ export interface MatchConfig {
   enabled: boolean;
   /** 짝이 있는 패턴(예고, 공격, 빈틈) 동안 맞지 않는 무기로 준 피해에 곱한다 */
   guard: number;
+  /**
+   * 맞는 무기로 이만큼 쳐야 패턴이 무너진다. 무너질 때마다 breakHitsGrow만큼 늘어 breakHitsMax까지 간다(몬스터 헌터의 경직치처럼 같은 수가
+   * 되풀이될수록 덜 통한다). 친 횟수는 무너질 때까지 쌓이지만, 토리가 맞으면 0으로 돌아간다. 2026-12-15까지는 한 번에 무너져, 예고하는 보스를
+   * 한 대 치고 굳은 동안 때리기를 되풀이하면 맞으면서도 이겼다(2026-12-16 개발 담당의 지적).
+   */
+  breakHits: number;
+  breakHitsGrow: number;
+  breakHitsMax: number;
   /** 맞는 무기에 무너져 굳는 시간(초). 이 동안 피해를 다 받는다(굳은 보스와 같다) */
   breakSeconds: number;
   /** 무너지는 순간 깎이는 체력(최대 체력의 비율). 1페이즈의 바닥(boss2.atHealth) 밑으로는 깎지 않는다 */
@@ -339,8 +355,6 @@ export interface MatchConfig {
    * 2페이즈의 떨어지기(boss2.fallDamage)와 같다. 독니는 굳은 보스에게 넣는 피해가 커서 상한 없이는 한 번에 1페이즈를 끝냈다(2026-12-15 측정)
    */
   breakCap: number;
-  /** 꽃망울 줄기가 피어 있는 동안(예고와 공격) 1초에 채우는 체력 */
-  bloomHeal: number;
   /** 가시덤불 갑옷에 닿으면 토리가 받는 피해 */
   thornDamage: number;
   /** 가시덤불 갑옷이 몸 둘레로 뻗은 거리(m). 이 안에 토리의 몸통이나 머리가 들어오면 찔린다 */
@@ -361,6 +375,11 @@ export interface OpponentGroups {
   foe1Wave: WaveConfig;
   foe1Rage: RageConfig;
   boss: FoeConfig;
+  bossClaw: AttackConfig;
+  bossSpin: AttackConfig;
+  bossPounce: LeapAttackConfig;
+  bossHop: LeapAttackConfig;
+  bossWave: WaveConfig;
   bossShot: AttackConfig;
   bossTrap: AttackConfig;
   bossVolley: AttackConfig;
@@ -372,7 +391,18 @@ export interface OpponentGroups {
 }
 
 export type FoeGroup = 'foe1' | 'boss';
-export type AttackGroup = 'foe1Dash' | 'foe1Shove' | 'foe1Slam' | 'foe1Hop' | 'bossShot' | 'bossTrap' | 'bossVolley';
+export type AttackGroup =
+  | 'foe1Dash'
+  | 'foe1Shove'
+  | 'foe1Slam'
+  | 'foe1Hop'
+  | 'bossClaw'
+  | 'bossSpin'
+  | 'bossPounce'
+  | 'bossHop'
+  | 'bossShot'
+  | 'bossTrap'
+  | 'bossVolley';
 
 /** 공격 묶음마다의 종류 */
 export const ATTACK_KINDS: Record<AttackGroup, AttackKind> = {
@@ -380,6 +410,10 @@ export const ATTACK_KINDS: Record<AttackGroup, AttackKind> = {
   foe1Shove: 'body',
   foe1Slam: 'slam',
   foe1Hop: 'hop',
+  bossClaw: 'body',
+  bossSpin: 'spin',
+  bossPounce: 'slam',
+  bossHop: 'hop',
   bossShot: 'shot',
   bossTrap: 'trap',
   bossVolley: 'shot',
@@ -428,6 +462,9 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     leapGap: 4,
     maxRepeat: 2,
     hitOpens: false,
+    prowlSpeed: 0,
+    prowlGap: 0,
+    hopChains: false,
   },
   // 돌진. 예고(몸을 뒤로 젖히며 주황 깜빡임) 뒤 빠르게 곧장 달려 토리를 맞히거나 벽에 닿을 때까지 간다. 토리를 맞히지 못한 채 벽에 닿으면
   // 길게 굳는다. 대시로 상대를 지나가면(dash.passFoes) 상대가 토리 뒤의 벽까지 간다. 결투장 폭 14.4m를 1.6초 안에 건넌다.
@@ -553,7 +590,8 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     // 체력, 공격 사이의 쉬는 시간, 덩굴과 덫과 가시와 바위 조각의 피해도 한 판의 회귀 횟수로 맞춘 자리값이다(2026-12-15 저녁, 새 계획 6.5).
     // 체력 100에 피해가 8~12이던 때는 사람처럼 늦고 틀리는 플레이어가 게임을 거의 하지 않는 사람까지 모두 첫 판에 이겼다. 1페이즈가 9~18초에 끝나
     // 세 패턴을 한 번씩밖에 보지 못했다. 실수하지 않는 플레이어는 어느 무기 하나만 남아도 맞지 않고 이긴다
-    maxHealth: 260,
+    // 2026-12-16에 260에서 올렸다. 가까이에서 쓰는 공격과 뛰어 덮치기를 더해 공격이 일곱이 되었는데, 260으로는 절반도 보기 전에 끝난다
+    maxHealth: 520,
     width: 0.8,
     height: 1.7,
     mass: 10,
@@ -573,7 +611,9 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     retreatGap: 3.5,
     seed: 7,
     stunDamage: 1,
-    keepAwayGap: 3.5,
+    // 2026-12-15까지는 3.5m 안에 들어오면 치지 않고 물러나기만 하고, 벽에 몰리면 빈틈이었다. 붙어서 때리는 토리를 칠 수단이 없어 맞으면서도 이겼다.
+    // 이제 물러나는 대신 가까이에서 쓰는 공격(할퀴기, 꼬리 휩쓸기)을 하고, 뒤로 뛰어(bossHop) 거리를 벌린다
+    keepAwayGap: 0,
     backSpeed: 2.6,
     cornerSeconds: 1.5,
     leapWindupSeconds: 0.45,
@@ -581,11 +621,114 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     leapHeight: 2, // 결투장 벽(4m) 아래다. 결투장 위에는 천장이 없다
     leapGap: 4, // 내려선 자리가 물러나는 간격(keepAwayGap)보다 멀어 곧바로 쏘기 시작한다
     maxRepeat: 2, // 쏘기, 덫, 연사를 섞되 같은 것을 세 번 잇지 않는다(2026-12-15)
-    hitOpens: true,
+    hitOpens: false, // 토리를 맞힌 공격 뒤에는 빈틈이 없다. 빈틈은 피해서 얻는다(2026-12-16, known-issues 83번)
+    prowlSpeed: 1.3,
+    prowlGap: 1.2,
+    hopChains: true, // 물러난 자리에서 곧바로 멀리서 쓰는 공격을 한다
+  },
+  // 가까이에서 쓰는 공격 둘(2026-12-16 개발 담당의 "근접 패턴이랑 원거리 패턴 구분해서 넣고"). 할로우 나이트의 보스처럼 토리와의 거리로
+  // 쓸 공격을 고른다. 값은 모두 자리값이다.
+  // 할퀴기. 짧게 파고들며 세 번 할퀸다. 대시로 지나가 등 뒤를 잡거나 물러나 피한다. 셋째는 조금 늦게 와서, 미리 대시한 토리를 잡는다
+  bossClaw: {
+    minRange: 0,
+    maxRange: 1.3,
+    windupSeconds: 0.5,
+    activeSeconds: 0.14,
+    lungeSpeed: 5.5,
+    reach: 0.8,
+    hitBottom: 0,
+    hitTop: 1.35,
+    damage: 22,
+    knockback: 4,
+    lift: 1.5,
+    recoverSeconds: 0.8,
+    stopOnHit: false,
+    strikes: 3,
+    strikeWindupSeconds: 0.36,
+    wallStunSeconds: 0,
+    weight: 3,
+  },
+  // 꼬리 휩쓸기. 몸을 한 바퀴 돌려 양옆을 낮게 쓴다. 등 뒤에 붙어 있어도 맞고, 뛰어넘으면 피한다. 굳었다 일어날 때 토리가 붙어 있으면 곧바로 이것을 쓴다
+  bossSpin: {
+    minRange: 0,
+    maxRange: 1.5,
+    windupSeconds: 0.55,
+    activeSeconds: 0.34,
+    lungeSpeed: 0,
+    reach: 1.5,
+    hitBottom: 0,
+    hitTop: 0.5,
+    damage: 28,
+    knockback: 6,
+    lift: 2.5,
+    recoverSeconds: 0.8,
+    stopOnHit: false,
+    strikes: 1,
+    strikeWindupSeconds: 0.55,
+    wallStunSeconds: 0,
+    weight: 2,
+  },
+  // 뛰어 덮치기. 토리가 있던 자리로 뛰어 내려찍고, 거기서 땅을 타고 가시가 양쪽으로 솟으며 번진다(bossWave). 자리를 비킨 뒤 번지는 가시를 뛰어넘는다
+  bossPounce: {
+    minRange: 1.8,
+    maxRange: 20,
+    windupSeconds: 0.6,
+    activeSeconds: 0.8, // 뛰는 시간(leapSeconds)을 쓰고 이 값은 읽지 않는다
+    lungeSpeed: 0,
+    reach: 0.1,
+    hitBottom: 0,
+    hitTop: 1.6,
+    damage: 34,
+    knockback: 5,
+    lift: 3,
+    recoverSeconds: 1.1,
+    stopOnHit: false,
+    strikes: 1,
+    strikeWindupSeconds: 0.45,
+    wallStunSeconds: 0,
+    weight: 1.8,
+    leapHeight: 2.6,
+    leapSeconds: 0.8,
+    leapDistance: 9,
+    riseShare: 0.6,
+  },
+  // 뒤로 뛰기. 치지 않고 물러나 멀리서 쓰는 공격으로 잇는다. 등 뒤가 벽이면 토리를 뛰어넘는다
+  bossHop: {
+    minRange: 0,
+    maxRange: 1.6,
+    windupSeconds: 0.22,
+    activeSeconds: 0.5, // 뛰는 시간(leapSeconds)을 쓰고 이 값은 읽지 않는다
+    lungeSpeed: 0,
+    reach: 0,
+    hitBottom: 0,
+    hitTop: 0,
+    damage: 0,
+    knockback: 0,
+    lift: 0,
+    recoverSeconds: 0.1,
+    stopOnHit: false,
+    strikes: 1,
+    strikeWindupSeconds: 0.22,
+    wallStunSeconds: 0,
+    weight: 1.6,
+    leapHeight: 1.2,
+    leapSeconds: 0.5,
+    leapDistance: 4.8,
+    riseShare: 0.5,
+  },
+  // 덮친 자리에서 땅을 타고 번지는 가시. 첫 전투 상대의 충격파보다 느리고 짧게 간다
+  bossWave: {
+    speed: 5.5,
+    height: 0.55,
+    width: 0.6,
+    range: 4.5,
+    damage: 24,
+    knockback: 4,
+    lift: 4,
   },
   // 덩굴 쏘기. 예고(주황 깜빡임과 날아갈 줄의 표시) 뒤 덩굴 하나를 토리 쪽으로 곧게 쏜다. 공격 동작의 값은 쏘는 몸짓의 시간만 쓴다.
   bossShot: {
-    minRange: 0,
+    minRange: 2.2,
     maxRange: 20,
     windupSeconds: 0.75,
     activeSeconds: 0.2,
@@ -601,15 +744,15 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     strikes: 1,
     strikeWindupSeconds: 0.75,
     wallStunSeconds: 0,
-    weight: 2, // 짝이 없는 패턴이라 어느 무기로든 빈틈을 친다. 무기 상성을 넣으며 1에서 올렸다. 1이면 맨꼬리가 1페이즈를 25~60초 끌다 다섯 판에 한 판 졌다
+    weight: 1.4, // 짝이 없는 패턴이라 어느 무기로든 빈틈을 친다
   },
   // 덩굴 연사(2026-12-15). 낮게, 높게, 낮게 세 발을 쏜다. 발마다 예고의 점선이 그 높이에 뜬다. 낮은 덩굴은 뛰어넘거나 끊고,
   // 높은 덩굴은 땅에 붙어 머리 위로 지나보낸다. 셋을 다 대시로 지나가기에는 대시의 쉬는 틈이 모자라, 높이를 읽어야 한다.
   // 덩굴 쏘기와 덫 깔기만 번갈아 쓰던 1페이즈가 단조롭다는 지적을 받고 더했다. 값은 모두 자리값이다.
-  // 무기 상성(bossMatch)이 켜져 있으면 예고 동안 분홍 꽃망울 줄기가 피어 세 발을 쏘며 1초에 bossMatch.bloomHeal씩 체력을 채운다.
-  // 독니로 물면 시들어 연사가 끊기고 굳는다. 다른 무기는 피해가 bossMatch.guard배다.
+  // 무기 상성(bossMatch)이 켜져 있으면 예고부터 빈틈까지 몸 둘레와 덩굴이 독니의 분홍으로 빛난다(view/weaponArt.ts의 matchColor).
+  // 독니로 물면 연사가 끊기고 굳는다. 다른 무기는 피해가 bossMatch.guard배다.
   bossVolley: {
-    minRange: 0,
+    minRange: 2.2,
     maxRange: 20,
     windupSeconds: 0.95,
     activeSeconds: 0.2,
@@ -627,7 +770,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     // 봇 120명씩 재면 처음 이기는 비율은 그대로이고(서툰 21에서 22%, 보통 50에서 53%) 두 번째에 이기는 비율이 올랐다(37에서 50%, 58에서 71%)
     strikeWindupSeconds: 0.6,
     wallStunSeconds: 0,
-    weight: 1,
+    weight: 1.6,
   },
   // 덫 깔기. 예고 동안 토리가 있던 자리의 땅에 표시가 깜빡이고, 예고가 끝나면 거기에 덩굴 덫이 생긴다.
   // 무기 상성(bossMatch)이 켜져 있으면 예고 동안 갈색 가시덤불이 몸을 감싸고, 공격 동작(activeSeconds) 동안 가시덤불 갑옷을 두르고 버틴다.
@@ -649,7 +792,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     strikes: 1,
     strikeWindupSeconds: 1,
     wallStunSeconds: 0,
-    weight: 1,
+    weight: 1.6,
   },
   bossVine: {
     speed: 7,
@@ -659,13 +802,13 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     // 연사(bossVolley)의 둘째 발. 서 있는 토리의 머리 위(0.55m)를 지나고, 뛰면 맞는다
     highHeight: 1,
     range: 16,
-    damage: 44,
+    damage: 34, // 2026-12-16에 44에서 내렸다. 공격이 셋에서 일곱으로 늘고 싸움이 길어져, 한 번에 덜 아픈 대신 맞을 일이 많아졌다
     bindSeconds: 0.6,
   },
   bossSnare: {
     width: 1.8,
     lifeSeconds: 4,
-    damage: 36,
+    damage: 28,
     bindSeconds: 1.5,
   },
   // 2페이즈. 값은 모두 자리값이다. 결투장(폭 14m)의 양쪽에 발판이 하나씩 서고, 가운데 4.2m는 비어 있다.
@@ -691,21 +834,23 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     // 예고(0.7초)와 떨어지는 시간(0.59초)을 더한 것보다 조금 길게 돌아와, 비킨 뒤 줄을 칠 틈이 남는다. 0.6~0.7초로 줄이면 불 하나만 가진 토리는
     // 실수가 없어도 줄을 칠 틈이 없어 졌다(2026-12-15에 잼)
     dropWaitSeconds: 0.8,
-    ropeHits: 3,
+    ropeHits: 4,
     fallSeconds: 0.45,
     stunSeconds: 3, // 2026-12-15 무기 상성을 넣으며 2.5에서 올렸다. 불 하나만 가진 토리가 줄을 상하게 해 네 번 떨어뜨리다 세 판에 한 판 졌다
-    fallDamage: 0.25, // 2026-12-15 무기 상성을 넣으며 0.2에서 올렸다. 표창 없이 줄을 상하게 해 떨어뜨리는 조합이 세 번 떨어뜨려 57~60초였다
+    fallDamage: 0.2, // 최대 체력의 비율이다. 표창으로 끊으면 bossMatch.starFallDamage다
   },
   bossMatch: {
     enabled: true,
     guard: 0.1,
-    breakSeconds: 2.5,
-    breakDamage: 0.05,
-    breakCap: 0.15,
-    bloomHeal: 1.5,
-    thornDamage: 30,
+    breakHits: 3,
+    breakHitsGrow: 1,
+    breakHitsMax: 5,
+    breakSeconds: 2.2,
+    breakDamage: 0.04,
+    breakCap: 0.14,
+    thornDamage: 26,
     thornReach: 0.35,
-    starFallDamage: 0.3,
+    starFallDamage: 0.26,
     starStunSeconds: 3.5,
   },
   bossRock: {
@@ -713,7 +858,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     dropHeight: 6.4,
     gravity: 25, // 바닥까지 0.72초, 발판까지 0.59초
     size: 0.6,
-    damage: 62,
+    damage: 44,
     knockback: 3,
     lift: 1.5,
   },
@@ -721,11 +866,17 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
 
 /** 상대 종류마다 설정에서 읽을 묶음. 공격 목록은 적은 순서대로 본다. */
 export const OPPONENTS = {
-  'opponent-1': { body: 'foe1', attacks: ['foe1Dash', 'foe1Shove', 'foe1Slam', 'foe1Hop'], second: null, rage: 'foe1Rage' },
-  boss: { body: 'boss', attacks: ['bossShot', 'bossTrap', 'bossVolley'], second: 'boss2', rage: null },
+  'opponent-1': { body: 'foe1', attacks: ['foe1Dash', 'foe1Shove', 'foe1Slam', 'foe1Hop'], second: null, rage: 'foe1Rage', wave: 'foe1Wave' },
+  boss: {
+    body: 'boss',
+    attacks: ['bossClaw', 'bossSpin', 'bossHop', 'bossPounce', 'bossShot', 'bossTrap', 'bossVolley'],
+    second: 'boss2',
+    rage: null,
+    wave: 'bossWave',
+  },
 } as const satisfies Record<
   string,
-  { body: FoeGroup; attacks: readonly AttackGroup[]; second: 'boss2' | null; rage: 'foe1Rage' | null }
+  { body: FoeGroup; attacks: readonly AttackGroup[]; second: 'boss2' | null; rage: 'foe1Rage' | null; wave: 'foe1Wave' | 'bossWave' }
 >;
 
 export type OpponentKind = keyof typeof OPPONENTS;
@@ -743,6 +894,8 @@ export interface OpponentData {
   second: SecondPhaseConfig | null;
   /** 빨라지는 2페이즈의 값(첫 전투 상대). 없는 상대는 null이다. */
   rage: RageConfig | null;
+  /** 내려찍은 자리에서 땅을 타고 번지는 것의 값 */
+  wave: WaveConfig;
 }
 
 /**
@@ -750,7 +903,7 @@ export interface OpponentData {
  * 튜닝 패널은 예고 시간을 0으로 내리지 못하게 범위를 둔다.
  */
 export function readOpponent(config: OpponentGroups, kind: OpponentKind): OpponentData {
-  const { body, attacks, second, rage } = OPPONENTS[kind];
+  const { body, attacks, second, rage, wave } = OPPONENTS[kind];
   const read = attacks.map((group: AttackGroup) => ({ group, kind: ATTACK_KINDS[group], ...config[group] }));
   for (const attack of read) {
     if (!(attack.windupSeconds > 0)) throw new Error(`${kind}의 ${attack.group}: 예고 시간이 0이다. 예고 없는 공격은 만들지 않는다`);
@@ -758,7 +911,7 @@ export function readOpponent(config: OpponentGroups, kind: OpponentKind): Oppone
       throw new Error(`${kind}의 ${attack.group}: 둘째 타부터의 예고 시간이 0이다. 베기마다 예고가 보여야 한다`);
     }
   }
-  return { body: config[body], attacks: read, second: second ? config[second] : null, rage: rage ? config[rage] : null };
+  return { body: config[body], attacks: read, second: second ? config[second] : null, rage: rage ? config[rage] : null, wave: config[wave] };
 }
 
 const ATTACK_META: Record<keyof AttackConfig, ParamMeta> = {
@@ -813,7 +966,7 @@ const RAGE_META: Record<keyof RageConfig, ParamMeta> = {
 };
 
 const FOE_META: Record<keyof FoeConfig, ParamMeta> = {
-  maxHealth: { label: '상대 체력', min: 1, max: 500, step: 1, rebuild: true },
+  maxHealth: { label: '상대 체력', min: 1, max: 1500, step: 1, rebuild: true },
   width: { label: '몸 폭 (m)', min: 0.3, max: 2, step: 0.05, rebuild: true },
   height: { label: '몸 키 (m)', min: 0.5, max: 3, step: 0.05, rebuild: true },
   mass: { label: '몸무게 (kg)', min: 1, max: 60, step: 0.5, rebuild: true },
@@ -834,6 +987,9 @@ const FOE_META: Record<keyof FoeConfig, ParamMeta> = {
   seed: { label: '움직임 난수 씨앗', min: 1, max: 9999, step: 1, rebuild: true },
   maxRepeat: { label: '같은 공격 연속 최대 (0은 무제한)', min: 0, max: 5, step: 1 },
   hitOpens: { label: '토리를 맞힌 공격 뒤에도 빈틈' },
+  prowlSpeed: { label: '거리 재며 다가오는 속도 (m/s)', min: 0, max: 5, step: 0.1 },
+  prowlGap: { label: '이보다 가까우면 다가오지 않음 (m)', min: 0, max: 6, step: 0.1 },
+  hopChains: { label: '뒤로 뛴 뒤 곧바로 공격' },
   stunDamage: { label: '굳은 동안 받는 피해 배율', min: 1, max: 5, step: 0.1 },
   keepAwayGap: { label: '토리가 이보다 가까우면 물러남 (m)', min: 0, max: 10, step: 0.1 },
   backSpeed: { label: '물러나는 속도 (m/s)', min: 0, max: 6, step: 0.1 },
@@ -899,10 +1055,12 @@ const ROCK_META: Record<keyof RockConfig, ParamMeta> = {
 const MATCH_META: Record<keyof MatchConfig, ParamMeta> = {
   enabled: { label: '무기 상성 켜기' },
   guard: { label: '맞지 않는 무기 피해 배율', min: 0, max: 1, step: 0.01 },
+  breakHits: { label: '무너뜨리는 데 맞는 무기로 칠 횟수', min: 1, max: 10, step: 1 },
+  breakHitsGrow: { label: '무너질 때마다 더 쳐야 하는 횟수', min: 0, max: 5, step: 1 },
+  breakHitsMax: { label: '무너뜨리는 횟수의 끝', min: 1, max: 15, step: 1 },
   breakSeconds: { label: '맞는 무기에 무너져 굳는 시간 (초)', min: 0.5, max: 6, step: 0.1 },
   breakDamage: { label: '무너질 때 깎이는 체력 비율', min: 0, max: 0.5, step: 0.01 },
   breakCap: { label: '한 번 무너져 깎이는 체력 상한', min: 0, max: 0.5, step: 0.01 },
-  bloomHeal: { label: '꽃망울이 1초에 채우는 체력', min: 0, max: 20, step: 0.5 },
   thornDamage: { label: '가시덤불에 찔린 피해', min: 0, max: 100, step: 1 },
   thornReach: { label: '가시덤불이 뻗은 거리 (m)', min: 0, max: 1.5, step: 0.05 },
   starFallDamage: { label: '표창으로 끊어 떨어질 때 체력 상한', min: 0, max: 1, step: 0.05 },
@@ -922,6 +1080,11 @@ export const OPPONENT_META: Record<string, ParamMeta> = {
   ...prefixed('foe1Wave', WAVE_META),
   ...prefixed('foe1Rage', RAGE_META),
   ...prefixed('boss', FOE_META),
+  ...prefixed('bossClaw', ATTACK_META),
+  ...prefixed('bossSpin', ATTACK_META),
+  ...prefixed('bossPounce', LEAP_META),
+  ...prefixed('bossHop', LEAP_META),
+  ...prefixed('bossWave', WAVE_META),
   ...prefixed('bossShot', ATTACK_META),
   ...prefixed('bossTrap', ATTACK_META),
   ...prefixed('bossVolley', ATTACK_META),
@@ -942,6 +1105,11 @@ export const OPPONENT_LABELS: Record<keyof OpponentGroups, string> = {
   foe1Wave: '첫 전투 상대: 충격파',
   foe1Rage: '첫 전투 상대: 2페이즈',
   boss: '보스',
+  bossClaw: '보스: 할퀴기',
+  bossSpin: '보스: 꼬리 휩쓸기',
+  bossPounce: '보스: 뛰어 덮치기',
+  bossHop: '보스: 뒤로 뛰기',
+  bossWave: '보스: 번지는 가시',
   bossShot: '보스: 덩굴 쏘기',
   bossTrap: '보스: 덫 깔기',
   bossVolley: '보스: 덩굴 연사',

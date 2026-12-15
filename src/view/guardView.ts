@@ -16,7 +16,7 @@ import { AutoTail } from '../tori/controllers/autoTail';
 import { HealthBars } from './healthBar';
 import { PropSurface } from './propSurface';
 import { ShurikenView } from './shurikenView';
-import { ART_PX_PER_M, type ArtPiece, FLAME_ART, FLAME_STEP_SECONDS, NOZZLE, WEAPON_ART } from './weaponArt';
+import { ART_PX_PER_M, type ArtPiece, FLAME_ART, FLAME_STEP_SECONDS, matchColor, NOZZLE, WEAPON_ART } from './weaponArt';
 import { BURN_TINT, BurnMarks } from './burnMarks';
 
 /**
@@ -69,6 +69,11 @@ const STORE_LOOK = { board: 0.12, margin: 0.18 };
 const WEAPON_LOOK = { min: 0.14, width: 0.12, edge: 0x14110f, edgeWidth: 0.025, lift: 0.22, bob: 0.04, hz: 0.8, ring: 0.3, groundLength: 0.4 };
 const DEPTH = { guard: 15, ground: 16, tip: 21 };
 /**
+ * 보스전에서 토리가 든 무기의 색을 알리는 빛. 무기의 자리(꼬리 끝, 독니는 입) 뒤에 둘레로 갈수록 옅어지는 빛을 둔다. radius는 빛의 반지름(m),
+ * alpha는 불투명도다. 보스의 지금 색과 같으면 match배로 커지고 숨 쉰다. 무기를 바꾸면 토리 둘레에 그 색의 고리가 seconds초 동안 from에서 to(m)까지 퍼진다.
+ */
+const HELD = { key: 'held-glow', px: 64, radius: 0.34, bite: 0.24, alpha: 0.85, match: 1.5, hz: 2.4, from: 0.25, to: 0.85, seconds: 0.35 };
+/**
  * 꼬리 끝 그림을 좌우로 뒤집는 문턱. 꼬리 끝 마디가 가로로 이만큼(방향의 가로 성분, 0~1) 넘게 반대쪽을 볼 때만 뒤집는다.
  * 꼬리가 거의 곧게 서는 동안 뒤집기가 프레임마다 오가지 않게 한다. 그림은 위아래가 늘 위로 서게 뒤집는다.
  */
@@ -92,6 +97,9 @@ export class GuardView {
   /** 꼬리 끝 그림을 뒤집었는지(-1) */
   private tipMirror: 1 | -1 = 1;
   private time = 0;
+  /** 보스전에서 든 무기와, 바꾼 뒤 지난 시간(초) */
+  private held: { id: WeaponId | null; since: number } = { id: null, since: Infinity };
+  private heldGlow: Phaser.GameObjects.Image | null = null;
   /** 걷기 프레임 속 꼬리 끝(ToriView.frameTailTip). 프레임이 숨어 있으면 null을 돌려준다. */
   private readonly frameTip: () => { tip: Point; back: Point } | null;
   /** 날아가는 표창(덩굴을 끊는 무기, view/shurikenView.ts) */
@@ -118,7 +126,7 @@ export class GuardView {
   update(dt: number): void {
     this.time += dt;
     for (const g of [this.ground, this.tip]) g.clear();
-    for (const image of [...this.groundArt.values(), this.tipArt, this.flameArt]) image?.setVisible(false);
+    for (const image of [...this.groundArt.values(), this.tipArt, this.flameArt, this.heldGlow]) image?.setVisible(false);
     this.sim.guards.list.forEach((guard, index) => this.drawGuard(guard, index));
     this.drawSpits();
     this.burns.begin(dt);
@@ -139,6 +147,7 @@ export class GuardView {
     }
     this.bars.end();
     this.drawGroundWeapons();
+    this.drawHeld(dt);
     this.drawTipWeapon();
     this.shots.update();
   }
@@ -148,7 +157,7 @@ export class GuardView {
     this.shots.destroy();
     this.bars.destroy();
     this.burns.destroy();
-    for (const image of [...this.groundArt.values(), this.tipArt, this.flameArt]) image?.destroy();
+    for (const image of [...this.groundArt.values(), this.tipArt, this.flameArt, this.heldGlow]) image?.destroy();
     this.groundArt.clear();
     for (const surface of this.bodies.values()) surface.destroy();
     this.bodies.clear();
@@ -345,6 +354,7 @@ export class GuardView {
     };
     bar(top, 0.07);
     bar(host.y - 0.32, 0.05);
+    const thrown = sim.bossDuel !== null && sim.bossDuel.phase !== 'waiting';
     for (const slot of slots) {
       // 고리: 가로대에서 내려온 쇠고리
       const hookY = top + 0.07;
@@ -355,7 +365,8 @@ export class GuardView {
         g.lineStyle(toPx(0.03), RACK_LOOK.glow, glow);
         g.strokeCircle(toPx(slot.x), toPx(hookY + 0.07), toPx(0.1));
       }
-      if (slot.kind === null || !isWeaponId(slot.kind)) continue;
+      // 싸움이 시작되면 결투장으로 던져 거치대가 빈다. 그대로 걸어 두면 떨어진 무기가 그림 대신 옛 도형으로 그려졌다(종류마다 그림이 하나다)
+      if (slot.kind === null || !isWeaponId(slot.kind) || thrown) continue;
       this.placeWeapon(slot.kind, slot.x, hookY + 0.32, { x: 0, y: 1 }, 1, shown);
     }
   }
@@ -400,6 +411,33 @@ export class GuardView {
   private artOf(kind: WeaponId): ArtPiece | null {
     const art = WEAPON_ART[kind];
     return art && this.config.frames.weaponArt && this.scene.textures.exists(art.key) ? art : null;
+  }
+
+  /** 보스전 동안 든 무기의 색을 무기의 자리에 비춘다. 독니는 꼬리 끝에 그리지 않으므로 입에 비춘다 */
+  private drawHeld(dt: number): void {
+    const { sim, config, held } = this;
+    const boss = config.bossMatch.enabled ? sim.duels.find(({ phase, opponent }) => phase === 'fighting' && opponent.kind === 'boss') : undefined;
+    const { weapon } = sim.tori;
+    const id = boss ? weapon.id : null;
+    held.since = id !== held.id && id !== null ? 0 : held.since + dt;
+    held.id = id;
+    if (!boss || id === null) return;
+    const { weakness } = boss.opponent;
+    const fits = weakness !== null && matchColor(config, weakness) === weapon.color;
+    const { torso, head, tail } = sim.toriLook();
+    const bites = bitesWith(id, config.weapon.ownMoves);
+    const at = bites ? { x: head.x + sim.tori.facing * 0.12, y: head.y } : this.frameTip()?.tip ?? tail[tail.length - 1] ?? torso;
+    const size = fits ? HELD.match * (1 + 0.14 * Math.sin(this.time * HELD.hz * Math.PI * 2)) : 1;
+    // 무기 그림과 토리의 머리(토리 그림 20) 뒤에서 번진다
+    this.heldGlow ??= this.scene.add.image(0, 0, glowTexture(this.scene)).setDepth(DEPTH.ground);
+    this.heldGlow
+      .setPosition(toPx(at.x), toPx(at.y))
+      .setScale((toPx(bites ? HELD.bite : HELD.radius) * 2 * size) / HELD.px)
+      .setTint(weapon.color)
+      .setAlpha(HELD.alpha)
+      .setVisible(true);
+    const t = held.since / HELD.seconds;
+    if (t < 1) this.tip.lineStyle(toPx(0.06 * (1 - t) + 0.01), weapon.color, 1 - t).strokeCircle(toPx(torso.x), toPx(torso.y), toPx(HELD.from + (HELD.to - HELD.from) * (1 - (1 - t) ** 3)));
   }
 
   /**
@@ -471,6 +509,21 @@ export class GuardView {
       .setScale(length / (frame.width - frame.hold.x), (toPx(spray.bottom - spray.top) / frame.height) * toward)
       .setVisible(true);
   }
+}
+
+/** 가운데가 밝고 둘레로 갈수록 옅어지는 흰 빛의 그림. 처음 쓸 때 한 번 만든다 */
+function glowTexture(scene: Phaser.Scene): string {
+  if (scene.textures.exists(HELD.key)) return HELD.key;
+  const texture = scene.textures.createCanvas(HELD.key, HELD.px, HELD.px);
+  const context = texture?.getContext();
+  if (!texture || !context) return HELD.key;
+  const half = HELD.px / 2;
+  const light = context.createRadialGradient(half, half, 0, half, half, half);
+  for (const [at, alpha] of [[0, 1], [0.35, 0.72], [0.7, 0.22], [1, 0]] as const) light.addColorStop(at, `rgba(255,255,255,${alpha})`);
+  context.fillStyle = light;
+  context.fillRect(0, 0, HELD.px, HELD.px);
+  texture.refresh();
+  return HELD.key;
 }
 
 /**

@@ -21,7 +21,8 @@ const URLS = new Map(
   Object.entries(FILES).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.')), url]),
 );
 
-const textureKey = (file: string): string => `backdrop-${file}`;
+/** 그림의 텍스처 이름. 들어서는 통로(view/entranceView.ts)가 결투장 그림을 흐리게 옮길 때도 쓴다 */
+export const textureKey = (file: string): string => `backdrop-${file}`;
 
 /** 그림은 눈금보다도 뒤에 그린다 */
 export const BACKDROP_DEPTH = -30;
