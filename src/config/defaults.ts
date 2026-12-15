@@ -373,6 +373,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     recoilDistance: number;
     recoilSeconds: number;
     staggerSeconds: number;
+    wakeSeconds: number;
   };
   foeShield: {
     sight: number;
@@ -963,9 +964,9 @@ export const DEFAULTS: GameConfig = {
   bridge: {
     // 끄면 끊긴 자리도 보통 구덩이처럼 마지막으로 디딘 자리로 돌아가고 길의 체력이 깎인다(road.pitDamage)
     rewindOnFall: true,
-    // 빠진 뒤 무너지는 장면의 길이(초). 연출 담당의 영상이 오면 영상이 끝날 때까지 기다리므로(ui/cutscene.ts) 이 값은 자리표시의 길이다
     // 다리에서 회귀할 때 꼬리 게이지를 비우지 않는다(2026-12-15 개발 담당). 다리 앞에는 게이지를 채울 것이 없어, 비우면 두 번 이어 빠졌을 때 바로 탈락한다
     keepGauge: true,
+    // 빠진 뒤 무너지는 장면의 길이(초). 연출 담당의 영상이 오면 영상이 끝날 때까지 기다리므로(ui/cutscene.ts) 이 값은 자리표시의 길이다
     sceneSeconds: 2.8,
     darkSeconds: 0.9, // 장면 끝에서 화면이 검게 닫히는 시간
     crumbleDelaySeconds: 0.3, // 빠지고 나서 남은 다리 조각이 떨어지기 시작할 때까지
@@ -989,8 +990,8 @@ export const DEFAULTS: GameConfig = {
   // 큰 경비 몬스터는 목도리 방패와 방어구를 두른 제자리 몬스터(sim/guards.ts의 isBigGuard)이고, 나머지(돌진, 뛰어들기, 침,
   // 방어구 없는 제자리)가 작은 경비 몬스터다. 허수아비(#1)는 맞을 때마다 scarecrow만큼 찬다(sim/scarecrow.ts).
   // 방어구에 튕긴 타, 보스가 매달린 줄을 친 타, 독으로 깎인 체력은 세지 않는다. 확률로 주는 것은 없다.
-  // 처음 값은 "회귀 뒤 #3에서 #7까지의 상자와 몬스터를 거의 다 치면 한 번 찬다"로 잡았다. #3의 나무상자 더미, 큰 방 고리(#4),
-  // 등이 달린 방(#5), 위층 왼쪽 방(#7)을 다 치면 맨꼬리 1.25, 무기로 1.08~1.2가 찬다(2026-12-15, tests/soulGauge.test.ts).
+  // 처음 값은 "회귀 뒤 #3에서 #7까지의 상자와 몬스터를 거의 다 치면 한 번 찬다"로 잡았다. #3의 나무상자 더미, 큰 방 아래층과 고리(#4),
+  // 등이 달린 방(#5), 위층 왼쪽 방(#7)을 다 치면 맨꼬리 1.46, 무기로 1.29~1.46이 찬다(2026-12-15, tests/soulGauge.test.ts).
   // 첫 전투와 보스는 맨꼬리로 이기는 데 드는 타 수(첫 전투 6, 보스 10)를 다 치면 한 번 차게 잡았다. 모두 플레이테스트에서 맞출 자리값이다.
   tailGauge: {
     smallGuard: 0.09,
@@ -1094,6 +1095,8 @@ export const DEFAULTS: GameConfig = {
     recoilDistance: 0.35,
     recoilSeconds: 0.12,
     staggerSeconds: 0.35,
+    // 먼저 만난 몬스터가 쓰러져 그 뒤의 몬스터가 토리를 알아본 뒤(방 데이터의 after), 처음 예고하기까지 쉬는 시간(초). 자리값이다.
+    wakeSeconds: 0.8,
   },
   // 방패 몬스터(2026-12-15, #5의 경비 몬스터 1과 #7의 경비 몬스터 2). 큰 목도리도마뱀이 펼친 목도리로 앞을 막는다. 밀치기의 예고, 닿는 거리,
   // 쉬는 시간은 guard의 값을 쓴다. 자리, 몸의 크기, 체력, 오가는 구역은 방 데이터(rooms.ts의 guards)에 있다. 모두 자리값이다.
@@ -1658,6 +1661,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'guard.recoilDistance': { label: '작은 몬스터가 맞고 밀리는 거리 (m)', min: 0, max: 2, step: 0.05 },
   'guard.recoilSeconds': { label: '작은 몬스터가 밀리는 시간 (초)', min: 0.02, max: 1, step: 0.01 },
   'guard.staggerSeconds': { label: '작은 몬스터 예고 끊김 쉬는 시간 (초)', min: 0, max: 2, step: 0.05 },
+  'guard.wakeSeconds': { label: '앞 몬스터 뒤 다음 공격까지 (초)', min: 0, max: 4, step: 0.05 },
   'foeShield.sight': { label: '토리를 알아보는 거리 (m)', min: 0.5, max: 12, step: 0.1 },
   'foeShield.walkSpeed': { label: '오가는 빠르기 (m/s)', min: 0, max: 5, step: 0.05 },
   'foeShield.chaseSpeed': { label: '다가오는 빠르기 (m/s)', min: 0, max: 5, step: 0.05 },
@@ -1747,11 +1751,11 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'road.pitSafeMargin': { label: '구덩이 끝에서 돌아갈 자리까지 (m)', min: 0.3, max: 4, step: 0.1 },
   'road.cutWhenDown': { label: '쓰러지면 연타로 자르기' },
   'bridge.rewindOnFall': { label: '빠지면 무너지고 회귀' },
+  'bridge.keepGauge': { label: '회귀해도 꼬리 게이지 그대로' },
   'bridge.sceneSeconds': { label: '무너지는 장면 길이 (초)', min: 0.5, max: 10, step: 0.1 },
   'bridge.darkSeconds': { label: '장면 끝 어두워지기 (초)', min: 0, max: 3, step: 0.05 },
   'bridge.crumbleDelaySeconds': { label: '조각이 떨어지기까지 (초)', min: 0, max: 2, step: 0.05 },
   'bridge.pieceGravity': { label: '다리 조각 무게 (m/s²)', min: 1, max: 40, step: 0.5 },
-  'bridge.keepGauge': { label: '회귀해도 꼬리 게이지 그대로' },
   'bridge.shake': { label: '무너질 때 흔들림', min: 0, max: 0.03, step: 0.001 },
   'crisis.enabled': { label: '붉은 화면과 상대의 금' },
   'crisis.warnBelow': { label: '화면이 붉어지는 체력 비율', min: 0, max: 1, step: 0.05 },

@@ -12,7 +12,7 @@ beforeAll(() => initPhysics());
 
 /**
  * 회귀한 뒤 길에서 꼬리 게이지가 얼마나 차는지 잰다(PLAN 6.2, 2026-12-15). 처음 값은 "회귀 뒤 #3에서 #7까지의 상자와 몬스터를
- * 거의 다 치면 한 번 찬다"로 잡았다. 빈 게이지로 #3의 나무상자 더미를 열고, 큰 방 고리(#4), 등이 달린 방(#5), 위층 왼쪽 방(#7)의
+ * 거의 다 치면 한 번 찬다"로 잡았다. 빈 게이지로 #3의 나무상자 더미를 열고, 큰 방 아래층과 고리(#4), 등이 달린 방(#5), 위층 왼쪽 방(#7)의
  * 몬스터 무리를 보통 실력 흉내(tests/foeBot.ts)로 쓰러뜨린 뒤, 영혼 빛이 다 닿을 때까지 기다려 게이지를 읽는다.
  * #8의 첫 전투는 맞힐 때마다 tailGauge.firstFight만큼 차고, 맨꼬리로 이기는 데 6타쯤 든다(config/defaults.ts의 tailGauge 주석).
  */
@@ -22,6 +22,7 @@ const m = (px: number): number => px / 150;
 const AFTER_CUT: Partial<GameState> = { rewinds: 1, lights: FULL - 1, gauge: 0, checkpoints: [2] };
 /** 몬스터 무리. tests/guards.test.ts의 GROUPS와 같은 자리다 */
 const GROUPS = [
+  { name: '큰 방 아래층(#4)', ids: ['scene-4-guard-first'], at: { x: m(1400), y: m(719) - 0.5 }, ground: [m(1342), m(2460)] as const },
   { name: '큰 방 고리(#4)', ids: ['scene-4-guard-1', 'scene-4-guard-2', 'scene-4-guard-3'], at: { x: m(4020), y: m(-1470) - 0.5 }, ground: [m(3940), m(5080)] as const },
   { name: '등이 달린 방(#5)', ids: ['scene-5-guard'], at: { x: m(5760), y: m(206) - 0.5 }, ground: [m(5686), m(6926)] as const },
   { name: '위층 왼쪽 방(#7)', ids: ['scene-7-guard', 'scene-7-guard-2'], at: { x: m(6640), y: m(-2590) - 0.5 }, ground: [m(4835), m(6672)] as const },
@@ -72,9 +73,9 @@ describe('회귀 뒤 길에서 차는 꼬리 게이지', () => {
       const parts = [{ name: '나무상자 더미(#3)', gauge: pile(weapon) }, ...GROUPS.map((each) => ({ name: each.name, gauge: group(each, weapon) }))];
       const total = parts.reduce((sum, part) => sum + part.gauge, 0);
       rows.push(`${weapon ?? '맨꼬리'}: ${parts.map((part) => `${part.name} ${part.gauge.toFixed(2)}`).join(', ')}, 합 ${total.toFixed(2)}`);
-      // 거의 다(85% 안팎) 치면 한 번 차고, 다 쳐도 두 번 넘게 차지는 않는다
+      // 거의 다(85% 안팎) 치면 한 번 차고, 다 쳐도 두 번 넘게 차지는 않는다. 큰 방 아래층에 돌진 하나를 더해(2026-12-15) 두 타만큼 늘었다
       expect(total, `${weapon}`).toBeGreaterThan(1.0);
-      expect(total, `${weapon}`).toBeLessThan(1.45);
+      expect(total, `${weapon}`).toBeLessThan(1.65);
     }
     console.log(rows.join('\n'));
   });

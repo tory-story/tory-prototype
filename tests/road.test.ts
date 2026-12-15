@@ -23,8 +23,8 @@ const FULL = DEFAULTS.tail.sections;
 const HEALTH = DEFAULTS.road.health;
 /** 첫 절단을 겪고 #2의 입구에서 저장한 상태 */
 const AFTER_CUT: Partial<GameState> = { rewinds: 1, lights: FULL - 1, checkpoints: [2] };
-/** 덫과 바위를 뺀 방 */
-const NO_HAZARDS: RoomData = { ...GI_SECTION, traps: [], boulders: [] };
+/** 덫과 바위를 뺀 방. 고리의 몬스터가 앞의 몬스터를 기다리지 않고(after) 처음부터 토리를 알아보게 한다 */
+const NO_HAZARDS: RoomData = { ...GI_SECTION, traps: [], boulders: [], guards: GI_SECTION.guards?.map((guard) => ({ ...guard, after: undefined })) };
 const SMALL = guardData('scene-4-guard-1');
 const BIG = guardData('scene-7-guard');
 const COUNT_SECONDS = DEFAULTS.duel.countTo * DEFAULTS.duel.countSeconds;

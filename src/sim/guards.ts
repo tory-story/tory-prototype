@@ -108,6 +108,8 @@ export class Guard {
   pace = 0;
   /** 걸은 거리의 합(m). 그리기 쪽이 다리를 움직이는 박자로 쓴다. */
   stride = 0;
+  /** 토리를 알아볼 수 있는지. 먼저 만날 몬스터가 있으면(GuardData.after) 그 몬스터가 쓰러질 때까지 거짓이다. */
+  awake: boolean;
   /** 예고가 아닌 공격의 쉬는 시간(초). 쉬기에서 나와 이 시간이 지나야 다시 예고한다. */
   private cooldown = 0;
   /** 걸어 다닐 때 가는 쪽과, 구역 끝에서 멈춰 쉬는 남은 시간 */
@@ -137,6 +139,7 @@ export class Guard {
     this.kind = data.kind ?? 'post';
     this.health = data.health;
     this.armor = this.kind === 'shield' && data.armor !== false ? armorPoints : 0;
+    this.awake = data.after === undefined;
     this.x = data.x;
     this.facing = data.facing;
     this.patrol = data.facing;
@@ -181,9 +184,9 @@ export class Guard {
     return this.phase === 'windup' || this.phase === 'attack';
   }
 
-  /** 오가는 구역 안에서 몸 가운데가 머물 수 있는 x의 범위. 구역이 없으면 처음 자리에 묶인다. */
+  /** 오가는 구역 안에서 몸 가운데가 머물 수 있는 x의 범위. 구역이 없으면 처음 자리에 묶인다. 토리를 알아보기 전에는 좁은 구역이다. */
   get range(): readonly [number, number] {
-    const zone = this.data.zone;
+    const zone = this.awake ? this.data.zone : (this.data.after?.zone ?? this.data.zone);
     if (!zone) return [this.data.x, this.data.x];
     const half = this.data.width / 2;
     return [Math.min(zone[0] + half, this.data.x), Math.max(zone[1] - half, this.data.x)];
@@ -204,9 +207,24 @@ export class Guard {
    * 토리가 보이는지. 같은 땅 높이에 있고, 몸 가운데에서 sight 안이며, 구역에서 sight보다 멀지 않다.
    */
   private sees({ x, y }: Point, sight: number): boolean {
-    if (!this.level(y) || Math.abs(x - this.x) > sight) return false;
+    if (!this.awake || !this.level(y) || Math.abs(x - this.x) > sight) return false;
     const [left, right] = this.data.zone ?? [this.data.x, this.data.x];
     return x > left - sight && x < right + sight;
+  }
+
+  /**
+   * 먼저 만날 몬스터가 쓰러졌거나(leaderDown) 토리가 기다리는 구역의 앞쪽 끝(처음 보는 쪽)을 넘어왔으면 토리를 알아본다. 뒤에서 온 토리는
+   * 구역 뒤 WAKE_BEHIND 안에서 알아본다(고리의 뚜껑 밑으로 내려온 때). 앞의 몬스터가 쓰러져 알아본 때에는 곧바로 공격하지 않고
+   * guard.wakeSeconds 동안 쉰다. 이긴 토리가 다음 상대를 보고 자리를 잡을 틈이다.
+   */
+  notice({ x, y }: Point, leaderDown: boolean, { guard }: GameConfig): void {
+    if (this.awake || !this.data.after) return;
+    const [left, right] = this.data.after.zone;
+    const [front, behind] = this.data.facing < 0 ? [left, right + WAKE_BEHIND] : [left - WAKE_BEHIND, right];
+    const crossed = this.level(y) && x > front && x < behind;
+    if (!leaderDown && !crossed) return;
+    this.awake = true;
+    if (leaderDown) this.cooldown = Math.max(this.cooldown, guard.wakeSeconds);
   }
 
   /** 행동을 한 스텝 진행한다. 이번 스텝에 공격이 토리에 맞았으면 토리가 밀려날 쪽을 준다. */
@@ -584,6 +602,7 @@ export class Guard {
 
   private take(damage: number, config: GameConfig, rules: HitRules, from: Point | undefined, emit?: (event: GuardEvent) => void): GuardStrike {
     this.wait = config.duel.strikeCooldownSeconds;
+    this.awake = true;
     if (!this.exposed(config, from) && !rules.piercesArmor) {
       this.blocked = config.guard.blockFlashSeconds;
       // 방패의 목도리는 튕길 때마다 한 칸씩 깎이고, 다 깎이면 깨진다(하데스의 갑옷 막대)
@@ -631,6 +650,9 @@ export class Guard {
     this.elapsed = 0;
   }
 }
+
+/** 먼저 만날 몬스터를 기다리는 몬스터(GuardData.after)가, 구역의 뒤쪽에서 온 토리를 알아보는 거리(m) */
+const WAKE_BEHIND = 2;
 
 /** 토리 몸통의 반폭(m, config의 torso.footprint 0.7의 반). 벽을 세운 몬스터가 걸어서 토리에 파고들지 않게 이만큼 떨어져 선다. */
 const TORI_HALF_WIDTH = 0.38;
@@ -680,6 +702,9 @@ export class Guards {
       if (config.guard.sendBack && guard.data.scene !== undefined) back = guard.data.scene;
     };
     for (const guard of this.list) {
+      const { after } = guard.data;
+      // 쓰러뜨린 뒤 다시 만든 방에는 앞의 몬스터가 목록에 없다
+      if (after) guard.notice(tori.position, !this.list.some(({ data, phase }) => data.id === after.id && phase !== 'down'), config);
       const hit = guard.act(tori, config, this.spits, this.emit, this.mercy <= 0 && side === null);
       if (hit !== null) hurt(guard, hit);
     }

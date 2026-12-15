@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS } from '../src/config/defaults';
+import type { GameConfig } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
 import { Simulation } from '../src/sim/simulation';
@@ -9,11 +10,22 @@ import type { PlayOptions } from './playthrough';
 beforeAll(() => initPhysics());
 
 /**
+ * 길이 이어져 있는지를 보는 테스트라, 몬스터와 싸움의 세기를 바꿔도 흔들리지 않게 토리의 체력을 넉넉히 준다. 쓰러지는 것은 downAt으로만 만든다.
+ * 얼마나 어려운지(한 판에 회귀를 몇 번 하는지)는 여기서 보지 않는다.
+ */
+function sturdy(): GameConfig {
+  const config = cloneConfig(DEFAULTS);
+  config.road.health *= 10;
+  config.duel.toriHealth *= 10;
+  return config;
+}
+
+/**
  * 봇이 엔딩에 닿거나 막힐 때까지 돌린다(막히면 Stuck을 던진다). downAt이 참을 주는 첫 순간에 길의 체력이나 싸움의 체력을 다 깎아
  * 한 번 쓰러뜨린다. 꼬리 게이지는 채워 두어 회귀하게 한다.
  */
 function playAll(options: PlayOptions = {}, downAt?: (play: Playthrough) => boolean): { sim: Simulation; play: Playthrough } {
-  const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B');
+  const sim = new Simulation(sturdy(), GI_SECTION, 'B');
   const play = new Playthrough(() => sim, options);
   const walk = play.run();
   let downed = false;

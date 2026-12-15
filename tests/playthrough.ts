@@ -435,7 +435,11 @@ function* tryFangWall(play: Playthrough): Walk {
     yield* play.walkTo(m(7000), 10);
     if (!(yield* play.climb(SHAFT_UP, SHAFT_UP[0].left - 1.4))) return;
   }
-  if (play.center.x > 33) yield* clearWest(play);
+  if (play.center.x > 33) {
+    // 마지막 턱에서 두 몬스터가 앞을 막는다. 싸우지 않고 지나치면 둘 사이에 끼어 나아가지 못하므로 먼저 쓰러뜨린다
+    if (play.center.x > 44.3) yield* play.walkTo(44, 5);
+    yield* clearWest(play);
+  }
   if (!(yield* play.walk(-1, 30, () => play.center.x < FANG_WALL.x + 1.1))) throw play.stuck('#7의 지붕에 닿지 못했다');
   yield* play.swing(-1, () => false, 2);
   if (opened(FANG_WALL.id)(play)) throw play.stuck('줄기 벽이 독니 없이 열렸다');
@@ -530,6 +534,13 @@ const GOALS: readonly Goal[] = [
     *go(play) {
       yield* play.walkTo(WALL_3.x - WALL_3.width / 2 - 0.8);
       if (!(yield* play.swing(1, () => opened(WALL_3.id)(play)))) throw play.stuck('상자 더미가 열리지 않는다');
+    },
+  },
+  {
+    name: '#4 아래층의 첫 적 쓰러뜨리기',
+    done: (play) => play.sim.state.guardsDown.includes('scene-4-guard-first') || play.center.y < -2 || play.center.x > 18.8,
+    *go(play) {
+      yield* play.clear(['scene-4-guard-first'], [m(1342), RUNGS[0].left], 6, bestWeapon(play));
     },
   },
   {
