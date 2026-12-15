@@ -170,14 +170,18 @@ kbd {
   --dialogue-edge: clamp(20px, 7vw, 72px);
 
   position: fixed;
-  bottom: 84px;
+  /* 2026-12-15 밤 연출 담당: 화면 아래쪽으로 더 내리고, 글을 대화창 한가운데(위아래, 좌우)에 둔다 */
+  bottom: 20px;
   left: 50%;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   /* 2026-12-15 밤 연출 담당: 폭 1000px쯤의 양피지 대화창 그림(hud/dialogue-panel.png)에 진한 와인색 글자 */
   width: min(1000px, calc(100vw - 40px));
   min-height: 96px;
-  padding-top: 26px;
-  padding-bottom: 28px;
+  padding-block: 22px;
   padding-inline: calc(var(--dialogue-edge) + 12px);
   color: #5a1424;
   font-family: ToryStory, serif;
@@ -214,14 +218,15 @@ kbd {
 .dialogue-speaker {
   margin: 0 0 4px;
   color: #7a2a35;
-  font-size: 8px;
+  /* 2026-12-15 밤 연출 담당의 말대로 8px에서 키웠다 */
+  font-size: 12px;
   letter-spacing: 0.18em;
 }
 
 .dialogue-line {
   margin: 0;
-  /* 2026-12-15 밤 연출 담당의 말대로 예전(17~21px)의 반으로 줄였다 */
-  font-size: clamp(9px, 2.7vw, 10.5px);
+  /* 2026-12-15 밤 연출 담당의 말대로 예전(17~21px)의 반으로 줄였다가, 같은 날 밤 20% 키웠다 */
+  font-size: clamp(10.8px, 3.24vw, 12.6px);
   line-height: 1.6;
   letter-spacing: 0.02em;
   word-break: keep-all;
