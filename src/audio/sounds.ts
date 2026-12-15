@@ -13,9 +13,9 @@ import type { Recipe } from './synth';
 
 /**
  * 크기를 함께 맞추는 묶음. 묶음마다 튜닝 패널(소리)에 크기가 있다(config의 sound.moveVolume 등).
- * move는 토리가 움직이는 소리, hit은 맞히고 맞는 소리, world는 덫과 장치와 물건과 상대의 움직임, signal은 심판 카운트다.
+ * move는 토리가 움직이는 소리, hit은 맞히고 맞는 소리, world는 덫과 장치와 물건과 상대의 움직임이다.
  */
-export type SoundGroup = 'move' | 'hit' | 'world' | 'signal' | 'siren';
+export type SoundGroup = 'move' | 'hit' | 'world';
 
 export interface SoundDef {
   group: SoundGroup;
@@ -648,46 +648,6 @@ const SOUND_DEFS = {
     },
   },
 
-  // ---- 흐름을 알리는 소리 ----
-  /** 심판 카운트의 숫자 하나 */
-  tock: {
-    group: 'signal',
-    volume: 0.55,
-    jitter: false,
-    synth: {
-      layers: [
-        { wave: 'sine', freq: 880, to: 760, attack: 0.0008, decay: 0.07, gain: 1 },
-        { wave: 'noise', attack: 0.0005, decay: 0.012, gain: 0.6, filter: { type: 'band', freq: 1600, q: 2 } },
-        { wave: 'sine', freq: 2350, attack: 0.0005, decay: 0.03, gain: 0.2 },
-      ],
-    },
-  },
-
-  // ---- 탈락 화면 ----
-  /**
-   * 빠른 엔딩의 사이렌(되풀이, PLAN 2.2). 2.4초에 한 번 650Hz와 1250Hz 사이를 오르내린다. 멀리서 들리게 높은 소리를 깎았다.
-   * 한 바퀴가 오르내림 한 번이어야 이음매가 들리지 않는다.
-   */
-  siren: {
-    group: 'siren',
-    volume: 0.6,
-    jitter: false,
-    synth: {
-      loop: 2.4,
-      layers: [
-        {
-          wave: 'square',
-          freq: 950,
-          attack: 0,
-          decay: 0,
-          gain: 1,
-          filter: { type: 'low', freq: 2600, q: 0.7 },
-          vibrato: { rate: 1 / 2.4, depth: 0.32 },
-        },
-        { wave: 'triangle', freq: 1900, attack: 0, decay: 0, gain: 0.25, vibrato: { rate: 1 / 2.4, depth: 0.32 } },
-      ],
-    },
-  },
   /** 맡긴 무기가 거치대의 고리에 걸리는 "철컥"(view/receptionView.ts). 나무에 둔하게 부딪히고 고리가 한 번 더 눌린다. 높은 쇳소리는 넣지 않는다 */
   'rack-hang': {
     group: 'world',
@@ -763,12 +723,10 @@ export const SOUND_NAMES = Object.keys(SOUNDS) as SoundName[];
 export type SoundSettings = GameConfig['sound'];
 
 /** 묶음마다 크기를 정하는 config 값 */
-const GROUP_VOLUME: Record<SoundGroup, 'moveVolume' | 'hitVolume' | 'worldVolume' | 'signalVolume' | 'sirenVolume'> = {
+const GROUP_VOLUME: Record<SoundGroup, 'moveVolume' | 'hitVolume' | 'worldVolume'> = {
   move: 'moveVolume',
   hit: 'hitVolume',
   world: 'worldVolume',
-  signal: 'signalVolume',
-  siren: 'sirenVolume',
 };
 
 /** 이 소리를 낼 크기. 전체 크기 × 묶음의 크기 × 소리마다의 크기다. */

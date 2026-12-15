@@ -34,7 +34,7 @@ export function wantWeapon(run: Duelist, collected: readonly string[]): string |
   return ['hidden', 'cutter', 'heavy'].find((kind) => collected.includes(kind)) ?? null;
 }
 
-/** 카운트가 끝나 떨어진 무기가 바닥에 놓이면 걸어가 모두 집는다 */
+/** 싸움이 시작되며 떨어진 무기가 바닥에 놓이면 걸어가 모두 집는다 */
 export function collect(run: Duelist): Duelist {
   run.seconds(DEFAULTS.weapon.dropSeconds + FIXED_DT * 2);
   run.input.moveX = 1;

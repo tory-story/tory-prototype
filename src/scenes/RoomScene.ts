@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { countTicked, heldLevels, sirenLevel, soundsFor } from '../audio/cues';
+import { heldLevels, soundsFor } from '../audio/cues';
 import { musicLevels } from '../audio/music';
 import { isMuted } from '../audio/mute';
 import type { SoundName } from '../audio/sounds';
@@ -72,7 +72,7 @@ const HEAVY_HIT_SHAKE = { ms: 100, intensity: 0.004 };
 const DOWN_SHAKE = { ms: 300, intensity: 0.01 };
 /** 보스를 쓰러뜨린 마지막 타. 세상이 멈춰 있는 동안 흔들린다(duel.finishFreezeSeconds) */
 const FINISH_SHAKE = { ms: 360, intensity: 0.012 };
-/** 엔딩이 정해진 뒤(이긴 뒤 대사를 닫거나, 쓰러진 채 카운트가 끝난 뒤) 엔딩의 선택지를 띄울 때까지(ms) */
+/** 엔딩이 정해진 뒤(이긴 뒤 대사를 닫거나, 쓰러진 채 시간이 다 된 뒤) 엔딩의 선택지를 띄울 때까지(ms) */
 const FINALE_DELAY_MS = 1200;
 /** 대본 사건의 구조물이 바닥이나 토리에 떨어질 때 흔들린다(ms, 세기) */
 const DROP_SHAKE = { ms: 250, intensity: 0.012 };
@@ -148,10 +148,6 @@ export class RoomScene extends Phaser.Scene {
   private musicPlayer!: MusicPlayer;
   /** 소리를 껐는지(audio/mute.ts). 첫 입력 전에는 소리 장치가 멎어 있어 Phaser의 sound.mute를 읽어서는 껐는지 알 수 없다 */
   private silenced = false;
-  /** 마지막으로 소리를 낸 심판 카운트의 숫자 */
-  private shownCount: number | null = null;
-  /** 탈락한 뒤 지난 시간(초). 탈락 화면의 사이렌을 이 시간에 맞춘다. 탈락하지 않았으면 null이다 */
-  private eliminatedFor: number | null = null;
 
   constructor(session: Session) {
     super('Room');
@@ -170,8 +166,6 @@ export class RoomScene extends Phaser.Scene {
     this.mapOpen = false;
     this.drawnGeneration = -1;
     this.finaleFor = null;
-    this.shownCount = null;
-    this.eliminatedFor = null;
     this.sim = new Simulation(session.config, roomByNumber(session.room), session.scheme);
     // 오프닝의 되감기 뒤에는 회귀한 뒤처럼 깜깜한 데서 눈을 뜨며 첫 장면이 열린다(config cut.wakeAfterOpening)
     if (data?.fromOpening && session.config.cut.wakeAfterOpening) this.sim.wakeUp();
@@ -347,7 +341,7 @@ export class RoomScene extends Phaser.Scene {
     const screenX = (x: number): number => (toPx(x) - camera.scrollX - camera.width / 2) * camera.zoom + camera.width / 2;
     const screenY = (y: number): number => (toPx(y) - camera.scrollY - camera.height / 2) * camera.zoom + camera.height / 2;
     const center = { x: screenX(torso.x), y: screenY(torso.y) };
-    this.wake.update(this.sim.blackout, screenY(head.y), center, this.sim.vignette);
+    this.wake.update(this.sim.blackout, screenY(head.y), center, this.sim.sight, this.session.config.cut);
     this.showReception(this.paused ? 0 : dt);
     this.showEntrance(this.paused ? 0 : dt);
     this.pixels.update(view.pixelSize);
@@ -464,7 +458,7 @@ export class RoomScene extends Phaser.Scene {
   }
 
   /**
-   * 결투 중에는 전광판을(디버그 모드에서만 체력바와 함께, scoreboardFor), 쓰러져 있으면 심판 카운트를, 탈락하면 빠른 엔딩 화면을 띄운다.
+   * 결투 중에는 전광판을(디버그 모드에서만 체력바와 함께, scoreboardFor), 탈락하면 빠른 엔딩 화면을 띄운다.
    * 체력이 줄면 화면 가장자리를 붉게 한다.
    */
   private showDuel(): void {
@@ -479,12 +473,9 @@ export class RoomScene extends Phaser.Scene {
         )
       : null;
     this.hud.showScoreboard(board);
-    const count = duel?.count ?? this.sim.hazards.count;
-    if (countTicked(this.shownCount, count)) this.soundPlayer.play('tock');
-    this.shownCount = count;
-    this.hud.showCount(count);
     this.hud.showEnding(this.sim.eliminatedOn);
-    this.hud.showDanger(this.sim.danger);
+    // 쓰러져 시야가 좁아지는 동안에는 검은 테두리 위에 붉은 빛이 겹치지 않게 걷는다
+    this.hud.showDanger(this.sim.sight.shade > 0 ? 0 : this.sim.danger);
     const { state } = this.sim;
     this.hud.showTail({
       lights: state.lights,
@@ -534,7 +525,7 @@ export class RoomScene extends Phaser.Scene {
       {
         // 꼬리를 자르는 동안(cut)에도 길의 곡으로 넘어가지 않고 전투 곡을 줄인 채 둔다
         fighting: sim.duel !== null,
-        downed: sim.duel?.phase === 'downed' || sim.hazards.count !== null || sim.tailCut !== null,
+        downed: sim.duel?.phase === 'downed' || sim.hazards.fading !== null || sim.tailCut !== null,
         silent: ended || sim.eliminated || sim.entrancePassage !== null || sim.bridgeFall.active,
       },
       sound,
@@ -543,14 +534,11 @@ export class RoomScene extends Phaser.Scene {
   }
 
   /**
-   * 되풀이하는 소리의 크기를 맞춘다. 바위가 구르는 동안 구르는 소리를, 탈락하면 빠른 엔딩 화면이 암전된 뒤 사이렌을 낸다(PLAN 2.2).
-   * 사이렌은 탈락 화면의 CSS 연출과 같은 실제 시간으로 잰다.
+   * 되풀이하는 소리의 크기를 맞춘다. 바위가 구르는 동안 구르는 소리를, 통로에서는 관중 소리를 낸다.
    */
   private playHeld(seconds: number): void {
-    const { sound } = this.session.config;
-    this.eliminatedFor = this.sim.eliminatedOn === null ? null : (this.eliminatedFor ?? 0) + seconds;
     const { rumble, shake } = groundRumble(this.sim.roomData, this.sim.hazards, this.sim.tori.position, this.session.config);
-    const levels = heldLevels(rumble, sirenLevel(this.eliminatedFor, sound.sirenAt, sound.sirenSeconds), this.sim.crowdLevel);
+    const levels = heldLevels(rumble, this.sim.crowdLevel);
     for (const name of Object.keys(levels) as SoundName[]) this.soundPlayer.hold(name, levels[name] ?? 0, seconds);
     // 땅이 울리는 동안 화면을 계속 흔든다. 흔들림이 이미 돌고 있으면 Phaser가 새 흔들림을 받지 않으므로 짧게 이어 붙인다
     const camera = this.cameras.main;

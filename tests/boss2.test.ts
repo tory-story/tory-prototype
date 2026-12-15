@@ -406,14 +406,14 @@ describe('#10의 보스전 2페이즈', () => {
     }
   });
 
-  it('2페이즈에서 바위 조각에 쓰러지면 보스는 매달린 채 기다리고, 카운트가 끝나면 진 쪽 엔딩의 선택지가 뜬다', () => {
+  it('2페이즈에서 바위 조각에 쓰러지면 보스는 매달린 채 기다리고, 시간이 다 되면 진 쪽 엔딩의 선택지가 뜬다', () => {
     const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, 'duel.toriHealth': 1 }, ARRIVED)));
     // 시작 자리는 왼쪽 발판 밑이라 조각이 닿지 않는다. 가운데 바닥으로 나가 선다
     walkTo(run, MIDDLE, 1.5);
     run.until(() => run.duel.phase === 'downed', 10);
     expect(run.duel.phase).toBe('downed');
     const dropped = count(run, 'rock-fall');
-    run.seconds(DEFAULTS.duel.countTo * DEFAULTS.duel.countSeconds - 0.5);
+    run.seconds(DEFAULTS.duel.downSeconds - 0.5);
     // 세는 동안 보스는 줄에 매달린 채이고, 바위 조각을 더 떨어뜨리지 않는다
     expect(run.foe.phase).toBe('hang');
     expect(feet(run)).toBeCloseTo(boss2.hangHeight, 1);

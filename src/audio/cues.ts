@@ -138,31 +138,13 @@ export function soundsFor(events: readonly SimEvent[]): SoundName[] {
   return names;
 }
 
-/** 사건이 아니라 화면의 장면에 맞춰 RoomScene이 바로 내는 소리. 카운트의 숫자, 결투장에 들어서는 장면의 발소리와 등이 켜지는 소리다 */
-export const VIEW_SOUNDS: readonly SoundName[] = ['tock', 'step-echo', 'lamp-on', 'rack-hang', 'gate-lift'];
-
-/** 심판 카운트의 숫자가 새로 떴는지. 숫자 하나마다 tock을 한 번 낸다. */
-export function countTicked(shown: number | null, next: number | null): boolean {
-  return next !== null && next !== shown;
-}
-
-/**
- * 탈락한 뒤 seconds초가 지났을 때 사이렌의 크기(0~1). at초에 울리기 시작해 처음 0.6초에 커지고, length초 동안 울린 뒤
- * 마지막 1.5초에 잦아든다. 탈락하지 않았으면(seconds가 null) 0이다.
- */
-export function sirenLevel(seconds: number | null, at: number, length: number): number {
-  if (seconds === null || length <= 0) return 0;
-  const t = seconds - at;
-  if (t <= 0 || t >= length) return 0;
-  const rise = Math.min(0.6, length / 2);
-  const fall = Math.min(1.5, length / 2);
-  return Math.min(1, t / rise, (length - t) / fall);
-}
+/** 사건이 아니라 화면의 장면에 맞춰 RoomScene이 바로 내는 소리. 결투장에 들어서는 장면의 발소리와 등이 켜지는 소리다 */
+export const VIEW_SOUNDS: readonly SoundName[] = ['step-echo', 'lamp-on', 'rack-hang', 'gate-lift'];
 
 /**
  * 되풀이하는 소리의 지금 크기(0~1). rumble은 땅이 울리는 크기이고(바위가 구르는 동안 1, 구르기 전에 흔들리는 동안 0.4에서 1로,
- * 숨은 덫이 들썩이는 동안 0.35, RoomScene.playHeld), 사이렌은 탈락 화면에서다. 예전처럼 참과 거짓을 주면 구르는 동안 1이다.
+ * 숨은 덫이 들썩이는 동안 0.35, RoomScene.playHeld). 예전처럼 참과 거짓을 주면 구르는 동안 1이다.
  */
-export function heldLevels(rumble: boolean | number, siren: number, crowd = 0): Partial<Record<SoundName, number>> {
-  return { rumble: typeof rumble === 'number' ? Math.min(1, Math.max(0, rumble)) : rumble ? 1 : 0, siren, crowd: Math.min(1, Math.max(0, crowd)) };
+export function heldLevels(rumble: boolean | number, crowd = 0): Partial<Record<SoundName, number>> {
+  return { rumble: typeof rumble === 'number' ? Math.min(1, Math.max(0, rumble)) : rumble ? 1 : 0, crowd: Math.min(1, Math.max(0, crowd)) };
 }

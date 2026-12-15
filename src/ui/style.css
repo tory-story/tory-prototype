@@ -129,7 +129,7 @@ kbd {
 }
 
 /* 전체 맵 보기(디버그)가 열려 있는 동안 게임 화면 위의 것을 가린다. 알림과 버전은 남긴다. */
-.map-open > :is(.hud-bar, .hud-help, .dialogue, .scoreboard, .referee-count, .bad-ending, .hud-pause, .danger) {
+.map-open > :is(.hud-bar, .hud-help, .dialogue, .scoreboard, .bad-ending, .hud-pause, .danger) {
   display: none !important;
 }
 
@@ -426,35 +426,6 @@ kbd {
   height: 100%;
   background: #f2c14e;
   transition: width 0.15s ease-out;
-}
-
-/* 심판 카운트. 숫자 하나만 크게 띄운다. */
-.referee-count {
-  position: fixed;
-  top: 36%;
-  left: 50%;
-  color: #ffffff;
-  font-size: 160px;
-  font-weight: 800;
-  line-height: 1;
-  text-shadow: 0 6px 0 #14181d, 0 0 24px rgb(20 24 29 / 80%);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-
-.referee-count[hidden] {
-  display: none;
-}
-
-.referee-count.pop {
-  animation: referee-pop 0.35s ease-out;
-}
-
-@keyframes referee-pop {
-  from {
-    transform: translate(-50%, -50%) scale(1.4);
-    opacity: 0.4;
-  }
 }
 
 /* 왼쪽 위의 꼬리 칸과 체력 칸(연출 담당이 그린 틀, 2026-12-15). 가시의 불빛이 남은 목숨이고, 꼬리 칸이 영혼 빛으로 차오르는 것이

@@ -15,7 +15,7 @@ const TRACK_VOLUME: Record<MusicName, number> = { road: 0.6, battle: 0.36 };
 export interface MusicScene {
   /** 첫 전투나 보스전을 싸우는 중 */
   fighting: boolean;
-  /** 쓰러져 심판이 세는 중이거나, 꼬리를 잘라 화면이 어두워지는 중 */
+  /** 쓰러져 시야가 좁아지는 중이거나, 꼬리를 잘라 화면이 어두워지는 중 */
   downed: boolean;
   /** 탈락 화면, 엔딩의 선택지, 결투장에 들어서는 통로, 끊긴 다리처럼 음악 없이 두는 장면 */
   silent: boolean;

@@ -17,7 +17,7 @@ beforeAll(() => initPhysics());
 
 /**
  * 길의 체력과 위기 단계(PLAN 2.3, 2026-12-08). 경비 몬스터의 밀치기와 구르는 바위에 맞으면 한 칸씩 깎이고, 다 깎이면 쓰러져
- * 심판이 세는 동안 E 연타로 꼬리를 잘라 회귀하거나, 자르지 않고 탈락한다(빠른 엔딩).
+ * 시야가 좁아지는 동안 E 연타로 꼬리를 잘라 회귀하거나, 자르지 않고 탈락한다(빠른 엔딩).
  */
 const FULL = DEFAULTS.tail.sections;
 const HEALTH = DEFAULTS.road.health;
@@ -27,7 +27,7 @@ const AFTER_CUT: Partial<GameState> = { rewinds: 1, lights: FULL - 1, checkpoint
 const NO_HAZARDS: RoomData = { ...GI_SECTION, traps: [], boulders: [], guards: GI_SECTION.guards?.map((guard) => ({ ...guard, after: undefined })) };
 const SMALL = guardData('scene-4-guard-1');
 const BIG = guardData('scene-7-guard');
-const COUNT_SECONDS = DEFAULTS.duel.countTo * DEFAULTS.duel.countSeconds;
+const DOWN_SECONDS = DEFAULTS.duel.downSeconds;
 
 function guardData(id: string): GuardData {
   const guard = GI_SECTION.guards?.find((each) => each.id === id);
@@ -91,7 +91,7 @@ describe('길의 체력(2026-12-08)', () => {
     }
   });
 
-  it('작은 경비 몬스터에게 걸어 들어가기만 하면 여덟 번째 밀치기에 쓰러진다. 쓰러지면 움직이지 못하고 심판이 센다', () => {
+  it('작은 경비 몬스터에게 걸어 들어가기만 하면 여덟 번째 밀치기에 쓰러진다. 쓰러지면 움직이지 못하고 탈락까지의 시간이 흐른다', () => {
     const sim = inFront(SMALL, 1.45);
     const events = run(sim, 40, (input) => (input.moveX = -SMALL.facing), () => sim.hazards.collapsed);
     expect(tally(events, 'guard-shove')).toBe(HEALTH);
@@ -101,13 +101,13 @@ describe('길의 체력(2026-12-08)', () => {
     expect(sim.roadHealth).toBe(0);
     expect(sim.tori.downed).toBe(true);
     expect(sim.hazards.mashing).toBe(true);
-    expect(sim.hazards.count).toBe(1);
+    expect(sim.hazards.fading).toBeLessThan(0.05);
     // 밀려나던 몸이 멎은 뒤에는 방향 키를 눌러도 나아가지 못한다
     run(sim, 1);
     const before = sim.tori.position.x;
     run(sim, 1, (input) => (input.moveX = -SMALL.facing));
     expect(Math.abs(sim.tori.position.x - before)).toBeLessThan(0.05);
-    expect(sim.hazards.count).toBeGreaterThan(1);
+    expect(sim.hazards.fading).toBeGreaterThan(0.15);
   });
 
   it('쓰러진 채 E를 연타하면 꼬리를 잘라 마지막 저장 지점으로 회귀하고, 길의 체력이 다시 꽉 찬다', () => {
@@ -115,7 +115,7 @@ describe('길의 체력(2026-12-08)', () => {
     sim.roadHealth = 1;
     run(sim, 5, undefined, () => sim.hazards.collapsed);
     expect(sim.hazards.collapsed).toBe(true);
-    const events = run(sim, COUNT_SECONDS, mashE, () => sim.rewinding);
+    const events = run(sim, DOWN_SECONDS, mashE, () => sim.rewinding);
     expect(events).toContain('cut');
     expect(sim.eliminated).toBe(false);
     const after = run(sim, DEFAULTS.cut.rewindSeconds + 0.5, undefined, () => !sim.rewinding);
@@ -129,11 +129,11 @@ describe('길의 체력(2026-12-08)', () => {
     expect(Math.abs(sim.tori.position.x - entry.x)).toBeLessThan(0.5);
   });
 
-  it('쓰러진 채 심판이 다 세도록 자르지 않으면 탈락한다. 자를 가시가 없으면 연타해도 탈락한다', () => {
+  it('쓰러진 채 시간이 다 되도록 자르지 않으면 탈락한다. 자를 가시가 없으면 연타해도 탈락한다', () => {
     const idle = inFront(SMALL, 0.9);
     idle.roadHealth = 1;
     run(idle, 5, undefined, () => idle.hazards.collapsed);
-    run(idle, COUNT_SECONDS - 0.5);
+    run(idle, DOWN_SECONDS - 0.5);
     expect(idle.eliminated).toBe(false);
     expect(idle.eliminatedOn).toBeNull();
     run(idle, 1);
@@ -151,13 +151,13 @@ describe('길의 체력(2026-12-08)', () => {
     // 첫 전투에서 탈락했을 때의 글은 정리에 없어 개발 쪽에서 채웠다. 자리표시가 화면에 뜨지 않는지만 본다
     expect(EARLY_ENDINGS.duel.story.join(' ')).not.toMatch(/글 \d/);
     expect(EARLY_ENDINGS.duel.note).toEqual(EARLY_ENDINGS.road.note);
-    expect(idle.hazards.count).toBeNull();
+    expect(idle.hazards.fading).toBeNull();
     expect(idle.hazards.mashing).toBe(false);
 
     const spent = inFront(SMALL, 0.9, { rewinds: FULL, lights: 0, checkpoints: [2] });
     spent.roadHealth = 1;
     run(spent, 5, undefined, () => spent.hazards.collapsed);
-    const events = run(spent, COUNT_SECONDS + 0.5, mashE);
+    const events = run(spent, DOWN_SECONDS + 0.5, mashE);
     expect(events).not.toContain('cut');
     expect(spent.eliminated).toBe(true);
   });
@@ -167,7 +167,7 @@ describe('길의 체력(2026-12-08)', () => {
     half.roadHealth = 1;
     run(half, 5, undefined, () => half.hazards.collapsed);
     expect(half.hazards.collapsed).toBe(true);
-    const events = run(half, COUNT_SECONDS + 0.5, mashE);
+    const events = run(half, DOWN_SECONDS + 0.5, mashE);
     expect(events).not.toContain('cut');
     expect(half.eliminatedOn).toBe('road');
     expect(half.state).toMatchObject({ rewinds: 1, lights: FULL - 1 });
@@ -179,7 +179,7 @@ describe('길의 체력(2026-12-08)', () => {
     run(sim, 5, undefined, () => sim.hazards.collapsed);
     expect(sim.hazards.collapsed).toBe(true);
     expect(sim.eliminated).toBe(true);
-    expect(sim.hazards.count).toBeNull();
+    expect(sim.hazards.fading).toBeNull();
   });
 
   it('큰 경비 몬스터의 밀치기에 마지막 칸이 깎이면 입구로 돌려보내기(guard.sendBack)를 켜도 돌아가지 않고 그 자리에 쓰러진다', () => {
@@ -226,7 +226,7 @@ describe('길의 체력(2026-12-08)', () => {
     expect(tally(last.events, 'respawn')).toBe(0);
     expect(tally(last.events, 'back-to-entry')).toBe(0);
     expect(last.sim.hazards.collapsed).toBe(true);
-    expect(last.sim.hazards.count).not.toBeNull();
+    expect(last.sim.hazards.fading).not.toBeNull();
   });
 
   it('road.boulderDamageShare를 1로 올리고 cutWhenDown을 끄면 회귀한 뒤 바위에 다시 맞자마자 탈락한다(기획 담당의 글대로)', () => {

@@ -70,7 +70,6 @@ export class Hud {
   private readonly boardNumbers = [element('p', 'score-number'), element('p', 'score-number')] as const;
   private readonly boardFills = [element('div', 'score-fill'), element('div', 'score-fill')] as const;
   private readonly boardBars = [element('div', 'score-bar'), element('div', 'score-bar')] as const;
-  private readonly count = element('div', 'referee-count');
   private readonly danger = element('div', 'danger');
   /** 왼쪽 위의 꼬리 그림(불빛과 게이지)과 체력 칸(PLAN 6.2, 6.3) */
   private readonly tail = new TailHud();
@@ -83,7 +82,6 @@ export class Hud {
   private shownDanger: CrisisStage = 0;
   private shownDialogue: Dialogue | null = null;
   private shownBoard = '';
-  private shownCount: number | null = null;
   private toastTimer = 0;
 
   /** debug가 꺼져 있으면 도움말의 디버그 키와 일시정지 창의 "처음부터"를 뺀다(PLAN 7.10) */
@@ -144,9 +142,6 @@ export class Hud {
       this.board.append(side);
     });
     this.board.hidden = true;
-    // 심판 카운트는 숫자 하나만 크게 띄운다(PLAN 7.6)
-    this.count.hidden = true;
-    this.count.setAttribute('aria-live', 'assertive');
     this.ending.hidden = true;
     this.ending.setAttribute('aria-live', 'polite');
     // 붉은 가장자리는 보기만 하는 장식이라 화면 읽기 프로그램에는 알리지 않는다
@@ -159,7 +154,6 @@ export class Hud {
       this.tail.root,
       bar,
       this.board,
-      this.count,
       this.help,
       this.dialogue,
       this.ending,
@@ -189,18 +183,6 @@ export class Hud {
   /** 왼쪽 위의 꼬리 불빛, 꼬리 게이지, 체력 칸. 프레임마다 불러도 바뀔 때만 고친다. */
   showTail(status: TailStatus): void {
     this.tail.show(status);
-  }
-
-  /** 쓰러져 있는 동안 심판이 세는 숫자. 숫자가 바뀔 때마다 다시 튀어나온다. */
-  showCount(count: number | null): void {
-    if (count === this.shownCount) return;
-    this.shownCount = count;
-    this.count.hidden = count === null;
-    if (count === null) return;
-    this.count.textContent = String(count);
-    this.count.classList.remove('pop');
-    void this.count.offsetWidth;
-    this.count.classList.add('pop');
   }
 
   /** 장면을 보여 주는 동안 왼쪽 위의 꼬리와 체력 그림을 감춘다(결투장에 들어설 때, 2026-12-16) */

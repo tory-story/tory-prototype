@@ -312,12 +312,12 @@ describe('#10의 보스전', () => {
     }
   });
 
-  it('쓰러진 채 카운트가 끝나면 진 쪽 엔딩의 선택지가 뜬다(배드엔딩 화면이 아니다)', () => {
+  it('쓰러진 채 시간이 다 되면 진 쪽 엔딩의 선택지가 뜬다(배드엔딩 화면이 아니다)', () => {
     const run = fighting(new Duelist('B', AT_10, { 'duel.toriHealth': 1 }, ARRIVED));
     run.until(() => run.duel.phase === 'downed', 30);
     expect(run.duel.phase).toBe('downed');
     expect(run.sim.ending).toBeNull();
-    run.seconds(DEFAULTS.duel.countTo * DEFAULTS.duel.countSeconds + 0.5);
+    run.seconds(DEFAULTS.duel.downSeconds + 0.5);
     expect(run.duel.phase).toBe('lost');
     expect(run.sim.ending).toBe('lost');
     expect(run.sim.eliminated).toBe(false);
@@ -326,7 +326,7 @@ describe('#10의 보스전', () => {
   it('자를 가시가 없으면 버둥거려도 자르지 못하고 진 쪽 엔딩으로 간다', () => {
     const run = fighting(new Duelist('B', AT_10, { 'duel.toriHealth': 1 }, { ...ARRIVED, lights: 0, rewinds: 3 }));
     run.until(() => run.duel.phase === 'downed', 30);
-    run.seconds(DEFAULTS.duel.countTo * DEFAULTS.duel.countSeconds + 0.5, mashE(run));
+    run.seconds(DEFAULTS.duel.downSeconds + 0.5, mashE(run));
     expect(run.events).not.toContain('cut');
     expect(run.sim.ending).toBe('lost');
   });
