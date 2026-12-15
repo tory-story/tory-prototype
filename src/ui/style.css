@@ -220,8 +220,8 @@ kbd {
 .dialogue-speaker {
   margin: 0 0 4px;
   color: #fff;
-  /* 2026-12-15 밤 연출 담당의 말대로 8px에서 키웠다 */
-  font-size: 12px;
+  /* 2026-12-15 밤 연출 담당의 말대로 8px에서 키웠고, 대사(12.6px)보다 크게 둔다 */
+  font-size: 15px;
   letter-spacing: 0.18em;
 }
 
