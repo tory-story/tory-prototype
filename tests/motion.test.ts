@@ -77,6 +77,20 @@ const SCRIPTS: [string, number, Script, RoomData, Partial<GameState>?][] = [
   // 무기마다 따로 만든 동작(PLAN 10절 "싸움의 압박과 손맛" 2단계)
   ['근접 강타 무기로 내리치기', 100, (i, input) => (input.pressed.attack = i === 10), FLAT, { weapon: 'heavy' }],
   ['빠른 무기로 이어 치기를 연타하기', 150, (i, input) => (input.pressed.attack = i % 6 === 0), FLAT, { weapon: 'quick' }],
+  // 친 뒤의 되돌아서는 동작을 다음 휘두르기나 물러나기로 끊는다(auto.againSeconds, auto.leaveSeconds, 2026-12-15). 불은 반쯤 되돌아선 몸에서 다음
+  // 동작을 시작하고, 물러날 때는 등을 돌린 몸이 그대로 걸어 나간다
+  ['근접 강타 무기를 연타하기', 240, (i, input) => (input.pressed.attack = i % 6 === 0), FLAT, { weapon: 'heavy' }],
+  ['독니 공격을 연타하기', 240, (i, input) => (input.pressed.attack = i % 6 === 0), FLAT, { weapon: 'hidden' }],
+  ...([undefined, 'hidden', 'heavy'] as const).map((weapon): [string, number, Script, RoomData, Partial<GameState>] => [
+    `${weapon ?? '맨꼬리'}로 치고 뒤로 물러나기`,
+    150,
+    (i, input) => {
+      input.pressed.attack = i === 10;
+      input.moveX = i > 20 && i < 110 ? -1 : 0;
+    },
+    FLAT,
+    weapon ? { weapon } : {},
+  ]),
   ['걸으며 공격', 120, (i, input) => {
     input.moveX = 1;
     input.pressed.attack = i === 40;
@@ -174,17 +188,17 @@ const size = ({ x, y }: Point): number => Math.hypot(x, y);
 const most = (values: number[]): number => Math.max(0, ...values.map(Math.abs));
 
 describe('움직임이 끊기지 않는다', () => {
-  const check = ({ head, tip, tilt, arch }: Trace, headLimit: number, tipLimit: number): void => {
+  const check = ({ head, tip, tilt, arch }: Trace, headLimit: number, tipLimit: number, change = LIMIT): void => {
     const headSteps = steps(head);
     const tipSteps = steps(tip);
     const tiltSteps = tilt.slice(1).map((a, i) => a - tilt[i]);
     const archSteps = arch.slice(1).map((a, i) => a - arch[i]);
     expect(most(headSteps.map(size)), '머리').toBeLessThan(headLimit);
-    expect(most(steps(headSteps).map(size)), '머리 변화율').toBeLessThan(LIMIT.headChange);
+    expect(most(steps(headSteps).map(size)), '머리 변화율').toBeLessThan(change.headChange);
     expect(most(tipSteps.map(size)), '꼬리 끝').toBeLessThan(tipLimit);
-    expect(most(steps(tipSteps).map(size)), '꼬리 끝 변화율').toBeLessThan(LIMIT.tipChange);
+    expect(most(steps(tipSteps).map(size)), '꼬리 끝 변화율').toBeLessThan(change.tipChange);
     expect(most(tiltSteps) / DEG, '기울기').toBeLessThan(LIMIT.tiltDeg);
-    expect(most(tiltSteps.slice(1).map((a, i) => a - tiltSteps[i])) / DEG, '기울기 변화율').toBeLessThan(LIMIT.tiltChangeDeg);
+    expect(most(tiltSteps.slice(1).map((a, i) => a - tiltSteps[i])) / DEG, '기울기 변화율').toBeLessThan(change.tiltChangeDeg);
     expect(most(archSteps) / DEG, '등뼈 휨').toBeLessThan(LIMIT.archDeg);
     expect(most(archSteps.slice(1).map((a, i) => a - archSteps[i])) / DEG, '등뼈 휨 변화율').toBeLessThan(LIMIT.archChangeDeg);
   };
@@ -217,6 +231,25 @@ describe('움직임이 끊기지 않는다', () => {
       });
     }
   }
+
+  // 휘두르는 중의 대시는 누르고 있는 쪽으로 나간다(2026-12-15). 몸을 거꾸로 돌리는 것과 대시의 출발이 한 프레임에 겹쳐 다른 움직임보다 크게 꺾인다.
+  // 게임에서는 프레임 그림이 보는 쪽이 바뀐 순간 한 번에 뒤집혀 이 꺾임이 보이지 않으므로, 몸이 튀는 것(0.2m)보다 작은지만 본다
+  for (const after of [0.17, 0.47, 0.67])
+    it(`B 방식, 치고 ${after}초 뒤에 뒤로 대시해도 몸이 튀지 않는다`, () => {
+      const press = 10 + Math.round(after / FIXED_DT);
+      const extra = (DASH_PEAK - DEFAULTS.move.maxSpeed) * FIXED_DT;
+      const dashBack: Script = (i, input) => {
+        input.pressed.attack = i === 10;
+        input.moveX = i >= press && i < 90 ? -1 : 0;
+        input.pressed.dash = i === press;
+      };
+      check(trace('B', 120, dashBack, FLAT, { rewinds: 1, lights: 2 }), LIMIT.head + extra + 0.02, LIMIT.tip + extra, {
+        ...LIMIT,
+        headChange: 0.2,
+        tipChange: 0.4,
+        tiltChangeDeg: 3,
+      });
+    });
 
   it('보이는 몸통은 0.2m 턱을 여러 스텝에 걸쳐 오른다', () => {
     const sim = new Simulation(cloneConfig(DEFAULTS), STEPS, 'B');

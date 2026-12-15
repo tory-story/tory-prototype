@@ -181,6 +181,11 @@ export class Tori {
     return this.rig.turn;
   }
 
+  /** 방향 전환이 바뀌는 빠르기(1초에). 돌아서는 중에 휘두르면 공격 동작이 이 빠르기를 이어받는다(moves.ts). */
+  get turnRate(): number {
+    return this.rig.turnRate;
+  }
+
   get grounded(): boolean {
     return this.motion.grounded;
   }
@@ -312,14 +317,17 @@ export class Tori {
         this.motion.velocity.x = 0;
       }
     } else {
-      // 공격 동작 중에는 이동을 조금만 받고, 칠 쪽의 반대로는 움직이지도 돌아서지도 않는다. 동작이 정한 순간에 칠 쪽으로 내민다.
+      // 공격 동작 중에는 이동을 조금만 받고, 칠 쪽의 반대로는 걷지도 돌아서지도 않는다. 동작이 정한 순간에 칠 쪽으로 내민다.
+      // 대시는 막지 않은 이동 키(dashX)를 따른다. 막은 값을 주었더니 뒤를 누르고 대시해도 보던 쪽, 곧 상대 쪽으로 2.4m 나갔다(2026-12-15).
       const attack = command.body;
       let moveX = input.moveX;
       if (attack) {
         moveX = moveX * attack.side < 0 ? 0 : moveX * attack.steer;
-        if (attack.push > 0) this.motion.push(attack.side, attack.push, 0);
+        // 대시하는 동안에는 내밀지 않는다. 뒤로 가는 몸을 한 스텝 앞으로 민다
+        if (attack.push > 0 && !this.motion.dashing) this.motion.push(attack.side, attack.push, 0);
       }
-      desired = this.motion.plan({ moveX, jump: input.pressed.jump, dash: this.canDash && input.pressed.dash }, this.surface, dt);
+      const dash = this.canDash && input.pressed.dash;
+      desired = this.motion.plan({ moveX, jump: input.pressed.jump, dash, dashX: input.moveX }, this.surface, dt);
       this.updateGhost();
       this.keepHeadClear(desired, dt);
     }

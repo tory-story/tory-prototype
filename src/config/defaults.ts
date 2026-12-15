@@ -87,6 +87,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     headKeep: number;
     headKeepY: number;
     attackHz: number;
+    attackReleaseHz: number;
     attackDamping: number;
   };
   torso: {
@@ -168,6 +169,9 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     strikePower: number;
     lungeScale: number;
     attackSteer: number;
+    bufferSeconds: number;
+    againSeconds: number;
+    leaveSeconds: number;
     hitStopSeconds: number;
     hitStopMin: number;
     hitStopMax: number;
@@ -663,6 +667,8 @@ export const DEFAULTS: GameConfig = {
     headKeep: 1, // 머리가 몸통의 흔들림과 등의 휨을 되돌리는 비율. 1이면 머리가 늘 같은 각을 본다
     headKeepY: 0.8, // 머리가 걸음에 오르내린 목의 높이를 덜어 내는 비율. 1이면 머리 높이가 걸음에 흔들리지 않는다
     attackHz: 7, // 공격 동작이 시킨 몸통 높이, 기울기, 등 휨, 머리 각을 따라가는 빠르기(src/config/moves.ts)
+    // 친 뒤 물러나며 동작을 끊었을 때(auto.leaveSeconds) 그 자세에서 걷는 자세로 돌아오는 빠르기. 위의 7로 풀면 불을 내려친 몸이 한 프레임에 3도 넘게 꺾인다
+    attackReleaseHz: 2.5,
     attackDamping: 0.8,
   },
   // 몸 치수는 2026-12-02에 디자인 담당의 걷기 프레임(src/assets/tori/walk-01~04.png)에서 다시 쟀다(docs/art-spec.md의 "몸 치수를 프레임에 맞춘 값").
@@ -770,7 +776,15 @@ export const DEFAULTS: GameConfig = {
     lashHoldSeconds: 0.1,
     strikePower: 3.5, // 공격하는 동안 꼬리가 따라가는 빠르기 배율. 클수록 꼬리가 몸을 바짝 따라온다. 끝은 밑동보다 늦어 채찍처럼 휜다
     lungeScale: 1, // 공격하며 칠 쪽으로 내미는 빠르기에 곱한다. 0이면 제자리에서 친다
-    attackSteer: 0.3, // 공격하는 동안 이동 입력을 받는 비율. 칠 쪽의 반대로는 움직이지도 돌아서지도 않는다
+    attackSteer: 0.3, // 공격하는 동안 이동 입력을 받는 비율. 칠 쪽의 반대로는 치는 구간이 끝날 때까지 움직이지도 돌아서지도 않는다(대시는 된다)
+    // 휘두르기를 이어 하거나 빠져나오는 값 셋(2026-12-15 사용자 결정). 누른 키가 버려지고, 친 뒤의 되돌아서는 동작(맨꼬리 0.23초, 독니 0.3초,
+    // 불 0.42초)이 끝날 때까지 물러나지 못해 답답하던 것을 고쳤다. 치기 전(맨꼬리 0.33초)은 끊지 못한다. 그래야 누르는 때를 고르는 값이 남는다.
+    // 할로우 나이트도 한 번 휘두르는 동안 걷기를 막지 않고, 다음 공격은 그림이 끝나는 때가 아니라 따로 둔 간격으로 막는다.
+    bufferSeconds: 0.3, // 아직 휘두를 수 없을 때 누른 공격 키를 이만큼(초) 기억했다가 휘두를 수 있게 되면 친다. 0이면 예전처럼 버린다
+    // 치는 구간이 끝난 뒤 다시 휘두를 수 있을 때까지(초). 되돌아서는 동작이 남아 있어도 다음 휘두르기로 끊는다. 바로 끊게 하면 독니가 1초에 1번에서
+    // 1.7번으로 빨라진다. 0.2초를 두면 연타가 맨꼬리와 표창은 1.2번에서 1.35번, 독니는 1번에서 1.25번, 불은 0.9번에서 1.05번이 된다(화면 없이 잰 것)
+    againSeconds: 0.2,
+    leaveSeconds: 0, // 치는 구간이 끝난 뒤 칠 쪽의 반대로 걷거나 대시해 남은 동작을 끊을 수 있을 때까지(초). 다시 휘두르는 때는 위의 값을 그대로 지킨다
     hitStopSeconds: 0.05, // 꼬리가 상대를 맞힌 순간 모두 멈추는 시간(히트스톱). 사쿠라이 마사히로가 설명한 손맛의 무게다
     // 히트스톱은 한 타의 세기에 비례한다(세기 1이 위의 0.05초). 세기는 결투 상대에게는 준 피해를 피해 상한(duel.maxDamage)으로 나눈 값,
     // 경비 몬스터와 덩굴 벽, 나무상자에게는 깎은 체력(맨꼬리 1)이다. 빈틈이 아니라 피해가 줄어든 타는 짧게, 굳은 상대를 친 타는 길게 멈춘다.
@@ -1466,6 +1480,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'pose.headKeep': { label: '머리 각도 그대로 두기 (0~1)', min: 0, max: 1, step: 0.05 },
   'pose.headKeepY': { label: '머리 높이 그대로 두기 (0~1)', min: 0, max: 1, step: 0.05 },
   'pose.attackHz': { label: '공격 자세 따라가는 빠르기 (Hz)', min: 1, max: 20, step: 0.5 },
+  'pose.attackReleaseHz': { label: '공격 끊은 뒤 자세 푸는 빠르기 (Hz)', min: 1, max: 20, step: 0.5 },
   'pose.attackDamping': { label: '공격 자세 출렁임 줄이기', min: 0.2, max: 1.5, step: 0.05 },
   'torso.length': { label: '몸통 길이 (m)', min: 0.5, max: 2, step: 0.05, rebuild: true },
   'torso.thickness': { label: '몸통 두께 (m)', min: 0.2, max: 0.5, step: 0.01, rebuild: true },
@@ -1535,6 +1550,9 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'auto.strikePower': { label: '공격 중 꼬리 따라오는 빠르기 배율', min: 0.5, max: 5, step: 0.1 },
   'auto.lungeScale': { label: '공격할 때 앞으로 나가는 배율', min: 0, max: 3, step: 0.1 },
   'auto.attackSteer': { label: '공격 중 이동 키 받는 비율', min: 0, max: 1, step: 0.05 },
+  'auto.bufferSeconds': { label: '미리 누른 공격 키 기억 (초)', min: 0, max: 1, step: 0.05 },
+  'auto.againSeconds': { label: '친 뒤 다시 휘두를 때까지 (초)', min: 0, max: 1, step: 0.05 },
+  'auto.leaveSeconds': { label: '친 뒤 물러날 수 있을 때까지 (초)', min: 0, max: 1, step: 0.05 },
   'auto.hitStopSeconds': { label: '맞힌 순간 멈춤 (히트스톱, 초)', min: 0, max: 0.2, step: 0.01 },
   'auto.hitStopMin': { label: '맞힌 순간 멈춤 최소 (초)', min: 0, max: 0.2, step: 0.01 },
   'auto.hitStopMax': { label: '맞힌 순간 멈춤 최대 (초)', min: 0, max: 0.4, step: 0.01 },

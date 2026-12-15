@@ -2,6 +2,7 @@ import { DEG } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
 import { MOVES, REST_KEY } from '../config/moves';
 import type { Move, MoveName } from '../config/moves';
+import { Glide } from './follow';
 
 /** 공격 동작이 몸에 시키는 것(pose.ts와 body.ts가 받는다) */
 export interface BodyMove {
@@ -75,23 +76,34 @@ export class MovePlayer {
   private startTurn: number;
   /** 다 돌아서는 데 쓰는 시간(초). 그동안 time은 음수다. */
   private lead: number;
+  /** 그동안 몸이 도는 곡선. 시작할 때 이미 돌고 있었으면 그 빠르기를 이어받는다. */
+  private readonly leadTurn: Glide;
   /** 동작의 hold에서 멈추는 시간(초). 스텝마다 설정(auto.lashHoldSeconds)에서 읽는다. */
   private holdSeconds = 0;
   private fired = new Set<number>();
+  private past = false;
   name: MoveName;
 
-  constructor(name: MoveName, side: 1 | -1, turn: number) {
+  /** turn과 turnRate는 시작할 때 몸이 실제로 돌아 있던 정도와 돌던 빠르기(1초에)다 */
+  constructor(name: MoveName, side: 1 | -1, turn: number, turnRate = 0) {
     this.name = name;
     this.move = MOVES[name];
     this.side = side;
     this.startTurn = turn;
     this.lead = (Math.abs(side - turn) / 2) * LEAD_SECONDS;
     this.time = -this.lead;
+    this.leadTurn = new Glide(turn);
+    this.leadTurn.reset(turn, turnRate);
   }
 
   /** 지금 동작이 시작된 뒤 지난 시간(초). 멈춘 시간도 센다. 1타 그림이 이 시간으로 장을 넘긴다(view/toriFrames.ts). */
   get elapsed(): number {
     return this.time;
+  }
+
+  /** 칠 수 있는 구간이 끝났는지. 남은 것은 되돌아서는 동작뿐이라, 물러나거나 다시 휘두르며 끊을 수 있다(controllers/autoTail.ts). */
+  get struck(): boolean {
+    return this.past;
   }
 
   /**
@@ -107,6 +119,7 @@ export class MovePlayer {
   /** 스텝 하나를 진행한다. rate는 단 무기의 빠르기 배율이다(config/weapons.ts). 동작이 끝났으면 null이다. */
   step(dt: number, config: GameConfig, rate = 1): MoveFrame | null {
     const speed = Math.max(config.auto.attackSpeed * rate * lashRateOf(this.move, config), 0.05);
+    if (this.time < 0) this.leadTurn.update(dt, this.side, this.lead / speed);
     this.time += dt * speed;
     this.holdSeconds = holdOf(this.move, config);
     const time = this.keyTime();
@@ -123,6 +136,7 @@ export class MovePlayer {
     });
     const values = this.sample(time);
     const [from, to] = this.move.strike;
+    this.past = time > to;
     return {
       body: {
         side: this.side,
@@ -194,7 +208,7 @@ export class MovePlayer {
    * 콤보로 넘어온 동작의 첫 키는 앞 동작이 돌아 있던 자리에서 시작한다.
    */
   private turnAt(time: number): number {
-    if (time < 0 && this.lead > 0) return this.startTurn + (this.side - this.startTurn) * minJerk((time + this.lead) / this.lead);
+    if (time < 0 && this.lead > 0) return Math.min(1, Math.max(-1, this.leadTurn.value));
     const { from, to, t } = this.span('face', time);
     const first = this.move.keys[0].face === undefined || time < this.nextFaceKey();
     const start = first && this.lead === 0 ? this.startTurn : this.side * from;

@@ -21,6 +21,8 @@ export interface TailController {
   update(input: InputState, context: TailContext): TailCommand;
   /** 꼬리가 방어구에 튕겼다. 지금 동작이 몸을 더 내밀지 않게 한다. 없으면 아무 일도 하지 않는다. */
   recoil?(): void;
+  /** 조작이 막혔다(맞아 굳음, 대화, 회귀 연출). 미리 눌러 둔 공격 키를 잊어, 막힌 동안이나 풀리자마자 저절로 휘두르지 않게 한다. */
+  forget?(): void;
 }
 
 /** 꼬리 끝이 target에 닿는 자세. 그려지는 몸통을 기준으로 잰다. */

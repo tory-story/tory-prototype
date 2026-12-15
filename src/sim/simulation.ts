@@ -643,7 +643,7 @@ export class Simulation {
     this.stepCount += 1;
     const swinging = command.strike ?? !command.idle;
     // 숨은 무기의 독니 공격은 꼬리가 아니라 입 앞의 사각형이 문다(config/moves.ts의 fang, config.fang). 그동안 꼬리는 치지 않는다
-    const bite = swinging && command.mouth ? fangBox(tori, config) : null;
+    const bite = swinging && command.mouth ? fangBox(tori, config, command.body?.side) : null;
     const lashing = swinging && !command.mouth;
     // 근접 강타 무기는 치는 구간 동안 칠 쪽으로 불을 뿜고(sim/flame.ts), 결투 상대는 꼬리 대신 불이 맞힌다. 덩굴, 경비 몬스터, 나무상자는
     // 불이나 꼬리 어느 쪽에 닿아도 한 번 맞는다. 불이 몸통 높이로 뻗어 바닥의 상자와 덫의 덩굴에 닿지 않아도 예전처럼 꼬리로 치울 수 있다
@@ -1247,6 +1247,7 @@ export class Simulation {
       return this.walkInput;
     }
     if (control === 'free') return this.hints.halting ? { ...input, moveX: 0 } : input;
+    this.controller.forget?.();
     const talking = this.dialogue !== null;
     this.blockedInput.held.grab = talking && this.keptGrab.grab;
     this.blockedInput.held.pointerGrab = talking && this.keptGrab.pointerGrab;

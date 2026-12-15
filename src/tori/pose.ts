@@ -77,6 +77,8 @@ export class PoseRig {
   readonly tail: Tail;
   /** 방향 전환의 진행. 오른쪽 1, 왼쪽 -1 */
   turn: number;
+  /** turn이 바뀌는 빠르기(1초에) */
+  turnRate = 0;
   torso: Pose;
   head: Pose;
   /** 등뼈의 휨(라디안). 몸통, 목, 꼬리 밑동, 다리 붙는 자리가 모두 이 휨을 따른다. */
@@ -157,11 +159,15 @@ export class PoseRig {
     const { pose, move, torso: body } = this.config;
     // 공격 동작은 몸을 직접 돌린다. 끝나면 그 자리에서 평소의 돌아서기가 이어받는다.
     const moving = command.body;
+    const turned = this.turn;
     if (moving) {
       this.turn = clamp(moving.turn, -1, 1);
-      this.turnGlide.reset(this.turn);
+      // 되돌아서는 도중에 끊기면 돌던 빠르기를 이어받는다. 0에서 다시 시작하면 머리가 한 프레임에 0.19m 꺾인다(tests/motion.test.ts)
+      this.turnGlide.reset(this.turn, (this.turn - turned) / dt);
     } else this.turn = clamp(this.turnGlide.update(dt, state.facing, move.turnSeconds), -1, 1);
-    const attackSpec = { hz: pose.attackHz, damping: pose.attackDamping, response: 0 };
+    this.turnRate = (this.turn - turned) / dt;
+    // 동작이 끝까지 갔으면 시킨 자세가 이미 쉬는 자세다. 도중에 끊겼으면 남은 만큼을 천천히 푼다
+    const attackSpec = { hz: moving ? pose.attackHz : pose.attackReleaseHz, damping: pose.attackDamping, response: 0 };
     const attackDy = this.attack.dy.update(dt, moving?.dy ?? 0, attackSpec);
     const attackPitch = this.attack.pitch.update(dt, moving?.pitch ?? 0, attackSpec) * DEG;
     const attackArch = this.attack.arch.update(dt, moving?.arch ?? 0, attackSpec) * DEG;

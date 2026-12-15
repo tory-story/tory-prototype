@@ -10,6 +10,8 @@ export interface MoveIntent {
   jump: boolean;
   /** 이번 스텝에 대시 키를 눌렀는지. 대시가 열리지 않았으면 Tori가 지워서 넘긴다. */
   dash?: boolean;
+  /** 대시할 쪽. 없으면 moveX를 따른다. 휘두르는 동안 moveX는 막히지만 대시는 누르고 있는 쪽으로 나간다(body.ts). */
+  dashX?: number;
 }
 
 /**
@@ -168,7 +170,7 @@ export class Locomotion {
 
     this.buffer = intent.jump ? Math.max(jump.bufferSeconds, dt) : Math.max(0, this.buffer - dt);
     this.dashCooldown = Math.max(0, this.dashCooldown - dt);
-    if (intent.dash) this.startDash(intent.moveX);
+    if (intent.dash) this.startDash(intent.dashX ?? intent.moveX);
     const onGround = this.grounded || this.coyote > 0;
     if (this.buffer > 0 && onGround && this.dashJumpReady) this.launchDashJump();
     else if (this.buffer > 0 && onGround) this.launch();

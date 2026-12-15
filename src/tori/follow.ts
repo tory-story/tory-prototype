@@ -78,10 +78,10 @@ export class Glide {
   }
 
   /** 값을 바깥에서 정한 자리에 멈춰 둔다. 공격 동작이 몸을 돌린 뒤 평소의 돌아서기로 넘겨줄 때 쓴다. */
-  reset(value: number): void {
+  reset(value: number, velocity = 0): void {
     this.value = value;
     this.target = value;
-    this.velocity = 0;
+    this.velocity = velocity;
     this.acceleration = 0;
     this.time = this.duration;
   }

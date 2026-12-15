@@ -284,13 +284,14 @@ export function boxesOverlap(a: Box, b: Box): boolean {
 }
 
 /**
- * 입으로 무는 판정의 사각형(방 좌표, config/moves.ts의 fang). 몸통 가운데에서 보는 쪽으로 fang.back~fang.front,
- * 발(몸통 가운데에서 standDistance 아래)에서 fang.bottom~fang.top 위다. 무는 동안 몸은 무는 쪽을 보고 돌지 않는다.
+ * 입으로 무는 판정의 사각형(방 좌표, config/moves.ts의 fang). 몸통 가운데에서 무는 쪽(side)으로 fang.back~fang.front,
+ * 발(몸통 가운데에서 standDistance 아래)에서 fang.bottom~fang.top 위다. 그림은 무는 동안 무는 쪽을 보고 돌지 않으므로, 무는 중에
+ * 뒤로 대시해 보는 쪽이 바뀌어도 판정은 무는 쪽에 남긴다.
  */
-export function fangBox(tori: Tori, { fang }: GameConfig): Box {
+export function fangBox(tori: Tori, { fang }: GameConfig, side: number = tori.facing): Box {
   const { x, y } = tori.position;
   const feet = y + tori.standDistance;
-  const [near, far] = [x + tori.facing * fang.back, x + tori.facing * fang.front];
+  const [near, far] = [x + side * fang.back, x + side * fang.front];
   return { left: Math.min(near, far), right: Math.max(near, far), top: feet - fang.top, bottom: feet - fang.bottom };
 }
 

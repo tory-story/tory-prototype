@@ -167,7 +167,10 @@ describe('#8의 첫 전투', () => {
     expect(seen).toEqual(new Set(['foe1Dash', 'foe1Shove', 'foe1Slam', 'foe1Hop']));
   });
 
-  it('다가가 공격만 연타하면 어느 무기로도 체력을 절반 넘게 남기고 이기지 못한다(known-issues 81번)', () => {
+  it('다가가 공격만 연타하면 첫 전투에 들고 올 수 있는 어느 무기로도 체력을 절반 넘게 남기고 이기지 못한다(known-issues 81번)', () => {
+    // 표창은 첫 전투에서 나오는 열쇠로 여는 문 뒤(#9 끝)에 있고, 빠른 무기는 길에 놓지 않았다. 그래서 맨꼬리와 독니, 불로만 잰다.
+    // 표창의 연타는 보스전에서 본다(tests/bossPicks.test.ts)
+    const here: readonly (WeaponId | null)[] = [null, 'hidden', 'heavy'];
     /** 상대 쪽으로 걸으며 every초마다 공격을 누른다. stopNear면 붙은 뒤 걸음을 멈춘다. 이기면 남은 체력, 지면 0을 준다. */
     const mash = (weapon: WeaponId | null, every: number, stopNear: boolean): number => {
       const run = fighting(new Duelist('B', AT_8, {}, { ...ARRIVED, weapon }));
@@ -183,7 +186,7 @@ describe('#8의 첫 전투', () => {
     // 2026-12-07 측정에서 남은 체력이 가장 많았던 것은 1단계에서 숨은 무기로 0.1초마다 누른 46이었다.
     // 2단계(무기마다 규칙)에서는 숨은 무기로 0.1초마다 걸으며 누른 46과 빠른 무기로 0.25초마다 멈춰 누른 46이다
     const easy: string[] = [];
-    for (const weapon of [null, ...WEAPON_IDS])
+    for (const weapon of here)
       for (const every of [0.1, 0.25, 0.4])
         for (const stopNear of [false, true]) {
           const left = mash(weapon, every, stopNear);
