@@ -173,21 +173,23 @@ kbd {
   bottom: 84px;
   left: 50%;
   box-sizing: border-box;
-  width: min(780px, calc(100vw - 40px));
-  padding-top: 18px;
-  padding-bottom: 22px;
-  padding-inline: var(--dialogue-edge);
-  color: #e9e2c8;
+  /* 2026-12-15 밤 연출 담당: 폭 1000px쯤의 양피지 대화창 그림(hud/dialogue-panel.png)에 진한 와인색 글자 */
+  width: min(1000px, calc(100vw - 40px));
+  min-height: 96px;
+  padding-top: 26px;
+  padding-bottom: 28px;
+  padding-inline: calc(var(--dialogue-edge) + 12px);
+  color: #5a1424;
   font-family: ToryStory, serif;
   text-align: center;
-  background: linear-gradient(to bottom, rgb(5 8 6 / 80%), rgb(5 8 6 / 92%));
+  background: url('../assets/hud/dialogue-panel.png') center / 100% 100% no-repeat;
   transform: translateX(-50%);
   pointer-events: none;
-  mask-image: linear-gradient(to right, transparent, #000 var(--dialogue-edge), #000 calc(100% - var(--dialogue-edge)), transparent);
 }
 
 .dialogue::before,
 .dialogue::after {
+  display: none;
   position: absolute;
   right: 0;
   left: 0;
@@ -210,16 +212,16 @@ kbd {
 
 /* 이름 칸. 오프닝의 창문 불빛처럼 따뜻한 빛을 옅게 띤다 */
 .dialogue-speaker {
-  margin: 0 0 8px;
-  color: #cdb784;
-  font-size: 15px;
+  margin: 0 0 4px;
+  color: #7a2a35;
+  font-size: 8px;
   letter-spacing: 0.18em;
 }
 
 .dialogue-line {
   margin: 0;
-  /* 폰 폭(390px 아래)에서는 조금 줄여 문장이 두 줄 안에 들게 한다 */
-  font-size: clamp(17px, 5.4vw, 21px);
+  /* 2026-12-15 밤 연출 담당의 말대로 예전(17~21px)의 반으로 줄였다 */
+  font-size: clamp(9px, 2.7vw, 10.5px);
   line-height: 1.6;
   letter-spacing: 0.02em;
   word-break: keep-all;
@@ -237,9 +239,9 @@ kbd {
 
 /* 줄 끝에 작게 붙는 속마음(config/dialogue.ts의 aside). 본문보다 작고 흐리다 */
 .dialogue-aside {
-  margin: 10px 0 0;
-  color: rgb(233 226 200 / 55%);
-  font-size: 16px;
+  margin: 5px 0 0;
+  color: rgb(90 20 36 / 60%);
+  font-size: 8px;
   line-height: 1.5;
   word-break: keep-all;
 }
@@ -252,8 +254,8 @@ kbd {
   position: absolute;
   right: var(--dialogue-edge);
   bottom: 8px;
-  color: rgb(233 226 200 / 70%);
-  font-size: 11px;
+  color: rgb(90 20 36 / 80%);
+  font-size: 8px;
   opacity: 0.7;
   animation: dialogue-next 1s ease-in-out infinite alternate;
 }
@@ -472,31 +474,38 @@ kbd {
   display: block;
 }
 
-/* 꼬리 칸을 채우는 영혼 빛의 색. 색을 코드에서 요소에 바로 넣으면 아래의 움직임을 줄인 화면의 하늘색을 덮으므로 여기서 정한다(known-issues 148번) */
+/* 꼬리 칸은 연출 담당이 그린 꼬리 게이지 그림(hud/tail-gauge.png, 2026-12-15 밤)으로 찬다. 자리와 크기는 ui/tailHud.ts가 정한다.
+   가득 찼을 때 푸르고 하얗게 맥박치던 빛은 같은 날 밤 연출 담당의 말대로 뺐다 */
 .tail-soul {
-  background-color: #f7fbfb;
+  background-repeat: no-repeat;
 }
 
-/* 꼬리 게이지가 가득 차 다음 회귀를 쓸 수 있을 때. 꼬리 칸의 흰 빛이 1.4초마다 푸르게 물들며 맥박처럼 빛난다 */
-.tail-hud.ready .tail-soul {
-  animation: tail-ready 1.4s ease-in-out infinite;
+/* 켜진 회귀 불빛(가시 보석). 형광빛으로 또렷하게 빛나고 천천히 숨 쉬듯 밝아진다(2026-12-15 밤 연출 담당) */
+.tail-lit {
+  animation: tail-lit-glow 1.8s ease-in-out infinite;
 }
 
-@keyframes tail-ready {
+@keyframes tail-lit-glow {
   0%,
   100% {
-    background-color: #f7fbfb;
+    filter: brightness(1.35) saturate(1.8) drop-shadow(0 0 2px #b6fff2) drop-shadow(0 0 6px #3dffd0) drop-shadow(0 0 12px #00e5b0);
   }
   50% {
-    background-color: #8fdcff;
+    filter: brightness(1.6) saturate(2) drop-shadow(0 0 3px #e0fffa) drop-shadow(0 0 9px #5affdc) drop-shadow(0 0 18px #00f0b8);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tail-hud.ready .tail-soul {
+  .tail-lit {
     animation: none;
-    background-color: #bfeaff;
+    filter: brightness(1.45) saturate(1.9) drop-shadow(0 0 3px #c8fff6) drop-shadow(0 0 8px #3dffd0);
   }
+}
+
+/* 꼬리 게이지 위의 덩굴 장식(hud/vine-deco.png). 게이지를 가리지 않게 위쪽에 두고, 화면 밖으로 나가도 된다 */
+.tail-vine {
+  position: absolute;
+  pointer-events: none;
 }
 
 /* 켜진 불빛이 없어 더 회귀할 수 없을 때. 틀이 흐려진다 */

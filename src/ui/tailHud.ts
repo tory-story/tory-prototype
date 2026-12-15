@@ -1,5 +1,7 @@
 import backUrl from '../assets/hud/tail-back.png';
 import frameUrl from '../assets/hud/tail-frame.png';
+import gaugeUrl from '../assets/hud/tail-gauge.png';
+import vineUrl from '../assets/hud/vine-deco.png';
 import spineLit1Url from '../assets/hud/spine-lit-1.png';
 import spineLit2Url from '../assets/hud/spine-lit-2.png';
 import spineLit3Url from '../assets/hud/spine-lit-3.png';
@@ -49,6 +51,15 @@ const FRAME_HEIGHT = ((204 * SOURCE.height) / SOURCE.width) * 1.1;
  * 틀, 바탕, 빛나는 가시에만 거는 색 보정. 게임의 그림(흐린 초록빛, 낮은 채도)에 맞춘다. 게이지(흰 꼬리 칸, 와인색 체력)에는 걸지 않는다
  */
 const ART_GRADE = 'saturate(0.72) sepia(0.2) hue-rotate(20deg) brightness(0.9)';
+
+/** 꼬리 칸의 네모(원본 px, tail-window.png의 불투명한 범위). 꼬리 게이지 그림을 여기에 맞춰 늘린다 */
+const GAUGE_BOX = { left: 152, top: 241, right: 1839, bottom: 499 };
+
+/**
+ * 덩굴 장식의 자리와 폭(원본 px, 틀의 왼쪽 위에서 잰다). 틀의 위쪽 끝에 걸쳐 꼬리 칸(위 끝 241) 위에 두고, 위로는 화면 밖으로 나가도 된다.
+ * 눈으로 맞춘 자리값이다
+ */
+const VINE = { x: 450, y: -175, width: 1100 };
 
 /**
  * 색. 꼬리 칸은 영혼 빛으로 흰색이 차오르고(색은 style.css의 .tail-soul), 차오른 끝에는 밝은 띠가 있다. 체력은 채도가 낮은 와인색이다(연출 담당).
@@ -125,8 +136,14 @@ export class TailHud {
     back.alt = '';
     layer(back, null);
     Object.assign(back.style, { width: '100%', height: '100%', filter: ART_GRADE });
-    // 2. 영혼으로 차는 꼬리 칸. 왼쪽 고리부터 오른쪽으로 자른 만큼만 보인다
+    // 2. 영혼으로 차는 꼬리 칸. 연출 담당의 꼬리 게이지 그림(2026-12-15 밤)을 꼬리 칸의 네모(GAUGE_BOX)에 맞춰 깔고,
+    // 왼쪽 고리부터 오른쪽으로 자른 만큼만 보인다
     layer(this.soulFill, tailWindowUrl);
+    Object.assign(this.soulFill.style, {
+      backgroundImage: `url(${gaugeUrl})`,
+      backgroundSize: `${pct(GAUGE_BOX.right - GAUGE_BOX.left, SOURCE.width)} ${pct(GAUGE_BOX.bottom - GAUGE_BOX.top, SOURCE.height)}`,
+      backgroundPosition: `${pct(GAUGE_BOX.left, SOURCE.width - (GAUGE_BOX.right - GAUGE_BOX.left))} ${pct(GAUGE_BOX.top, SOURCE.height - (GAUGE_BOX.bottom - GAUGE_BOX.top))}`,
+    });
     // 차오른 끝의 밝은 띠. 꼬리 칸 모양으로 잘려 보인다
     layer(this.front, tailWindowUrl);
     this.front.style.background = COLORS.front;
@@ -150,7 +167,7 @@ export class TailHud {
     Object.assign(picture.style, { width: '100%', height: '100%', filter: ART_GRADE });
     // 4. 빛나는 가시. 불빛이 켜진 가시만 보인다
     for (const spine of SPINES) {
-      const lit = element('img', '');
+      const lit = element('img', 'tail-lit');
       lit.src = spine.url;
       lit.alt = '';
       Object.assign(lit.style, {
@@ -160,12 +177,21 @@ export class TailHud {
         width: pct(spine.w, SOURCE.width),
         height: pct(spine.h, SOURCE.height),
         transformOrigin: '50% 70%',
-        filter: ART_GRADE,
       });
       this.frame.append(lit);
       this.lights.push(lit);
     }
-    this.frame.prepend(back, this.soulFill, this.front, this.bar, picture);
+    // 5. 꼬리 게이지 위의 덩굴 장식(연출 담당, 2026-12-15 밤). 틀 위에 얹고 빛나는 가시는 덩굴 위에 온다
+    const vine = element('img', 'tail-vine');
+    vine.src = vineUrl;
+    vine.alt = '';
+    Object.assign(vine.style, {
+      left: pct(VINE.x, SOURCE.width),
+      top: pct(VINE.y, SOURCE.height),
+      width: pct(VINE.width, SOURCE.width),
+      filter: ART_GRADE,
+    });
+    this.frame.prepend(back, this.soulFill, this.front, this.bar, picture, vine);
     this.root.append(this.frame);
     this.showFill(0, 0);
   }
@@ -197,7 +223,8 @@ export class TailHud {
       // 꺼지는 가시는 한 번 크게 번쩍이며 옅어진다
       light.style.opacity = going ? String(1 - fade) : '';
       light.style.transform = going ? `scale(${(1 + 0.35 * Math.sin(Math.PI * Math.min(1, fade * 1.5))).toFixed(3)})` : '';
-      light.style.filter = going ? `${ART_GRADE} brightness(${(1 + 1.5 * (1 - fade)).toFixed(2)})` : ART_GRADE;
+      light.style.filter = going ? `brightness(${(1.4 + 1.5 * (1 - fade)).toFixed(2)}) saturate(1.8) drop-shadow(0 0 8px #3dffd0)` : '';
+      light.style.animation = going ? 'none' : '';
     });
     this.showBar(status);
   }
