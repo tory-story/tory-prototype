@@ -8,6 +8,7 @@ import type { Duel } from '../sim/duel';
 import type { Box, Opponent } from '../sim/opponent';
 import type { Simulation } from '../sim/simulation';
 import { SILHOUETTE } from './backdrops';
+import { drawKnotRope, drawWeakness } from './bossMatchView';
 import { HealthBars } from './healthBar';
 import { px, strokeLine, VINE, vine } from './hazardView';
 import { drawMashMark, PULSE_SECONDS } from './mashMark';
@@ -225,7 +226,9 @@ export class DuelView {
       rope.snap = Math.max(0, rope.snap - dt);
       if (rope.snap <= 0) return;
       const end = ceiling + (rope.hand.y - ceiling) * (rope.snap / ROPE.snapSeconds);
-      vine(g, [{ x: rope.hand.x, y: ceiling }, { x: rope.hand.x, y: end }], 1, ROPE.scale * ROPE.thin);
+      const left = [{ x: rope.hand.x, y: ceiling }, { x: rope.hand.x, y: end }];
+      if (this.config.bossMatch.enabled) drawKnotRope(g, left, ROPE.thin, this.config.weaponCutter.color);
+      else vine(g, left, 1, ROPE.scale * ROPE.thin);
       return;
     }
     rope.shake = foe.ropeLeft < rope.left ? ROPE.shakeSeconds : Math.max(0, rope.shake - dt);
@@ -241,7 +244,9 @@ export class DuelView {
       const s = i / 8;
       return { x: hand.x + sway * Math.sin(Math.PI * s), y: ceiling + (hand.y - ceiling) * s };
     });
-    vine(g, points, 1, scale);
+    // 무기 상성을 켜면 #9 끝의 밧줄 발처럼 하늘색 매듭을 감은 밧줄로 그린다(표창으로 끊는다, view/bossMatchView.ts)
+    if (this.config.bossMatch.enabled) drawKnotRope(g, points, scale / ROPE.scale, this.config.weaponCutter.color);
+    else vine(g, points, 1, scale);
     // 맞은 횟수만큼 손 위에 풀린 올. 덩굴의 밝은 줄 색으로 양옆에 짧게 삐친다
     g.lineStyle(toPx(0.025), VINE.light, 1);
     for (let i = 0; i < whole - foe.ropeLeft; i += 1) {
@@ -286,6 +291,7 @@ export class DuelView {
     const enraged = foe.enraged && !foe.defeated;
     g.fillStyle(enraged ? RAGE.eye : colors.eye).fillCircle(eye.x, eye.y, toPx(0.05 * (enraged ? RAGE.eyeScale : 1)));
     this.drawArm(foe, place);
+    drawWeakness(g, foe, this.sim.poseOf(foe.body), this.time, this.config.weaponHidden.color);
     // 줄을 잡은 팔. 어깨에서 머리 위의 손까지 올린다
     if (foe.roped) {
       const half = ARM.thickness / 2;
