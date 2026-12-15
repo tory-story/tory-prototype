@@ -23,6 +23,26 @@ export const ARRIVED: Partial<GameState> = {
   lights: DEFAULTS.tail.sections - 1,
 };
 
+/**
+ * 정해 둔 입력이 들 무기. 보스의 패턴에 맞는 무기(무기 상성)를 집었으면 그것을, 매달린 보스에는 표창을, 그 밖에는 독니, 불, 표창 차례로
+ * 집은 것 가운데 앞의 것을 든다. collected는 보스전에서 바닥에서 집은 무기다.
+ */
+export function wantWeapon(run: Duelist, collected: readonly string[]): string | null {
+  const weak = run.foe.weakness;
+  const match = weak === 'fire' ? 'heavy' : weak === 'fang' ? 'hidden' : weak === 'star' ? 'cutter' : null;
+  if (match && collected.includes(match)) return match;
+  return ['hidden', 'heavy', 'cutter'].find((kind) => collected.includes(kind)) ?? null;
+}
+
+/** 카운트가 끝나 떨어진 무기가 바닥에 놓이면 걸어가 모두 집는다 */
+export function collect(run: Duelist): Duelist {
+  run.seconds(DEFAULTS.weapon.dropSeconds + FIXED_DT * 2);
+  run.input.moveX = 1;
+  run.until(() => run.sim.droppingWeapons.length === 0, 3);
+  run.input.moveX = 0;
+  return run;
+}
+
 /** 보스의 대사를 닫고 싸움이 시작될 때까지 돌린다 */
 export function fighting(run: Duelist): Duelist {
   run.seconds(FIXED_DT);
@@ -158,6 +178,22 @@ export function pilot(run: Duelist): (time: number) => void {
       const gap = foe.gapTo(x, TORSO_HALF);
       const toward = Math.sign(foe.x - x);
       input.moveX = toward;
+      // 무기 상성(config/opponents.ts의 MatchConfig): 패턴에 맞는 무기를 들었으면 다가가 친다. 불은 가시덤불이 찌르지 않는 거리에서 뿜고,
+      // 독니는 붙어서 문다. 맞는 무기가 없으면 가시덤불 갑옷에 닿지 않게 물러서서 넘긴다
+      const weak = foe.weakness;
+      const held = run.sim.state.weapon;
+      const matched = (weak === 'fire' && held === 'heavy') || (weak === 'fang' && held === 'hidden');
+      if (matched) {
+        const stop = weak === 'fire' ? 0.7 : 0.1;
+        input.moveX = gap > stop ? toward : 0;
+        if (gap < (weak === 'fire' ? 1.1 : 0.3) || nearestVine(run) < 0.9) swing();
+        return;
+      }
+      if (foe.thorny && gap < 0.8) {
+        input.moveX = gap < 0.6 ? -toward : 0;
+        if (nearestVine(run) < 0.9) swing();
+        return;
+      }
       const warning = run.duel.snareWarning;
       // 덫 예고가 발밑에 뜨면 보스 반대쪽으로 비켜 선다
       if (warning && Math.abs(warning.x - x) < warning.width / 2 + 0.6) dodge = 0.5;

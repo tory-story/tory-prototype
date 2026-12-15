@@ -314,6 +314,41 @@ export interface RockConfig {
   lift: number;
 }
 
+/**
+ * 보스전의 무기 상성(2026-12-15 개발 담당의 "선택해서 가져간 보람이 있게", 허브의 방향). 길목이 가르친 말을 보스전에서 다시 쓴다.
+ * 갈색 가시덤불은 불, 분홍 꽃망울 줄기는 독니, 하늘색 매듭 밧줄은 표창이 끊는다. 보스의 패턴 셋에 이 셋을 하나씩 짝지었다.
+ * 덫 깔기(bossTrap)는 갈색 가시덤불로 몸을 감싸고 버티는 패턴이 되어 불에 타면 무너진다. 덩굴 연사(bossVolley)는 분홍 꽃망울 줄기를
+ * 피워 쏘며 체력을 채우는 패턴이 되어 독니에 물리면 시들어 끊긴다. 2페이즈의 매달리기는 하늘색 매듭 밧줄이고 표창으로 끊으면 더 크게 다친다.
+ * 맞는 무기로 치면 그 패턴이 큰 틈(굳기)이 되고, 다른 무기로 치면 그 패턴 동안 피해가 guard배로 줄어 피하며 넘기게 된다.
+ * 덩굴 쏘기(bossShot)는 짝이 없어 어느 무기로든 그 뒤의 빈틈을 친다. 록맨의 약점 무기, 컵헤드의 보스마다 무기 고르기,
+ * 몬스터 헌터의 속성 약점을 본떴다. 값은 모두 자리값이다.
+ */
+export interface MatchConfig {
+  /** 끄면 상성 없이 예전처럼 싸운다(덫 깔기와 덩굴 연사가 보통 공격이고, 매듭 밧줄도 보통 줄이다) */
+  enabled: boolean;
+  /** 짝이 있는 패턴(예고, 공격, 빈틈) 동안 맞지 않는 무기로 준 피해에 곱한다 */
+  guard: number;
+  /** 맞는 무기에 무너져 굳는 시간(초). 이 동안 피해를 다 받는다(굳은 보스와 같다) */
+  breakSeconds: number;
+  /** 무너지는 순간 깎이는 체력(최대 체력의 비율). 1페이즈의 바닥(boss2.atHealth) 밑으로는 깎지 않는다 */
+  breakDamage: number;
+  /**
+   * 한 번 무너진 동안 깎이는 체력의 상한(최대 체력의 비율, 무너지는 순간의 것을 넣어). 닿으면 일찍 일어난다. 0이면 상한이 없다.
+   * 2페이즈의 떨어지기(boss2.fallDamage)와 같다. 독니는 굳은 보스에게 넣는 피해가 커서 상한 없이는 한 번에 1페이즈를 끝냈다(2026-12-15 측정)
+   */
+  breakCap: number;
+  /** 꽃망울 줄기가 피어 있는 동안(예고와 공격) 1초에 채우는 체력 */
+  bloomHeal: number;
+  /** 가시덤불 갑옷에 닿으면 토리가 받는 피해 */
+  thornDamage: number;
+  /** 가시덤불 갑옷이 몸 둘레로 뻗은 거리(m). 이 안에 토리의 몸통이나 머리가 들어오면 찔린다 */
+  thornReach: number;
+  /** 표창으로 매듭 밧줄을 끊어 떨어졌을 때 한 번에 깎이는 체력 상한. 다른 무기로 줄을 상하게 해 떨어지면 boss2.fallDamage다 */
+  starFallDamage: number;
+  /** 표창으로 끊어 떨어졌을 때 굳는 시간(초). 다른 무기면 boss2.stunSeconds다 */
+  starStunSeconds: number;
+}
+
 /** 설정에 들어가는 상대 묶음. 상대를 더하면 여기와 OPPONENTS에 함께 적는다. */
 export interface OpponentGroups {
   foe1: FoeConfig;
@@ -331,6 +366,7 @@ export interface OpponentGroups {
   bossSnare: SnareConfig;
   boss2: SecondPhaseConfig;
   bossRock: RockConfig;
+  bossMatch: MatchConfig;
 }
 
 export type FoeGroup = 'foe1' | 'boss';
@@ -556,11 +592,13 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     strikes: 1,
     strikeWindupSeconds: 0.75,
     wallStunSeconds: 0,
-    weight: 1,
+    weight: 2, // 짝이 없는 패턴이라 어느 무기로든 빈틈을 친다. 무기 상성을 넣으며 1에서 올렸다. 1이면 맨꼬리가 1페이즈를 25~60초 끌다 다섯 판에 한 판 졌다
   },
   // 덩굴 연사(2026-12-15). 낮게, 높게, 낮게 세 발을 쏜다. 발마다 예고의 점선이 그 높이에 뜬다. 낮은 덩굴은 뛰어넘거나 끊고,
   // 높은 덩굴은 땅에 붙어 머리 위로 지나보낸다. 셋을 다 대시로 지나가기에는 대시의 쉬는 틈이 모자라, 높이를 읽어야 한다.
   // 덩굴 쏘기와 덫 깔기만 번갈아 쓰던 1페이즈가 단조롭다는 지적을 받고 더했다. 값은 모두 자리값이다.
+  // 무기 상성(bossMatch)이 켜져 있으면 예고 동안 분홍 꽃망울 줄기가 피어 세 발을 쏘며 1초에 bossMatch.bloomHeal씩 체력을 채운다.
+  // 독니로 물면 시들어 연사가 끊기고 굳는다. 다른 무기는 피해가 bossMatch.guard배다.
   bossVolley: {
     minRange: 0,
     maxRange: 20,
@@ -581,11 +619,13 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     weight: 1,
   },
   // 덫 깔기. 예고 동안 토리가 있던 자리의 땅에 표시가 깜빡이고, 예고가 끝나면 거기에 덩굴 덫이 생긴다.
+  // 무기 상성(bossMatch)이 켜져 있으면 예고 동안 갈색 가시덤불이 몸을 감싸고, 공격 동작(activeSeconds) 동안 가시덤불 갑옷을 두르고 버틴다.
+  // 불로 태우면 무너져 굳고, 다른 무기는 피해가 bossMatch.guard배다. 2026-12-15 전에는 0.2초였다. 상성을 끄면 갑옷 없이 서 있기만 한다.
   bossTrap: {
     minRange: 0,
     maxRange: 20,
     windupSeconds: 1,
-    activeSeconds: 0.2,
+    activeSeconds: 2,
     lungeSpeed: 0,
     reach: 0,
     hitBottom: 0,
@@ -640,8 +680,20 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     dropWaitSeconds: 0.9,
     ropeHits: 3,
     fallSeconds: 0.45,
-    stunSeconds: 2.5,
-    fallDamage: 0.2,
+    stunSeconds: 3, // 2026-12-15 무기 상성을 넣으며 2.5에서 올렸다. 불 하나만 가진 토리가 줄을 상하게 해 네 번 떨어뜨리다 세 판에 한 판 졌다
+    fallDamage: 0.25, // 2026-12-15 무기 상성을 넣으며 0.2에서 올렸다. 표창 없이 줄을 상하게 해 떨어뜨리는 조합이 세 번 떨어뜨려 57~60초였다
+  },
+  bossMatch: {
+    enabled: true,
+    guard: 0.1,
+    breakSeconds: 2.5,
+    breakDamage: 0.05,
+    breakCap: 0.15,
+    bloomHeal: 1.5,
+    thornDamage: 8,
+    thornReach: 0.35,
+    starFallDamage: 0.3,
+    starStunSeconds: 3.5,
   },
   bossRock: {
     warnSeconds: 0.7,
@@ -830,6 +882,19 @@ const ROCK_META: Record<keyof RockConfig, ParamMeta> = {
   lift: { label: '토리 떠오르는 속도 (m/s)', min: 0, max: 10, step: 0.1 },
 };
 
+const MATCH_META: Record<keyof MatchConfig, ParamMeta> = {
+  enabled: { label: '무기 상성 켜기' },
+  guard: { label: '맞지 않는 무기 피해 배율', min: 0, max: 1, step: 0.01 },
+  breakSeconds: { label: '맞는 무기에 무너져 굳는 시간 (초)', min: 0.5, max: 6, step: 0.1 },
+  breakDamage: { label: '무너질 때 깎이는 체력 비율', min: 0, max: 0.5, step: 0.01 },
+  breakCap: { label: '한 번 무너져 깎이는 체력 상한', min: 0, max: 0.5, step: 0.01 },
+  bloomHeal: { label: '꽃망울이 1초에 채우는 체력', min: 0, max: 20, step: 0.5 },
+  thornDamage: { label: '가시덤불에 찔린 피해', min: 0, max: 100, step: 1 },
+  thornReach: { label: '가시덤불이 뻗은 거리 (m)', min: 0, max: 1.5, step: 0.05 },
+  starFallDamage: { label: '표창으로 끊어 떨어질 때 체력 상한', min: 0, max: 1, step: 0.05 },
+  starStunSeconds: { label: '표창으로 끊어 떨어져 굳는 시간 (초)', min: 0.5, max: 6, step: 0.1 },
+};
+
 const prefixed = (group: string, meta: Record<string, ParamMeta>): Record<string, ParamMeta> =>
   Object.fromEntries(Object.entries(meta).map(([key, value]) => [`${group}.${key}`, value]));
 
@@ -850,6 +915,7 @@ export const OPPONENT_META: Record<string, ParamMeta> = {
   ...prefixed('bossSnare', SNARE_META),
   ...prefixed('boss2', SECOND_META),
   ...prefixed('bossRock', ROCK_META),
+  ...prefixed('bossMatch', MATCH_META),
 };
 
 /** 튜닝 패널의 묶음 이름. 상대는 번호로만 부른다(CLAUDE.md의 반드시 지킬 것 1번). */
@@ -869,4 +935,5 @@ export const OPPONENT_LABELS: Record<keyof OpponentGroups, string> = {
   bossSnare: '보스: 까는 덫',
   boss2: '보스: 2페이즈',
   bossRock: '보스: 바위 조각',
+  bossMatch: '보스: 무기 상성',
 };

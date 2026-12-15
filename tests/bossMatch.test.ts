@@ -1,0 +1,144 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { DEFAULTS } from '../src/config/defaults';
+import type { ParamValue } from '../src/config/defaults';
+import { weaponStats } from '../src/config/weapons';
+import { initPhysics } from '../src/physics/world';
+import type { FoeHitRules } from '../src/sim/opponent';
+import { ARRIVED, AT_10, fighting, hanging, NO_ROCKS, QUIET } from './bossRun';
+import { Duelist } from './duelist';
+
+beforeAll(() => initPhysics());
+
+/**
+ * 보스전의 무기 상성(2026-12-15, config/opponents.ts의 MatchConfig). 덫 깔기는 갈색 가시덤불 갑옷이 되어 불에 무너지고,
+ * 덩굴 연사는 분홍 꽃망울 줄기가 되어 독니에 시들고, 2페이즈의 매달리기는 하늘색 매듭 밧줄이라 표창으로 끊으면 더 크게 다친다.
+ * 맞지 않는 무기는 그 패턴 동안 피해가 bossMatch.guard배다.
+ */
+const { bossMatch, boss2 } = DEFAULTS;
+const fire: FoeHitRules = { ...weaponStats(DEFAULTS, 'heavy'), burns: true };
+const fang = weaponStats(DEFAULTS, 'hidden');
+const star = weaponStats(DEFAULTS, 'cutter');
+const bare = weaponStats(DEFAULTS, null);
+
+/** 한 패턴만 쓰게 하고 싸움을 시작해 그 패턴의 예고가 시작될 때까지 돌린다 */
+function only(group: 'bossTrap' | 'bossVolley', extra: Record<string, ParamValue> = {}): Duelist {
+  const weights = { 'bossShot.weight': 0, 'bossTrap.weight': 0, 'bossVolley.weight': 0, [`${group}.weight`]: 1 };
+  const run = fighting(new Duelist('B', AT_10, { ...weights, ...extra }, ARRIVED));
+  run.until(() => run.foe.phase === 'windup', 5);
+  expect(run.foe.attack?.group).toBe(group);
+  return run;
+}
+
+describe('보스전의 무기 상성', () => {
+  it('가시덤불 갑옷은 불에 무너져 굳고, 다른 무기는 피해가 guard배로 준다', () => {
+    const run = only('bossTrap');
+    expect(run.foe.weakness).toBe('fire');
+    run.until(() => run.foe.thorny, 2);
+    expect(run.foe.thorny).toBe(true);
+    // 표창으로 치면 거의 들지 않는다
+    let health = run.foe.health;
+    run.foe.hurt(10, 0, run.center.x, star);
+    const blocked = health - run.foe.health;
+    expect(blocked).toBeGreaterThan(0);
+    expect(blocked).toBeLessThanOrEqual(10 * bossMatch.guard + 1e-6);
+    expect(run.foe.thorny).toBe(true);
+    // 불에 타면 무너져 굳고(무너지는 순간 breakDamage가 깎인다) 그 타는 다 받는다
+    health = run.foe.health;
+    run.foe.hurt(1, 0, run.center.x, fire);
+    expect(run.foe.phase).toBe('stunned');
+    expect(run.foe.thorny).toBe(false);
+    expect(health - run.foe.health).toBeGreaterThan(run.foe.maxHealth * bossMatch.breakDamage + 0.9);
+    run.seconds(0.05);
+    expect(run.events).toContain('foe-break');
+    // breakSeconds 동안 굳는다
+    run.seconds(bossMatch.breakSeconds - 0.2);
+    expect(run.foe.phase).toBe('stunned');
+    run.seconds(0.4);
+    expect(run.foe.phase).not.toBe('stunned');
+  });
+
+  it('가시덤불 갑옷에 닿은 토리는 찔려 피해를 받는다', () => {
+    // 토리가 결투장을 건너가는 동안 갑옷이 남아 있게 늘린다
+    const run = only('bossTrap', { 'bossTrap.activeSeconds': 10 });
+    run.until(() => run.foe.thorny, 2);
+    const health = run.duel.toriHealth;
+    run.input.moveX = Math.sign(run.foe.x - run.center.x);
+    run.until(() => run.duel.toriHealth < health, 8);
+    run.input.moveX = 0;
+    expect(health - run.duel.toriHealth).toBeGreaterThanOrEqual(bossMatch.thornDamage - 1e-6);
+  });
+
+  it('꽃망울 줄기가 피어 있는 동안 체력을 채우고, 독니에 물리면 시들어 연사가 끊긴다', () => {
+    const run = only('bossVolley');
+    expect(run.foe.weakness).toBe('fang');
+    run.foe.hurt(30, 0, run.center.x, bare);
+    const hurt = run.foe.health;
+    run.seconds(0.5);
+    expect(run.foe.blooming).toBe(true);
+    expect(run.foe.health).toBeGreaterThan(hurt + bossMatch.bloomHeal * 0.4);
+    // 맨꼬리는 거의 들지 않는다
+    let health = run.foe.health;
+    run.foe.hurt(10, 0, run.center.x, bare);
+    expect(health - run.foe.health).toBeLessThanOrEqual(10 * bossMatch.guard + 1e-6);
+    health = run.foe.health;
+    run.foe.hurt(1, 0, run.center.x, fang);
+    expect(run.foe.phase).toBe('stunned');
+    expect(run.foe.blooming).toBe(false);
+    expect(health - run.foe.health).toBeGreaterThan(run.foe.maxHealth * bossMatch.breakDamage + 0.9);
+    // 굳은 동안은 쏘지 않는다
+    const shots = run.events.filter((event) => event === 'vine-shot').length;
+    run.seconds(bossMatch.breakSeconds - 0.2);
+    expect(run.events.filter((event) => event === 'vine-shot').length).toBe(shots);
+  });
+
+  it('한 번 무너진 동안 breakCap만큼 깎이면 일찍 일어나고, 일어난 뒤에는 다시 깎인다', () => {
+    const run = only('bossTrap');
+    run.until(() => run.foe.thorny, 2);
+    const start = run.foe.health;
+    run.foe.hurt(1, 0, run.center.x, fire);
+    for (let i = 0; i < 10; i += 1) run.foe.hurt(10, 0, run.center.x, fang);
+    expect(start - run.foe.health).toBeCloseTo(run.foe.maxHealth * bossMatch.breakCap, 5);
+    run.seconds(0.05);
+    expect(run.foe.phase).not.toBe('stunned');
+    const health = run.foe.health;
+    run.foe.hurt(10, 0, run.center.x, fang);
+    expect(run.foe.health).toBeLessThan(health);
+  });
+
+  it('매듭 밧줄을 표창으로 끊으면 starStunSeconds 동안 굳고 starFallDamage까지 깎이며, 맨꼬리로 상하게 하면 그보다 덜하다', () => {
+    const fall = (rules: FoeHitRules): { seconds: number; taken: number } => {
+      const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, ...NO_ROCKS }, ARRIVED)));
+      expect(run.foe.weakness).toBe('star');
+      for (let i = 0; i < 10 && run.foe.phase === 'hang'; i += 1) run.foe.hurt(10, 0, run.center.x, rules);
+      run.until(() => run.foe.phase === 'grounded', boss2.fallSeconds + 0.2);
+      const health = run.foe.health;
+      let seconds = 0;
+      run.until(() => {
+        seconds += 1 / 60;
+        return run.foe.phase !== 'grounded';
+      }, 10);
+      // 굳기가 끝난 뒤에 따로 다시 깎아 본다(굳는 시간을 재는 동안에는 깎지 않는다)
+      const again = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, ...NO_ROCKS }, ARRIVED)));
+      for (let i = 0; i < 10 && again.foe.phase === 'hang'; i += 1) again.foe.hurt(10, 0, again.center.x, rules);
+      again.until(() => again.foe.phase === 'grounded', boss2.fallSeconds + 0.2);
+      const before = again.foe.health;
+      for (let i = 0; i < 20; i += 1) again.foe.hurt(10, 0, again.center.x, fang);
+      expect(health).toBeGreaterThan(0);
+      return { seconds, taken: before - again.foe.health };
+    };
+    const cut = fall(star);
+    const frayed = fall(bare);
+    expect(cut.seconds).toBeCloseTo(bossMatch.starStunSeconds, 1);
+    expect(frayed.seconds).toBeCloseTo(boss2.stunSeconds, 1);
+    expect(cut.taken).toBeCloseTo(DEFAULTS.boss.maxHealth * bossMatch.starFallDamage, 5);
+    expect(frayed.taken).toBeCloseTo(DEFAULTS.boss.maxHealth * boss2.fallDamage, 5);
+  });
+
+  it('상성을 끄면 덫 깔기와 덩굴 연사의 피해가 줄지 않고 무너지지도 않는다', () => {
+    const run = only('bossTrap', { 'bossMatch.enabled': false });
+    expect(run.foe.weakness).toBeNull();
+    run.until(() => run.foe.phase === 'attack', 2);
+    run.foe.hurt(10, 0, run.center.x, fire);
+    expect(run.foe.phase).not.toBe('stunned');
+  });
+});

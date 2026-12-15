@@ -4,7 +4,7 @@ import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
 import { hostOf, rackSlots } from '../src/sim/weapons';
 import { Duelist } from './duelist';
-import { ARRIVED, AT_10, BOSS, fighting, pilot } from './bossRun';
+import { ARRIVED, AT_10, BOSS, collect, fighting, pilot, wantWeapon } from './bossRun';
 
 beforeAll(() => initPhysics());
 
@@ -166,41 +166,35 @@ describe('보스전 들어서기', () => {
 
 /** 고른 둘을 맡기고 보스전을 시작해, 떨어진 무기를 걸어가 집는다 */
 function armed(picks: string[]): Duelist {
-  const run = fighting(new Duelist('B', AT_10, {}, { ...ARRIVED, weaponsHeld: ALL, weapon: null, bossPicks: picks }));
-  // 떨어지는 동안 달려가면 지나쳐 버리므로 바닥에 놓일 때까지 기다렸다가 걸어간다
-  run.seconds(DEFAULTS.weapon.dropSeconds + FIXED_DT * 2);
-  run.input.moveX = 1;
-  run.until(() => run.sim.droppingWeapons.length === 0 && run.sim.state.weapon !== null, DEFAULTS.weapon.dropSeconds + 3);
-  run.input.moveX = 0;
+  // 떨어지는 동안 달려가면 지나쳐 버리므로 바닥에 놓일 때까지 기다렸다가 걸어간다(tests/bossRun.ts의 collect)
+  const run = collect(fighting(new Duelist('B', AT_10, {}, { ...ARRIVED, weaponsHeld: ALL, weapon: null, bossPicks: picks })));
   expect(run.sim.state.weapon).toBe(picks[0]);
   return run;
 }
 
 /**
- * 무기 둘의 조합마다 잰 보스전(2026-12-15, 시드 다섯): 숨은 무기와 근접 강타 무기 48~53초, 숨은 무기와 덩굴을 끊는 무기 29~35초,
- * 근접 강타 무기와 덩굴을 끊는 무기 33~38초, 맨꼬리 37~47초. 떨어진 보스가 깎이는 체력에 상한(boss2.fallDamage)을 두기 전에는
- * 숨은 무기를 든 조합이 16~27초에 이기고 근접 강타 무기는 네 번 넘게 떨어뜨렸다. 근접 강타 무기 하나로는 52~63초이고 시드 하나에서 졌다.
+ * 무기 둘의 조합마다 잰 보스전(2026-12-15, 무기 상성을 넣은 뒤, 시드 다섯). 정해 둔 입력은 보스의 패턴에 맞는 무기를 집었으면 그것으로
+ * 바꿔 치고(가시덤불 갑옷에 불, 꽃망울 줄기에 독니, 매듭 밧줄에 표창), 그 밖에는 독니, 불, 표창 차례로 든다(tests/bossRun.ts의 wantWeapon).
+ * 독니와 불 39~41초(줄을 상하게 해 두 번 떨어뜨림), 독니와 표창 23~32초, 불과 표창 28~46초, 맨꼬리 56~76초에 이겼다.
+ * 무기를 가진 조합은 1페이즈 피해의 절반쯤을 맞는 무기에 무너진 동안 깎았다.
  */
 describe('보스전의 무기 조합 밸런스', () => {
-  it('정해 둔 입력은 줄을 끊을 때 덩굴을 끊는 무기나 불을, 떨어진 보스에는 다른 하나를 들고 조합마다 25~60초에 세 번 떨어뜨려 이긴다', () => {
-    for (const picks of [['hidden', 'heavy'], ['hidden', 'cutter'], ['heavy', 'cutter']]) {
-      const run = armed(picks);
+  it('정해 둔 입력은 패턴에 맞는 무기로 바꿔 치며 조합마다 20~60초에 이기고, 맨꼬리도 90초 안에 이긴다', () => {
+    for (const picks of [['hidden', 'heavy'], ['hidden', 'cutter'], ['heavy', 'cutter'], []]) {
+      const run = picks.length ? armed(picks) : fighting(new Duelist('B', AT_10, {}, { ...ARRIVED, weaponsHeld: ALL, weapon: null, bossPicks: [] }));
       const fly = pilot(run);
-      const rope = ['cutter', 'heavy'].find((k) => picks.includes(k)) as string;
-      const ground = picks.find((k) => k !== 'cutter') as string;
+      const name = picks.join('+') || '맨꼬리';
       let time = 0;
       run.until(() => {
-        const up = run.foe.second && (run.foe.phase === 'hang' || run.foe.phase === 'ride');
-        const want = up ? rope : ground;
-        if (run.sim.state.weapon !== want && run.sim.canSwap && Math.round(time / FIXED_DT) % 10 === 0) run.input.pressed.swap = true;
+        const want = wantWeapon(run, picks);
+        if (want && run.sim.state.weapon !== want && run.sim.canSwap && Math.round(time / FIXED_DT) % 10 === 0) run.input.pressed.swap = true;
         fly(time);
         time += FIXED_DT;
         return run.duel.phase !== 'fighting';
-      }, 90);
-      expect(run.duel.phase, picks.join('+')).toBe('won');
-      expect(time, picks.join('+')).toBeGreaterThan(25);
-      expect(time, picks.join('+')).toBeLessThan(60);
-      expect(run.events.filter((e) => e === 'rope-cut').length, picks.join('+')).toBe(3);
+      }, 100);
+      expect(run.duel.phase, name).toBe('won');
+      expect(time, name).toBeGreaterThan(picks.length ? 20 : 45);
+      expect(time, name).toBeLessThan(picks.length ? 60 : 90);
     }
   });
 

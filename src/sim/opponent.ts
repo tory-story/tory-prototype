@@ -52,7 +52,20 @@ export type FoeOrder = 'wait' | 'fight' | 'retreat';
  * 상대를 맞힌 것이 붙이는 규칙. 꼬리 끝에 단 무기의 규칙(config/weapons.ts의 HitRules)에, 덩굴을 끊는지와 불 뿜기가 더하는 것을 붙인다.
  * freezeSeconds가 있으면 맞아서 경직될 때 body.staggerSeconds 대신 이만큼 굳고, burns가 켜져 있으면 독(poisonSeconds) 대신 불로 그린다.
  */
-export type FoeHitRules = HitRules & { cutsVines?: boolean; freezeSeconds?: number; burns?: boolean };
+export type FoeHitRules = HitRules & { cutsVines?: boolean; freezeSeconds?: number; burns?: boolean; id?: string | null };
+
+/**
+ * 보스전의 무기 상성(config/opponents.ts의 MatchConfig). 지금 보스의 패턴이 어느 무기에 무너지는지다.
+ * fire는 갈색 가시덤불 갑옷(덫 깔기), fang은 분홍 꽃망울 줄기(덩굴 연사), star는 하늘색 매듭 밧줄(2페이즈의 매달리기)이다.
+ */
+export type Weakness = 'fire' | 'fang' | 'star';
+
+/** 맞힌 것이 그 약점에 맞는 무기인지. 불은 불 뿜기(burns), 독니는 숨은 무기, 표창은 덩굴을 끊는 무기다 */
+export function matchesWeakness(weakness: Weakness, rules: FoeHitRules): boolean {
+  if (weakness === 'fire') return rules.burns === true;
+  if (weakness === 'fang') return rules.id === 'hidden';
+  return rules.id === 'cutter';
+}
 
 /** 방 좌표의 사각형 */
 export interface Box {
@@ -185,6 +198,16 @@ export class Opponent {
   wounds = 0;
   /** 이번 스텝에 시작한 쏘기나 덫 깔기. 결투(sim/duel.ts)가 takeFired로 꺼내 덩굴이나 덫을 만든다. */
   private fired: Attack | null = null;
+  /** 맞는 무기에 무너진 굳기의 길이(초). 벽에 부딪혀 굳은 것은 공격의 wallStunSeconds를 쓴다 */
+  private stunFor: number | null = null;
+  /** 맞는 무기에 무너진 약점. 결투가 takeBreak로 꺼내 그리기 쪽에 알린다 */
+  private broke: Weakness | null = null;
+  /** 맞는 무기에 무너져 굳어 있는 동안 그 약점. 그리기 쪽이 타 버린 가시덤불과 시든 꽃망울을 그린다 */
+  brokenBy: Weakness | null = null;
+  /** 2페이즈에서 줄을 끊은 것이 표창이었는지. 떨어져 깎이는 상한과 굳는 시간이 달라진다 */
+  private starCut = false;
+  /** 이번에 떨어져 굳는 시간(초) */
+  private groundFor = 0;
   /** 2페이즈에 들어섰는지. 한 번 들어서면 돌아가지 않는다. */
   second = false;
   /** 2페이즈에서 매달린(매달리러 가는) 쪽. 왼쪽 -1, 오른쪽 1 */
@@ -313,6 +336,44 @@ export class Opponent {
   }
 
   /** 2페이즈의 단계에 있는지. 이 단계들은 정해 둔 곡선과 시간으로만 움직이고, 거리 재기와 1페이즈의 공격을 하지 않는다. */
+  /**
+   * 지금 패턴의 약점. 상성이 꺼져 있거나 짝이 없는 패턴이면 null이다. 덫 깔기와 덩굴 연사는 예고부터 빈틈까지,
+   * 매달리기는 줄을 타고 가거나 매달린 동안이다.
+   */
+  get weakness(): Weakness | null {
+    if (!this.config.bossMatch.enabled || this.kind !== 'boss') return null;
+    if (this.phase === 'ride' || this.phase === 'hang') return 'star';
+    if (this.phase !== 'windup' && this.phase !== 'attack' && this.phase !== 'recover') return null;
+    if (this.attack?.group === 'bossTrap') return 'fire';
+    if (this.attack?.group === 'bossVolley') return 'fang';
+    return null;
+  }
+
+  /** 가시덤불 갑옷을 두르고 버티는 동안. 닿은 토리가 찔린다(sim/duel.ts) */
+  get thorny(): boolean {
+    return this.weakness === 'fire' && this.phase === 'attack';
+  }
+
+  /** 꽃망울 줄기가 피어 체력을 채우는 동안 */
+  get blooming(): boolean {
+    return this.weakness === 'fang' && (this.phase === 'windup' || this.phase === 'attack');
+  }
+
+  /** 가시덤불 갑옷이 찌르는 네모. 몸 둘레로 thornReach만큼 뻗는다 */
+  get thornBox(): Box | null {
+    if (!this.thorny) return null;
+    const { x, y } = this.body.translation();
+    const reach = this.config.bossMatch.thornReach;
+    return { left: x - this.width / 2 - reach, right: x + this.width / 2 + reach, top: y - this.height / 2 - reach * 0.5, bottom: y + this.height / 2 };
+  }
+
+  /** 지난번에 꺼낸 뒤 맞는 무기에 무너졌으면 그 약점을 준다 */
+  takeBreak(): Weakness | null {
+    const broke = this.broke;
+    this.broke = null;
+    return broke;
+  }
+
   get aloft(): boolean {
     return this.phase === 'taunt' || this.phase === 'ride' || this.phase === 'hang' || this.phase === 'plunge' || this.phase === 'grounded';
   }
@@ -453,6 +514,8 @@ export class Opponent {
       return;
     }
     if (this.poisoned > 0 && this.takePoison(toward)) return;
+    // 꽃망울 줄기가 피어 있는 동안 체력을 채운다(무기 상성, 독니로 시들게 하면 끊긴다)
+    if (this.blooming) this.health = Math.min(this.maxHealth, this.health + this.config.bossMatch.bloomHeal * FIXED_DT);
     const away = -toward;
     const crowded = order === 'fight' && body.keepAwayGap > 0 && gap < body.keepAwayGap;
     this.cornered = crowded && this.wallAt(away, CORNER_PROBE);
@@ -517,7 +580,12 @@ export class Opponent {
         break;
       case 'stunned':
         this.drive(0, body.slideDecel);
-        if (this.elapsed + 1e-9 >= (this.attack?.wallStunSeconds ?? 0)) this.enterMeasure();
+        // 맞는 무기에 무너진 굳기는 breakCap만큼 깎이면 일찍 일어나고, 일어나면 바닥을 거둔다(무기 상성)
+        if (this.stunFor !== null && this.fallFloor > 0 && this.health <= this.fallFloor + 1e-9) this.elapsed = this.stunFor;
+        if (this.elapsed + 1e-9 >= (this.stunFor ?? this.attack?.wallStunSeconds ?? 0)) {
+          if (this.stunFor !== null) this.fallFloor = 0;
+          this.enterMeasure();
+        }
         break;
       case 'stagger':
         this.drive(0, body.slideDecel);
@@ -550,6 +618,12 @@ export class Opponent {
     // 매달린 동안에는 피해를 받지 않고 줄이 상한다
     if (this.phase === 'hang') return this.fray(damage, rules.cutsVines === true);
     const { body } = this.data;
+    // 무기 상성: 맞는 무기면 패턴이 무너져 굳고 이번 타부터 다 받는다. 맞지 않는 무기면 그 패턴 동안 피해가 guard배다
+    const weakness = this.weakness;
+    let factor = 1;
+    if (weakness && matchesWeakness(weakness, rules)) this.breakDown(weakness);
+    else if (weakness) factor = this.config.bossMatch.guard;
+    damage *= factor;
     // 무기의 빈틈 피해 배율(숨은 무기 1.5)은 공격 뒤의 빈틈, 굳음, 경직(staggerOpens)에만 더 곱한다. openingNeedsMiss가 켜진 무기는 토리를 맞힌
     // 공격 뒤의 빈틈에는 곱하지 않는다. 몰리기만 한 동안에는 피해는 다 받아도 이 배율은 곱하지 않는다. 몰린 동안에도 곱하던 때는 숨은 무기로
     // 걸어가 공격만 눌러 7.7초에 이기고 체력이 82 남았다(2026-12-08 측정). 몰린 보스는 토리가 공격을 피해서 얻은 빈틈이 아니다.
@@ -568,7 +642,7 @@ export class Opponent {
     if (rules.poisonSeconds > 0 && rules.poisonDamage > 0) {
       // 독도 타처럼 빈틈 밖에서는 guardDamage배만 든다. 그러지 않으면 독이 보스의 방어를 넘어 연타만 해도 이겼다(2026-12-07).
       // 다시 맞히면 남은 시간이 처음으로 돌아가고, 겹쳐 쌓이지 않는다. 빈틈에 맞혀 든 센 독이 남아 있으면 빈틈 밖의 약한 독이 덮어쓰지 않는다.
-      const rate = rules.poisonDamage * (this.opening ? 1 : body.guardDamage);
+      const rate = rules.poisonDamage * (this.opening ? 1 : body.guardDamage) * factor;
       if (this.poisoned <= 0 || rate >= this.poisonRate) {
         this.poisoned = rules.poisonSeconds;
         this.poisonRate = rate;
@@ -594,6 +668,23 @@ export class Opponent {
       }
     }
     return dealt;
+  }
+
+  /**
+   * 맞는 무기에 패턴이 무너졌다. 쏘려던 덩굴과 덫을 거두고 breakSeconds 동안 굳는다. 무너지는 순간 최대 체력의 breakDamage를 깎되
+   * 1페이즈의 바닥(2페이즈로 넘어가는 체력) 밑으로는 깎지 않는다.
+   */
+  private breakDown(weakness: Weakness): void {
+    const { bossMatch } = this.config;
+    this.fired = null;
+    // 한 번 무너진 동안 깎이는 체력의 상한(breakCap). 2페이즈의 떨어지기(fallFloor)와 같은 바닥을 쓴다
+    const floor = bossMatch.breakCap > 0 ? Math.max(0, this.health - this.maxHealth * bossMatch.breakCap) : 0;
+    this.health -= Math.max(0, Math.min(this.health - Math.max(this.healthFloor, floor), this.maxHealth * bossMatch.breakDamage));
+    this.fallFloor = floor;
+    this.broke = weakness;
+    this.enter('stunned');
+    this.stunFor = bossMatch.breakSeconds;
+    this.brokenBy = weakness;
   }
 
   /**
@@ -672,6 +763,8 @@ export class Opponent {
   private enter(phase: FoePhase): void {
     this.phase = phase;
     this.elapsed = 0;
+    this.stunFor = null;
+    this.brokenBy = null;
     if (phase !== 'attack') this.arc = null;
     if (phase !== 'windup' && phase !== 'attack' && phase !== 'recover' && phase !== 'stunned') this.attack = null;
   }
@@ -1010,7 +1103,7 @@ export class Opponent {
       case 'grounded':
         this.drive(0, this.data.body.slideDecel);
         // 이번에 떨어져 깎일 만큼 깎였으면 굳기를 일찍 끝낸다(boss2.fallDamage)
-        if (this.elapsed + 1e-9 >= second.stunSeconds || (this.fallFloor > 0 && this.health <= this.fallFloor + 1e-9)) this.startClimb(toriX);
+        if (this.elapsed + 1e-9 >= this.groundFor || (this.fallFloor > 0 && this.health <= this.fallFloor + 1e-9)) this.startClimb(toriX);
         break;
       default:
         break;
@@ -1151,6 +1244,7 @@ export class Opponent {
     const second = this.data.second as SecondPhaseConfig;
     if (!cuts && second.ropeHits <= 0) return 0;
     this.ropeLeft = cuts ? 0 : this.ropeLeft - 1;
+    this.starCut = cuts;
     this.struck += 1;
     if (this.ropeLeft <= 0) this.startPlunge();
     else this.signals.push('rope-hit');
@@ -1180,7 +1274,12 @@ export class Opponent {
     this.body.setLinvel({ x: 0, y: 0 }, true);
     this.body.setGravityScale(1, true);
     this.collider.setCollisionGroups(collisionGroups('Fallen'));
-    if (second.fallDamage > 0) this.fallFloor = Math.max(0, this.health - this.maxHealth * second.fallDamage);
+    // 표창으로 매듭 밧줄을 끊었으면 더 크게 다치고 오래 굳는다(무기 상성)
+    const { bossMatch } = this.config;
+    const star = bossMatch.enabled && this.starCut;
+    const cap = star ? bossMatch.starFallDamage : second.fallDamage;
+    if (cap > 0) this.fallFloor = Math.max(0, this.health - this.maxHealth * cap);
+    this.groundFor = star ? bossMatch.starStunSeconds : second.stunSeconds;
     this.enter('grounded');
     this.signals.push('crash');
   }

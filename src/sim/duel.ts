@@ -48,6 +48,7 @@ export type DuelEvent =
   | 'foe-attack'
   | 'foe-leap'
   | 'foe-stunned'
+  | 'foe-break'
   | 'foe-slam'
   | 'foe-hit'
   | EventSignal;
@@ -83,6 +84,9 @@ export class Wave {
 export const WALL_WIDTH = 0.3;
 /** 처음 한 번의 대본 사건이 일어나기 전에 두 참가자의 체력이 내려가지 않는 하한(scripted.forceFirst) */
 const GUARD_HEALTH = 1;
+/** 가시덤불 갑옷에 찔린 토리가 튕겨 나가는 속도와 떠오르는 속도(m/s). 능력표의 poise로 나눈다. 자리값이다 */
+const THORN_KNOCKBACK = 4;
+const THORN_LIFT = 1.5;
 /** 2페이즈의 위쪽 발판의 두께(m). 길의 임시 발판과 같다. */
 const PERCH_THICKNESS = 0.2;
 /** 위쪽 발판은 토리의 몸이 이만큼(m) 안에 없을 때 굳는다. 뛰던 토리가 막 생긴 발판 안에 끼지 않게 한다. */
@@ -375,6 +379,8 @@ export class Duel {
       const was = this.opponent.phase;
       this.opponent.step(this.order, tori.torso.translation().x, this.config.torso.length / 2);
       this.signalFoe(was);
+      // 맞는 무기에 패턴이 무너졌다(무기 상성, config/opponents.ts의 MatchConfig)
+      if (this.opponent.takeBreak()) this.emit('foe-break');
       // 첫 전투 상대가 빨라지는 2페이즈에 들어섰다. 꼬리에 맞아 넘어가면 단계가 스텝 사이에 바뀌므로 단계 대신 enraged를 본다
       if (this.opponent.enraged && !this.rageShown) {
         this.rageShown = true;
@@ -572,6 +578,23 @@ export class Duel {
    * 떨어지는 바위 조각이 토리의 몸통이나 머리에 닿으면 피해를 받고 조각의 반대쪽으로 밀려나 짧게 경직된다. 조각은 그 자리에서 부서진다.
    * 덩굴처럼 대시하는 동안과 맞은 뒤 다시 맞지 않는 동안에는 지나간다.
    */
+  /**
+   * 가시덤불 갑옷(무기 상성의 불 패턴)에 토리의 몸통이나 머리가 닿으면 찔려 피해를 받고 튕겨 나간다. 대시로 지나가는 동안과
+   * 맞은 뒤 다시 맞지 않는 동안에는 찔리지 않는다. 불로 태우면 갑옷이 무너져 찌르지 않는다.
+   */
+  private hitThorns(tori: Tori): void {
+    const box = this.opponent.thornBox;
+    if (!box || tori.dashing || tori.ghost || this.invulnerable > 0) return;
+    if (!tori.colliders.some((collider) => boxOverlaps(collider, box))) return;
+    const { bossMatch, duel } = this.config;
+    this.toriHealth = Math.max(this.guarding ? GUARD_HEALTH : 0, this.toriHealth - bossMatch.thornDamage);
+    this.stagger = duel.hurtStaggerSeconds;
+    this.invulnerable = duel.hurtInvulnSeconds;
+    const away = Math.sign(tori.torso.translation().x - this.opponent.x) || -this.opponent.facing;
+    tori.knockback(away, THORN_KNOCKBACK / Math.max(this.abilities.poise, 1e-3), THORN_LIFT);
+    this.emit('tori-hurt');
+  }
+
   private hitRocks(tori: Tori): void {
     const { bossRock, duel } = this.config;
     for (const rock of this.rocks) {
@@ -702,6 +725,7 @@ export class Duel {
       return;
     }
     this.hitTori(tori);
+    this.hitThorns(tori);
     this.hitVines(tori);
     this.hitRocks(tori);
     this.hitWaves(tori);
