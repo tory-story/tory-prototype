@@ -44,7 +44,7 @@ import { SoundPlayer } from '../view/soundPlayer';
 import { TailOverlay } from '../view/tailOverlay';
 import { ToriView } from '../view/toriView';
 import { WakeView } from '../view/wakeView';
-import { IntroZoom } from '../view/introView';
+import { IntroZoom, introBounds } from '../view/introView';
 import { IntroCaption } from '../ui/introCaption';
 import { EntranceView } from '../view/entranceView';
 import type { MapSceneData } from './MapScene';
@@ -159,7 +159,7 @@ export class RoomScene extends Phaser.Scene {
     if (isMuted()) this.silence();
     this.follow = new FollowCamera(this.cameras.main);
     this.cameras.main.setZoom(1);
-    this.introZoom = data?.fromOpening ? new IntroZoom(this.cameras.main) : null;
+    this.introZoom = data?.fromOpening ? new IntroZoom(this.cameras.main, introBounds(this.sim.roomData, this.sim.tori.position)) : null;
     this.introCaption = data?.fromOpening ? new IntroCaption(document.body) : null;
     this.pixels = new PixelFilter(this.cameras.main);
     this.sceneChange = new SceneChange();
@@ -286,7 +286,7 @@ export class RoomScene extends Phaser.Scene {
     const anchor = { x: torso.x, y: this.standY };
     // 끊긴 다리에 빠지면 카메라는 빠진 자리에 멈추고, 토리는 화면 아래로 떨어져 사라진다(sim/bridgeFall.ts). 회귀하면 방을 다시 그리며 풀린다
     if (this.sim.bridgeFall.active && !this.fallView) this.fallView = { ...this.sim.bridgeFall.at };
-    this.introZoom?.update(torso.x, config);
+    this.introZoom?.update(torso.x, this.paused ? 0 : dt, config);
     if (this.introZoom?.finished) this.introZoom = null;
     this.introCaption?.update(this.paused ? 0 : dt, config);
     this.follow.update(dt, this.fallView ?? torso, tori.facing, config, {
@@ -295,6 +295,8 @@ export class RoomScene extends Phaser.Scene {
       hold,
       confine: (goal, half) => (config.camera.confine ? confineView(this.viewAreas, anchor, goal, half, config.camera.confineMinWidth) : goal),
     });
+    // 당긴 화면이 맵 그림 밖으로 나가지 않게 민다(오프닝 뒤 첫 판)
+    this.introZoom?.confine();
     // 눈꺼풀은 카메라를 옮긴 뒤의 토리 머리 높이에서 만난다
     // 자를 때 화면은 토리 몸통을 가운데로 동그랗게 모이고, 위기의 비네트도 그 자리를 가운데로 한다(10절 3단계)
     const camera = this.cameras.main;

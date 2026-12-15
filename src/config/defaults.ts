@@ -500,7 +500,8 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
   intro: {
     enabled: boolean;
     zoom: number;
-    zoomDistance: number;
+    zoomOutAfter: number;
+    zoomOutSeconds: number;
     captionDelay: number;
     captionSeconds: number;
     captionFadeSeconds: number;
@@ -1290,10 +1291,12 @@ export const DEFAULTS: GameConfig = {
   // 오프닝 뒤 첫 판의 연출(2026-12-15 연출 담당). 타이틀에서 오프닝을 본 뒤 열리는 판에만 한 번 나온다. 회귀하거나 방을 옮겨도 다시 나오지 않는다
   intro: {
     enabled: true, // 끄면 줌과 속말 띠 없이 바로 시작한다
-    // 처음에는 화면을 토리 쪽으로 이만큼 당겨(배) 시작하고, 오른쪽으로 갈수록 원래 화면으로 넓어진다. 카메라가 따라가는 방식은 그대로다
+    // 처음에는 화면을 토리 쪽으로 이만큼 당겨(배) 시작한다. 카메라가 따라가는 방식은 그대로다. 당긴 화면은 맵 그림 밖으로 나가지 않는다
     zoom: 1.6,
-    // 시작 자리에서 오른쪽으로 이만큼(m) 가면 원래 화면이 된다. 가장 멀리 간 자리로 재므로 왼쪽으로 돌아가도 다시 당겨지지 않는다. 자리값이다
-    zoomDistance: 12,
+    // 시작 자리에서 오른쪽으로 이만큼(m) 가면(허수아비 조금 앞) zoomOutSeconds초에 걸쳐 원래 화면으로 넓힌다(2026-12-15 밤 연출 담당).
+    // 한 번 넓힌 뒤에는 왼쪽으로 돌아가도 다시 당기지 않는다
+    zoomOutAfter: 8.5,
+    zoomOutSeconds: 1,
     captionDelay: 1.6, // 판이 열린 뒤 아래 검은 띠의 속말이 뜨기까지(초). 눈을 뜨는 연출(cut.wakeAfterOpening) 뒤에 뜨게 둔 자리값이다
     captionSeconds: 4.5, // 속말이 다 나온 뒤 머무는 시간(초)
     captionFadeSeconds: 0.8, // 띠와 글이 나타나고 사라지는 시간(초)
@@ -1394,7 +1397,7 @@ export const DEFAULTS: GameConfig = {
     // 말을 거는 나루(#2와 #4)를 연출 담당의 그림 여덟 장(src/assets/naru/talk-*.png, 2026-12-15)으로 그린다. 끄면 예전처럼 코드로 그린 자리표시다.
     // 꼬리를 아래에 두고 가만히 있다가, naruTalkMinSeconds~naruTalkMaxSeconds초 사이의 무작위 시간마다 한 번씩 꼬리를 들어 올렸다 내린다(연출 담당 결정)
     naruTalk: true,
-    naruTalkHeight: 1.5, // 그림 전체의 높이(m). 머리 위의 말풍선(1.97m)에 닿지 않게 자리표시 인물(1.46m)과 비슷하게 둔 임시값이다
+    naruTalkHeight: 1.2, // 그림 전체의 높이(m). 처음에 자리표시 인물(1.46m)과 비슷하게 1.5로 뒀다가 2026-12-15 밤에 연출 담당의 말대로 20% 줄였다
     naruTalkCenterX: 430, // 그림에서 몸 가운데(뒷다리와 앞다리 사이)의 x(px, 오른쪽을 보는 그림). 인물이 선 자리에 온다. 눈으로 맞춘 임시값이다
     naruTalkFps: 10, // 꼬리를 드는 동안 1초에 몇 장 넘기는지
     naruTalkMinSeconds: 3,
@@ -1857,7 +1860,8 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'view.backdropShade': { label: '배경 밝기 (배)', min: 0.1, max: 1, step: 0.05 },
   'intro.enabled': { label: '오프닝 뒤 줌과 속말 띠' },
   'intro.zoom': { label: '첫 화면 당기기 (배)', min: 1, max: 3, step: 0.05 },
-  'intro.zoomDistance': { label: '원래 화면까지 가는 거리 (m)', min: 1, max: 60, step: 0.5 },
+  'intro.zoomOutAfter': { label: '넓히기 시작하는 거리 (m)', min: 0, max: 60, step: 0.5 },
+  'intro.zoomOutSeconds': { label: '넓히는 시간 (초)', min: 0.1, max: 5, step: 0.1 },
   'intro.captionDelay': { label: '속말이 뜨기까지 (초)', min: 0, max: 10, step: 0.1 },
   'intro.captionSeconds': { label: '속말이 머무는 시간 (초)', min: 0.5, max: 15, step: 0.5 },
   'intro.captionFadeSeconds': { label: '속말 나타나고 사라짐 (초)', min: 0, max: 3, step: 0.1 },
