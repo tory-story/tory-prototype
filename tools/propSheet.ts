@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { boulderPaints, dustPaints } from '../src/art/boulder';
 import { cratePaints, crateStackLayout, stackDamage } from '../src/art/crate';
 import { grateLidPaints } from '../src/art/grate';
+import { stoneWallPaints } from '../src/art/stoneWall';
 import { guardPaints } from '../src/art/guard';
 import type { GuardPose } from '../src/art/guard';
 import { creeperPaints, dartPaints, plantPaints, podPaints, wrapPaints } from '../src/art/plant';
@@ -400,6 +401,30 @@ function woodSheet(): Sheet {
       zoom: 2,
       frame: { foot: { x: crate.x - 1.2, y: crate.y }, facing: 1 },
       back: cratePaints({ ...at, size: crate.size, angle: 0, damage: 0, seed: 3, shadow: true }),
+    });
+  }
+  // #1의 턱. 2배 칸에는 토리를 윗면에 세워 발이 뜨거나 묻히지 않는지 보고, 게임 화면 크기 칸에는 턱 앞에 세운다
+  const ledge = GI_SECTION.terrain.find(({ look }) => look === 'stonewall');
+  if (ledge) {
+    const xs = ledge.points.map(({ x }) => x);
+    const ys = ledge.points.map(({ y }) => y);
+    const [left, top] = [Math.min(...xs), Math.min(...ys)];
+    const box = { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+    cells.push({
+      title: '#1 돌담 (2배)',
+      center: { x: left + box.width / 2, y: top + box.height / 2 - 0.15 },
+      size: [3.2, 1.8],
+      zoom: 2,
+      frame: { foot: { x: left + 0.45, y: top }, facing: 1 },
+      back: stoneWallPaints(box),
+    });
+    cells.push({
+      title: '#1 돌담 게임 화면 크기',
+      center: { x: left + box.width / 2 + 1, y: top - 2.4 },
+      size: [12.8, 7.2],
+      zoom: 1,
+      frame: { foot: { x: left - 1.1, y: top + box.height }, facing: 1 },
+      back: stoneWallPaints(box),
     });
   }
   const grate = GI_SECTION.terrain.find(({ look }) => look === 'grate');

@@ -93,9 +93,9 @@ const BACKDROPS: readonly BackdropData[] = [
  * 임시 무늬로 칠해 검은 자리에서도 보이고 임시라는 것이 드러나게 한다(2026-12-03 사용자 지시, known-issues 53번).
  * 그림 바깥(검은 자리)에 세운 방의 테두리('edge')만 배경에 맞춘 어두운 색으로 칠한다.
  * 그림에는 길이 끊겨 있지만 팀이 이어 달라고 한 자리('black')는 그림의 땅과 같은 검정으로 칠한다(2026-12-12, #5 바닥의 구멍).
- * #7 바닥의 뚜껑('grate')은 쇠 격자로 그린다(새 계획 5절과 8.2의 #7).
+ * #7 바닥의 뚜껑('grate')은 쇠 격자로 그린다(새 계획 5절과 8.2의 #7). #1의 턱('stonewall')은 판돌을 쌓은 돌담으로 그린다(2026-12-15).
  */
-type Drawn = 'picture' | 'added' | 'edge' | 'black' | 'grate';
+type Drawn = 'picture' | 'added' | 'edge' | 'black' | 'grate' | 'stonewall';
 
 /** 꺾은선 바닥. 이웃한 두 점마다 아래로 bottom까지 채운 볼록 사각형 하나를 만든다. */
 function floor(points: readonly (readonly [number, number])[], bottom: number, drawn: Drawn): TerrainData[] {
@@ -116,6 +116,7 @@ const LOOKS: Record<Drawn, Pick<TerrainData, 'look'>> = {
   edge: {},
   black: { look: 'black' },
   grate: { look: 'grate' },
+  stonewall: { look: 'stonewall' },
 };
 const look = (drawn: Drawn): Pick<TerrainData, 'look'> => LOOKS[drawn];
 
@@ -305,6 +306,8 @@ const DUEL_8 = 'scene-8-duel';
  * #1의 뛰어넘는 턱(PLAN 2.10의 방마다 맡는 장치, 묶음 레-2). 시작 자리에서 1.7m 앞, 친구 인물 앞에 놓은 임시 블록이라
  * 걷기, 점프, 꼬리 공격(인물, 나무상자, 작은 경비 몬스터)의 차례가 된다. 높이 0.8m(120px)는
  * 걸어 오르는 턱(torso.stepHeight)보다 높고 보통 점프(1.33m)보다 0.2m 넘게 낮다. 폭은 1.2m다. 자리값이다.
+ * 처음에는 임시 땅의 주황 빗금으로 칠했는데, 오프닝 씬이 들어온 뒤 첫 화면에서 가장 눈에 띄는 임시 무늬라 판돌을 쌓은 돌담으로 그린다
+ * (2026-12-15, art/stoneWall.ts). 충돌 상자는 그대로다.
  */
 const VILLAGE_LEDGE = { left: -7380, right: -7200, height: 120 };
 /** 마을 첫째 장의 바닥 선 */
@@ -313,7 +316,7 @@ const VILLAGE_FLOOR = 1813;
 const TERRAIN: readonly TerrainData[] = [
   // 마을 첫째 장. 맨 아래 검은 띠의 윗변이다.
   ...floor([[-7939, VILLAGE_FLOOR], [-5150, VILLAGE_FLOOR]], 2013, 'picture'),
-  block(VILLAGE_LEDGE.left, VILLAGE_LEDGE.right, VILLAGE_FLOOR - VILLAGE_LEDGE.height, VILLAGE_FLOOR, 'added'),
+  block(VILLAGE_LEDGE.left, VILLAGE_LEDGE.right, VILLAGE_FLOOR - VILLAGE_LEDGE.height, VILLAGE_FLOOR, 'stonewall'),
   // 마을 두 장은 바닥 선이 0.87m 어긋나게 그려져 있어 이음매에 걸어서 오르는 짧은 오르막(약 18도)을 놓는다
   ...floor([[-5150, 1813], [-4741, 1678]], 2013, 'added'),
   // 마을 둘째 장의 오르막(10~35도). 보랏빛 길의 윗변이다. -2341부터 오른쪽은 2026-12-04에 배경 위에 충돌 선을 겹쳐 찍어(npm run ground)

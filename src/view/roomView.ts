@@ -5,6 +5,8 @@ import { SPIKE_SINK } from '../rooms/pits';
 import type { BoxData, DecorData, DoorData, KeyData, LiftData, NpcData, Point, RoomData, Surface, TalkerData, TerrainData } from '../rooms/rooms';
 import type { Simulation } from '../sim/simulation';
 import { grateLidPaints } from '../art/grate';
+import { stoneWallPaints } from '../art/stoneWall';
+import type { Paint } from '../tori/paint';
 import { drawBackdrops, hasBackdrops, shadeColor, SILHOUETTE } from './backdrops';
 import { PropSurface } from './propSurface';
 
@@ -110,8 +112,8 @@ export class RoomView {
   private readonly liftPlates: Phaser.GameObjects.Graphics[];
   private readonly liftRopes: Phaser.GameObjects.Graphics;
   private liftDrawnAt: number[] = [];
-  /** 격자 뚜껑(TerrainData.look 'grate')마다의 캔버스와 그 네모. 가만히 있으므로 한 번 칠한 뒤 다시 칠하지 않는다 */
-  private readonly grates: { surface: PropSurface; left: number; top: number; width: number; thick: number }[];
+  /** 코드로 그리는 땅(격자 뚜껑 'grate', 돌담 'stonewall')마다의 캔버스와 그림. 가만히 있으므로 한 번 칠한 뒤 다시 칠하지 않는다 */
+  private readonly grates: { surface: PropSurface; center: Point; paints: () => Paint[]; stamp: string }[];
   private readonly detail: number;
   private time = 0;
   private readonly backdrops: Phaser.GameObjects.Image[];
@@ -154,15 +156,18 @@ export class RoomView {
     this.keyItems = scene.add.graphics().setDepth(DEPTH.box);
     this.liftRopes = scene.add.graphics().setDepth(DEPTH.lift);
     this.liftPlates = sim.lifts.items.map(({ data }) => drawLiftPlate(scene, data));
-    this.grates = roomData.terrain
-      .filter(({ look }) => look === 'grate')
-      .map(({ points }) => {
-        const xs = points.map(({ x }) => x);
-        const ys = points.map(({ y }) => y);
-        const [left, top] = [Math.min(...xs), Math.min(...ys)];
-        const [width, thick] = [Math.max(...xs) - left, Math.max(...ys) - top];
-        return { surface: new PropSurface(scene, width + 0.2, DEPTH.grate), left, top, width, thick };
-      });
+    this.grates = roomData.terrain.flatMap(({ points, look }) => {
+      if (look !== 'grate' && look !== 'stonewall') return [];
+      const xs = points.map(({ x }) => x);
+      const ys = points.map(({ y }) => y);
+      const [left, top] = [Math.min(...xs), Math.min(...ys)];
+      const [width, thick] = [Math.max(...xs) - left, Math.max(...ys) - top];
+      const paints = (): Paint[] =>
+        look === 'grate' ? grateLidPaints({ left, top, width, thick }) : stoneWallPaints({ left, top, width, height: thick });
+      // 캔버스는 그림의 긴 변에 둘레(뚜껑의 경첩, 돌담의 풀과 굴러 내린 돌)를 더한 정사각형이다
+      const size = Math.max(width, thick) + (look === 'grate' ? 0.2 : 0.4);
+      return [{ surface: new PropSurface(scene, size, DEPTH.grate), center: { x: left + width / 2, y: top + thick / 2 }, paints, stamp: look }];
+    });
   }
 
   /** shade는 배경 그림의 밝기(설정의 view.backdropShade)다 */
@@ -182,9 +187,7 @@ export class RoomView {
     this.keyItems.clear();
     for (const item of this.sim.keys.shown(this.sim.state)) drawKey(this.keyItems, item, this.time);
     this.updateLifts();
-    for (const { surface, left, top, width, thick } of this.grates) {
-      surface.show({ x: left + width / 2, y: top + thick / 2 }, () => grateLidPaints({ left, top, width, thick }), this.detail, 1, 'grate');
-    }
+    for (const { surface, center, paints, stamp } of this.grates) surface.show(center, paints, this.detail, 1, stamp);
     // 말을 걸 수 있으면 인물의 머리 위에 빈 말풍선을 띄운다. 글은 쓰지 않는다(PLAN 2.5).
     this.bubble.clear();
     const near = this.sim.nearTalker;
@@ -318,8 +321,8 @@ function drawTerrain(
 ): Phaser.GameObjects.Graphics {
   const g = scene.add.graphics().setDepth(DEPTH.terrain);
   for (const { points, surface, look } of terrain) {
-    // 격자 뚜껑은 RoomView가 캔버스로 따로 그린다(art/grate.ts)
-    if ((pictureDrawn && look === 'picture') || look === 'grate') continue;
+    // 격자 뚜껑과 돌담은 RoomView가 캔버스로 따로 그린다(art/grate.ts, art/stoneWall.ts)
+    if ((pictureDrawn && look === 'picture') || look === 'grate' || look === 'stonewall') continue;
     if (look === 'temporary') {
       drawTemporary(g, points);
       continue;

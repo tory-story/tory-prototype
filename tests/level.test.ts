@@ -108,7 +108,7 @@ function groundAt(x: number, near: number): Point {
 }
 
 describe('#1 마을 첫째 장(레-2): 걷기, 점프, 꼬리 공격', () => {
-  const ledge = GI_SECTION.terrain.find(({ look, points }) => look === 'temporary' && sceneAt(GI_SECTION, { x: points[0].x, y: points[0].y - 0.3 })?.number === 1);
+  const ledge = GI_SECTION.terrain.find(({ look, points }) => look === 'stonewall' && sceneAt(GI_SECTION, { x: points[0].x, y: points[0].y - 0.3 })?.number === 1);
   const guard = byId(GI_SECTION.guards, 'scene-1-guard');
   const crates = GI_SECTION.crates ?? [];
 
