@@ -140,7 +140,10 @@ export class Breakables {
   readonly walls: readonly VineWall[];
   readonly crates: readonly Crate[];
   private readonly emit: (event: BreakableEvent) => void;
-  /** 지난번에 꺼낸 뒤 부서진 나무상자의 가운데. 그 자리에서 영혼 빛을 내려고 Simulation이 꺼낸다(takeBroken, PLAN 6.2). */
+  /**
+   * 지난번에 꺼낸 뒤 부서진 나무상자의 가운데와 나무상자 더미를 맞힌 자리. 그 자리에서 영혼 빛을 내려고 Simulation이 꺼낸다
+   * (takeBroken, PLAN 6.2). 나무상자는 한 번에 부서지고, 더미는 여러 번 맞아야 열린다.
+   */
   private broken: Point[] = [];
 
   constructor(physics: PhysicsWorld, room: RoomData, state: GameState, emit: (event: BreakableEvent) => void) {
@@ -149,7 +152,7 @@ export class Breakables {
     this.emit = emit;
   }
 
-  /** 지난번에 꺼낸 뒤 부서진 나무상자의 가운데를 꺼낸다 */
+  /** 지난번에 꺼낸 뒤 부서진 나무상자의 가운데와 나무상자 더미를 맞힌 자리를 꺼낸다 */
   takeBroken(): Point[] {
     return this.broken.splice(0);
   }
@@ -190,6 +193,8 @@ export class Breakables {
         if (!wall.strike(burning, swinging, wall.data.health, config)) continue;
       } else if (!wall.strike(swinging && touches(wall.box), swinging, damage, config)) continue;
       hit(at);
+      // 나무상자 더미(#3)는 칠 때마다 나무상자를 친 것과 같이 영혼 빛을 낸다(PLAN 6.2)
+      if (wall.data.look === 'crates') this.broken.push(at);
       this.emit('wall-hit');
       if (wall.closed) continue;
       if (!state.wallsOpened.includes(wall.data.id)) state.wallsOpened.push(wall.data.id);

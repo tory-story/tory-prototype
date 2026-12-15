@@ -132,10 +132,10 @@ describe('꼬리 게이지', () => {
 
   it('날아가는 빛까지 세어 가득 찰 만큼이면 그 뒤에 나온 빛은 날아가지 않는다', () => {
     const sim = standAt({ x: CRATE.x - 3, y: CRATE.y }, { rewinds: 1, lights: 1, gauge: 0.9 });
-    sim.releaseSoul({ x: CRATE.x, y: CRATE.y - 0.3 }, 'smallGuard');
+    sim.releaseSoul({ x: CRATE.x, y: CRATE.y - 0.3 }, 'firstFight');
     expect(sim.souls.every((mote) => mote.absorbing)).toBe(true);
     const before = sim.souls.length;
-    sim.releaseSoul({ x: CRATE.x, y: CRATE.y - 0.3 }, 'smallGuard');
+    sim.releaseSoul({ x: CRATE.x, y: CRATE.y - 0.3 }, 'firstFight');
     expect(sim.souls.slice(before).every((mote) => !mote.absorbing)).toBe(true);
   });
 
