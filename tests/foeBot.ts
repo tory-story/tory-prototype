@@ -1,6 +1,7 @@
 import { DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import type { Guard } from '../src/sim/guards';
 import { createInputState } from '../src/sim/inputState';
+import type { InputState } from '../src/sim/inputState';
 import type { Simulation } from '../src/sim/simulation';
 
 /**
@@ -61,12 +62,14 @@ function random(seed: number): () => number {
   };
 }
 
-export function clearGroup(sim: Simulation, ids: readonly string[], options: BotOptions = {}): BotResult {
-  const { seconds = 60, reaction = 0.25, fallY = Infinity, ground = [-Infinity, Infinity], onHurt, onStep, dodge = true } = options;
+/**
+ * 한 스텝의 입력을 정하는 함수를 만든다. 부를 때마다 input을 새로 적고, 무리가 다 쓰러졌으면 'clear', fallY 아래로 떨어졌으면 'fell'을 준다.
+ * clearGroup과 처음부터 엔딩까지 걷는 봇(tests/playthrough.ts)이 함께 쓴다.
+ */
+export function groupPolicy(ids: readonly string[], options: BotOptions = {}, onPress: () => void = () => {}): (sim: Simulation, input: InputState) => 'go' | 'clear' | 'fell' {
+  const { reaction = 0.25, fallY = Infinity, ground = [-Infinity, Infinity], dodge = true } = options;
   const { attackEvery = 0.25, jitter = 0, miss = 0, timing = 0, seed = 1 } = options;
   const roll = random(seed);
-  const input = createInputState();
-  const result: BotResult = { seconds: Infinity, hurts: 0, hits: 0, blocks: 0, presses: 0 };
   /** 공격 하나(예고에서 쉬기까지)마다 정한 것: 놓쳤는지와 뛰는 거리의 배율. 침은 침마다, 몬스터는 예고를 시작할 때마다 새로 정한다 */
   const seen = new Map<object, { missed: boolean; scale: number; phase?: string }>();
   const notice = (threat: object, phase?: string): { missed: boolean; scale: number } => {
@@ -80,14 +83,11 @@ export function clearGroup(sim: Simulation, ids: readonly string[], options: Bot
   };
   let attackWait = 0;
   let jumpHold = 0;
-  for (let i = 0; i < Math.round(seconds / FIXED_DT); i += 1) {
+  return (sim, input) => {
     const alive = sim.guards.list.filter((guard) => ids.includes(guard.data.id) && guard.phase !== 'down');
-    if (alive.length === 0) {
-      result.seconds = i * FIXED_DT;
-      break;
-    }
+    if (alive.length === 0) return 'clear';
     const at = sim.tori.position;
-    if (at.y > fallY) break;
+    if (at.y > fallY) return 'fell';
     input.pressed = createInputState().pressed;
     input.moveX = 0;
     attackWait = Math.max(0, attackWait - 1);
@@ -148,10 +148,25 @@ export function clearGroup(sim: Simulation, ids: readonly string[], options: Bot
       else if (Math.abs(dx(target)) <= reach + 0.15 && sim.tori.facing !== Math.sign(dx(target))) input.moveX = -away;
       else if (Math.abs(dx(target)) <= reach + 0.15 && attackWait === 0) {
         input.pressed.attack = true;
-        result.presses += 1;
+        onPress();
         attackWait = Math.round((attackEvery + roll() * jitter) / FIXED_DT);
       }
     }
+    return 'go';
+  };
+}
+
+export function clearGroup(sim: Simulation, ids: readonly string[], options: BotOptions = {}): BotResult {
+  const { seconds = 60, onHurt, onStep } = options;
+  const input = createInputState();
+  const result: BotResult = { seconds: Infinity, hurts: 0, hits: 0, blocks: 0, presses: 0 };
+  const policy = groupPolicy(ids, options, () => {
+    result.presses += 1;
+  });
+  for (let i = 0; i < Math.round(seconds / FIXED_DT); i += 1) {
+    const now = policy(sim, input);
+    if (now === 'clear') result.seconds = i * FIXED_DT;
+    if (now !== 'go') break;
     sim.step(input);
     onStep?.(sim);
     for (const event of sim.drainEvents()) {
