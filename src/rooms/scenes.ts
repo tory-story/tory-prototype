@@ -35,7 +35,7 @@ export type ArrivalState = Pick<
   | 'duelsWon'
   | 'keys'
   | 'weapon'
-  | 'weaponSpots'
+  | 'weaponsHeld'
   | 'guardsDown'
   | 'wallsOpened'
   | 'rewinds'
@@ -49,8 +49,8 @@ export type ArrivalState = Pick<
  * 문이 없는 인물에게 말을 걸었는지는 길을 가는 데 상관이 없어 적지 않는다. 회귀 횟수는 장면의 arrivalRewinds이고, 켜진 꼬리 불빛은
  * 처음 불빛 수(fullSections, 꼬리 가시 수)에서 그만큼 뺀 값이다. 꼬리 게이지는 비어 있다. 대시가 열렸는지는 회귀 횟수에서 읽으므로(묶음 타) 따로 채우지 않는다.
  * 앞 장면의 결투는 이긴 것으로, 앞 장면의 열쇠는 얻은 것으로 적는다(묶음 파. #9부터는 #8의 결투를 이기고 열쇠를 지닌 상태다).
- * 앞 장면의 경비 몬스터는 쓰러뜨린 것으로, 앞 장면의 덩굴 벽은 연 것으로 적는다(묶음 거, 너). 무기는 앞 장면의 것을 길을 가는 순서대로 집은 것으로 본다. 마지막에 집은 것을
- * 달고 있고, 그 앞의 것은 다음 무기를 집을 때 그 자리에 놓고 왔다(바꿔 달면 달고 있던 것이 집은 무기의 자리에 놓인다).
+ * 앞 장면의 경비 몬스터는 쓰러뜨린 것으로, 앞 장면의 덩굴 벽은 연 것으로 적는다(묶음 거, 너). 무기는 앞 장면의 것을 길을 가는 순서대로 모두 집어 지니고,
+ * 마지막에 집은 것을 든 것으로 본다.
  * 앞 장면에서 알려 주는 조작(RoomData.lessons)은 배운 것으로 적어, 건너뛴 뒤에 되돌아가도 키 그림이 다시 뜨지 않는다.
  */
 export function arrivalState(room: RoomData, number: number, fullSections: number): ArrivalState | null {
@@ -93,17 +93,12 @@ export function savedArrival(room: RoomData, number: number, fullSections: numbe
   return last === undefined ? null : arrivalState(room, last, fullSections);
 }
 
-/** 그 장면에 걸어서 왔을 때 단 무기와 놓고 온 무기의 자리. 앞 장면의 무기를 장면 순서대로 모두 집은 것으로 본다. */
-function carriedWeapons(room: RoomData, number: number): Pick<GameState, 'weapon' | 'weaponSpots'> {
+/** 그 장면에 걸어서 왔을 때 지닌 무기와 든 무기. 앞 장면의 무기를 장면 순서대로 모두 집었고, 마지막에 집은 것을 든 것으로 본다. */
+function carriedWeapons(room: RoomData, number: number): Pick<GameState, 'weapon' | 'weaponsHeld'> {
   const order = (room.weapons ?? [])
     .map((weapon, i) => ({ weapon, i, scene: sceneAt(room, { x: weapon.x, y: weapon.y - 0.5 })?.number ?? Infinity }))
     .filter(({ scene }) => scene < number)
     .sort((a, b) => a.scene - b.scene || a.i - b.i)
-    .map(({ weapon }) => weapon);
-  const weaponSpots: GameState['weaponSpots'] = {};
-  order.forEach(({ kind }, i) => {
-    const next = order[i + 1];
-    if (next) weaponSpots[kind] = { room: room.number, x: next.x, y: next.y };
-  });
-  return { weapon: order.at(-1)?.kind ?? null, weaponSpots };
+    .map(({ weapon }) => weapon.kind);
+  return { weapon: order.at(-1) ?? null, weaponsHeld: order };
 }

@@ -593,9 +593,9 @@ describe('무기(묶음 거)', () => {
     expect(scenes).toEqual([4, 5, 9]);
     // #8의 첫 전투에는 근접 강타 무기를 달고 간다
     expect(arrivalState(GI_SECTION, 8, FULL)?.weapon).toBe('heavy');
-    // #6에 오면 근접 강타 무기를 달고, 숨은 무기는 근접 강타 무기의 자리에 놓고 왔다
-    const heavy = weaponAt('heavy');
-    expect(arrivalState(GI_SECTION, 6, FULL)).toMatchObject({ weapon: 'heavy', weaponSpots: { hidden: { room: 5, x: heavy.x, y: heavy.y } } });
+    // #6에 오면 근접 강타 무기를 들고, 숨은 무기도 함께 지닌다(2026-12-15 무기 여럿 지니기)
+    expect(arrivalState(GI_SECTION, 6, FULL)).toMatchObject({ weapon: 'heavy', weaponsHeld: ['hidden', 'heavy'] });
+    expect(arrivalState(GI_SECTION, 10, FULL)).toMatchObject({ weapon: 'cutter', weaponsHeld: ['hidden', 'heavy', 'cutter'] });
   });
 
   it('#5의 근접 강타 무기는 긴 발판으로 오르는 둘째 임시 계단 위에 있어, 왼쪽에서 오는 토리가 경비 몬스터 1보다 먼저 닿는다(2026-12-12)', () => {
@@ -608,20 +608,28 @@ describe('무기(묶음 거)', () => {
     expect(heavy.y).toBeGreaterThan(206 / 150);
   });
 
-  it('무기 앞에서 E를 누르면 달고, 달고 있던 것이 그 자리에 놓인다. 놓인 것을 다시 집으면 바꿔 단다', () => {
+  it('무기 앞에서 E를 누르면 지닌 무기에 더해 들고, 바꾸기 키로 지닌 무기를 차례로 든다', () => {
     const heavy = weaponAt('heavy');
-    const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', { ...AFTER_CUT, weapon: 'hidden' });
+    const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', { ...AFTER_CUT, weapon: 'hidden', weaponsHeld: ['hidden'] });
     sim.enterRoom(GI_SECTION, { x: heavy.x - 0.3, y: heavy.y - 0.5 });
     hold(sim, 30, () => undefined);
     expect(sim.nearWeapon?.kind).toBe('heavy');
+    expect(sim.canSwap).toBe(false);
     hold(sim, 2, (input, i) => (input.pressed.interact = i === 0));
-    expect(sim.state.weapon).toBe('heavy');
+    expect(sim.state).toMatchObject({ weapon: 'heavy', weaponsHeld: ['hidden', 'heavy'] });
     expect(sim.tori.weapon.id).toBe('heavy');
-    expect(groundWeapons(GI_SECTION, sim.state)).toContainEqual({ kind: 'hidden', x: heavy.x, y: heavy.y });
+    // 집은 무기는 땅에서 사라지고, 들고 있던 것은 내려놓지 않는다
     expect(groundWeapons(GI_SECTION, sim.state).map(({ kind }) => kind)).not.toContain('heavy');
-    hold(sim, 2, (input, i) => (input.pressed.interact = i === 0));
+    expect(groundWeapons(GI_SECTION, sim.state).map(({ kind }) => kind)).not.toContain('hidden');
+    expect(sim.canSwap).toBe(true);
+    // 한 번도 바꾸지 않았으면 토리 위에 바꾸기 키를 띄운다
+    expect(sim.hintMarks.some(({ keys }) => keys.includes('swap'))).toBe(true);
+    hold(sim, 2, (input, i) => (input.pressed.swap = i === 0));
     expect(sim.state.weapon).toBe('hidden');
-    expect(groundWeapons(GI_SECTION, sim.state)).toContainEqual({ kind: 'heavy', x: heavy.x, y: heavy.y });
+    expect(sim.tori.weapon.id).toBe('hidden');
+    expect(sim.hintMarks.some(({ keys }) => keys.includes('swap'))).toBe(false);
+    hold(sim, 2, (input, i) => (input.pressed.swap = i === 0));
+    expect(sim.state.weapon).toBe('heavy');
   });
 
   it('무기마다 피해, 닿는 거리, 동작 길이가 표의 배율이다', () => {
@@ -691,7 +699,7 @@ describe('무기(묶음 거)', () => {
     expect(bound(null)).toBe(true);
   });
 
-  it('회귀하면 저장한 때의 무기를 달고 있고, 저장한 뒤에 얻은 무기와 쓰러뜨린 몬스터는 처음 자리로 돌아온다', () => {
+  it('회귀해도 저장한 뒤에 얻은 무기는 지닌 채이고, 쓰러뜨린 몬스터는 처음 자리로 돌아온다(2026-12-15부터 무기는 회귀해도 남는다)', () => {
     // 빠른 무기는 방에서 뺐지만(2026-12-08) 값과 동작은 남아 있어, #7의 지붕에 다시 놓은 방으로 본다
     const quick = { kind: 'quick', x: m(3700), y: m(-3238) } as const;
     const room: RoomData = { ...GI_SECTION, weapons: [...(GI_SECTION.weapons ?? []), quick] };
@@ -707,9 +715,10 @@ describe('무기(묶음 거)', () => {
     expect(sim.cutTail()).toBe(true);
     hold(sim, Math.round((DEFAULTS.cut.rewindSeconds + 0.2) / FIXED_DT), () => undefined);
     expect(sim.rewinding).toBe(false);
-    expect(sim.state.weapon).toBe('heavy');
-    expect(sim.tori.weapon.id).toBe('heavy');
-    expect(groundWeapons(room, sim.state)).toContainEqual({ kind: 'quick', x: quick.x, y: quick.y });
+    expect(sim.state.weapon).toBe('quick');
+    expect(sim.tori.weapon.id).toBe('quick');
+    expect(sim.state.weaponsHeld).toContain('quick');
+    expect(groundWeapons(room, sim.state).map(({ kind }) => kind)).not.toContain('quick');
     expect(sim.state.guardsDown).not.toContain(GUARD_2.id);
     expect(sim.guards.list.map(({ data }) => data.id)).toContain(GUARD_2.id);
   });

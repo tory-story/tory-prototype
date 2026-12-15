@@ -4,7 +4,7 @@ import type { WeaponId } from '../src/config/weapons';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION, THORN_4 } from '../src/rooms/giSection';
 import type { RoomData } from '../src/rooms/rooms';
-import { LOST_ROOM, takeCheckpoint } from '../src/state/checkpoints';
+import { takeCheckpoint } from '../src/state/checkpoints';
 import { createGameState } from '../src/state/gameState';
 import type { GameState } from '../src/state/gameState';
 import { mostUsedWeapon, rewindState } from '../src/state/rewind';
@@ -43,30 +43,31 @@ describe('맞힌 횟수와 잃을 무기', () => {
     expect(mostUsedWeapon({ duel: null, hits: {}, last: null })).toBeNull();
   });
 
-  it('회귀하면 잃은 무기가 되돌린 꼬리에서 사라지고, 다시 회귀해도 돌아오지 않는다. 설정을 끄면 잃지 않는다', () => {
+  it('회귀하면 잃은 무기가 지닌 무기에서 빠지고 남은 무기를 들며, 다시 회귀해도 돌아오지 않는다. 설정을 끄면 잃지 않는다', () => {
     for (const lose of [true, false]) {
-      const state = createGameState({ weapon: 'heavy' });
+      const state = createGameState({ weapon: 'heavy', weaponsHeld: ['hidden', 'heavy'] });
       const checkpoint = takeCheckpoint(state);
       countWeaponHits(state, 'first', 'heavy', 4);
       rewindState(state, checkpoint, lose);
       expect(state.weaponHits.hits).toEqual({});
       if (!lose) {
-        expect(state).toMatchObject({ weapon: 'heavy', weaponsLost: [] });
+        expect(state).toMatchObject({ weapon: 'heavy', weaponsHeld: ['hidden', 'heavy'], weaponsLost: [] });
         continue;
       }
-      expect(state).toMatchObject({ weapon: null, weaponsLost: ['heavy'], weaponSpots: { heavy: { room: LOST_ROOM } } });
-      // 어디에도 놓이지 않는다
-      expect(groundWeapons(GI_SECTION, state).some(({ kind }) => kind === 'heavy')).toBe(false);
+      expect(state).toMatchObject({ weapon: 'hidden', weaponsHeld: ['hidden'], weaponsLost: ['heavy'] });
+      // 처음 자리에 흐리게 남고 집지 못한다
+      expect(groundWeapons(GI_SECTION, state).find(({ kind }) => kind === 'heavy')).toMatchObject({ lost: true });
       rewindState(state, checkpoint, lose);
-      expect(state).toMatchObject({ weapon: null, weaponsLost: ['heavy'] });
+      expect(state).toMatchObject({ weapon: 'hidden', weaponsHeld: ['hidden'], weaponsLost: ['heavy'] });
     }
   });
 
   it('길에 놓인 잃은 무기는 그 자리에 흐리게 남고 집지 못한다', () => {
     const state = createGameState();
     const checkpoint = takeCheckpoint(state);
-    // 저장한 뒤에 근접 강타 무기를 집어 싸우다 회귀했다. 무기는 #5의 처음 자리로 돌아간다
+    // 저장한 뒤에 근접 강타 무기를 집어 싸우다 회귀했다. 잃은 무기는 #5의 처음 자리에 흐리게 남는다
     state.weapon = 'heavy';
+    state.weaponsHeld = ['heavy'];
     countWeaponHits(state, 'first', 'heavy', 2);
     rewindState(state, checkpoint, true);
     expect(state.weapon).toBeNull();

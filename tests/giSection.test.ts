@@ -25,14 +25,16 @@ const DOOR_OPEN: Partial<GameState> = { talkedTo: ['scene-4-boss'], wallsOpened:
  * 이것을 쓴다(known-issues 72번). 덫과 바위를 겪으며 처음부터 #4까지 가는 경로와 #9를 지나는 경로는 tests/hazards.test.ts가,
  * 경비 몬스터를 쓰러뜨리고 지나가는 경로는 tests/guards.test.ts가 본다. #3의 덩굴 벽은 남겨 두어, 처음부터 걷는 테스트가 쳐서 연다.
  */
-const PATH_ONLY: RoomData = { ...GI_SECTION, traps: [], launchers: [], guards: [], pits: [] };
+// 무기로만 여는 문(#7 지붕의 줄기 벽, #9 끝의 밧줄 발, 2026-12-15)도 뺀다. 문은 tests/weaponGates.test.ts가 본다
+const PATH_ONLY: RoomData = { ...GI_SECTION, traps: [], launchers: [], guards: [], pits: [], vineWalls: (GI_SECTION.vineWalls ?? []).filter(({ opensWith }) => !opensWith) };
 
 /**
  * #8의 첫 전투와 #9 입구의 열쇠 문을 뺀 기 구간(묶음 파). 위층 왼쪽 끝 방과 위층 복도에서 길만 보는 테스트가 이것을 쓴다(known-issues 72번).
  * 결투가 시작되면 #8의 임시 발판이 사라지고, 열쇠 문은 열쇠 없이는 막혀 있어서다. 싸움과 문을 겪으며 가는 경로는 아래 "첫 전투와 열쇠"가 본다.
  * 경비 몬스터도 뺀다(묶음 거). #7의 덫과 #9의 바위, 덩굴을 쏘는 장치도 뺀다(묶음 너, tests/hazards.test.ts가 본다).
  */
-const WAY: RoomData = { ...GI_SECTION, duels: [], keyDoors: [], guards: [], traps: [], launchers: [], pits: [] };
+// 무기로만 여는 문(2026-12-15)도 뺀다. 문은 tests/weaponGates.test.ts가 본다
+const WAY: RoomData = { ...GI_SECTION, duels: [], keyDoors: [], guards: [], traps: [], launchers: [], pits: [], vineWalls: (GI_SECTION.vineWalls ?? []).filter(({ opensWith }) => !opensWith) };
 
 /** 결투장 윗단의 오른쪽 끝. 여기서 결투장 바닥으로 2.9m 내려선다. */
 const STEP_EDGE = m(15317);
@@ -652,6 +654,8 @@ describe('기 구간(방 5)', () => {
     expect(run.sim.keys.doors[0].closed).toBe(false);
     expect(run.sim.state).toMatchObject({ room: 5, checkpoints: [2, 9], talkedTo: [boss.id, host.id] });
     expect(run.sim.checkpoint.timeline).toMatchObject({ checkpoints: [2, 9], talkedTo: [boss.id] });
+    // 둘째 줄은 무기 둘을 가져갈 수 있다는 자리표시다(2026-12-15). 지닌 무기가 없어 고르지 않고 문이 열린다
+    run.nextLine();
     run.nextLine();
     expect(run.sim.dialogue).toBeNull();
     // 윗단에서 결투장 바닥으로 내려서 걸어가면 보스의 대사가 뜬다. 대사를 닫으면 벽이 서고 보스전이 시작된다(묶음 하)

@@ -61,7 +61,7 @@ describe('장면 목록(방 5)', () => {
   });
 
   it('걸어서 장면에 왔을 때의 상태: 지난 저장 지점, 앞 장면에서 연 문, 회귀 횟수', () => {
-    const empty = { weapon: null, weaponSpots: {}, guardsDown: [], wallsOpened: [] };
+    const empty = { weapon: null, weaponsHeld: [], guardsDown: [], wallsOpened: [] };
     // 앞 장면에서 알려 주는 조작은 배운 것으로 적는다(#1의 꼬리 공격, #2의 대시 점프, sim/hints.ts)
     const attack = { [LEARNED.attack]: true };
     const both = { ...attack, [LEARNED.dashJump]: true };
@@ -127,8 +127,9 @@ describe('대사 데이터', () => {
     expect(new Set(placeholders.map(({ text }) => text)).size).toBe(placeholders.length);
     // 2026-12-06의 정리에서 옮긴 인물의 줄은 넷이고, 묶음 하에서 보스전 앞뒤의 보스 대사 둘을, 묶음 더에서 2페이즈로 넘어갈 때의 대사 하나를 더했다.
     // 2026-12-15에 오프닝에 맞춰 #2의 두 줄을 기획 담당의 새 글 한 줄로 바꾸고, #4의 힌트와 #8 첫 전투 상대의 줄을 더했다(속마음 둘은 줄의 aside다).
-    // 정리에 글이 없거나 끊긴 자리는 #1 하나다(#3의 가족 인물은 2026-12-10에 팀이 빼기로 했다). 글이 오면 이 수와 함께 고친다.
-    expect([all.length - placeholders.length, placeholders.length]).toEqual([8, 1]);
+    // 정리에 글이 없거나 끊긴 자리는 #1 하나다(#3의 가족 인물은 2026-12-10에 팀이 빼기로 했다). 2026-12-15 팀 회의에서 #10의 경기 진행자가
+    // 무기 둘을 쓸 수 있다고 말하기로 해서 그 줄을 자리표시로 더했다. 글이 오면 이 수와 함께 고친다.
+    expect([all.length - placeholders.length, placeholders.length]).toEqual([8, 2]);
   });
 
   it('화면에는 em dash가 든 글을 띄우지 않는다', () => {

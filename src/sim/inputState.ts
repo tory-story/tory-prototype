@@ -25,13 +25,14 @@ export interface InputState {
 /**
  * pointerGrab은 A 방식, grab과 attack은 B 방식이 쓴다. dash는 두 방식이 같이 쓴다(PLAN 2.7).
  * nextLine은 대사를 다음 줄로 넘기는 키(Space, Enter)다. Space는 jump와 함께 누른다(PLAN 8절, 2026-12-14 팀 회의).
+ * swap은 지닌 무기를 다음 것으로 바꿔 드는 키(K, V)다(2026-12-15 팀 회의).
  */
-export type Action = 'jump' | 'interact' | 'nextLine' | 'cutTail' | 'pointerGrab' | 'grab' | 'attack' | 'dash';
+export type Action = 'jump' | 'interact' | 'nextLine' | 'cutTail' | 'pointerGrab' | 'grab' | 'attack' | 'dash' | 'swap';
 
-const ACTIONS: readonly Action[] = ['jump', 'interact', 'nextLine', 'cutTail', 'pointerGrab', 'grab', 'attack', 'dash'];
+const ACTIONS: readonly Action[] = ['jump', 'interact', 'nextLine', 'cutTail', 'pointerGrab', 'grab', 'attack', 'dash', 'swap'];
 
 function emptyActions(): Record<Action, boolean> {
-  return { jump: false, interact: false, nextLine: false, cutTail: false, pointerGrab: false, grab: false, attack: false, dash: false };
+  return { jump: false, interact: false, nextLine: false, cutTail: false, pointerGrab: false, grab: false, attack: false, dash: false, swap: false };
 }
 
 export function createInputState(): InputState {

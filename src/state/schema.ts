@@ -31,16 +31,21 @@ export const SCHEMA = {
   /** 손 칸에 든 것(3단계) */
   hand: timeline<string | null>(null),
   /**
-   * 꼬리 끝에 단 무기의 종류(PLAN 2.4, 묶음 거. config/weapons.ts의 WeaponId). 없으면 맨꼬리다. 회귀하면 저장한 때의 무기로 돌아간다(PLAN 2.2).
-   * 3단계의 꼬리 칸(tailSlot) 자리였는데, 꼬리 칸 장비는 정리에 없어(PLAN 3.2) 무기 하나를 다는 자리로 바꿨다.
+   * 지금 든 무기의 종류(config/weapons.ts의 WeaponId). 없으면 맨꼬리다. 지닌 무기(weaponsHeld) 가운데 하나이고, 바꾸기 키(K, V)로 다음 것으로 바꾼다.
+   * 2026-12-15 팀 회의에서 무기를 여럿 지니기로 해서(새 계획 6.1, 9절) 지닌 무기와 함께 meta로 옮겼다. 그 전에는 timeline이라 회귀하면
+   * 저장한 때의 무기로 돌아가고, 저장한 뒤에 집은 무기는 원래 자리에 다시 놓였다. 무기가 길을 여는 열쇠가 된 뒤로는 다시 주우러 가게 되어 뺐다.
    */
-  weapon: timeline<string | null>(null),
+  weapon: meta<string | null>(null),
   /**
-   * 처음 자리에서 옮겨진 무기의 자리. 무기를 바꿔 달면 달고 있던 것이 집은 무기의 자리에 놓인다. 여기에 없고 달고 있지도 않은 무기는
-   * 방 데이터의 처음 자리에 있다. 회귀하면 저장한 때로 돌아가므로, 저장한 뒤에 얻은 무기는 원래 자리에 다시 놓인다.
-   * 방이 -1(LOST_ROOM)이면 어디에도 없다. 꼬리에 단 채 잃은 무기다(weaponsLost).
+   * 지닌 무기(집은 차례). 길에서 집은 무기는 모두 지니고 다니고, 회귀해도 남는다. 잃은 무기(weaponsLost)는 여기서 빠진다.
+   * 땅에 놓인 무기는 방 데이터의 무기 가운데 여기에 없는 것이다(sim/weapons.ts의 groundWeapons).
    */
-  weaponSpots: timeline<Record<string, { room: number; x: number; y: number }>>({}),
+  weaponsHeld: meta<string[]>([]),
+  /**
+   * 보스전에 가져갈 무기(새 계획 8.2의 #10). 경기 진행자에게 말을 걸면 지닌 무기를 윗단에 내려놓고, 토리가 둘을 골라 집는다.
+   * 다 고르면 문이 열리고, 싸움이 시작되면 고른 것이 위에서 떨어져 꼬리에 붙는다. 회귀하면 저장한 때(#9 입구)로 돌아가 다시 고른다.
+   */
+  bossPicks: timeline<string[]>([]),
   /** 쓰러뜨린 경비 몬스터(PLAN 2.3, 묶음 거). 저장한 뒤에 쓰러뜨렸으면 회귀하면 되돌아온다. */
   guardsDown: timeline<string[]>([]),
   /** 꼬리로 쳐서 연 덩굴 벽(PLAN 2.7, 묶음 너). 저장한 뒤에 열었으면 회귀하면 다시 닫힌다. */
@@ -74,8 +79,8 @@ export const SCHEMA = {
    */
   weaponHits: meta<{ duel: string | null; hits: Record<string, number>; last: string | null }>({ duel: null, hits: {}, last: null }),
   /**
-   * 회귀해서 잃은 무기(PLAN 11.10, 설정의 weapon.loseMostUsed). 회귀해도 돌아오지 않는다. 꼬리에 달 수 없고, 길에 놓인 것은 흐리게 그려 집지 못한다.
-   * 되돌린 timeline에서 꼬리에 달려 있던 것은 사라진다(weaponSpots의 자리가 방 -1이 된다, state/checkpoints.ts의 restoreCheckpoint).
+   * 회귀해서 잃은 무기(PLAN 11.10, 설정의 weapon.loseMostUsed). 회귀해도 돌아오지 않는다. 지닌 무기(weaponsHeld)에서 빠지고,
+   * 길에 놓인 것은 흐리게 그려 집지 못한다(state/rewind.ts의 rewindState).
    */
   weaponsLost: meta<string[]>([]),
   /**

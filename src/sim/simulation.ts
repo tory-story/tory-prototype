@@ -9,7 +9,7 @@ import { groundProbeGroups } from '../physics/groups';
 import { FixedStepper, PhysicsWorld } from '../physics/world';
 import type { Pose } from '../physics/world';
 import { standDistance } from '../rooms/mapSheet';
-import { findRoom, roomByNumber } from '../rooms/rooms';
+import { findRoom, roomByNumber, wallKey } from '../rooms/rooms';
 import type { ExitData, NpcData, Point, RoomData, SceneData } from '../rooms/rooms';
 import { MAP_VIEW } from '../config/mapView';
 import { arrivalState, findScene, inSaveArea, sceneAt, savedArrival } from '../rooms/scenes';
@@ -41,7 +41,8 @@ import type { Guards, GuardEvent } from './guards';
 import type { Breakables, BreakableEvent } from './breakables';
 import { MoveCues } from './moveCues';
 import type { MoveEvent } from './moveCues';
-import { reachableWeapon, takeWeapon } from './weapons';
+import { cycleWeapon, greetHost, pickForBoss, picksDone, reachableWeapon, swappable, takeWeapon } from './weapons';
+import { LEARNED } from '../state/memory';
 import type { GroundWeapon } from './weapons';
 import { weaponStats } from '../config/weapons';
 import type { WeaponStats } from '../config/weapons';
@@ -73,6 +74,8 @@ export type SimEvent =
   | 'back-to-entry'
   | 'pit-fall'
   | 'weapon-taken'
+  | 'weapon-swapped'
+  | 'weapon-drop'
   | 'heavy-hit'
   | 'road-hurt'
   | DuelEvent
@@ -119,6 +122,10 @@ export class Simulation {
   /** 방을 다시 만들 때마다 1씩 커진다. 그리기 쪽은 이 값이 바뀌면 그림을 다시 만든다. */
   generation = 0;
   stepCount = 0;
+  /** 보스전이 시작되며 떨어지는 무기(stepBossDrop). 떨어지는 중이 아니면 null이다. 방을 다시 만들면 지운다. */
+  private bossDrop: { kinds: string[]; elapsed: number; x: number; floorY: number } | null = null;
+  /** 보스전에 고른 무기가 떨어져 꼬리에 붙었는지. 그 뒤로 바꾸기 키가 둘 사이를 바꾼다. 방을 다시 만들면 거짓으로 돌아간다. */
+  private bossArmed = false;
   /** 히트스톱으로 남은 멈춤 스텝 수. 꼬리가 상대를 맞히면 모두가 한 타의 세기와 단 무기에 따라 멈춘다(hitStop). */
   private frozen = 0;
   /**
@@ -525,7 +532,9 @@ export class Simulation {
       duel.spare = spare;
     }
     this.handleTalk(input);
+    this.handleSwap(input);
     this.stepDuels(input);
+    this.stepBossDrop();
     if (!this.sequence.active && !this.waking) {
       // 밀치기에 맞으면 밀려나며 길의 체력이 깎인다(road.guardDamage). config의 guard.sendBack을 켜면
       // 장면 입구로도 돌아간다(기본은 끔, known-issues 109번). 체력이 다 깎여 쓰러졌으면 돌아가지 않는다(Hazards.sendBack이 넘긴다)
@@ -585,7 +594,7 @@ export class Simulation {
     // 가시덤불은 불이 닿아야 타고, 꼬리나 다른 무기로 치면 튕긴다(PLAN 2.10)
     const burns = (box: Box): boolean => flame !== null && boxesOverlap(flame, box);
     const thornBlocked = (at: Point): void => guardMark(at, 'blocked', at.x > tori.position.x ? -1 : 1);
-    this.room.breakables.strike(touches, swinging, power, this.state, config, mark, burns, thornBlocked);
+    this.room.breakables.strike(touches, swinging, power, this.state, config, mark, burns, thornBlocked, tori.weapon.id);
     // 덩굴을 끊는 무기는 휘두르면 표창이 날아간다(PLAN 2.4, 11.10). 꼬리의 타를 본 뒤라, 붙어서 치면 꼬리가 먼저 맞고 표창은 멈추기만 한다
     const side = this.controller instanceof AutoTail ? (this.controller.playing?.side ?? tori.facing) : tori.facing;
     this.shurikens.launch(tori, command, side, config.weaponCutter);
@@ -643,6 +652,8 @@ export class Simulation {
         if (outcome === 'hit') return mark(spot);
         this.strikes.mark({ ...spot, speed: config.hit.minSpeed, step: this.stepCount, damage: 0, strength: config.guard.blockStrength });
       };
+      // 표창으로만 끊는 밧줄 발(2026-12-15)
+      if (this.room.breakables.shoot(sweep, this.state, mark)) return 'stop';
       const starPower = power * weaponCutter.starDamage;
       if (this.room.guards.shoot(sweep, starPower, this.state, config, guardHit, tori.weapon)) return 'stop';
       return cut ? 'pass' : null;
@@ -754,19 +765,92 @@ export class Simulation {
       this.talk(talker, input);
       return;
     }
-    // 말을 걸 인물이 없으면 무기를 줍는다. 달고 있던 것은 그 자리에 놓인다(PLAN 2.4)
+    // 말을 걸 인물이 없으면 무기를 줍는다. 길의 무기는 지닌 무기에 더해 들고, 진행자 앞에 늘어놓은 무기는 보스전에 가져갈 것으로 고른다
     const weapon = this.nearWeapon;
     if (!weapon) return;
-    takeWeapon(this.roomData, this.state, weapon);
+    if (weapon.laid) {
+      if (pickForBoss(this.state, weapon.kind, this.config)) for (const talker of this.room.talkers) if (talker.data.role === 'host') talker.openDoor();
+    } else takeWeapon(this.state, weapon.kind);
     this.tori.weapon = weaponStats(this.config, this.state.weapon);
     this.events.push('weapon-taken');
+  }
+
+  /**
+   * 바꾸기 키(K, V)로 지닌 무기의 다음 것을 든다(2026-12-15 팀 회의). 보스전에서는 고른 무기가 떨어져 붙은 뒤에 그 사이에서만 바꾼다.
+   * 대화 중이나 회귀 연출 중에는 바꾸지 않는다. 묶이거나 쓰러져 있어도 바꾸지 않는다.
+   */
+  private handleSwap(input: InputState): void {
+    if (!input.pressed.swap) return;
+    if (this.dialogue || this.sequence.active || this.waking || this.control() !== 'free') return;
+    const boss = this.bossDuel;
+    const order = swappable(this.state, boss !== null && boss.active, this.bossArmed);
+    if (!cycleWeapon(this.state, order)) return;
+    this.state.memory[LEARNED.swap] = true;
+    this.tori.weapon = weaponStats(this.config, this.state.weapon);
+    this.events.push('weapon-swapped');
+  }
+
+  /** 바꾸기 키로 바꿔 들 무기가 둘 이상인지. 보스전에서는 고른 무기가 떨어져 붙은 뒤다. */
+  get canSwap(): boolean {
+    const boss = this.bossDuel;
+    return swappable(this.state, boss !== null && boss.active, this.bossArmed).length >= 2;
+  }
+
+  /** 보스전(엔딩이 갈리는 결투). 이 방에 없거나 이미 이겼으면 null이다. */
+  get bossDuel(): Duel | null {
+    return this.room.duels.find(({ data }) => data.finale) ?? null;
+  }
+
+  /**
+   * 보스전이 시작되면(대사를 닫고 벽이 선 때) 고른 무기가 결투장 위에서 토리 앞으로 떨어진다. weapon.dropSeconds 뒤 땅에 닿으면 꼬리에 붙고,
+   * 그때부터 바꾸기 키로 둘 사이를 바꾼다. 떨어지는 동안에는 맨꼬리다. 회귀하거나 방을 다시 만들면 처음부터다.
+   */
+  private stepBossDrop(): void {
+    const boss = this.bossDuel;
+    if (!boss || !boss.active || this.bossArmed) return;
+    const picks = swappable(this.state, true, true);
+    if (picks.length === 0) {
+      this.bossArmed = true;
+      return;
+    }
+    if (!this.bossDrop) {
+      const { x } = this.tori.position;
+      const side = x < (boss.data.left + boss.data.right) / 2 ? 1 : -1;
+      this.bossDrop = { kinds: picks, elapsed: 0, x: x + side * 1.2, floorY: boss.data.floorY };
+      this.events.push('weapon-drop');
+    }
+    this.bossDrop.elapsed += FIXED_DT;
+    if (this.bossDrop.elapsed + 1e-9 < this.config.weapon.dropSeconds) return;
+    this.bossDrop = null;
+    this.bossArmed = true;
+    this.state.weapon = picks[0];
+    this.tori.weapon = weaponStats(this.config, this.state.weapon);
+    this.events.push('weapon-taken');
+  }
+
+  /**
+   * 떨어지는 무기를 그릴 자리. kind마다 x(발밑 가운데)와 y(땅에서 위로 높이를 뺀 자리, m)이고, progress는 떨어진 비율(0~1)이다.
+   * 둘은 0.5m 떨어져 나란히 떨어진다. 떨어지는 중이 아니면 빈 목록이다.
+   */
+  get droppingWeapons(): { kind: string; x: number; y: number; progress: number }[] {
+    const drop = this.bossDrop;
+    if (!drop) return [];
+    const progress = Math.min(1, drop.elapsed / Math.max(this.config.weapon.dropSeconds, 1e-3));
+    // 처음에는 느리고 끝에서 빨라지는 떨어짐(가속)이다. 6m 위에서 떨어진다
+    const height = 6 * (1 - progress * progress);
+    return drop.kinds.map((kind, i) => ({ kind, x: drop.x + (i - (drop.kinds.length - 1) / 2) * 0.5, y: drop.floorY - height, progress }));
   }
 
   /** 말을 건다. 문이 있으면 열고 첫 줄을 띄운다. 저장하지 않는다(저장은 passSavePoints가 맡는다). */
   private talk(talker: Talker, input: InputState): void {
     const { state } = this;
     if (!state.talkedTo.includes(talker.id)) state.talkedTo.push(talker.id);
-    talker.openDoor();
+    // 경기 진행자는 무기 둘을 쓸 수 있다고 말한 뒤 지닌 무기를 내려놓게 한다. 문은 다 고른 뒤에 열린다(handleTalk)
+    if (talker.data.role === 'host') {
+      greetHost(state, this.config);
+      this.tori.weapon = weaponStats(this.config, state.weapon);
+      if (picksDone(state, this.config)) talker.openDoor();
+    } else talker.openDoor();
     this.showLines(talker.dialogue());
     this.keptGrab = { grab: input.held.grab, pointerGrab: input.held.pointerGrab };
   }
@@ -827,7 +911,7 @@ export class Simulation {
     };
     for (const { id, door } of this.roomData.talkers) if (door) note(id, door);
     for (const door of this.roomData.keyDoors ?? []) note(door.id, door);
-    for (const wall of this.roomData.vineWalls ?? []) if (wall.burnOnly) note(wall.id, wall);
+    for (const wall of this.roomData.vineWalls ?? []) if (wallKey(wall)) note(wall.id, wall);
   }
 
   /**
@@ -925,7 +1009,7 @@ export class Simulation {
   private hintContext(): HintContext {
     const { tori, state } = this;
     const { hazards, breakables } = this.room;
-    return { tori, state, hazards, crates: breakables.crates, nearTalker: this.nearTalker, nearWeapon: this.nearWeapon, dashUnlocked: this.dashUnlocked };
+    return { tori, state, hazards, crates: breakables.crates, nearTalker: this.nearTalker, nearWeapon: this.nearWeapon, canSwap: this.canSwap, dashUnlocked: this.dashUnlocked };
   }
 
   /**
@@ -1114,8 +1198,9 @@ export class Simulation {
    */
   private gateKeys(): string[] {
     const opened = this.checkpoint.timeline.wallsOpened;
-    const closed = (this.roomData.vineWalls ?? []).some(({ id, burnOnly }) => burnOnly && !opened.includes(id));
-    return closed && this.config.weaponHeavy.flame ? ['heavy'] : [];
+    // 2026-12-15부터 독니와 표창으로만 여는 문도 있다(rooms.ts의 opensWith). 닫힌 문을 여는 무기는 모두 지킨다
+    const keys = (this.roomData.vineWalls ?? []).flatMap((wall) => (opened.includes(wall.id) ? [] : [wallKey(wall)]));
+    return [...new Set(keys)].filter((key): key is 'heavy' | 'hidden' | 'cutter' => key !== null && (key !== 'heavy' || this.config.weaponHeavy.flame));
   }
 
   /** 연출 중에 방을 옮기면, 남은 연출을 건너뛰고 회귀의 상태 부분만 마친다 */
@@ -1161,6 +1246,8 @@ export class Simulation {
     this.shurikens.clear();
     this.flames = new Flames();
     this.spray = null;
+    this.bossDrop = null;
+    this.bossArmed = false;
     this.controller = createController(this.scheme);
     this.dialogue = null;
     this.dialogueRest = [];

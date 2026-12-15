@@ -62,6 +62,9 @@ const ACTION_KEYS: Record<string, readonly Action[]> = {
   ShiftLeft: ['dash'],
   ShiftRight: ['dash'],
   KeyZ: ['dash'],
+  // 지닌 무기 바꾸기(2026-12-15 팀 회의). 공격 키 바로 옆이다. A/D로 움직이면 J 옆의 K, 방향키로 움직이면 X, C, Z 옆의 V를 누른다
+  KeyK: ['swap'],
+  KeyV: ['swap'],
   Mouse0: ['pointerGrab'],
 };
 

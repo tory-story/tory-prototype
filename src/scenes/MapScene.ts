@@ -4,7 +4,8 @@ import { MAP_VIEW } from '../config/mapView';
 import type { WeaponId } from '../config/weapons';
 import { addressAt, cutLinks, fixed2, layoutSheet, roomAt, roomName, sheetBounds, sheetRect, standSpot, toSheet } from '../rooms/mapSheet';
 import type { Rect, SheetRoom, StandBody } from '../rooms/mapSheet';
-import { findRoom } from '../rooms/rooms';
+import { findRoom, wallKey } from '../rooms/rooms';
+import { WEAPON_DEFAULTS } from '../config/weapons';
 import type { LiftData, Point, RoomData } from '../rooms/rooms';
 import { queueBackdrops, releaseUnusedBackdrops } from '../view/backdrops';
 import { WEAPON_ART } from '../view/weaponArt';
@@ -337,7 +338,10 @@ export class MapScene extends Phaser.Scene {
         if (marks.includes(door.id) && !opened.includes(door.id)) bar(door, door.height, C.lockedDoor);
       }
       for (const wall of entry.room.vineWalls ?? []) {
-        if (wall.burnOnly && marks.includes(wall.id) && !opened.includes(wall.id)) bar(wall, wall.height, C.thorn);
+        // 무기로만 여는 문은 그 무기의 색으로 그린다(가시덤불은 예전 색 그대로)
+        const key = wallKey(wall);
+        const color = key === 'heavy' ? C.thorn : key ? WEAPON_DEFAULTS[key === 'hidden' ? 'weaponHidden' : 'weaponCutter'].color : null;
+        if (color !== null && marks.includes(wall.id) && !opened.includes(wall.id)) bar(wall, wall.height, color);
       }
       // 리프트는 오르내리는 길이 걸친 그림 가운데 하나라도 다녀갔으면 그린다
       for (const lift of entry.room.lifts ?? []) {

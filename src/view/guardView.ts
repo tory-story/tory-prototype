@@ -4,13 +4,14 @@ import { guardPaints } from '../art/guard';
 import { CRITTER_CANVAS, critterPaints, spitPaints } from '../art/critter';
 import type { GameConfig } from '../config/defaults';
 import { bitesWith, MOVES } from '../config/moves';
+import { isWeaponId } from '../config/weapons';
 import type { WeaponId } from '../config/weapons';
 import { toPx } from '../physics/world';
 import type { GuardData, Point } from '../rooms/rooms';
 import type { Guard } from '../sim/guards';
 import type { Box } from '../sim/opponent';
 import type { Simulation } from '../sim/simulation';
-import { groundWeapons } from '../sim/weapons';
+import { groundWeapons, laidOutWeapons } from '../sim/weapons';
 import { AutoTail } from '../tori/controllers/autoTail';
 import { HealthBars } from './healthBar';
 import { PropSurface } from './propSurface';
@@ -234,12 +235,33 @@ export class GuardView {
   /**
    * 땅에 놓인 무기. 꼬리 끝에 달 때와 같은 도형을 눕혀 띄우고, 주울 수 있으면 고리를 둘러 E를 누르면 된다는 것을 글 없이 알린다.
    * 회귀해서 잃은 무기(PLAN 11.10)는 흐리게(LOST_ALPHA) 그리고 떠오르내리지 않는다. 집을 수 없어 고리도 두르지 않는다.
+   * 보스전 앞에서 경기 진행자에게 내려놓은 무기도 같은 모습이고, 보스전이 시작되며 떨어지는 무기는 세운 채 위에서 떨어진다(2026-12-15).
    */
   private drawGroundWeapons(): void {
     const { sim, config } = this;
     const near = sim.nearWeapon;
     const g = this.ground;
-    for (const item of groundWeapons(sim.roomData, sim.state)) {
+    for (const drop of sim.droppingWeapons) {
+      if (!isWeaponId(drop.kind)) continue;
+      const { color } = config[weaponGroup(drop.kind)];
+      const y = drop.y - WEAPON_LOOK.lift;
+      // 떨어지는 줄에 옅은 빛줄기를 남겨 위에서 내려온 것이 보이게 한다
+      g.fillStyle(color, 0.18 * (1 - drop.progress));
+      g.fillRect(toPx(drop.x - 0.04), toPx(y - 2.5), toPx(0.08), toPx(2.5));
+      const art = this.artOf(drop.kind);
+      if (!art) {
+        drawWeapon(g, drop.kind, { x: drop.x, y: y + WEAPON_LOOK.groundLength / 2 }, { x: 0, y: -1 }, WEAPON_LOOK.groundLength, color, 1);
+        continue;
+      }
+      let image = this.groundArt.get(drop.kind);
+      if (!image) {
+        image = this.scene.add.image(0, 0, art.key).setDepth(DEPTH.ground);
+        this.groundArt.set(drop.kind, image);
+      }
+      placeArt(image, art, { x: toPx(drop.x), y: toPx(y) }, 0, 1, { x: art.width / 2, y: art.height / 2 });
+      image.setAlpha(1);
+    }
+    for (const item of [...groundWeapons(sim.roomData, sim.state), ...laidOutWeapons(sim.roomData, sim.state, config)]) {
       const { color } = config[weaponGroup(item.kind)];
       const alpha = item.lost ? LOST_ALPHA : 1;
       const bob = item.lost ? 0 : WEAPON_LOOK.bob * Math.sin(this.time * WEAPON_LOOK.hz * Math.PI * 2);

@@ -415,10 +415,21 @@ export interface VineWallData {
    */
   burnOnly?: boolean;
   /**
-   * 모습. 'crates'면 나무상자 더미로 그린다(PLAN 5절과 8.2의 #3, 2026-12-14 결정). 없으면 burnOnly에 따라 갈색 가시덤불로 그린다.
-   * 하는 일(체력만큼 치면 열린다)은 모습과 상관없이 같다.
+   * 이 무기로만 여는 문(2026-12-15 팀 회의의 "표창이 필요한 구간, 독니가 필요한 구간", 새 계획 5절과 7.2). 'hidden'은 숨은 무기(독니)로 물어야
+   * 시들고, 'cutter'는 덩굴을 끊는 무기의 표창이 닿아야 끊긴다. 다른 것으로 치면 가시덤불처럼 튕긴다. 모습은 무기마다 따로다(look).
    */
-  look?: 'crates';
+  opensWith?: 'hidden' | 'cutter';
+  /**
+   * 모습. 'crates'면 나무상자 더미로 그린다(PLAN 5절과 8.2의 #3, 2026-12-14 결정). 'bulb'는 분홍 꽃망울이 맺힌 살진 줄기 벽(독니로 연다),
+   * 'ropes'는 천장에서 늘어진 굵은 밧줄 발에 하늘색 매듭을 지은 것(표창으로 연다)이다. 없으면 burnOnly에 따라 갈색 가시덤불로 그린다.
+   */
+  look?: 'crates' | 'bulb' | 'ropes';
+}
+
+/** 그 문을 여는 무기. 가시덤불은 불 무기(근접 강타 무기), 무기로만 여는 문은 opensWith다. 아무것으로나 치면 열리는 문이면 null이다. */
+export function wallKey({ burnOnly, opensWith }: Pick<VineWallData, 'burnOnly' | 'opensWith'>): 'heavy' | 'hidden' | 'cutter' | null {
+  if (burnOnly) return 'heavy';
+  return opensWith ?? null;
 }
 
 /**

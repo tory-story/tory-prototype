@@ -187,6 +187,7 @@ describe('체험판의 흐름', () => {
       const door = () => run.sim.talkers.find(({ id }) => id === host.id)!;
       talk();
       nextLine();
+      nextLine();
       expect(run.sim.dialogue).toBeNull();
       expect(door().doorClosed).toBe(false);
       run.input.moveX = 1;
@@ -211,6 +212,7 @@ describe('체험판의 흐름', () => {
       expect(door().doorClosed).toBe(true);
       talk();
       expect(run.sim.dialogue?.talker).toBe(host.id);
+      nextLine();
       nextLine();
       run.input.moveX = 1;
       run.seconds(3);

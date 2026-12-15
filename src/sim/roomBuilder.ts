@@ -12,6 +12,7 @@ import type { GameState } from '../state/gameState';
 import { Duel } from './duel';
 import type { DuelEvent } from './duel';
 import { Talker } from './talker';
+import { picksDone } from './weapons';
 import { Hazards } from './hazards';
 import type { HazardEvent } from './hazards';
 import { Keys } from './keys';
@@ -87,7 +88,8 @@ export class Room {
     ];
     this.talkers = data.talkers
       .filter((talker) => appears(talker, state.rewinds))
-      .map((talker) => new Talker(physics, talker, state.talkedTo.includes(talker.id)));
+      // 경기 진행자의 문은 말을 건 뒤 보스전에 가져갈 무기를 다 골라야 열린다(sim/weapons.ts)
+      .map((talker) => new Talker(physics, talker, state.talkedTo.includes(talker.id) && (talker.role !== 'host' || picksDone(state, config))));
     this.duels = data.duels
       .filter((duel) => appears(duel, state.rewinds) && !state.duelsWon.includes(duel.id))
       .map((duel) => new Duel(physics, duel, config, abilities, emit, state.rewinds));

@@ -41,6 +41,9 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'wall-open': 'rustle',
   'thorn-blocked': 'chop',
   'weapon-taken': 'equip',
+  'weapon-swapped': 'equip',
+  // 보스전에 고른 무기가 떨어지기 시작할 때. 땅에 닿아 붙을 때 weapon-taken이 소리를 낸다
+  'weapon-drop': null,
   'key-taken': 'key',
   'key-door-open': 'door',
   // 경비 몬스터
@@ -85,6 +88,7 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
 /** 소리를 내지 않는 사건과 그 까닭 */
 export const SILENT: Partial<Record<SimEvent, string>> = {
   'no-room': '디버그 키로 아직 없는 방의 출구에 들어선 알림이라 소리를 붙이지 않는다',
+  'weapon-drop': '보스전의 무기가 떨어지기 시작한 때다. 싸움 시작 소리와 겹치고, 땅에 닿아 붙을 때 weapon-taken이 소리를 낸다',
 };
 
 /** 한 프레임에 쌓인 사건에서 낼 소리. 같은 소리는 한 번만, 처음 나온 차례대로 준다. */

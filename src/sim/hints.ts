@@ -26,7 +26,7 @@ import type { GroundWeapon } from './weapons';
  */
 
 /** 안내하는 조작. 그리는 쪽이 키 그림으로 바꾼다(interact는 E, attack은 J나 X(view/hintView.ts의 attackLabel), dash는 SHIFT, jump는 SPACE). */
-export type HintKey = 'interact' | 'attack' | 'dash' | 'jump';
+export type HintKey = 'interact' | 'attack' | 'dash' | 'jump' | 'swap';
 
 /** 키 그림을 붙일 자리. talker는 인물의 발밑(말풍선 위에 띄운다), above는 그 점의 바로 위, tori는 토리의 위다. */
 export type HintAnchor = { kind: 'talker'; x: number; y: number } | { kind: 'above'; x: number; y: number } | { kind: 'tori' };
@@ -70,6 +70,8 @@ export interface HintContext {
   nearTalker: Talker | null;
   nearWeapon: GroundWeapon | null;
   dashUnlocked: boolean;
+  /** 바꿔 들 무기가 둘 이상인지(sim/weapons.ts의 swappable). 아직 한 번도 바꾸지 않았으면 토리 위에 바꾸기 키를 띄운다. */
+  canSwap: boolean;
 }
 
 export class Hints {
@@ -164,6 +166,8 @@ export class Hints {
       marks.push({ keys: ['interact'], at: { kind: 'talker', x: nearTalker.data.x, y: nearTalker.data.y } });
     }
     if (nearWeapon) marks.push({ keys: ['interact'], at: { kind: 'above', x: nearWeapon.x, y: nearWeapon.y - hint.weaponLift } });
+    // 무기를 둘 이상 지니면 한 번 바꿔 볼 때까지 토리 위에 바꾸기 키를 띄운다(2026-12-15). 주울 무기 앞에서는 E를 먼저 띄운다
+    else if (context.canSwap && !state.memory[LEARNED.swap]) marks.push({ keys: ['swap'], at: { kind: 'tori' } });
 
     // 말을 걸고 난 인물이 꼬리 공격의 키를 알려 준다
     const teacher = this.teacher(context);

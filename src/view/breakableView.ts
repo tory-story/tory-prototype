@@ -148,6 +148,8 @@ export class BreakableView {
       if (fall !== undefined) this.falling.set(wall, Math.min(WALL.collapse, fall + dt));
       const shown = fall === undefined ? 0 : Math.min(1, fall / WALL.collapse);
       if (wall.data.look === 'crates') this.drawStack(wall, shown);
+      else if (wall.data.look === 'bulb') this.drawFangGate(wall, shown);
+      else if (wall.data.look === 'ropes') this.drawRopeGate(wall, shown);
       else if (!this.drawBushWall(wall, shown)) this.drawWall(wall, shown);
     }
     this.drawChips(dt);
@@ -303,6 +305,129 @@ export class BreakableView {
    * 덩굴 벽. 줄기는 땅에서 위 끝까지 물결치며 오르고, 가로 덩굴이 줄기 사이를 엇갈려 묶는다. 깎인 체력만큼 줄기가 끊겨 위에서 늘어지고
    * 밑동만 남는다. 맞은 동안 흔들리며 밝아진다. 열리면(fall 0~1) 줄기가 아래로 주저앉으며 흐려진다.
    */
+  // ---- 무기로만 여는 문(2026-12-15) ----
+
+  /**
+   * 독니로 무는 줄기 벽(rooms.ts의 opensWith 'hidden'). 땅에서 솟은 살진 자줏빛 줄기 넷에 숨은 무기의 분홍(weaponHidden.color) 꽃망울이 맺혀,
+   * 독니의 색과 짝을 이룬다(슈퍼 메트로이드의 문 색과 무기 색처럼, 새 계획 4절 1번). 줄기는 어두운 바탕, 가운데 색, 왼쪽 위의 밝은 줄을 겹쳐
+   * 둥글게 보이게 하고, 꽃망울도 테두리, 바탕, 밝은 면, 반짝임을 겹친다. 물리면 회갈색으로 시들며 위에서부터 주저앉는다.
+   */
+  private drawFangGate(wall: VineWall, wither: number): void {
+    if (wither >= 1) return;
+    const g = this.wall;
+    const { x, y, height } = wall.data;
+    const pink = this.config.weaponHidden.color;
+    const hit = wall.flash > 0 ? wall.flash / Math.max(this.config.breakable.flashSeconds, 1e-3) : 0;
+    const shake = WALL.shake * hit * Math.sin(this.time * 70);
+    const alpha = 1 - wither * wither;
+    const dead = 0x4a4038;
+    const tone = (color: number): number => mix(mix(color, dead, wither), 0xffffff, 0.45 * hit);
+    const top = y - height * (1 - 0.85 * wither);
+    const STEMS = [
+      { dx: -0.32, bend: 0.1, width: 0.15, reach: 0.93 },
+      { dx: -0.1, bend: -0.08, width: 0.19, reach: 1 },
+      { dx: 0.13, bend: 0.07, width: 0.17, reach: 0.97 },
+      { dx: 0.33, bend: -0.1, width: 0.14, reach: 0.9 },
+    ];
+    const pointsOf = (stem: (typeof STEMS)[number], k: number): Point[] => {
+      const out: Point[] = [];
+      const sway = 0.03 * Math.sin(this.time * 1.3 + k * 1.7);
+      for (let i = 0; i <= 12; i += 1) {
+        const t = i / 12;
+        const bend = stem.bend * Math.sin(t * Math.PI) + sway * t * t;
+        out.push({ x: toPx(x + stem.dx + bend + shake), y: toPx(y - (y - top) * stem.reach * t) });
+      }
+      return out;
+    };
+    const stroke = (points: readonly Point[], width: number, color: number, shift = 0): void => {
+      g.lineStyle(toPx(width), color, alpha);
+      g.beginPath();
+      points.forEach((p, i) => (i === 0 ? g.moveTo(p.x + shift, p.y) : g.lineTo(p.x + shift, p.y)));
+      g.strokePath();
+    };
+    STEMS.forEach((stem, k) => {
+      const points = pointsOf(stem, k);
+      stroke(points, stem.width, tone(0x2b1124));
+      stroke(points, stem.width * 0.68, tone(0x5e2550));
+      stroke(points, stem.width * 0.22, tone(0x9a4b80), -toPx(stem.width * 0.18));
+      // 마디. 줄기를 가로지르는 짧은 어두운 줄
+      for (let i = 2; i < points.length - 1; i += 3) {
+        const p = points[i];
+        g.lineStyle(toPx(0.02), tone(0x220d1c), alpha);
+        g.lineBetween(p.x - toPx(stem.width * 0.4), p.y, p.x + toPx(stem.width * 0.4), p.y - toPx(0.02));
+      }
+    });
+    // 꽃망울. 줄기마다 둘씩, 높이를 엇갈려 맺힌다
+    const BULBS = [
+      [0, 0.28, 0.12], [0, 0.71, 0.1], [1, 0.47, 0.14], [1, 0.9, 0.12], [2, 0.18, 0.11], [2, 0.62, 0.13], [3, 0.38, 0.11], [3, 0.82, 0.1],
+    ] as const;
+    for (const [k, along, radius] of BULBS) {
+      const points = pointsOf(STEMS[k], k);
+      const p = points[Math.round(along * 12)];
+      const r = toPx(radius * (1 - 0.5 * wither));
+      const swell = 1 + 0.04 * Math.sin(this.time * 2.2 + k + along * 5);
+      g.fillStyle(tone(0x3d1030), alpha).fillCircle(p.x, p.y, r * 1.18 * swell);
+      g.fillStyle(tone(mix(pink, 0x000000, 0.35)), alpha).fillCircle(p.x, p.y, r * swell);
+      g.fillStyle(tone(pink), alpha).fillCircle(p.x - r * 0.12, p.y - r * 0.14, r * 0.78 * swell);
+      g.fillStyle(tone(mix(pink, 0xffffff, 0.5)), alpha).fillCircle(p.x - r * 0.32, p.y - r * 0.36, r * 0.3);
+      g.fillStyle(0xffffff, alpha * 0.8 * (1 - wither)).fillCircle(p.x - r * 0.42, p.y - r * 0.46, r * 0.1);
+    }
+  }
+
+  /**
+   * 표창으로 끊는 밧줄 발(rooms.ts의 opensWith 'cutter'). 화면 위 밖에서 내려온 굵은 밧줄 다섯 가닥이 땅까지 늘어지고, 표창이 날아오는 높이에
+   * 덩굴을 끊는 무기의 하늘색(weaponCutter.color)으로 감은 매듭이 있다. 밧줄은 꼰 무늬(어두운 빗금)와 밝은 줄로 둥글게 보이게 한다.
+   * 끊기면 매듭 위는 위로 감겨 올라가고 아래는 땅으로 흘러내린다.
+   */
+  private drawRopeGate(wall: VineWall, cut: number): void {
+    if (cut >= 1) return;
+    const g = this.wall;
+    const { x, y } = wall.data;
+    const cyan = this.config.weaponCutter.color;
+    const hit = wall.flash > 0 ? wall.flash / Math.max(this.config.breakable.flashSeconds, 1e-3) : 0;
+    const shake = WALL.shake * hit * Math.sin(this.time * 70);
+    const alpha = 1 - cut * cut;
+    const tone = (color: number): number => mix(color, 0xffffff, 0.4 * hit);
+    // 매듭의 높이(땅에서 m). 표창은 꼬리 끝 관절 높이(땅에서 0.3~0.6m)로 날아간다
+    const KNOT = { low: 0.25, high: 0.75 };
+    const ROPES = [-0.36, -0.18, 0, 0.18, 0.36];
+    const rise = 5 * cut * cut;
+    const slump = cut;
+    const rope = (rx: number, from: number, to: number, k: number): void => {
+      if (to <= from) return;
+      const sway = 0.025 * Math.sin(this.time * 0.9 + k * 1.3);
+      const sx = toPx(rx + sway + shake);
+      const [top, bottom] = [toPx(y - to), toPx(y - from)];
+      g.fillStyle(tone(0x3e2c18), alpha).fillRect(sx - toPx(0.05), top, toPx(0.1), bottom - top);
+      g.fillStyle(tone(0x86653c), alpha).fillRect(sx - toPx(0.036), top, toPx(0.072), bottom - top);
+      g.fillStyle(tone(0xc2a06c), alpha).fillRect(sx - toPx(0.026), top, toPx(0.016), bottom - top);
+      // 꼰 무늬
+      g.lineStyle(toPx(0.014), tone(0x2e2012), alpha);
+      const step = toPx(0.11);
+      for (let py = bottom - step * 0.5; py > top; py -= step) g.lineBetween(sx - toPx(0.036), py + toPx(0.03), sx + toPx(0.036), py - toPx(0.03));
+    };
+    ROPES.forEach((dx, k) => {
+      // 매듭 위의 밧줄(화면 위 밖 9m까지). 끊기면 위로 감겨 올라간다
+      rope(x + dx, KNOT.high + rise, 9 + rise, k);
+      // 매듭 아래. 끊기면 땅으로 흘러내려 짧아진다
+      rope(x + dx * (1 + slump), 0, KNOT.low * (1 - slump), k);
+    });
+    if (cut > 0) return;
+    // 하늘색 매듭. 다섯 가닥을 한데 감아 맨 띠이고, 위아래 테두리와 감은 줄로 입체를 낸다
+    const left = toPx(x - 0.46 + shake);
+    const right = toPx(x + 0.46 + shake);
+    const [top, bottom] = [toPx(y - KNOT.high), toPx(y - KNOT.low)];
+    g.fillStyle(tone(mix(cyan, 0x000000, 0.55)), 1).fillRect(left - toPx(0.02), top - toPx(0.02), right - left + toPx(0.04), bottom - top + toPx(0.04));
+    g.fillStyle(tone(mix(cyan, 0x000000, 0.25)), 1).fillRect(left, top, right - left, bottom - top);
+    g.fillStyle(tone(cyan), 1).fillRect(left, top + toPx(0.04), right - left, (bottom - top) * 0.45);
+    g.lineStyle(toPx(0.018), tone(mix(cyan, 0x000000, 0.5)), 1);
+    for (let i = 1; i < 6; i += 1) {
+      const t = top + ((bottom - top) * i) / 6;
+      g.lineBetween(left, t, right, t - toPx(0.03));
+    }
+    g.fillStyle(tone(mix(cyan, 0xffffff, 0.6)), 0.9).fillRect(left + toPx(0.05), top + toPx(0.05), toPx(0.18), toPx(0.03));
+  }
+
   private drawWall(wall: VineWall, fall: number): void {
     if (fall >= 1) return;
     const g = this.wall;

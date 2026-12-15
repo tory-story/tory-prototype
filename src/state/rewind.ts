@@ -48,6 +48,11 @@ export function rewindState(state: GameState, checkpoint: Checkpoint, loseWeapon
   const used = loseWeapon ? mostUsedWeapon(state.weaponHits) : null;
   const lost = used !== null && !keys.includes(used) ? used : null;
   if (lost !== null && !state.weaponsLost.includes(lost)) state.weaponsLost = [...state.weaponsLost, lost];
+  if (lost !== null) {
+    // 지닌 무기에서 빼고, 들고 있던 것이면 남은 것 가운데 처음 것을 든다
+    state.weaponsHeld = state.weaponsHeld.filter((kind) => kind !== lost);
+    if (state.weapon === lost) state.weapon = state.weaponsHeld[0] ?? null;
+  }
   state.weaponHits = { duel: null, hits: {}, last: null };
   restoreCheckpoint(state, checkpoint);
 }

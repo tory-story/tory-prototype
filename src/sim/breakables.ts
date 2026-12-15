@@ -92,6 +92,12 @@ export class VineWall {
     return true;
   }
 
+  /** 표창이 밧줄을 끊었다. 맞은 것처럼 흔들리고 바로 열린다. */
+  cut(): void {
+    this.flash = 0.2;
+    this.openUp();
+  }
+
   private openUp(): void {
     this.health = 0;
     if (!this.collider) return;
@@ -178,11 +184,30 @@ export class Breakables {
     hit: (at: Point) => void,
     burns: (box: Box) => boolean = () => false,
     blocked: (at: Point) => void = () => undefined,
+    weapon: string | null = null,
   ): void {
     for (const wall of this.walls) {
       if (!wall.closed) continue;
       const at = { x: wall.data.x, y: wall.data.y - Math.min(wall.data.height, 1) / 2 };
-      if (wall.data.burnOnly) {
+      const { opensWith } = wall.data;
+      if (opensWith === 'cutter') {
+        // 표창으로만 끊는 밧줄 발. 꼬리로 치면 튕긴다(shoot이 표창을 본다)
+        if (wall.bounce(swinging && touches(wall.box), swinging, config)) {
+          blocked(at);
+          this.emit('thorn-blocked');
+        }
+        continue;
+      }
+      if (opensWith === 'hidden') {
+        // 독니로 물어야 시드는 줄기 벽. 다른 무기나 꼬리로 치면 튕긴다
+        const biting = weapon === 'hidden' && swinging && touches(wall.box);
+        if (!biting && wall.bounce(swinging && touches(wall.box), swinging, config)) {
+          blocked(at);
+          this.emit('thorn-blocked');
+          continue;
+        }
+        if (!wall.strike(biting, swinging, wall.data.health, config)) continue;
+      } else if (wall.data.burnOnly) {
         const burning = swinging && burns(wall.box);
         // 불이 아닌 것으로 쳤다. 한 번 휘두를 때 한 번만 튕긴다(SwingGate)
         if (!burning && wall.bounce(swinging && touches(wall.box), swinging, config)) {
@@ -200,6 +225,29 @@ export class Breakables {
       if (!state.wallsOpened.includes(wall.data.id)) state.wallsOpened.push(wall.data.id);
       this.emit('wall-open');
     }
+    this.strikeCrates(touches, swinging, config, hit);
+  }
+
+  /**
+   * 날아가는 표창이 이번 스텝에 지나가는 네모(sweep)가 표창으로만 끊는 밧줄 발에 닿으면 끊는다(opensWith 'cutter'). 끊었으면 true다.
+   * 밧줄 발은 지형이라 표창이 거기서 멈추므로, 표창의 레이캐스트보다 먼저 본다(sim/simulation.ts의 starHits).
+   */
+  shoot(sweep: Box, state: GameState, hit: (at: Point) => void): boolean {
+    for (const wall of this.walls) {
+      if (!wall.closed || wall.data.opensWith !== 'cutter') continue;
+      const box = wall.box;
+      if (sweep.right < box.left || sweep.left > box.right || sweep.bottom < box.top || sweep.top > box.bottom) continue;
+      wall.cut();
+      hit({ x: wall.data.x, y: (sweep.top + sweep.bottom) / 2 });
+      this.emit('wall-hit');
+      if (!state.wallsOpened.includes(wall.data.id)) state.wallsOpened.push(wall.data.id);
+      this.emit('wall-open');
+      return true;
+    }
+    return false;
+  }
+
+  private strikeCrates(touches: (box: Box) => boolean, swinging: boolean, config: GameConfig, hit: (at: Point) => void): void {
     for (const crate of this.crates) {
       if (crate.broken) continue;
       if (!crate.strike(swinging && touches(crate.hitBox(config.breakable.crateReach)), swinging, config)) continue;

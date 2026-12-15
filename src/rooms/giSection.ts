@@ -156,6 +156,9 @@ type Column = { left: number; right: number };
  */
 const HALL_FLOOR = 719;
 export const THORN_4 = 'scene-4-thorn';
+/** 독니로만 여는 #7 지붕의 줄기 벽과 표창으로만 여는 #9 끝의 밧줄 발(2026-12-15) */
+export const FANG_GATE = 'scene-7-fang-gate';
+export const STAR_GATE = 'scene-9-star-gate';
 const TALK_RUNGS: readonly Span[] = [
   [2460, 2820, 547],
   [3030, 3390, 375],
@@ -750,6 +753,14 @@ const VINE_WALLS: readonly VineWallData[] = [
   { id: 'scene-3-wall', ...onGround(850, 669), width: 0.6, height: DOOR.height, health: 4, look: 'crates' },
   // 큰 방의 고리 입구의 갈색 가시덤불(묶음 레-3). 둘째 칸의 오른쪽 끝에 서서 칸과 고리 첫 칸 사이를 막는다. 불 무기의 불길이 닿아야만 탄다(PLAN 2.10)
   { id: THORN_4, ...onGround(TALK_RUNGS[1][1] - 45, TALK_RUNGS[1][2]), width: 0.6, height: DOOR.height, health: 1, burnOnly: true },
+  // 위층 왼쪽 방(#7)의 지붕에서 #8로 가는 길을 막는 줄기 벽(2026-12-15 팀 회의의 "독니가 필요한 구간", 새 계획 7.2). 독니로 물어야 시든다.
+  // 세로 통로로 #7에 오면 여기서 막혀, 불로 #4의 가시덤불을 태우고 고리에서 독니를 얻어 뚜껑으로 돌아와야 #8로 간다(고리가 필수 길이 된다).
+  // 지붕(3050~3975)의 가운데쯤이라 계단을 다 오른 토리가 벽 앞에 선다. 높이는 문과 같다. 자리값이다
+  { id: FANG_GATE, ...onGround(3600, WEST_STEPS[0][2]), width: 0.6, height: DOOR.height, health: 1, opensWith: 'hidden', look: 'bulb' },
+  // 위층 복도 끝(#9)에서 결투장 윗단으로 가는 길을 막는 밧줄 발(2026-12-15 팀 회의의 "표창이 필요한 구간"). 표창이 닿아야 끊긴다.
+  // 표창(13900) 바로 뒤라, 복도 끝에서 밧줄 발과 그 앞에 놓인 표창을 함께 보고 집어 끊는다. 보스가 2페이즈에 매달리는 덩굴 줄을 표창으로
+  // 끊는 것을 미리 겪는다(새 계획 4절 5번). 장면 #10의 그림(14407)보다 왼쪽이다. 자리값이다
+  { id: STAR_GATE, ...onGround(14200, UPPER_FLOOR), width: 0.6, height: DOOR.height, health: 1, opensWith: 'cutter', look: 'ropes' },
 ];
 
 /**
