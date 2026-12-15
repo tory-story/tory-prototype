@@ -110,6 +110,21 @@ const SOUND_DEFS = {
       ],
     },
   },
+  /** 결투장으로 가는 통로를 걷는 발소리(view/entranceView.ts). 낮고 무딘 한 걸음이 벽에 세 번 되돌아온다 */
+  'step-echo': {
+    group: 'move',
+    volume: 0.5,
+    jitter: true,
+    synth: {
+      layers: [
+        { wave: 'sine', freq: 120, to: 48, attack: 0.003, decay: 0.11, gain: 1 },
+        { wave: 'noise', attack: 0.003, decay: 0.05, gain: 0.5, filter: { type: 'low', freq: 700 } },
+        { wave: 'noise', attack: 0.01, decay: 0.12, gain: 0.26, delay: 0.13, filter: { type: 'low', freq: 520 } },
+        { wave: 'noise', attack: 0.02, decay: 0.16, gain: 0.15, delay: 0.27, filter: { type: 'low', freq: 400 } },
+        { wave: 'noise', attack: 0.03, decay: 0.22, gain: 0.08, delay: 0.42, filter: { type: 'low', freq: 320 } },
+      ],
+    },
+  },
   /** 쓰러지거나 묶였을 때 E를 한 번 누를 때마다 버둥거리는 소리 */
   struggle: {
     group: 'move',

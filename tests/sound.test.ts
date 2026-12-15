@@ -1,7 +1,7 @@
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { countTicked, heldLevels, SILENT, SOUND_OF, sirenLevel, soundsFor } from '../src/audio/cues';
+import { countTicked, heldLevels, SILENT, SOUND_OF, sirenLevel, soundsFor, VIEW_SOUNDS } from '../src/audio/cues';
 import { MUSIC_NAMES, musicLevels } from '../src/audio/music';
 import { fileVariants, SOUND_NAMES, SOUNDS, soundOfFile, soundVolume } from '../src/audio/sounds';
 import { loudestPower, PEAK, render, seedOf, soundLength } from '../src/audio/synth';
@@ -39,7 +39,7 @@ describe('사건과 소리의 표', () => {
 
   it('만든 소리는 모두 어느 사건이나 카운트, 되풀이하는 소리에서 쓰인다', () => {
     const fromEvents = soundsFor(Object.keys(SOUND_OF) as SimEvent[]);
-    const used = new Set<string>([...fromEvents, 'tock', ...Object.keys(heldLevels(true, 1))]);
+    const used = new Set<string>([...fromEvents, ...VIEW_SOUNDS, ...Object.keys(heldLevels(true, 1))]);
     for (const name of SOUND_NAMES) expect(used.has(name), name).toBe(true);
   });
 

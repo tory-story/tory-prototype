@@ -47,6 +47,7 @@ import { TailOverlay } from '../view/tailOverlay';
 import { ToriView } from '../view/toriView';
 import { WakeView } from '../view/wakeView';
 import { EntranceView } from '../view/entranceView';
+import { cutLine } from '../view/toriFrames';
 import type { MapSceneData } from './MapScene';
 
 /** 탭을 떠났다 돌아왔을 때 다리 그림과 카메라가 한 번에 움직일 시간의 상한(초) */
@@ -294,10 +295,21 @@ export class RoomScene extends Phaser.Scene {
     const camera = this.cameras.main;
     const center = { x: toPx(torso.x) - camera.scrollX, y: toPx(torso.y) - camera.scrollY };
     this.wake.update(this.sim.blackout, toPx(head.y) - camera.scrollY, center, this.sim.vignette);
-    this.entranceView.update(this.sim.entrancePassage, this.paused ? 0 : dt);
+    this.showEntrance(this.paused ? 0 : dt);
     this.pixels.update(view.pixelSize);
     this.debugDraw.draw(this.sim);
     this.panel.setFps(this.game.loop.actualFps);
+  }
+
+  /** 결투장에 들어서는 통로와, 빛이 걷히며 드러나는 결투장. 통로를 걷는 발소리도 여기서 낸다(view/entranceView.ts) */
+  private showEntrance(dt: number): void {
+    const { reveal, seconds } = this.sim.entranceReveal;
+    const { config } = this.session;
+    const { links } = this.sim.tori.tail;
+    const cuts = links.length > 0 ? Math.max(0, config.tail.sections - links[links.length - 1].section) : 0;
+    this.entranceView.update({ passage: this.sim.entrancePassage, clearing: reveal, seconds, cut: cutLine(config.frames, cuts) ?? 0 }, dt);
+    if (this.entranceView.footfalls > 0) this.soundPlayer.play('step-echo');
+    this.hud.setCinema(this.sim.entering);
   }
 
   /**
@@ -646,6 +658,7 @@ export class RoomScene extends Phaser.Scene {
     this.reader.dispose();
     this.soundPlayer.destroy();
     this.musicPlayer.destroy();
+    this.entranceView.destroy();
     this.panel.destroy();
     this.hud.destroy();
     this.sim.free();

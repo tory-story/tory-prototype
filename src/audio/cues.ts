@@ -124,6 +124,9 @@ export function soundsFor(events: readonly SimEvent[]): SoundName[] {
   return names;
 }
 
+/** 사건이 아니라 화면의 장면에 맞춰 RoomScene이 바로 내는 소리. 카운트의 숫자, 결투장에 들어서는 장면의 발소리다 */
+export const VIEW_SOUNDS: readonly SoundName[] = ['tock', 'step-echo'];
+
 /** 심판 카운트의 숫자가 새로 떴는지. 숫자 하나마다 tock을 한 번 낸다. */
 export function countTicked(shown: number | null, next: number | null): boolean {
   return next !== null && next !== shown;

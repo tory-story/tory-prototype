@@ -476,6 +476,10 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     passageSeconds: number;
     fadeInSeconds: number;
     walkSeconds: number;
+    quickOutSeconds: number;
+    quickPassageSeconds: number;
+    quickInSeconds: number;
+    skipSeconds: number;
     crowdStart: number;
     crowdPeak: number;
     crowdFight: number;
@@ -1245,12 +1249,17 @@ export const DEFAULTS: GameConfig = {
   },
   // 맵 사이의 장면 전환(PLAN 10절 묶음 차). 시간은 자리값이고, 그동안 게임은 멈추지 않는다.
   // 2026-12-15 개발 담당의 "냅다 투기장에 떨어져서 전투하지 말고, 맵 이동이든 뭐든 연출 한 번 넣고". 모두 자리값이다.
-  // 연출 담당이 장면을 만들어 오면 config/arenaEntrance.ts에 파일을 적어 통로 그림 대신 튼다.
+  // 연출 담당이 장면을 만들어 오면 src/assets/arena-entrance/에 넣어 통로 그림 대신 튼다. 통로의 모습은 config/entranceLook.ts에 있다.
   entrance: {
-    fadeOutSeconds: 0.5, // 진행자의 문을 지나면 이 시간 동안 어두워진다
-    passageSeconds: 2.4, // 어두운 통로를 걷는 시간. 끝의 밝은 문이 다가오고 관중 소리가 커진다
-    fadeInSeconds: 0.6, // 결투장 옆문 앞에서 밝아지는 시간
-    walkSeconds: 1.6, // 밝아진 뒤 옆문에서 걸어 나오는 시간. 싸움이 시작되는 자리를 넘으면 일찍 끝난다
+    fadeOutSeconds: 0.45, // 진행자의 문을 지나면 이 시간 동안 어두워진다
+    passageSeconds: 3.2, // 어두운 통로를 걷는 시간. 끝의 밝은 문이 다가오고 관중 소리가 커지다가, 빛이 화면을 하얗게 덮는다
+    fadeInSeconds: 0.9, // 빛이 걷히며 결투장이 드러나는 시간
+    walkSeconds: 1.6, // 드러난 뒤 옆문에서 걸어 나오는 시간. 싸움이 시작되는 자리를 넘으면 일찍 끝난다
+    // 한 번 본 뒤(회귀해서 다시 들어설 때)의 짧은 들어서기. 셋을 더해 1.5초 안팎이다(2026-12-16)
+    quickOutSeconds: 0.25,
+    quickPassageSeconds: 0.75,
+    quickInSeconds: 0.5,
+    skipSeconds: 0.35, // 통로에서 스페이스를 누르면 이만큼 남은 때로 넘어가, 빛이 덮으며 끝난다
     crowdStart: 0.15, // 통로에 들어설 때 관중 소리
     crowdPeak: 1, // 통로 끝에서 관중 소리
     crowdFight: 0.45, // 보스전 동안 이어지는 관중 소리
@@ -1813,8 +1822,12 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'camera.airBottomMargin': { label: '떨어질 때 화면 아래 끝 여유 (m)', min: 0, max: 1.25, step: 0.05 },
   'entrance.fadeOutSeconds': { label: '어두워지는 시간 (초)', min: 0, max: 3, step: 0.05 },
   'entrance.passageSeconds': { label: '통로를 걷는 시간 (초)', min: 0, max: 8, step: 0.1 },
-  'entrance.fadeInSeconds': { label: '밝아지는 시간 (초)', min: 0, max: 3, step: 0.05 },
+  'entrance.fadeInSeconds': { label: '결투장이 드러나는 시간 (초)', min: 0, max: 3, step: 0.05 },
   'entrance.walkSeconds': { label: '옆문에서 걸어 나오는 시간 (초)', min: 0, max: 5, step: 0.1 },
+  'entrance.quickOutSeconds': { label: '다시 볼 때 어두워지는 시간 (초)', min: 0, max: 2, step: 0.05 },
+  'entrance.quickPassageSeconds': { label: '다시 볼 때 통로 시간 (초)', min: 0, max: 4, step: 0.05 },
+  'entrance.quickInSeconds': { label: '다시 볼 때 드러나는 시간 (초)', min: 0, max: 4, step: 0.05 },
+  'entrance.skipSeconds': { label: '통로를 넘길 때 남는 시간 (초)', min: 0, max: 2, step: 0.05 },
   'entrance.crowdStart': { label: '통로 처음의 관중 소리', min: 0, max: 1, step: 0.05 },
   'entrance.crowdPeak': { label: '통로 끝의 관중 소리', min: 0, max: 1, step: 0.05 },
   'entrance.crowdFight': { label: '보스전 동안 관중 소리', min: 0, max: 1, step: 0.05 },

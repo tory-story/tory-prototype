@@ -45,7 +45,7 @@ import { MoveCues } from './moveCues';
 import type { MoveEvent } from './moveCues';
 import { cycleWeapon, handOver, hostOf, picksDone, reachableWeapon, received, STORE, storedWeapons, storeSlots, swappable, takeWeapon } from './weapons';
 import { ArenaEntrance } from './arenaEntrance';
-import { LEARNED } from '../state/memory';
+import { LEARNED, SEEN_ENTRANCE } from '../state/memory';
 import type { GroundWeapon } from './weapons';
 import { weaponStats } from '../config/weapons';
 import type { WeaponStats } from '../config/weapons';
@@ -601,7 +601,7 @@ export class Simulation {
       duel.pace = pace;
       duel.spare = spare;
     }
-    this.stepEntrance();
+    this.stepEntrance(input);
     this.handleTalk(input);
     this.handleSwap(input);
     this.holdBoss();
@@ -1049,7 +1049,7 @@ export class Simulation {
    * 결투장에 들어서기(sim/arenaEntrance.ts). 경기 진행자에게 다 맡기고 문을 지나 들어서기 네모(DuelData.entrance.from)에 닿으면 시작한다.
    * 화면이 다 어두워지면 토리를 결투장의 옆문 앞으로 옮기고(맨꼬리로), 밝아지면 싸움이 시작되는 자리까지 저절로 걸어 나온다.
    */
-  private stepEntrance(): void {
+  private stepEntrance(input: InputState): void {
     const boss = this.bossDuel;
     const data = boss?.data.entrance;
     if (!boss || !data) return;
@@ -1058,10 +1058,13 @@ export class Simulation {
       const { x, y } = this.tori.position;
       const { left, right, top, bottom } = data.from;
       if (x < left || x > right || y < top || y > bottom) return;
-      this.entrance.start();
+      this.entrance.start(this.state.memory[SEEN_ENTRANCE] === true);
       this.events.push('arena-entrance');
       return;
     }
+    // 한 번 본 것은 걸어 나올 때 적는다. 회귀해도 남아, 다시 들어설 때는 짧다
+    if (this.entrance.phase === 'walk') this.state.memory[SEEN_ENTRANCE] = true;
+    if (input.pressed.jump || input.pressed.nextLine) this.entrance.skip(this.config);
     const arrived = this.tori.position.x >= boss.data.startX + 0.2;
     const step = this.entrance.step(FIXED_DT, this.config, arrived);
     if (step !== 'arrive') return;
@@ -1075,6 +1078,16 @@ export class Simulation {
   /** 결투장에 들어서는 연출의 통로를 걸은 비율(0~1). 통로가 아니면 null이다. 그리기 쪽이 통로 그림을 띄운다. */
   get entrancePassage(): number | null {
     return this.entrance.passage(this.config);
+  }
+
+  /** 통로가 끝나고 결투장이 드러난 비율(0~1)과, 통로가 걸리는 시간(초). 들어서는 중이 아니면 reveal은 null이다 */
+  get entranceReveal(): { reveal: number | null; seconds: number } {
+    return { reveal: this.entrance.reveal(this.config), seconds: this.entrance.seconds('passage', this.config) };
+  }
+
+  /** 결투장에 들어서는 중인지(옆문에서 걸어 나오는 동안까지). 그동안 화면의 표시를 감춘다 */
+  get entering(): boolean {
+    return this.entrance.active;
   }
 
   /** 관중 소리의 크기(0~1). 결투장에 들어서는 동안 커지고, 보스전 동안 이어지며, 끝나면 그친다. */
