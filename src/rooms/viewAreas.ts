@@ -95,10 +95,11 @@ function rightEnd({ x, width, opens }: CameraAreaData, y: number): number {
  * anchor가 보여 줄 수 있는 곳 밖에 있으면 그 축은 그대로 둔다. minWidth(m)보다 좁게 걸친 그림은 위로 따라갈 곳으로 세지 않는다.
  * 가로는 anchor가 든 구간 안에서만 옮기고, 위는 화면의 위 끝이 그 구간의 위 끝보다 위로 가지 않게만 가둔다.
  * anchor가 잠금 구역(stand가 있는 네모)의 stand 안에 있으면 그 네모 하나로 가로와 위를 가두고, 밖에 있으면 잠금 구역은 세지 않는다.
+ * opened는 연 줄기 벽의 이름들이다(GameState.wallsOpened). 벽이 닫힌 동안에만 세는 구역(wall)은 그 벽을 열면 세지 않는다.
  */
-export function confineView(areas: readonly CameraAreaData[], anchor: Point, goal: Point, half: Point, minWidth = 0): Point {
+export function confineView(areas: readonly CameraAreaData[], anchor: Point, goal: Point, half: Point, minWidth = 0, opened: readonly string[] = []): Point {
   if (areas.length === 0) return goal;
-  const zone = areas.find(({ stand }) => stand !== undefined && inside(stand, anchor));
+  const zone = areas.find(({ stand, wall }) => stand !== undefined && inside(stand, anchor) && (wall === undefined || !opened.includes(wall)));
   if (zone) return { x: fit(goal.x, { low: zone.x, high: rightEnd(zone, anchor.y) }, half.x), y: Math.max(goal.y, zone.y + half.y) };
   const open = areas.filter(({ stand }) => stand === undefined);
   const row = spanThrough(open, 'x', [anchor.y, anchor.y], anchor.x);

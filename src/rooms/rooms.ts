@@ -705,10 +705,12 @@ export interface AreaData {
  * 오르는 발판에 올라서면 화면이 위 그림의 가로 범위 안에서 따라 올라간다.
  * opens가 있으면 몸통이 fromY에서 toY로 오르는 동안 네모의 오른쪽 끝이 right까지 고르게 넓어진다. 다 오른 뒤에 갈 곳을 오르는 동안 미리 보여
  * 주고, 다음 구역으로 건너갈 때 화면이 한꺼번에 옆으로 밀리지 않게 한다.
+ * wall이 있으면 그 이름의 줄기 벽(VineWallData)이 닫혀 있는 동안에만 센다. 벽과 그것을 여는 물건을 한 화면에 보여 주는 자리에 쓴다.
  */
 export interface CameraAreaData extends AreaData {
   stand?: AreaData;
   opens?: { right: number; fromY: number; toY: number };
+  wall?: string;
 }
 
 /**

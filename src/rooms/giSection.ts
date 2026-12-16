@@ -1032,6 +1032,14 @@ const GIANT_ROOM = { left: 1426, right: 4482, top: FAR_WEST_BOTTOM, bottom: 973 
  * 옆으로 움직이지 않는다. 600 너머까지 열었더니 화면의 절반이 그림 없는 검은 자리였다(2026-12-16).
  */
 const DECK_VIEW_RIGHT = LID.right + 80;
+/**
+ * 위층 왼쪽 방의 지붕에서 줄기 벽(FANG_GATE)이 닫혀 있는 동안 화면이 갈 수 있는 왼쪽 끝(피그마 x). 벽(3555~3645)의 1.4m 왼쪽이다.
+ * 벽을 보고 서면 화면이 장면이 끊기는 선(3110)까지 왼쪽으로 가서, 쇠 다리의 독니가 1280px 화면의 1203px 자리에 걸렸다. 여기서 멈추면 벽은
+ * 137~197px에, 독니는 1043px에 와서 한눈에 함께 보인다(2026-12-16 플레이테스트).
+ */
+const GATE_VIEW_LEFT = 3350;
+/** 왼쪽을 보고 걸을 때 화면의 왼쪽 끝이 몸통에서 떨어진 거리(피그마 px). 화면의 앵커(camera.anchorX)와 앞을 더 보는 거리에서 온다 */
+const VIEW_BEHIND = 696;
 const CAMERA_AREAS: readonly CameraAreaData[] = [
   { x: m(4138), y: m(-268), width: m(5076 - 4138), height: m(973 + 268) },
   // 큰 방 고리의 긴 판이 윗부분의 오른쪽 바깥(검은 자리)을 지나 뚜껑 밑의 겹친 판으로 오르는 곳(10절 6단계). 위는 위층 왼쪽 방 그림의 아래 끝이고,
@@ -1056,6 +1064,16 @@ const CAMERA_AREAS: readonly CameraAreaData[] = [
     width: m(DECK_VIEW_RIGHT - GIANT_ROOM.left),
     height: m(GIANT_ROOM.bottom - GIANT_ROOM.top),
     stand: { x: m(LOOP_DECK[0]), y: m(LOOP_TOP) - 0.9, width: m(LOOP_DECK[1] - LOOP_DECK[0]) + 0.5, height: 0.9 },
+  },
+  // 위층 왼쪽 방의 지붕, 닫힌 줄기 벽의 오른쪽. 지붕과 그 아래 첫 칸에 선 동안이고, 오른쪽 끝은 왼쪽을 보고 걷던 화면이 이 구역의 왼쪽 끝에 막
+  // 닿는 자리라 들어설 때 화면이 튀지 않는다. 벽을 열면 세지 않아 왼쪽으로 나가는 길이 앞까지 보인다
+  {
+    x: m(GATE_VIEW_LEFT),
+    y: m(-3812),
+    width: m(6002 - GATE_VIEW_LEFT),
+    height: m(WEST_BOTTOM + 3812),
+    stand: { x: m(3600), y: m(WEST_STEPS[0][2]) - 1, width: m(GATE_VIEW_LEFT + VIEW_BEHIND - 3600), height: 1 + m(WEST_STEPS[1][2] - WEST_STEPS[0][2]) },
+    wall: FANG_GATE,
   },
 ];
 

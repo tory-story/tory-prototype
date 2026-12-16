@@ -532,7 +532,7 @@ export class RoomScene extends Phaser.Scene {
       grounded: tori.grounded,
       clampX: (x, half) => clampViewX(cuts, shown, torso.y, x, half),
       hold,
-      confine: (goal, half) => (config.camera.confine ? confineView(this.viewAreas, anchor, goal, half, config.camera.confineMinWidth) : goal),
+      confine: (goal, half) => (config.camera.confine ? confineView(this.viewAreas, anchor, goal, half, config.camera.confineMinWidth, this.sim.state.wallsOpened) : goal),
     });
     // 당긴 화면이 맵 그림 밖으로 나가지 않게 민다(오프닝 뒤 첫 판)
     this.introZoom?.confine();
