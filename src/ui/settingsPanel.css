@@ -254,6 +254,8 @@
 }
 
 .settings-hint {
+  position: relative;
+  z-index: 1;
   min-height: 1.5em;
   margin: clamp(6px, 1.4vh, 12px) 0 0;
   color: #b9ab90;
@@ -275,7 +277,7 @@
   }
 
   .settings-vine.bottom {
-    bottom: -26px;
+    bottom: -34px;
   }
 }
 
