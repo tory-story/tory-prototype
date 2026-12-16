@@ -605,6 +605,8 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     fogShift: number;
     fogWidth: number;
     fogSink: number;
+    /** 첫 전투가 벌어지는 동안 맨 앞의 고철과 풀숲 그림이 보이는 정도(0~1) */
+    fightFront: number;
   };
   /** 패럴랙스 배경의 먼 층(config/parallax.ts, view/parallax.ts). far1이 가장 멀다. X는 가로, Y는 세로로 카메라를 따라가는 비율이다. */
   parallax: {
@@ -1531,6 +1533,9 @@ export const DEFAULTS: GameConfig = {
     fogShift: 0.08, // 안개 반쪽이 가운데로 다가오는 거리(화면 폭에 대한 비율)
     fogWidth: 0.62, // 안개 반쪽 한 장의 폭(화면 폭에 대한 비율)
     fogSink: 0.5, // m. 안개 아래 끝을 땅보다 이만큼 아래에 둔다
+    // 첫 전투 동안 맨 앞 층(고철과 풀숲)을 감춘다(2026-12-16). 화면 양쪽 아래의 통과 상자가 벽 가까이의 토리와 상대를 다 가려서, 어디에 있는지도
+    // 무엇을 하는지도 보이지 않았다(known-issues 178번). 싸움이 끝나면 돌아온다. 1이면 길에서와 똑같이 보인다
+    fightFront: 0,
   },
   // 패럴랙스 배경(2026-12-15 연출 담당). 먼 층이 카메라를 따라가는 비율이다. 1이면 땅과 똑같이 움직이고 0이면 화면에 붙어 움직이지 않는다.
   // 2D 횡스크롤에서 흔히 쓰는 값(하늘 0~0.2, 먼 건물 0.3~0.5, 가까운 건물 0.6~0.8)에서 고른 자리값이다. 세로는 가로보다 약하게 둔다.
@@ -2199,6 +2204,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'factoryMood.fogShift': { label: '안개가 다가오는 거리 (비율)', min: 0, max: 0.4, step: 0.01 },
   'factoryMood.fogSink': { label: '안개를 땅 아래로 묻는 깊이 (m)', min: -1, max: 2, step: 0.05 },
   'factoryMood.fogWidth': { label: '안개 반쪽의 폭 (비율)', min: 0.2, max: 1.2, step: 0.02 },
+  'factoryMood.fightFront': { label: '싸울 때 맨 앞 층 짙기', min: 0, max: 1, step: 0.05 },
   'parallax.enabled': { label: '먼 배경 층 보이기' },
   'parallax.far1X': { label: '가장 먼 층 가로 따라감', min: 0, max: 1, step: 0.05 },
   'parallax.far1Y': { label: '가장 먼 층 세로 따라감', min: 0, max: 1, step: 0.05 },

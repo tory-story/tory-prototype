@@ -549,7 +549,9 @@ export class RoomScene extends Phaser.Scene {
             };
           })()
         : null;
-    this.factoryFog?.update(this.paused ? 0 : dt, this.inFactory && !this.factoryTitle, config, fogArea);
+    // 맨 앞 장식은 상대가 말을 걸 때부터 싸움이 끝날 때까지 감춘다(factoryMood.fightFront)
+    const facing = this.sim.duels.some(({ active, introShown, phase }) => active || (introShown && phase === 'waiting'));
+    this.factoryFog?.update(this.paused ? 0 : dt, this.inFactory && !this.factoryTitle, facing, config, fogArea);
     // 회귀 연출에서 섬광이 걷히는 동안 바닥에 남은 꼬리 끝을 당겨 비춘다
     if (this.rewindScene && this.tailTip && this.rewindScene.revealed > 0) {
       const t = this.rewindScene.revealed;

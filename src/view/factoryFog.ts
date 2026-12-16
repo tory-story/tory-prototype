@@ -56,15 +56,19 @@ export class FactoryFog {
     }
   }
 
-  /** inside는 토리가 폐품공장 안에 있고 안개를 띄울 때인지다 */
-  /** area는 토리가 있는 맵 그림의 네모(화면 px)다. 없으면 앞의 것을 그대로 쓴다 */
-  update(dt: number, inside: boolean, config: GameConfig, area: FogArea | null): void {
+  /**
+   * inside는 토리가 폐품공장 안에 있고 안개를 띄울 때인지, fighting은 결투가 벌어지는 중이거나 상대가 막 말을 걸었는지다.
+   * area는 토리가 있는 맵 그림의 네모(화면 px)다. 없으면 앞의 것을 그대로 쓴다
+   */
+  update(dt: number, inside: boolean, fighting: boolean, config: GameConfig, area: FogArea | null): void {
     if (area && inside) this.area = area;
     const { factoryMood } = config;
     const on = inside && factoryMood.fog;
     this.shown = Math.max(0, Math.min(1, this.shown + (on ? 1 : -1) * (dt / Math.max(factoryMood.fogInSeconds, 1e-3))));
-    const frontOn = inside && config.parallax.enabled && config.parallax.front;
-    this.frontShown = Math.max(0, Math.min(1, this.frontShown + (frontOn ? 1 : -1) * (dt / FRONT.fadeSeconds)));
+    // 맨 앞 층은 벽 가까이의 토리와 상대를 가리므로 싸우는 동안 factoryMood.fightFront까지 옅어진다
+    const frontGoal = inside && config.parallax.enabled && config.parallax.front ? (fighting ? factoryMood.fightFront : 1) : 0;
+    const step = dt / FRONT.fadeSeconds;
+    this.frontShown += Math.max(-step, Math.min(step, frontGoal - this.frontShown));
     this.config = config;
   }
 
