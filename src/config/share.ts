@@ -1,6 +1,6 @@
 import { getParam, PARAM_META, paramPaths, setParam } from './defaults';
 import type { GameConfig, ParamValue } from './defaults';
-import { DEFAULT_SCHEME, presetConfig, SCHEMES } from './presets';
+import { DEFAULT_SCHEME, presetConfig, SCHEMES, switchEasy } from './presets';
 import type { Scheme } from './presets';
 import { addressAt, formatAt, parseAt, roomOfPicture } from '../rooms/mapSheet';
 import type { AddressAt } from '../rooms/mapSheet';
@@ -14,6 +14,8 @@ export interface Session {
   /** 방 번호(4나 5). 없는 방 번호는 주소를 읽을 때 DEFAULT_ROOM으로 바꾼다. */
   room: number;
   config: GameConfig;
+  /** 이지 모드인지(config/easyMode.ts). 타이틀 메뉴에서 고르거나 주소의 easy=1로 켠다. 보통이면 없다. */
+  easy?: boolean;
   /**
    * 디버그 키(Q 자르기, R 처음부터, 숫자 키 방 이동, M 전체 맵 보기)를 받는지(PLAN 7.10). 수업에 내는 빌드에서는 끈다.
    * 끄면 이 키들은 아무 일도 하지 않고, 도움말과 일시정지 창에서도 빠진다.
@@ -37,9 +39,17 @@ export interface Session {
  */
 export const DEFAULT_ROOM = 5;
 
-/** 조작 방식의 기본값과 다른 항목만 모은다 */
-export function diffConfig(config: GameConfig, scheme: Scheme): Record<string, ParamValue> {
-  const base = presetConfig(scheme);
+/** 타이틀에서 고른 대로 이지 모드를 켜거나 끈다. 튜닝 패널이나 주소의 cfg로 바꾼 값은 남는다 */
+export function chooseEasy(session: Session, easy: boolean): void {
+  if (easy === (session.easy ?? false)) return;
+  switchEasy(session.config, session.scheme, easy);
+  if (easy) session.easy = true;
+  else delete session.easy;
+}
+
+/** 조작 방식과 모드의 기본값과 다른 항목만 모은다 */
+export function diffConfig(config: GameConfig, scheme: Scheme, easy = false): Record<string, ParamValue> {
+  const base = presetConfig(scheme, easy);
   const diff: Record<string, ParamValue> = {};
   for (const path of paramPaths()) {
     const value = getParam(config, path);
@@ -55,7 +65,8 @@ export function buildShareUrl(pageUrl: string, session: Session): string {
   url.hash = '';
   url.searchParams.set('scheme', session.scheme);
   url.searchParams.set('room', String(session.room));
-  const diff = diffConfig(session.config, session.scheme);
+  if (session.easy) url.searchParams.set('easy', '1');
+  const diff = diffConfig(session.config, session.scheme, session.easy);
   if (Object.keys(diff).length > 0) url.searchParams.set('cfg', encode(diff));
   if (session.debug) url.searchParams.set('debug', '1');
   return url.toString();
@@ -112,7 +123,8 @@ export function parseShare(search: string, debugDefault = true): Session {
   const flag = params.get('debug');
   const scheme = SCHEMES.find((s) => s === params.get('scheme')?.toUpperCase()) ?? DEFAULT_SCHEME;
   const room = Number(params.get('room'));
-  const config = presetConfig(scheme);
+  const easy = params.get('easy') === '1';
+  const config = presetConfig(scheme, easy);
   applyDiff(config, decode(params.get('cfg')));
   const debug = flag === '1' ? true : flag === '0' ? false : debugDefault;
   const at = debug ? parseAt(params.get('at')) : null;
@@ -126,6 +138,7 @@ export function parseShare(search: string, debugDefault = true): Session {
     room: sceneRoom?.number ?? pictureRoom ?? (Number.isInteger(room) && hasRoom(room) ? room : DEFAULT_ROOM),
     config,
     debug,
+    ...(easy ? { easy } : {}),
     ...(at ? { at } : {}),
     ...(sceneRoom ? { scene: sceneNumber } : {}),
   };

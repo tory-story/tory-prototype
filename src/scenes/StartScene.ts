@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { isMuted } from '../audio/mute';
 import { musicLevels } from '../audio/music';
+import { chooseEasy } from '../config/share';
 import type { Session } from '../config/share';
 import { withUserVolume } from '../config/userSettings';
 import { IDLE_EVENT } from '../ui/idleReset';
@@ -38,11 +39,12 @@ export class StartScene extends Phaser.Scene {
     let opening = false;
     // 타이틀 메뉴에서 게임 시작을 고르면 오프닝 씬을 틀고, 끝나거나 건너뛰면 게임을 시작한다(2026-12-14 연출 담당, src/ui/opening.ts).
     // 방 장면은 넘긴 값을 다음 start까지 들고 있으므로(Phaser Systems.start) 두 길 모두 fromOpening을 적는다
-    const start = (): void => {
+    const start = (easy: boolean): void => {
       opening = true;
+      chooseEasy(this.session, easy);
       void playOpening(root).then(() => this.scene.start('Room', { fromOpening: true }));
     };
-    const screen = new StartScreen(root, start, {
+    const screen = new StartScreen(root, this.session.easy ?? false, start, {
       settingsOpen: (open) => (this.settingsOpen = open),
       volumeChanged: (name) => name !== 'music' && sounds.play('swing'),
     });

@@ -1,5 +1,6 @@
-import { cloneConfig, DEFAULTS, setParam } from '../src/config/defaults';
+import { setParam } from '../src/config/defaults';
 import type { ParamValue } from '../src/config/defaults';
+import { presetConfig } from '../src/config/presets';
 import { GI_SECTION } from '../src/rooms/giSection';
 import { Simulation } from '../src/sim/simulation';
 import { Human } from './humanPlayer';
@@ -30,8 +31,8 @@ export interface GameResult {
 
 const pick = <T>(list: readonly T[], at: number): T => list[Math.min(list.length - 1, Math.floor(at * list.length))];
 
-export function playOne(skill: number, seed: number, values: Record<string, ParamValue> = {}): GameResult {
-  const config = cloneConfig(DEFAULTS);
+export function playOne(skill: number, seed: number, values: Record<string, ParamValue> = {}, easy = false): GameResult {
+  const config = presetConfig('B', easy);
   for (const [path, value] of Object.entries(values)) setParam(config, path, value);
   const sim = new Simulation(config, GI_SECTION, 'B');
   const human = new Human(skill, seed * 7919 + 13);

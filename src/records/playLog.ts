@@ -72,9 +72,11 @@ export class PlayLog {
 }
 
 /** 이 주소로 연 판을 합친 표에서 뺄 까닭. 만들면서 한 판이 테스트 결과에 섞이지 않게 한다 */
-export function taintOf(params: URLSearchParams, session: { debug: boolean; at?: unknown; scene?: number }): string[] {
+export function taintOf(params: URLSearchParams, session: { debug: boolean; easy?: boolean; at?: unknown; scene?: number }): string[] {
   const reasons: string[] = [];
   if (session.debug) reasons.push('debug');
+  // 이지 모드의 판은 보통 판의 난이도를 재는 표에 섞지 않는다
+  if (session.easy) reasons.push('easy');
   if (session.at) reasons.push('at');
   if (session.scene !== undefined) reasons.push('scene');
   if (params.has('cfg')) reasons.push('cfg');

@@ -1064,7 +1064,7 @@ const ATTACK_META: Record<keyof AttackConfig, ParamMeta> = {
   minRange: { label: '이 공격을 쓰는 거리 최소 (m)', min: 0, max: 25, step: 0.05 },
   maxRange: { label: '이 공격을 쓰는 거리 최대 (m)', min: 0, max: 25, step: 0.05 },
   windupSeconds: { label: '예고 시간 (초)', min: 0.1, max: 2, step: 0.01 },
-  activeSeconds: { label: '공격 동작 시간 (초)', min: 0.02, max: 2, step: 0.01 },
+  activeSeconds: { label: '공격 동작 시간 (초)', min: 0.02, max: 3, step: 0.01 },
   lungeSpeed: { label: '공격하며 나가는 속도 (m/s)', min: 0, max: 15, step: 0.1 },
   reach: { label: '맞는 범위 앞으로 (m)', min: -0.8, max: 2, step: 0.01 },
   hitBottom: { label: '맞는 범위 아래 끝 높이 (m)', min: 0, max: 3, step: 0.01 },

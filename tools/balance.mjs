@@ -3,6 +3,7 @@
 //   npm run balance                              기본 200판
 //   npm run balance -- --games 400               판 수를 바꾼다
 //   npm run balance -- --set foe1.maxHealth=110  설정값을 바꿔서 잰다(여러 번 쓸 수 있다)
+//   npm run balance -- --easy                    이지 모드로 잰다(src/config/easyMode.ts)
 //   npm run balance -- --skill 0.4,1.6           사람들의 실력 폭을 바꾼다(기본 0,1.3. 봇이 사람보다 서툴거나 잘할 때를 대비한 확인)
 //
 // 실력을 게임을 거의 하지 않는 사람(0)부터 아주 잘하는 사람(1.3)까지 고르게 나눠 판마다 다른 사람으로 한다. 봇의 실수는 tests/humanPlayer.ts에 있고,
@@ -29,8 +30,8 @@ if (process.env.BALANCE_WORKER) {
   const { initPhysics } = await server.ssrLoadModule('/src/physics/world.ts');
   await initPhysics();
   const { playOne } = await server.ssrLoadModule('/tests/balanceRun.ts');
-  process.on('message', ({ skill, seed, values }) => {
-    process.send(playOne(skill, seed, values));
+  process.on('message', ({ skill, seed, values, easy }) => {
+    process.send(playOne(skill, seed, values, easy));
   });
   process.send('ready');
 } else {
@@ -41,13 +42,14 @@ if (process.env.BALANCE_WORKER) {
   };
   const games = option('--games', 200);
   const [low, high] = args.includes('--skill') ? args[args.indexOf('--skill') + 1].split(',').map(Number) : [0, 1.3];
+  const easy = args.includes('--easy');
   const values = {};
   args.forEach((each, i) => {
     if (each !== '--set') return;
     const [path, value] = args[i + 1].split('=');
     values[path] = value === 'true' ? true : value === 'false' ? false : Number(value);
   });
-  const jobs = Array.from({ length: games }, (_, i) => ({ skill: low + ((high - low) * (i + 0.5)) / games, seed: i + 1, values }));
+  const jobs = Array.from({ length: games }, (_, i) => ({ skill: low + ((high - low) * (i + 0.5)) / games, seed: i + 1, values, easy }));
   const results = [];
   const started = Date.now();
   await new Promise((done, fail) => {

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { mute } from './audio/mute';
-import { parseShare } from './config/share';
+import { chooseEasy, parseShare } from './config/share';
 import { resetSettings } from './config/userSettings';
 import { initPhysics } from './physics/world';
 import { BootScene } from './scenes/BootScene';
@@ -26,12 +26,14 @@ async function start(): Promise<void> {
   await initPhysics();
   // 팀용 주소(main)의 빌드는 디버그 키를 끈 채로 연다. 주소에 ?debug=1을 붙이면 켜진다(PLAN 7.10).
   const session = parseShare(location.search, !__BUILD_VERSION__.startsWith('main'));
+  const openedEasy = session.easy ?? false;
   // 전시용 주소(?expo=2)에서는 입력이 2분 없으면 첫 화면으로 돌아가고 설정도 처음 값으로 돌린다
   const idle = idleSeconds(location.search);
   const inRoom = (): boolean => game.scene.isActive('Room') || game.scene.isPaused('Room');
   if (idle !== null) {
     watchIdle(idle, inRoom, () => {
       resetSettings();
+      chooseEasy(session, openedEasy);
       game.events.emit(IDLE_EVENT);
     });
   }

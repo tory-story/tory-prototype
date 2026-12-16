@@ -306,6 +306,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     trapStirShake: number;
     vineSway: number;
     vineSwayHz: number;
+    boulders: boolean;
     boulderWarnSeconds: number;
     boulderWarnShake: number;
     boulderRollShake: number;
@@ -1101,6 +1102,7 @@ export const DEFAULTS: GameConfig = {
     // 덩굴이 바람에 흔들리는 폭과 빠르기(2026-12-16 사용자 지시). 모든 덩굴이 같은 바람을 따르고 토리에게 반응하지 않는다(view/vineSway.ts)
     vineSway: 0.03, // m. 덩굴의 꼭대기가 한쪽으로 흔들리는 폭. 0이면 멈춰 있다
     vineSwayHz: 0.35, // 1초에 흔들리는 번수
+    boulders: true, // 끄면 #2의 구르는 바위가 없다. 이지 모드가 끈다(config/easyMode.ts)
     // 바위가 계기를 받고 구르기 전에 제자리에서 흔들리는 시간(초). 그동안 땅이 울리고 화면이 점점 세게 흔들린다. Spelunky의 우상 바위,
     // 슈퍼 마리오의 도넛 블록처럼 무너지기 전에 떨어 알린다. 0이면 바로 구른다
     boulderWarnSeconds: 0.8,
@@ -2062,6 +2064,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'hazard.trapStirShake': { label: '덫이 들썩일 때 화면 흔들림', min: 0, max: 0.02, step: 0.0005 },
   'hazard.vineSway': { label: '덩굴이 바람에 흔들리는 폭 (m)', min: 0, max: 0.15, step: 0.005 },
   'hazard.vineSwayHz': { label: '덩굴이 흔들리는 빠르기 (Hz)', min: 0, max: 2, step: 0.05 },
+  'hazard.boulders': { label: '구르는 바위 놓기', rebuild: true },
   'hazard.boulderWarnSeconds': { label: '바위가 구르기 전 흔들림 (초)', min: 0, max: 3, step: 0.05 },
   'hazard.boulderWarnShake': { label: '바위 구르기 직전 화면 흔들림', min: 0, max: 0.03, step: 0.0005 },
   'hazard.boulderRollShake': { label: '바위 구르는 동안 화면 흔들림', min: 0, max: 0.02, step: 0.0005 },
