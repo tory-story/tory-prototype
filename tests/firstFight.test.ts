@@ -402,13 +402,29 @@ describe('#8의 첫 전투', () => {
     expect(foe.touchedByBox(at(tail.right - 0.15))).toBe(true);
     expect(foe.touchedByBox(at(tail.right + 0.15))).toBe(false);
     // 꼬리 위의 빈 곳은 맞지 않는다
-    expect(foe.touchedByBox({ ...at(tail.right - 0.15), top: tail.bottom - 1.3, bottom: tail.bottom - 0.9 })).toBe(false);
+    const above = tail.bottom - DEFAULTS.foe1.tailTop;
+    expect(foe.touchedByBox({ ...at(tail.right - 0.15), top: above - 0.4, bottom: above - 0.1 })).toBe(false);
     // 토리를 막는 것은 몸뿐이다
     expect(boxOverlaps(foe.collider, at(tail.right - 0.15))).toBe(false);
   });
 
-  it('꼬리 후려치기를 하는 동안에는 몸 가운데부터 꼬리 쪽이 맞는 자리라, 몸에 붙어 선 토리도 맞는다', () => {
-    const SHOVE_ONLY = { 'foe1Dash.weight': 0, 'foe1Slam.weight': 0, 'foe1Hop.weight': 0, 'duel.toriHealth': 10000 };
+  it('세 번 베기는 토리를 보며 몸 가운데부터 앞을 치고, 그동안에도 등 뒤의 꼬리는 맞는다', () => {
+    const run = fighting(new Duelist('B', AT_8, { 'foe1Dash.weight': 0, 'foe1Slam.weight': 0, 'foe1Hop.weight': 0, 'duel.toriHealth': 10000 }, ARRIVED));
+    run.input.moveX = 1;
+    run.until(() => run.foe.phase === 'windup', 10);
+    run.input.moveX = 0;
+    expect(run.foe.tailFirst).toBe(false);
+    expect(run.foe.tailBox).not.toBeNull();
+    run.until(() => run.foe.phase === 'attack', 2);
+    const box = run.foe.hitBox;
+    if (!box) throw new Error('맞는 자리가 없다');
+    const { x, width, facing } = run.foe;
+    expect(facing > 0 ? box.left : box.right).toBeCloseTo(x, 2);
+    expect(facing > 0 ? box.right : box.left).toBeCloseTo(x + facing * (width / 2 + DEFAULTS.foe1Shove.reach), 2);
+  });
+
+  it('foe1.tailSwipe를 켜면(분홍 L) 같은 자리를 등을 돌려 꼬리로 치고, 그동안 등 뒤에는 꼬리가 없다', () => {
+    const SHOVE_ONLY = { 'foe1Dash.weight': 0, 'foe1Slam.weight': 0, 'foe1Hop.weight': 0, 'duel.toriHealth': 10000, 'foe1.tailSwipe': true };
     const run = fighting(new Duelist('B', AT_8, SHOVE_ONLY, ARRIVED));
     run.input.moveX = 1;
     run.until(() => run.foe.phase === 'windup', 10);

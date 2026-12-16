@@ -10,7 +10,7 @@ import type { Simulation } from '../sim/simulation';
 import { SILHOUETTE } from './backdrops';
 import { foe1Ready } from './foe1Art';
 import { Foe1Puppet } from './foe1View';
-import type { Foe1Tint } from './foe1View';
+import type { FigureTint } from './figureMarks';
 import { drawBurst, drawKnotRope } from './bossMatchView';
 import { drawClaw, drawPips, drawSpin, PIP_SECONDS } from './bossStrikeView';
 import { HealthBars } from './healthBar';
@@ -407,7 +407,9 @@ export class DuelView {
     flash.deflected = foe.deflected;
     this.flash.set(duel, flash);
     this.watchBreak(duel, dt);
-    if (this.drawNaru(duel, flash, dt) || this.drawMidBoss(duel, flash, dt) || this.drawLizard(duel, flash, dt)) return;
+    // 첫 전투 상대는 보라 도마뱀 그림을 먼저 쓴다(2026-12-16 연출 담당). 설정의 frames.midBoss를 끄고 열면 분홍 L이다
+    const purple = this.config.frames.midBoss || !foe1Ready(this.scene);
+    if (this.drawNaru(duel, flash, dt) || (purple && this.drawMidBoss(duel, flash, dt)) || this.drawLizard(duel, flash, dt)) return;
 
     const colors = foe.kind === 'boss' ? BOSS_COLORS : FOE_COLORS;
     const { crisis } = this.config;
@@ -456,7 +458,8 @@ export class DuelView {
 
   /**
    * 첫 전투 상대면 연출 담당의 중간보스 그림을 놓고 true를 낸다(view/midBossArt.ts, 2026-12-16). 움직이면 뛰는 그림, 멈추면 서 있는 그림이다.
-   * 맞은 순간에는 밝아지고, 불에 타면 붉게, 독에 걸리면 초록으로 번쩍인다. 그림을 아직 불러오지 못했으면 false를 낸다
+   * 맞은 순간에는 밝아지고, 불과 독은 그 색으로 물들인다. 예고와 막힌 타와 빈틈은 다른 상대와 똑같이 알린다(overlay).
+   * 그림을 아직 불러오지 못했으면 false를 낸다
    */
   private drawMidBoss(duel: Duel, flash: HitFlash, dt: number): boolean {
     const foe = duel.opponent;
@@ -464,15 +467,21 @@ export class DuelView {
     const center = this.sim.poseOf(foe.body);
     let look = this.midBoss.get(duel);
     if (!look) {
-      look = { figure: new MidBossFigure(this.scene, this.foes.depth), lastX: center.x };
+      look = { figure: new MidBossFigure(this.scene, DEPTH.foe - 0.2), lastX: center.x };
       this.midBoss.set(duel, look);
     }
     const speed = dt > 0 ? (center.x - look.lastX) / dt : 0;
     look.lastX = center.x;
     const poisonOn = foe.poisoned > 0 && !foe.burning && (this.time * POISON.hz) % 1 < POISON.share;
-    const tint =
-      flash.left > 0 ? { color: 0x808080, add: true } : this.burnFlash.has(duel) ? { color: BURN_TINT, add: false } : poisonOn ? { color: POISON.color, add: false } : null;
-    look.figure.draw(foe, center, speed, dt, tint, foe.defeated ? 0.6 : 1);
+    const hit = flash.left > 0 && !flash.blocked;
+    const burn = this.burnFlash.has(duel) ? { color: BURN_TINT, add: false } : poisonOn ? { color: POISON.color, add: false } : null;
+    const warn = this.look(foe, FOE_COLORS, 0).color === FOE_COLORS.warn;
+    // 맞은 순간, 불, 독은 그림에 바로 입힌다. 막힌 타와 예고가 불과 독보다 먼저다
+    const own = !hit && (flash.left > 0 || warn || burn === null);
+    const tint = hit ? { color: 0x808080, add: true } : own ? null : burn;
+    const cover = own && !foe.defeated ? this.overlay(duel, flash, FOE_COLORS, 0) : null;
+    look.figure.draw(foe, center, speed, dt, tint, foe.defeated ? 0.6 : 1, cover, this.foes);
+    this.drawSpark(flash);
     return true;
   }
 
@@ -528,7 +537,7 @@ export class DuelView {
    * 독은 1초에 POISON.hz번 초록으로, 불은 1초에 한 번 붉게 번쩍인다(view/burnMarks.ts, 2026-12-15 밤 연출 담당).
    * settled는 쓰러지는 몸짓이 끝난 뒤 지난 시간(초)이다.
    */
-  private overlay(duel: Duel, flash: HitFlash, colors: typeof FOE_COLORS, settled: number): Foe1Tint | null {
+  private overlay(duel: Duel, flash: HitFlash, colors: typeof FOE_COLORS, settled: number): FigureTint | null {
     const foe = duel.opponent;
     if (flash.left > 0) return flash.blocked ? { color: flash.color ?? NARU_TINT.block.color, alpha: NARU_TINT.block.alpha } : NARU_TINT.hurt;
     const { color } = this.look(foe, colors, 0);

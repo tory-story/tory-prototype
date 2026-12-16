@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
 import { toPx } from '../physics/world';
 import type { Opponent } from '../sim/opponent';
+import { FigureMarks, flushTint } from './figureMarks';
+import type { FigureTint } from './figureMarks';
+import { drawOpenStars, openingLeft } from './openingMark';
 
 /**
  * 첫 전투 상대(#8, 중간보스)의 그림(2026-12-16 연출 담당). 서 있는 그림 한 장과 GIF로 받은 움직임 다섯 벌이다.
@@ -72,6 +75,10 @@ const MOVING_SPEED = 0.3;
 const AIR_CENTER = 0.45;
 /** 에너지파가 쏘아진 뒤 앞으로 나아가는 거리(m). 짧게 휙 나갔다 사라진다 */
 const WAVE_TRAVEL = 1.2;
+/** 빈틈 동안 별이 도는 머리의 자리(m). 몸 가운데에서 앞으로, 발밑에서 위로 잰다. 빈틈에는 거의 서 있는 그림이라 그 머리에 맞췄다(2026-12-16 측정) */
+const HEAD = { ahead: 0.57, top: 1.12 };
+/** 포효(2페이즈로 들어갈 때)에 입을 다 벌릴 때까지와 다물기 시작할 때(초) */
+const ROAR = { open: 0.1, close: 0.72 };
 
 /** 그림을 불러오기 목록에 넣는다. 게임을 열 때 한 번 부른다(scenes/BootScene.ts) */
 export function queueMidBossArt(scene: Phaser.Scene): void {
@@ -88,6 +95,7 @@ export function queueMidBossArt(scene: Phaser.Scene): void {
 export class MidBossFigure {
   private readonly image: Phaser.GameObjects.Image;
   private readonly wave: Phaser.GameObjects.Image;
+  private readonly marks: FigureMarks;
   private time = 0;
   /** 지난 프레임의 단계, 세 번 베기의 쏘기가 시작된 때, 공격 뒤 빈틈이 시작된 때(이 그림의 시간, 초) */
   private lastPhase = '';
@@ -97,6 +105,7 @@ export class MidBossFigure {
   constructor(scene: Phaser.Scene, depth: number) {
     this.image = scene.add.image(0, 0, STILL_KEY).setDepth(depth).setVisible(false);
     this.wave = scene.add.image(0, 0, STILL_KEY).setDepth(depth + 0.2).setVisible(false);
+    this.marks = new FigureMarks(scene, STILL_KEY, depth);
   }
 
   static ready(scene: Phaser.Scene): boolean {
@@ -106,9 +115,19 @@ export class MidBossFigure {
 
   /**
    * center는 판정 상자의 가운데(m), speed는 옆으로 움직이는 빠르기(m/s)다. tint가 있으면 그 색을 더하거나(add, 맞은 순간) 곱한다(불, 독).
-   * 쓰러졌으면 흐려진다(alpha)
+   * 쓰러졌으면 흐려진다(alpha). cover는 다른 상대와 같은 뜻으로 몸에 덮는 색(예고의 주황, 막힌 타의 회색, 빈틈의 흐린 색)이고,
+   * 빈틈 동안에는 둘레에 하얀 테를 두르고 front에 머리 위의 별을 그린다(view/openingMark.ts). 2페이즈에는 몸이 붉어진다
    */
-  draw(foe: Opponent, center: { x: number; y: number }, speed: number, dt: number, tint: { color: number; add: boolean } | null, alpha: number): void {
+  draw(
+    foe: Opponent,
+    center: { x: number; y: number },
+    speed: number,
+    dt: number,
+    tint: { color: number; add: boolean } | null,
+    alpha: number,
+    cover: FigureTint | null,
+    front: Phaser.GameObjects.Graphics,
+  ): void {
     this.time += dt;
     const group = foe.attack?.group ?? '';
     const { phase } = foe;
@@ -135,8 +154,12 @@ export class MidBossFigure {
         .setPosition(toPx(center.x), toPx(air ? feetY - AIR_CENTER : feetY));
     }
     this.image.setFlipX(flip).setScale(scale).setAlpha(alpha).setVisible(true);
-    if (!tint) this.image.clearTint();
-    else this.image.setTint(tint.color).setTintMode(tint.add ? Phaser.TintModes.ADD : Phaser.TintModes.MULTIPLY);
+    if (tint) this.image.setTint(tint.color).setTintMode(tint.add ? Phaser.TintModes.ADD : Phaser.TintModes.MULTIPLY);
+    else if (foe.enraged && !foe.defeated) this.image.setTint(flushTint(this.time)).setTintMode(Phaser.TintModes.MULTIPLY);
+    else this.image.clearTint();
+    const left = openingLeft(foe);
+    this.marks.update(this.image, cover, left !== null);
+    if (left !== null) drawOpenStars(front, { x: toPx(center.x + foe.facing * HEAD.ahead), y: toPx(feetY - HEAD.top) }, this.time, left);
     this.drawWave(foe, group, center, feetY, flip, scale, alpha);
   }
 
@@ -146,6 +169,8 @@ export class MidBossFigure {
     const { phase, elapsed } = foe;
     const windup = Math.min(1, elapsed / Math.max(foe.windupSeconds, 1e-3));
     const since = this.time - this.recoverAt;
+    // 2페이즈로 들어가는 포효. 입을 크게 벌렸다(2번 장) 다문다
+    if (phase === 'roar') return { name: 'shout', frame: elapsed < ROAR.open ? 1 : elapsed < ROAR.close ? 2 : 4 };
     if (group === 'foe1Shove') {
       // 입을 벌리며 에너지를 모으고(0~2번 장), 쏘면서 다문다(3~5번 장)
       if (phase === 'windup') return { name: 'shout', frame: Math.min(2, Math.floor(windup * 3)) };
@@ -204,13 +229,9 @@ export class MidBossFigure {
       .setVisible(true);
   }
 
-  hide(): void {
-    this.image.setVisible(false);
-    this.wave.setVisible(false);
-  }
-
   destroy(): void {
     this.image.destroy();
     this.wave.destroy();
+    this.marks.destroy();
   }
 }

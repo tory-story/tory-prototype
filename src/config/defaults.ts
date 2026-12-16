@@ -673,6 +673,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     cutX3: number;
     fold: boolean;
     fps: number;
+    midBoss: boolean;
     naruIdle: boolean;
     naruCenterX: number;
     naruTalk: boolean;
@@ -1621,6 +1622,9 @@ export const DEFAULTS: GameConfig = {
     cutX3: 320,
     fold: false, // 끄면 방향 키를 누른 순간 한 번에 뒤집힌다. 켜면 코드로 그린 토리처럼 move.turnSeconds 동안 가로로 접히며 넘어가는데, 그동안 그림이 찌그러져 보인다
     fps: 6, // 걷기를 1초에 몇 장 넘기는지. 디자인 담당 지정(2026-12-02). 걷는 빠르기와 상관없이 시간으로 넘긴다
+    // 첫 전투 상대를 연출 담당이 고른 보라 도마뱀 그림(src/assets/midboss, 2026-12-16)으로 그린다. 끄고 열면 같은 날 드라이브로 받은 분홍 L(src/assets/foe1)이다.
+    // 고른 쪽의 그림만 불러온다(scenes/BootScene.ts). 분홍으로 바꾸면 foe1.tailSwipe를 켜고 tailLength를 0.9, tailTop을 0.8로 함께 바꾼다
+    midBoss: true,
     // 나루(보스)를 디자인 담당의 그림(src/assets/naru/idle.png, 2026-12-09) 한 장을 휘어 움직여 그린다(view/naruView.ts). 끄면 예전처럼 네모로 그린다
     naruIdle: true,
     // 그림에서 몸 가운데(뒷다리와 앞다리 사이)의 x(px, 오른쪽을 보는 그림). 이 자리가 보스의 판정 상자 가운데에 온다. 그림 높이는 판정 상자의 키와 같게 맞춘다. 눈으로 맞춘 임시값이다
@@ -2251,6 +2255,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'frames.cutTail': { label: '자른 꼬리도 프레임 사용' },
   'frames.fold': { label: '돌아설 때 가로로 접기' },
   'frames.fps': { label: '걷기 1초에 몇 장', min: 1, max: 30, step: 1 },
+  'frames.midBoss': { label: '보라 상대 그림 (끄면 분홍)' },
   'frames.naruIdle': { label: '나루 그림 사용 (끄면 네모)' },
   'frames.naruCenterX': { label: '나루 몸 가운데 (그림 px)', min: 0, max: 537, step: 1 },
   'frames.naruTalk': { label: '말 거는 나루 그림 사용' },
