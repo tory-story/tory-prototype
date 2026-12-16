@@ -52,6 +52,14 @@ function put(run: Duelist, dx: number): Caterpillar {
   return worm;
 }
 
+/** 덤불 하나에 불을 댄다. 불이 붙는 첫 네모의 한가운데다 */
+function torch(target: Caterpillars, index: number): void {
+  const { data, shape } = target.bushes[index];
+  const [left, top, right, bottom] = shape.tinder[0];
+  const [x, y] = [data.left + (left + right) / 2, data.top + (top + bottom) / 2];
+  target.strike({ flame: { left: x - 0.1, right: x + 0.1, top: y - 0.1, bottom: y + 0.1 }, bite: null, lash: () => false });
+}
+
 /** 애벌레를 토리에게 붙인다 */
 function clung(run: Duelist): Caterpillar {
   const worm = put(run, 0);
@@ -104,7 +112,7 @@ describe('덤불에서 나오는 애벌레', () => {
 
   it('상대가 내려앉으면 덤불이 모두 흔들리고, 얼굴을 내밀고 있던 덤불에서만 떨어진다', () => {
     const run = fighting();
-    const [ceiling, hanging, floor] = worms(run).bushes;
+    const [ceiling, hanging] = worms(run).bushes;
     ceiling.enter('peek', 30);
     // 토리가 선 자리(왼쪽 끝 근처)에서 먼 얼굴이다
     ceiling.face = 3;
@@ -114,8 +122,6 @@ describe('덤불에서 나오는 애벌레', () => {
     expect(run.events).toContain('bush-rustle');
     expect(ceiling.shake?.kind).toBe('quake');
     expect(hanging.shake?.kind).toBe('quake');
-    // 바닥의 덤불은 배경이라 흔들리지도 떨어뜨리지도 않는다
-    expect(floor.shake).toBeNull();
     run.seconds(caterpillar.quakeSeconds - 0.1);
     expect(worms(run).list).toHaveLength(0);
     run.seconds(0.2);
@@ -371,28 +377,41 @@ describe('애벌레와 무기', () => {
     expect(worms(run).bushes[0].burning).toBeNull();
   });
 
-  it('바닥의 덤불은 싸우기 전에도 불에 탄다', () => {
-    const floor = DUEL.bushes!.find(({ art }) => art === 'floor')!;
-    const run = new Duelist('B', { ...GI_SECTION, spawn: { x: floor.left + 3.5, y: DUEL.floorY - 0.5 } }, {}, { ...ARRIVED, weapon: 'heavy', weaponsHeld: ['heavy'] });
-    run.seconds(0.3);
-    swing(run);
+  it('덤불은 싸움이 시작되면 growSeconds 동안 자라 내려오고, 다 자라기 전에는 불이 붙지 않는다', () => {
+    const run = new Duelist('B', AT_8, QUIET, ARRIVED);
+    const [bush] = worms(run).bushes;
+    run.seconds(0.2);
     expect(run.duel.phase).toBe('waiting');
-    expect(worms(run).bushes[2].burning).not.toBeNull();
+    expect(bush.grown).toBe(0);
+    torch(worms(run), 0);
+    expect(bush.burning).toBeNull();
+    run.closeIntro();
+    run.until(() => run.duel.phase === 'fighting', DEFAULTS.duel.startSeconds + 1);
+    expect(run.duel.phase).toBe('fighting');
+    run.seconds(caterpillar.growSeconds / 2);
+    expect(bush.grown).toBeGreaterThan(0.4);
+    expect(bush.grown).toBeLessThan(0.6);
+    expect(bush.showing).toBe(false);
+    torch(worms(run), 0);
+    expect(bush.burning).toBeNull();
+    run.seconds(caterpillar.growSeconds / 2 + 0.05);
+    expect(bush.grown).toBe(1);
+    torch(worms(run), 0);
+    expect(bush.burning).not.toBeNull();
   });
 });
 
 describe('이긴 뒤의 덤불', () => {
   it('첫 전투를 이긴 뒤에 방을 다시 만들어도 덤불은 남아 있고, 애벌레는 나오지 않으며, 불에는 탄다', () => {
-    const floor = DUEL.bushes!.find(({ art }) => art === 'floor')!;
-    const room: RoomData = { ...GI_SECTION, spawn: { x: floor.left + 3.5, y: DUEL.floorY - 0.5 } };
-    const run = new Duelist('B', room, PASSIVE, { ...ARRIVED, duelsWon: [DUEL.id], weapon: 'heavy', weaponsHeld: ['heavy'] });
+    const run = new Duelist('B', AT_8, PASSIVE, { ...ARRIVED, duelsWon: [DUEL.id] });
     expect(run.sim.duels.some(({ data }) => data.id === DUEL.id)).toBe(false);
     const [left] = run.sim.caterpillars;
     expect(left.bushes.map(({ data }) => data.id)).toEqual(DUEL.bushes!.map(({ id }) => id));
+    expect(left.bushes.every(({ grown }) => grown === 1)).toBe(true);
     run.seconds(12, () => expect(left.bushes.some(({ showing }) => showing)).toBe(false));
-    run.input.pressed.attack = true;
-    run.until(() => left.bushes[2].burnt, 4);
-    expect(left.bushes[2].burnt).toBe(true);
+    torch(left, 1);
+    run.until(() => left.bushes[1].burnt, 4);
+    expect(left.bushes[1].burnt).toBe(true);
     expect(run.events).toContain('bush-burn');
     expect(left.bushes[0].burning).toBeNull();
   });

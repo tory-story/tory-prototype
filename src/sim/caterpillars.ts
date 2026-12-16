@@ -12,6 +12,7 @@ import { boxesOverlap } from './strike';
 /**
  * 첫 전투의 천장 덤불과 애벌레(2026-12-16 연출 담당의 설계 문서). 값은 모두 config/caterpillars.ts에 있다.
  *
+ * - 싸움이 시작되면 덤불이 천장에서 자라 내려온다. 다 자란 뒤에야 불이 붙는다.
  * - 덤불마다 애벌레 한 마리가 얼굴을 내밀었다 숨는다. 내민 애벌레의 일부는 덤불이 흔들린 뒤 떨어진다.
  * - 첫 전투 상대가 내려앉으면 덤불이 모두 세 번 흔들리고, 그때 얼굴을 내밀고 있던 애벌레가 떨어진다.
  * - 떨어진 애벌레는 토리 쪽으로 기어오다 닿으면 눈, 다리, 몸 가운데 한 곳에 붙는다. 한 번에 한 마리만 붙는다.
@@ -114,6 +115,8 @@ export type NestPhase = 'hidden' | 'peek' | 'loose';
 
 export class Bush {
   readonly shape: BushShape;
+  /** 자라 내려온 정도(0~1). 0이면 보이지 않는다 */
+  grown = 0;
   phase: NestPhase = 'hidden';
   /** 이 단계가 된 뒤 지난 시간과 이 단계의 길이(초) */
   elapsed = 0;
@@ -154,8 +157,9 @@ export class Bush {
     this.seconds = seconds;
   }
 
-  /** 불이 닿은 자리. 닿지 않으면 null이다 */
+  /** 불이 닿은 자리. 닿지 않았거나 아직 다 자라지 않았으면 null이다 */
   lit(flame: Box): Point | null {
+    if (this.grown < 1) return null;
     const { left, top } = this.data;
     for (const [l, t, r, b] of this.shape.tinder) {
       const box: Box = { left: left + l, top: top + t, right: left + r, bottom: top + b };
@@ -194,10 +198,11 @@ export class Caterpillars {
   private bitten = false;
   private signals: CaterpillarSignal[] = [];
 
-  /** left와 right는 결투장 벽의 안쪽이다 */
-  constructor(config: GameConfig, bushes: readonly BushData[], floorY: number, left: number, right: number, seed: number) {
+  /** left와 right는 결투장 벽의 안쪽이다. grown이면 처음부터 다 자란 덤불이다(이긴 뒤의 방) */
+  constructor(config: GameConfig, bushes: readonly BushData[], floorY: number, left: number, right: number, seed: number, grown = false) {
     this.config = config;
     this.bushes = bushes.map((data) => new Bush(data));
+    if (grown) for (const bush of this.bushes) bush.grown = 1;
     this.floorY = floorY;
     this.left = left;
     this.right = right;
@@ -269,7 +274,7 @@ export class Caterpillars {
   /** 첫 전투 상대가 내려앉았다. 덤불이 모두 세 번 흔들리고, 얼굴을 내밀고 있던 애벌레는 다 흔들린 뒤 떨어진다 */
   quake(): void {
     const { quakeSeconds } = this.config.caterpillar;
-    const shaken = this.bushes.filter(({ burning, shape }) => !burning && shape.faces.length > 0);
+    const shaken = this.bushes.filter(({ burning }) => !burning);
     for (const bush of shaken) {
       bush.shake = { kind: 'quake', elapsed: 0, seconds: quakeSeconds };
       if (bush.showing) bush.enter('loose', quakeSeconds);
@@ -324,6 +329,7 @@ export class Caterpillars {
 
   private stepBush(bush: Bush, fighting: boolean, toriX: number): void {
     const { caterpillar } = this.config;
+    if (fighting || bush.grown > 0) bush.grown = Math.min(1, bush.grown + FIXED_DT / Math.max(caterpillar.growSeconds, FIXED_DT));
     if (bush.shake) {
       bush.shake.elapsed += FIXED_DT;
       if (bush.shake.elapsed >= bush.shake.seconds) bush.shake = null;
@@ -332,7 +338,7 @@ export class Caterpillars {
       bush.burning.share = Math.min(1, bush.burning.share + FIXED_DT / Math.max(caterpillar.burnSeconds, FIXED_DT));
       return;
     }
-    if (!fighting || bush.shape.faces.length === 0) return;
+    if (!fighting) return;
     if (!this.started) bush.enter('hidden', this.between(caterpillar.hideMinSeconds, caterpillar.hideMaxSeconds));
     bush.elapsed += FIXED_DT;
     if (bush.elapsed + 1e-9 < bush.seconds) return;
