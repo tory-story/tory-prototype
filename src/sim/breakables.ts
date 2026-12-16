@@ -147,7 +147,7 @@ export class Breakables {
   readonly crates: readonly Crate[];
   private readonly emit: (event: BreakableEvent) => void;
   /**
-   * 지난번에 꺼낸 뒤 부서진 나무상자의 가운데와 나무상자 더미를 맞힌 자리. 그 자리에서 영혼 빛을 내려고 Simulation이 꺼낸다
+   * 지난번에 꺼낸 뒤 부서진 나무상자의 가운데와 폐품공장 철문을 맞힌 자리. 그 자리에서 영혼 빛을 내려고 Simulation이 꺼낸다
    * (takeBroken, PLAN 6.2). 나무상자는 한 번에 부서지고, 더미는 여러 번 맞아야 열린다.
    */
   private broken: Point[] = [];
@@ -158,7 +158,7 @@ export class Breakables {
     this.emit = emit;
   }
 
-  /** 지난번에 꺼낸 뒤 부서진 나무상자의 가운데와 나무상자 더미를 맞힌 자리를 꺼낸다 */
+  /** 지난번에 꺼낸 뒤 부서진 나무상자의 가운데와 폐품공장 철문을 맞힌 자리를 꺼낸다 */
   takeBroken(): Point[] {
     return this.broken.splice(0);
   }
@@ -218,8 +218,8 @@ export class Breakables {
         if (!wall.strike(burning, swinging, wall.data.health, config)) continue;
       } else if (!wall.strike(swinging && touches(wall.box), swinging, damage, config)) continue;
       hit(at);
-      // 나무상자 더미(#3)는 칠 때마다 나무상자를 친 것과 같이 영혼 빛을 낸다(PLAN 6.2)
-      if (wall.data.look === 'crates') this.broken.push(at);
+      // 폐품공장 입구의 철문(#3, 예전의 나무상자 더미)은 칠 때마다 나무상자를 친 것과 같이 영혼 빛을 낸다(PLAN 6.2)
+      if (wall.data.look === 'crates' || wall.data.look === 'gate') this.broken.push(at);
       // 폐품공장 입구의 철문은 쇳소리를 내고 화면이 더 크게 흔들리게 따로 알린다
       const metal = wall.data.look === 'gate';
       this.emit(metal ? 'gate-hit' : 'wall-hit');

@@ -54,8 +54,9 @@ describe('#3의 나무상자 더미', () => {
   if (!wall) throw new Error('#3의 상자 더미가 없다');
   const crates = crateStackLayout(wall.id, wall.width, wall.height);
 
-  it('나무상자 더미의 모습이고 체력만큼 쳐야 열린다', () => {
-    expect(wall.look).toBe('crates');
+  // 2026-12-16에 연출 담당이 철문 그림으로 바꿨다. 더미는 그 그림을 불러오지 못했을 때만 그린다(view/breakableView.ts)
+  it('폐품공장 철문의 모습이고 체력만큼 쳐야 열린다', () => {
+    expect(wall.look).toBe('gate');
     expect(wall.burnOnly).toBeFalsy();
     expect(wall.health).toBeGreaterThan(1);
   });

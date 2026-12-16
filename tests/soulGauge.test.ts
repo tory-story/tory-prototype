@@ -69,6 +69,10 @@ function group({ ids, at, ground }: (typeof GROUPS)[number], weapon: WeaponId | 
 }
 
 describe('회귀 뒤 길에서 차는 꼬리 게이지', () => {
+  it('폐품공장 철문(#3)은 칠 때마다 나무상자 하나만큼 게이지를 채운다', () => {
+    expect(pile(null)).toBeCloseTo((PILE?.health ?? 0) * DEFAULTS.tailGauge.crate, 6);
+  });
+
   it('#3에서 #7까지 상자 더미와 몬스터를 다 치면 맨꼬리와 무기 셋 모두 게이지 한 번(1)을 조금 넘게 모은다', () => {
     const rows: string[] = [];
     for (const weapon of WEAPONS) {
