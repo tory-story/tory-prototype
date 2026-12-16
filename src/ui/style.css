@@ -130,7 +130,9 @@ kbd {
   display: none !important;
 }
 
-.hud-status {
+/* 빌드 번호. 첫 화면(title-build)과 게임 안(hud-status)이 같은 자리에 같은 크기로 띄운다 */
+.hud-status,
+.title-build {
   position: fixed;
   bottom: 8px;
   left: 12px;

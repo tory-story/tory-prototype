@@ -130,7 +130,8 @@ export class StartScreen {
     const curtain = element('div', 'title-curtain');
     const frame = element('div', 'title-frame');
     frame.append(bg, ...(this.leaves ? [this.leaves.canvas] : []), shade, logo, press, menu, hint);
-    title.append(frame, curtain);
+    // 게임을 시작하기 전에도 어느 빌드인지 볼 수 있게 왼쪽 아래에 빌드 번호를 띄운다(2026-12-16 개발 담당). 자리와 크기는 게임 안과 같다
+    title.append(frame, element('div', 'title-build', __BUILD_VERSION__), curtain);
     this.root.replaceChildren(title);
 
     let stage: Stage = 'press';
