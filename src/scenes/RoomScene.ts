@@ -653,7 +653,8 @@ export class RoomScene extends Phaser.Scene {
   private showWeapons(x: (at: number) => number, y: (at: number) => number): void {
     const { sim } = this;
     const { torso, head, turn } = sim.toriLook();
-    const quiet = sim.tailCut !== null || sim.rewinding || sim.waking || sim.eliminatedOn !== null || sim.sight.shade > 0;
+    const falling = sim.tailCut !== null || sim.recall.active || sim.rewinding || sim.waking;
+    const quiet = falling || sim.eliminatedOn !== null || sim.sight.shade > 0;
     const feet = [-1, 1].map((side) => ({ x: torso.x + side * TORI_FEET.across, y: torso.y + TORI_FEET.below }));
     const tail = { x: torso.x - turn * TORI_TAIL, y: torso.y };
     const points = [torso, head, tail, ...feet].map((at) => ({ x: x(at.x), y: y(at.y) }));
