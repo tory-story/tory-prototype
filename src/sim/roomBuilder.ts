@@ -10,6 +10,7 @@ import { appears } from '../rooms/rooms';
 import type { BoxData, BranchData, NpcData, RoomData, Surface, TerrainData } from '../rooms/rooms';
 import type { GameState } from '../state/gameState';
 import { SEEN_MACHINE } from '../state/memory';
+import { Caterpillars } from './caterpillars';
 import { Duel } from './duel';
 import type { DuelEvent } from './duel';
 import { Talker } from './talker';
@@ -47,6 +48,8 @@ export class Room {
   readonly talkers: readonly Talker[];
   /** 결투장. 이긴 결투는 만들지 않는다. */
   readonly duels: readonly Duel[];
+  /** 이긴 결투장에 남은 덤불. 애벌레는 나오지 않고, 불에는 그대로 탄다(sim/caterpillars.ts) */
+  readonly thickets: readonly Caterpillars[];
   /** 대본 사건. 저마다 딸린 결투가 진행한다. 이긴 결투의 사건은 만들지 않는다. */
   readonly events: readonly ScriptedEvent[];
   /** 친구 NPC 자리. 회귀 횟수로 거른다. */
@@ -97,6 +100,9 @@ export class Room {
     this.duels = data.duels
       .filter((duel) => appears(duel, state.rewinds) && !state.duelsWon.includes(duel.id))
       .map((duel) => new Duel(physics, duel, config, abilities, emit, state.rewinds));
+    this.thickets = data.duels.flatMap((duel) =>
+      duel.bushes && appears(duel, state.rewinds) && state.duelsWon.includes(duel.id) ? [new Caterpillars(config, duel.bushes, duel.floorY, duel.left, duel.right, 0)] : [],
+    );
     // 싸우는 동안 사라지는 땅을 그 결투에 넘긴다. 이긴 결투의 땅은 늘 있다.
     for (const duel of this.duels) {
       duel.devices?.recall(state.memory[SEEN_MACHINE] === true);
@@ -112,7 +118,7 @@ export class Room {
     this.keys = new Keys(physics, data.keys ?? [], data.keyDoors ?? [], emit);
     this.lifts = new Lifts(physics, data.lifts ?? [], this.duels);
     this.guards = new Guards(physics, data.guards ?? [], state, emit, config.foeShield.armorPoints);
-    this.hazards = new Hazards(data, config, state.rewinds, emit);
+    this.hazards = new Hazards(data, config, state.rewinds, state.launchersDown, emit);
     this.breakables = new Breakables(physics, data, state, emit);
     this.scarecrows = (data.scarecrows ?? []).map((scarecrow) => new Scarecrow(scarecrow));
     this.applyMaterials(config);

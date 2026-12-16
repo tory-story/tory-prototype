@@ -21,7 +21,7 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'guard-hit': 'hit',
   'heavy-hit': 'heavy',
   'guard-block': null,
-  // 보스의 가시덤불 갑옷이나 꽃망울에 맞지 않는 무기가 막힘
+  // 보스의 가시덤불 갑옷이나 꽃망울에 맞지 않는 무기가 막히거나, 첫 전투 상대를 빈틈이 아닐 때 쳐서 방어구에 막힘
   'foe-block': null,
   'tori-hurt': 'hurt',
   'road-hurt': 'hurt',
@@ -41,6 +41,8 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'boulder-warn': null,
   'boulder-roll': 'tremor',
   'launcher-shot': 'shot',
+  'launcher-hit': 'chop',
+  'launcher-down': 'rustle',
   'vine-cut': 'slice',
   'crate-break': 'crate',
   'wall-hit': 'chop',
@@ -84,6 +86,16 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'bed-warn': ['tremor', 'rustle'],
   'bed-rise': ['crumble', 'slice'],
   'perch-fall': ['rope-snap', 'crumble'],
+  // 첫 전투의 천장 덤불과 애벌레(2026-12-16 연출 담당). 덤불이 흔들리고, 떨어져 닿고, 붙고, 대시로 털리고, 불에 탄다
+  'bush-rustle': 'leaf-shake',
+  'bush-burn': 'sizzle',
+  'caterpillar-land': 'plop',
+  'caterpillar-cling': 'stick',
+  // 독은 다칠 때의 소리를 그대로 쓴다(연출 담당의 지정)
+  'caterpillar-poison': 'hurt',
+  'caterpillar-off': 'shake-off',
+  'caterpillar-burn': 'sizzle',
+  'caterpillar-bitten': 'hit',
   'vine-shot': 'shot',
   'snare-laid': 'rustle',
   'phase-two': 'quake',

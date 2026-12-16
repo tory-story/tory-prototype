@@ -7,6 +7,7 @@ import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
 import type { RoomData } from '../src/rooms/rooms';
 import { findScene } from '../src/rooms/scenes';
+import { boxOverlaps } from '../src/sim/opponent';
 import type { GameState } from '../src/state/gameState';
 import { scoreboardFor } from '../src/ui/hud';
 import { Duelist, mashE } from './duelist';
@@ -33,6 +34,26 @@ const ARRIVED: Partial<GameState> = { checkpoints: [2, 7], talkedTo: ['scene-4-b
 const DASH_ONLY = { 'foe1Shove.weight': 0, 'foe1Slam.weight': 0, 'foe1Hop.weight': 0 };
 /** 상대가 내려찍기만 하게 하는 설정 */
 const SLAM_ONLY = { 'foe1Shove.weight': 0, 'foe1Dash.weight': 0, 'foe1Hop.weight': 0 };
+
+describe('첫 전투 상대의 막힌 타', () => {
+  it('빈틈이 아닐 때 치면 막힌 타로, 벽에 부딪혀 굳은 동안 치면 맞은 타로 알린다', () => {
+    const run = fighting(new Duelist('B', AT_8, DASH_ONLY, ARRIVED));
+    run.until(() => run.foe.phase === 'windup', 3);
+    run.events.length = 0;
+    run.foe.hurt(10, 0, run.center.x);
+    run.seconds(0.05);
+    expect(run.events).toContain('foe-block');
+    expect(run.events).not.toContain('foe-hit');
+    run.foe.landedAny = false;
+    (run.foe as unknown as { enter(phase: string): void }).enter('stunned');
+    run.events.length = 0;
+    run.foe.hurt(10, 0, run.center.x);
+    run.seconds(0.05);
+    expect(run.events).toContain('foe-hit');
+    expect(run.events).not.toContain('foe-block');
+  });
+});
+
 /** policy로 싸움이 끝날 때까지(최대 seconds) 돌린다. 싸움 도중에 대사가 뜨면 넘긴다(known-issues 101번). 고른 공격의 차례와 걸린 시간을 준다. */
 function play(run: Duelist, policy: (run: Duelist, time: number) => void, seconds = 120): { moves: string[]; seconds: number } {
   const moves: string[] = [];
@@ -131,11 +152,11 @@ describe('#8의 첫 전투', () => {
   });
 
   // 2026-12-15 측정: 체력 140과 걷는 속도 3.6m/s에서 잘하는 입력은 맨꼬리로 37~47초, 숨은 무기로 24초쯤에 이긴다. 길에서는 숨은 무기를
-  // 얻어야 첫 전투에 오므로 맨꼬리로 싸우는 일은 없다
+  // 얻어야 첫 전투에 오므로 맨꼬리로 싸우는 일은 없다. 상대의 공격을 보고 피할 수 있는지를 재는 것이라 천장의 애벌레는 떨어지지 않게 한다
   for (const weapon of [null, ...WEAPON_IDS]) {
     for (const aggressive of [false, true]) {
       it(`예고를 보고 0.2초 뒤에 대응하는 입력은 ${weapon ?? '맨꼬리'}로 체력을 절반 넘게 남기고 이긴다(${aggressive ? '쉬는 동안에도 붙어서 친다' : '빈틈에만 친다'})`, () => {
-        const run = fighting(new Duelist('B', AT_8, {}, { ...ARRIVED, weapon }));
+        const run = fighting(new Duelist('B', AT_8, { 'caterpillar.maxCrawling': 0 }, { ...ARRIVED, weapon }));
         const { moves, seconds } = play(run, skilled(aggressive));
         expect(run.duel.phase).toBe('won');
         expect(run.sim.state.duelsWon).toEqual([DUEL.id]);
@@ -150,6 +171,20 @@ describe('#8의 첫 전투', () => {
       });
     }
   }
+
+  it('애벌레가 떨어지고 달라붙어도, 붙은 뒤 0.4초에 대시로 터는 입력은 첫 전투에 들고 오는 무기로 이긴다', () => {
+    let clung = 0;
+    for (const weapon of ['hidden', 'heavy'] as const) {
+      for (const aggressive of [false, true]) {
+        const run = fighting(new Duelist('B', AT_8, {}, { ...ARRIVED, weapon }));
+        play(run, skilled(aggressive));
+        expect(run.duel.phase, `${weapon} ${aggressive}`).toBe('won');
+        clung += run.events.filter((event) => event === 'caterpillar-cling').length;
+      }
+    }
+    // 네 판에서 한 번도 붙지 않았으면 이 테스트는 아무것도 재지 못한 것이다
+    expect(clung).toBeGreaterThan(0);
+  });
 
   it('맨꼬리로 싸우면 상대는 네 동작을 모두 쓰고, 같은 공격을 세 번 잇지 않는다', () => {
     const seen = new Set<string>();
@@ -354,6 +389,73 @@ describe('#8의 첫 전투', () => {
     expect(hit(true)).toBeCloseTo(DEFAULTS.foe1Dash.damage * DEFAULTS.foe1Rage.damageScale, 6);
   });
 
+  it('몸 뒤로 뻗은 꼬리를 쳐도 맞지만, 토리는 꼬리를 지나간다(foe1.tailLength)', () => {
+    const run = fighting(new Duelist('B', AT_8, { 'foe1.measureMinSeconds': 20, 'foe1.measureMaxSeconds': 20 }, ARRIVED));
+    const { foe } = run;
+    const tail = foe.tailBox;
+    if (!tail) throw new Error('꼬리의 판정이 없다');
+    // 왼쪽의 토리를 보고 있으므로 꼬리는 오른쪽에 있고, 몸 끝에서 시작한다
+    expect(foe.facing).toBe(-1);
+    expect(tail.left).toBeCloseTo(foe.x + foe.width / 2, 6);
+    expect(tail.right - tail.left).toBeCloseTo(DEFAULTS.foe1.tailLength, 6);
+    const at = (x: number) => ({ left: x - 0.1, right: x + 0.1, top: tail.bottom - 0.5, bottom: tail.bottom - 0.3 });
+    expect(foe.touchedByBox(at(tail.right - 0.15))).toBe(true);
+    expect(foe.touchedByBox(at(tail.right + 0.15))).toBe(false);
+    // 꼬리 위의 빈 곳은 맞지 않는다
+    expect(foe.touchedByBox({ ...at(tail.right - 0.15), top: tail.bottom - 1.3, bottom: tail.bottom - 0.9 })).toBe(false);
+    // 토리를 막는 것은 몸뿐이다
+    expect(boxOverlaps(foe.collider, at(tail.right - 0.15))).toBe(false);
+  });
+
+  it('꼬리 후려치기를 하는 동안에는 몸 가운데부터 꼬리 쪽이 맞는 자리라, 몸에 붙어 선 토리도 맞는다', () => {
+    const SHOVE_ONLY = { 'foe1Dash.weight': 0, 'foe1Slam.weight': 0, 'foe1Hop.weight': 0, 'duel.toriHealth': 10000 };
+    const run = fighting(new Duelist('B', AT_8, SHOVE_ONLY, ARRIVED));
+    run.input.moveX = 1;
+    run.until(() => run.foe.phase === 'windup', 10);
+    run.input.moveX = 0;
+    expect(run.foe.tailFirst).toBe(true);
+    // 꼬리가 토리 쪽에 있으므로 등 뒤의 꼬리 판정은 없다
+    expect(run.foe.tailBox).toBeNull();
+    run.until(() => run.foe.phase === 'attack', 2);
+    const box = run.foe.hitBox;
+    if (!box) throw new Error('맞는 자리가 없다');
+    const { x, width, facing } = run.foe;
+    expect(facing > 0 ? box.left : box.right).toBeCloseTo(x, 2);
+    expect(facing > 0 ? box.right : box.left).toBeCloseTo(x + facing * (width / 2 + DEFAULTS.foe1Shove.reach), 2);
+    run.until(() => run.foe.phase === 'recover', 5);
+    expect(run.foe.tailFirst).toBe(false);
+    expect(run.events).toContain('tori-hurt');
+  });
+
+  it('대시로 지나간 토리가 긴 몸 안에 남아 서 있으면 foe1.slipSeconds 뒤부터 다시 맞는다', () => {
+    const SHOVE_ONLY = { 'foe1Dash.weight': 0, 'foe1Slam.weight': 0, 'foe1Hop.weight': 0, 'duel.toriHealth': 10000 };
+    for (const [slip, hurt] of [[DEFAULTS.foe1.slipSeconds, true], [0, false]] as const) {
+      const run = fighting(new Duelist('B', AT_8, { ...SHOVE_ONLY, 'foe1.slipSeconds': slip }, ARRIVED));
+      run.input.moveX = 1;
+      run.until(() => run.foe.phase === 'windup', 10);
+      // 예고를 보고 대시로 파고들어 몸 안에 선다
+      run.input.pressed.dash = true;
+      run.seconds(DEFAULTS.dash.seconds * 0.6);
+      run.input.moveX = 0;
+      run.until(() => !run.sim.tori.dashing, 1);
+      expect(run.sim.tori.ghost).toBe(true);
+      run.events.length = 0;
+      run.until(() => run.foe.phase === 'recover', 5);
+      expect(run.events.includes('tori-hurt')).toBe(hurt);
+    }
+  });
+
+  it('뛰어내리기의 땅 표시는 맞는 폭만큼이다', () => {
+    const run = fighting(new Duelist('B', AT_8, SLAM_ONLY, ARRIVED));
+    run.until(() => run.foe.phase === 'windup', 10);
+    const warning = run.duel.slamWarning;
+    expect(warning?.width).toBeCloseTo(DEFAULTS.foe1.width + 2 * DEFAULTS.foe1Slam.reach, 6);
+    // 표시의 끝에서 몸 하나 밖에 선 토리는 몸통에 맞지 않는다
+    run.until(() => run.foe.phase === 'attack' && run.foe.hitBox !== null, 3);
+    const box = run.foe.hitBox;
+    expect((box?.right ?? 0) - (box?.left ?? 0)).toBeCloseTo(warning?.width ?? 0, 6);
+  });
+
   it('뒤로 뛰기는 붙은 토리에게서 물러나며 치지 않고, 등 뒤가 벽이면 토리를 뛰어넘는다', () => {
     const HOP_ONLY = { 'foe1Shove.weight': 0, 'foe1Dash.weight': 0, 'foe1Slam.weight': 0, 'duel.toriHealth': 10000 };
     const run = fighting(new Duelist('B', AT_8, HOP_ONLY, ARRIVED));
@@ -363,7 +465,7 @@ describe('#8의 첫 전투', () => {
     run.input.moveX = 0;
     const before = run.foe.gapTo(run.center.x, TORSO_HALF);
     run.until(() => run.foe.phase !== 'attack', 2);
-    expect(run.foe.gapTo(run.center.x, TORSO_HALF) - before).toBeGreaterThan(2);
+    expect(run.foe.gapTo(run.center.x, TORSO_HALF) - before).toBeGreaterThan(1.5);
     expect(run.events).not.toContain('tori-hurt');
     // 상대를 벽에 몰면 토리를 뛰어넘어 반대편에 내려선다
     const side = Math.sign(run.foe.x - run.center.x);

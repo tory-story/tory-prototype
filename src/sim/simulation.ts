@@ -10,6 +10,7 @@ import { FixedStepper, PhysicsWorld } from '../physics/world';
 import type { Pose } from '../physics/world';
 import { standDistance } from '../rooms/mapSheet';
 import { BridgeFall } from './bridgeFall';
+import type { Caterpillars } from './caterpillars';
 import { findRoom, roomByNumber, wallKey } from '../rooms/rooms';
 import type { ExitData, NpcData, PitData, Point, RoomData, SceneData } from '../rooms/rooms';
 import { MAP_VIEW } from '../config/mapView';
@@ -36,6 +37,8 @@ import type { InputState } from './inputState';
 import type { Hazards, HazardEvent } from './hazards';
 import { Hints } from './hints';
 import type { HintContext, HintMark } from './hints';
+import { byStrength, hurtLookOf, hurtOver, hurtStrengthOf } from './hurt';
+import type { HurtLook, HurtMoment } from './hurt';
 import type { Keys, KeyEvent } from './keys';
 import type { Lifts } from './lifts';
 import { isBigGuard } from './guards';
@@ -57,7 +60,7 @@ import type { SimObject } from './roomBuilder';
 import type { ScriptedEvent } from './scripted';
 import { flameBox, Flames, spraysFlame } from './flame';
 import { boxesOverlap, fangBox, Strikes } from './strike';
-import { ANSWER, boxOverlaps } from './opponent';
+import { ANSWER } from './opponent';
 import type { Box, Opponent } from './opponent';
 import { Shurikens } from './shuriken';
 import type { StarHits } from './shuriken';
@@ -165,8 +168,14 @@ export class Simulation {
   private arriving = false;
   /** 옆문에서 걸어 나오는 동안의 입력(오른쪽으로 걷기만) */
   private readonly walkInput = createInputState();
-  /** 히트스톱으로 남은 멈춤 스텝 수. 꼬리가 상대를 맞히면 모두가 한 타의 세기와 단 무기에 따라 멈춘다(hitStop). */
+  /** 히트스톱으로 남은 멈춤 스텝 수. 꼬리가 상대를 맞히면 한 타의 세기와 단 무기에 따라(hitStop), 토리가 맞으면 깎인 체력에 따라(flinch) 모두가 멈춘다. */
   private frozen = 0;
+  /** 마지막으로 돌린 스텝이 멈춘 스텝이었는지 */
+  private halted = false;
+  /** 토리가 맞은 순간(sim/hurt.ts). 젖혀진 몸이 돌아오고 깜빡임이 끝나면 null이다 */
+  private hurting: HurtMoment | null = null;
+  /** 이번 스텝에 길에서 맞아 깎인 체력의 몫(0~1). 구덩이에 빠진 것은 맞은 것이 아니라 넣지 않는다 */
+  private roadBlow = 0;
   /**
    * 구덩이에 떨어지면 돌아갈 마지막으로 디딘 자리(몸통 중심과 보던 쪽, PLAN 2.10). 땅에 서 있고 구덩이에서 road.pitSafeMargin보다 떨어져 있을 때마다
    * 적는다. 방을 다시 만들면 그 자리에서 다시 시작한다.
@@ -269,6 +278,11 @@ export class Simulation {
 
   get duels(): readonly Duel[] {
     return this.room.duels;
+  }
+
+  /** 방에 있는 덤불과 애벌레. 결투장의 것과, 이긴 결투장에 남은 덤불이다 */
+  get caterpillars(): readonly Caterpillars[] {
+    return [...this.room.duels.flatMap(({ caterpillars }) => caterpillars ?? []), ...this.room.thickets];
   }
 
   /** 대본 사건(PLAN 7.8). 저마다 딸린 결투가 진행한다. */
@@ -626,11 +640,14 @@ export class Simulation {
 
   /** 고정 스텝 한 번 */
   step(input: InputState): void {
-    // 히트스톱(사쿠라이 마사히로가 설명한 손맛의 무게): 맞힌 순간 토리와 상대가 함께 멈춘다. 그동안 누른 키는 지우지 않고 다음 스텝에 쓴다.
-    if (this.frozen > 0) {
+    // 히트스톱(사쿠라이 마사히로가 설명한 손맛의 무게): 맞히거나 맞은 순간 토리와 상대가 함께 멈춘다. 그동안 누른 키는 지우지 않고 다음 스텝에 쓴다.
+    this.halted = this.frozen > 0;
+    if (this.halted) {
       this.frozen -= 1;
+      this.ageHurt();
       return;
     }
+    this.tori.pushedTo = null;
     this.holdCutKey(input);
     // 위기에 세상이 느려져도 탈락까지의 시간과 연타 게이지는 실제 시간으로 센다
     const pace = Math.max(0.05, this.timeScale);
@@ -646,6 +663,8 @@ export class Simulation {
     this.handleTalk(input);
     this.handleSwap(input);
     this.holdBoss();
+    const fought = this.duel;
+    const healthBefore = fought?.toriHealth ?? 0;
     this.stepDuels(input);
     this.stepBossDrop();
     this.stepStow();
@@ -666,6 +685,7 @@ export class Simulation {
     const live = this.liveInput(input);
     const { tori, config } = this;
     tori.canDash = this.dashUnlocked;
+    tori.motion.pace = Math.min(1, ...this.room.duels.map(({ caterpillars }) => caterpillars?.toriPace ?? 1));
     tori.weapon = weaponStats(config, this.state.weapon);
     const command = this.controller.update(live, { tori, config, grabbables: this.room.grabbables });
     tori.step(live, command);
@@ -708,11 +728,15 @@ export class Simulation {
     };
     // 경비 몬스터는 불의 아랫변을 더 내려 맞힌다(weaponHeavy.flameReachDown, 키 0.5m인 돌진 몬스터도 불이 닿는 거리에서 잡게)
     const lowFlame = flame && { ...flame, bottom: flame.bottom + config.weaponHeavy.flameReachDown };
+    // 애벌레는 불과 독니로만 없어지고, 꼬리로 치면 눌렸다 펴지기만 한다. 불은 천장의 덤불에도 붙는다(sim/caterpillars.ts)
+    const lash = (box: Box): boolean => !bite && !flame && this.strikes.touches(tori, config, box, lashing);
+    for (const caterpillars of this.caterpillars) caterpillars.strike({ flame: lowFlame, bite, lash });
     const touchesGuard = (box: Box): boolean =>
       bite ? boxesOverlap(bite, box) : (lowFlame !== null && boxesOverlap(lowFlame, box)) || this.strikes.touches(tori, config, box, lashing);
     // 불을 뿜는 동안 맞으면 결투 상대처럼 불에 탄다(sim/flame.ts와 같은 값, 2026-12-15 밤 연출 담당)
     const guardRules = flame ? { ...tori.weapon, poisonSeconds: config.weaponHeavy.burnSeconds, poisonDamage: config.weaponHeavy.burnDamage, burns: true } : tori.weapon;
     this.room.guards.strike(touchesGuard, swinging, power, this.state, config, guardMark, guardRules, tori.position);
+    this.room.hazards.strikeLaunchers(touches, swinging, power, this.state, mark);
     this.strikeScarecrows(touches, swinging, mark);
     this.room.breakables.tick();
     // 가시덤불은 불이 닿아야 타고, 꼬리나 다른 무기로 치면 튕긴다(PLAN 2.10)
@@ -729,6 +753,7 @@ export class Simulation {
       duel.afterStep(tori, this.state);
       if (fighting && duel.phase === 'won' && duel.opponent.kind === 'boss') this.finishing = 0;
     }
+    if (this.events.includes('caterpillar-off')) this.state.memory[LEARNED.shakeOff] = true;
     this.nudgeSwap();
     this.chargeGauge();
     this.duelLines();
@@ -744,6 +769,8 @@ export class Simulation {
     this.noteMap();
     this.advanceWake();
     this.advanceFlash();
+    this.ageHurt();
+    this.flinch(fought ? (healthBefore - fought.toriHealth - fought.seeped) / fought.toriMaxHealth : 0);
     // 방을 다시 만들면 지금 월드를 지우므로 스텝의 맨 끝에서 한다
     if (this.bridgeFall.advance(FIXED_DT, config)) this.afterBridgeScene();
     else if (this.bridgeFall.active || this.fellOff) {
@@ -780,7 +807,7 @@ export class Simulation {
       // 몬스터와 상대는 아래로 더 너그럽게 맞힌다(weaponCutter.starReachDown, 키 0.5m인 돌진 몬스터 위로 지나가지 않게)
       const low: Box = { ...sweep, bottom: sweep.bottom + weaponCutter.starReachDown };
       for (const foe of foes) {
-        if (foe.defeated || !boxOverlaps(foe.collider, low)) continue;
+        if (foe.defeated || !foe.touchedByBox(low)) continue;
         const push = Math.min(duel.maxPush, duel.strikePush * weaponCutter.starSpeed);
         this.strikes.shoot(tori, foe, duel.maxDamage * weaponCutter.starDamage * power, push, star.x - star.direction, at, this.stepCount, config);
         return 'stop';
@@ -792,6 +819,7 @@ export class Simulation {
       // 표창으로만 끊는 밧줄 발(2026-12-15)
       if (this.room.breakables.shoot(sweep, this.state, mark)) return 'stop';
       const starPower = power * weaponCutter.starDamage;
+      if (this.room.hazards.shootLaunchers(low, starPower, this.state, mark)) return 'stop';
       if (this.room.guards.shoot(low, starPower, this.state, config, guardHit, tori.weapon)) return 'stop';
       return cut ? 'pass' : null;
     };
@@ -819,14 +847,68 @@ export class Simulation {
     if (strongest >= auto.heavyHitFrom) this.events.push('heavy-hit');
   }
 
+  /**
+   * 토리가 맞았으면 세상을 잠깐 멈추고, 그리기 쪽이 쓸 맞은 순간을 남긴다(sim/hurt.ts, 2026-12-16). fightBlow는 이번 스텝에 싸움에서 깎인 체력의
+   * 몫(0~1)이고, 길에서 깎인 몫은 roadBlow에 있다. 많이 깎일수록 오래 멈춘다(hurt.freezeSmall~freezeBig). 같은 스텝에 토리도 상대를
+   * 맞혔으면(hitStop) 긴 쪽만큼 멈춘다. 애벌레의 독(Duel.seeped)은 0.5초마다 조금씩 깎는 것이라 넣지 않는다. 쓰러뜨린 타는 남아 있던 체력이 적었어도 가장 센 타로 친다. 밀려나지 않는 타(덩굴, 덫)는 보는 쪽의
+   * 반대로 젖혀진다.
+   */
+  private flinch(fightBlow: number): void {
+    const { hurt } = this.config;
+    const share = Math.max(fightBlow, this.roadBlow);
+    this.roadBlow = 0;
+    if (share <= 1e-6) return;
+    const strength = this.tori.downed ? 1 : hurtStrengthOf(share, hurt);
+    const freeze = byStrength(hurt.freezeSmall, hurt.freezeBig, strength);
+    this.hurting = { strength, side: this.tori.pushedTo ?? (this.tori.facing === 1 ? -1 : 1), seconds: 0, freeze };
+    this.frozen = Math.max(this.frozen, Math.round(freeze / FIXED_DT));
+  }
+
+  /** 맞은 뒤 지난 시간을 센다. 세상이 멈춘 스텝에서도 세어, 멈춘 동안 토리가 번쩍이고 떤다 */
+  private ageHurt(): void {
+    if (!this.hurting) return;
+    this.hurting.seconds += FIXED_DT;
+    if (hurtOver(this.hurting, this.mercy, this.config.hurt)) this.hurting = null;
+  }
+
+  /** 토리가 다시 맞지 않는 남은 시간(초). 싸움에서는 결투가, 길에서는 경비 몬스터들이 센다. 쓰러졌으면 0이다 */
+  private get mercy(): number {
+    if (this.tori.downed) return 0;
+    const { duel } = this;
+    return duel ? duel.invulnerable : this.room.guards.mercyLeft;
+  }
+
+  /** 맞은 토리를 그릴 모습. 맞은 뒤가 아니면 null이다 */
+  get hurtLook(): HurtLook | null {
+    return this.hurting && hurtLookOf(this.hurting, this.mercy, this.config.hurt);
+  }
+
+  /** 방금 맞은 세기(0~1). 화면이 흔들리고 가장자리가 붉어지는 정도를 정한다(scenes/RoomScene.ts) */
+  get hurtStrength(): number {
+    return this.hurting?.strength ?? 0;
+  }
+
+  /** 히트스톱으로 세상이 멈춰 있는지. 그동안 토리의 걷기 그림도 넘기지 않는다(view/toriView.ts) */
+  get stopped(): boolean {
+    return this.halted;
+  }
+
+  /**
+   * 직전 스텝(0)과 이번 스텝(1) 사이에서 지금 그릴 자리. 멈춘 스텝에서는 움직인 것이 없으므로 이번 스텝의 자리에 세워 둔다. 스텝보다 자주
+   * 그리는 모니터(120Hz, 144Hz)에서는 멈춘 동안에도 이 값이 오르내려, 빠르게 달려들던 상대가 두 자리를 오가며 떨린다.
+   */
+  private get blend(): number {
+    return this.config.view.interpolate && !this.halted ? this.stepper.alpha : 1;
+  }
+
   /** 지금 그릴 토리의 자세. 직전 스텝과 이번 스텝 사이를 보간한다. */
   toriLook(): ToriLook {
-    return this.tori.look(this.config.view.interpolate ? this.stepper.alpha : 1);
+    return this.tori.look(this.blend);
   }
 
   /** 지금 그릴 날아가는 표창. 직전 스텝과 이번 스텝 사이를 보간한 가운데(파란 점)와 돈 각(라디안)이다. */
   starLooks(): { x: number; y: number; angle: number }[] {
-    const alpha = this.config.view.interpolate ? this.stepper.alpha : 1;
+    const alpha = this.blend;
     return this.shurikens.stars.map(({ x, y, previousX, spin, previousSpin }) => ({
       x: previousX + (x - previousX) * alpha,
       y,
@@ -836,7 +918,7 @@ export class Simulation {
 
   /** 지금 그릴 자세 */
   poseOf(body: RAPIER.RigidBody): Pose {
-    return this.physics.poseOf(body, this.config.view.interpolate ? this.stepper.alpha : 1);
+    return this.physics.poseOf(body, this.blend);
   }
 
   /** 바디 안의 점이 지금 그려질 자리 */
@@ -1229,14 +1311,15 @@ export class Simulation {
 
   /**
    * 길에서 맞았다. 길의 체력을 amount만큼 깎고, 다 깎이면 쓰러뜨린다(PLAN 2.3). 길에 체력이 없으면(road.health가 0) 아무 일도 없다.
-   * side는 밀려난 쪽이다. 첫 전투와 보스전의 체력은 결투가 따로 센다(sim/duel.ts).
+   * side는 밀려난 쪽이다. 첫 전투와 보스전의 체력은 결투가 따로 센다(sim/duel.ts). 구덩이에 빠진 것처럼 맞은 것이 아니면 blow를 끈다(flinch).
    */
-  private hurtOnRoad(amount: number, side: number): void {
+  private hurtOnRoad(amount: number, side: number, blow = true): void {
     const { road } = this.config;
     if (road.health <= 0 || amount <= 0 || this.room.hazards.collapsed) return;
     const left = Math.min(this.roadHealth, road.health) - amount;
     // 비율로 깎은 뒤에 남는 계산 오차로, 막대가 비었는데 쓰러지지 않는 일이 없게 한다
     this.roadHealth = left < 1e-6 ? 0 : left;
+    if (blow) this.roadBlow = amount / road.health;
     this.events.push('road-hurt');
     if (this.roadHealth <= 0) this.room.hazards.collapse(this.tori, side);
   }
@@ -1296,7 +1379,7 @@ export class Simulation {
     const footing = this.footing;
     if (!footing) {
       this.backToEntry(sceneAt(this.roomData, this.tori.position)?.number ?? null);
-      this.hurtOnRoad(this.config.road.pitDamage, 1);
+      this.hurtOnRoad(this.config.road.pitDamage, 1, false);
       return;
     }
     const healths = this.config.guard.healOnReturn ? null : this.room.guards.healths();
@@ -1306,7 +1389,7 @@ export class Simulation {
     this.footing = footing;
     this.flashing = 0;
     this.events.push('pit-fall');
-    this.hurtOnRoad(this.config.road.pitDamage, -footing.facing);
+    this.hurtOnRoad(this.config.road.pitDamage, -footing.facing, false);
   }
 
   /** 장면의 들어서는 자리(발밑)에 섰을 때의 몸통 중심 */
@@ -1318,6 +1401,10 @@ export class Simulation {
 
   /** 결투를 한 스텝 진행한다. 쓰러져 버둥거린 게이지가 다 차면 꼬리를 자른다(PLAN 7.6의 자르기 계기). */
   private stepDuels(input: InputState): void {
+    for (const thicket of this.room.thickets) {
+      thicket.step(false, 0);
+      this.events.push(...thicket.takeSignals());
+    }
     for (const duel of this.room.duels) {
       // 싸움 전 대사가 있는 결투는 토리가 시작 자리를 넘으면 대사부터 띄운다. 대사를 닫으면 결투가 시작된다. 회귀해서 다시 왔으면 바로 시작된다.
       const { intro, rally } = duel.data;
@@ -1367,7 +1454,7 @@ export class Simulation {
   private hintContext(): HintContext {
     const { tori, state } = this;
     const { hazards, breakables, scarecrows } = this.room;
-    return { tori, state, hazards, crates: breakables.crates, scarecrows, nearTalker: this.nearTalker, nearWeapon: this.nearWeapon, canSwap: this.canSwap, swapNow: this.swapNudge > 0, dashUnlocked: this.dashUnlocked };
+    return { tori, state, hazards, crates: breakables.crates, scarecrows, nearTalker: this.nearTalker, nearWeapon: this.nearWeapon, canSwap: this.canSwap, swapNow: this.swapNudge > 0, dashUnlocked: this.dashUnlocked, clungFor: this.duel?.caterpillars?.clinging?.elapsed ?? null };
   }
 
   /**
@@ -1659,6 +1746,8 @@ export class Simulation {
     // 다시 만들면 눈을 뜨던 것도 그친다. 회귀는 다시 만든 뒤에 눈을 뜨기 시작한다.
     this.wakeElapsed = null;
     this.flashing = null;
+    this.hurting = null;
+    this.roadBlow = 0;
     this.keptGrab = { grab: false, pointerGrab: false };
     this.cutHold = 0;
     this.atExit = null;

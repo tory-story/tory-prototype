@@ -71,6 +71,8 @@ export class Hud {
   private readonly boardFills = [element('div', 'score-fill'), element('div', 'score-fill')] as const;
   private readonly boardBars = [element('div', 'score-bar'), element('div', 'score-bar')] as const;
   private readonly danger = element('div', 'danger');
+  /** 토리가 맞은 순간 한 번 붉어졌다 걷히는 가장자리 */
+  private readonly hurtEdge = element('div', 'hurt-edge');
   /** 왼쪽 위의 꼬리 그림(불빛과 게이지)과 체력 칸(PLAN 6.2, 6.3) */
   private readonly tail = new TailHud();
   private readonly ending = element('div', 'bad-ending early');
@@ -146,11 +148,13 @@ export class Hud {
     this.ending.setAttribute('aria-live', 'polite');
     // 붉은 가장자리는 보기만 하는 장식이라 화면 읽기 프로그램에는 알리지 않는다
     this.danger.setAttribute('aria-hidden', 'true');
+    this.hurtEdge.setAttribute('aria-hidden', 'true');
     this.finale.hidden = true;
     this.finale.setAttribute('aria-live', 'polite');
 
     root.replaceChildren(
       this.danger,
+      this.hurtEdge,
       this.tail.root,
       bar,
       this.board,
@@ -188,6 +192,13 @@ export class Hud {
   /** 장면을 보여 주는 동안 왼쪽 위의 꼬리와 체력 그림을 감춘다(결투장에 들어설 때, 2026-12-16) */
   setCinema(on: boolean): void {
     this.root.classList.toggle('cinema', on);
+  }
+
+  /** 화면 가장자리가 opacity(0~1)만큼 붉어졌다가 seconds초에 걸쳐 걷힌다. 걷히기 전에 또 맞으면 처음부터 다시 붉어진다 */
+  flashHurt(opacity: number, seconds: number): void {
+    for (const running of this.hurtEdge.getAnimations()) running.cancel();
+    if (opacity <= 0 || seconds <= 0) return;
+    this.hurtEdge.animate([{ opacity }, { opacity: 0 }], { duration: seconds * 1000, easing: 'ease-out' });
   }
 
   /**

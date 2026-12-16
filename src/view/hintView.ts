@@ -2,11 +2,10 @@ import type Phaser from 'phaser';
 import type { Point } from '../rooms/rooms';
 import type { HintKey, HintMark } from '../sim/hints';
 import type { Simulation } from '../sim/simulation';
-import type { MoveKeys } from './inputReader';
-import { hintCode } from '../config/keys';
-import type { GameAction, KeyBindings } from '../config/keys';
+import { hintCode, KEY_SLOTS } from '../config/keys';
+import type { GameAction, KeyBindings, KeySlot } from '../config/keys';
 import { userSettings } from '../config/userSettings';
-import { capLabel, keyRow } from './keyCap';
+import { capLabel, KEY, keyRow } from './keyCap';
 import type { KeyLabel } from './keyCap';
 
 /**
@@ -20,13 +19,20 @@ const DEPTH = 48;
 const ACTIONS: Record<HintKey, GameAction> = { interact: 'interact', attack: 'attack', dash: 'dash', jump: 'jump', swap: 'swap', move: 'right' };
 
 /**
- * 조작마다 그리는 키. 설정 화면에서 바꾼 키를 따른다. 방향키로 움직이는 사람에게는 공격에 X를, 무기 바꾸기에 V를, 걷기에 →를 그리고,
- * A/D로 움직이는 사람에게는 J, K, D를 그린다. 방향키를 쥔 손에서는 X와 V가 가깝다(2026-12-15 개발 담당 결정, PLAN 10절 8단계).
- * 대시는 정리가 적은 Shift를 그린다(Z로도 된다).
+ * 안내하는 조작에 그리는 키 그림의 줄들. 한 줄이 한 손의 키다. 설정 화면에서 바꾼 키를 따른다.
+ * 화살표로 움직이는 사람에게는 X, Z, C, V를, A/D로 움직이는 사람에게는 J, SHIFT, SPACE, K를 그린다(2026-12-15 개발 담당 결정).
+ * 아직 움직이지 않아 어느 손인지 모르면(slot이 null) 두 손의 키를 위아래로 함께 그린다. 위가 화살표 쪽이다(2026-12-16 사용자 결정).
+ * 두 줄이 같으면(E처럼 키가 하나뿐이면) 한 줄만 그린다.
  */
-export function hintLabel(key: HintKey, moveKeys: MoveKeys, keys: KeyBindings = userSettings().keys): KeyLabel {
-  return capLabel(hintCode(keys, ACTIONS[key], moveKeys === 'arrows'));
+export function hintRows(marks: readonly HintKey[], slot: KeySlot | null, keys: KeyBindings = userSettings().keys): KeyLabel[][] {
+  const row = (each: KeySlot): KeyLabel[] => marks.map((key) => capLabel(hintCode(keys, ACTIONS[key], each)));
+  if (slot !== null) return [row(slot)];
+  const [main, sub] = KEY_SLOTS.map((each) => row(each.slot));
+  return main.join() === sub.join() ? [main] : [main, sub];
 }
+
+/** 키 그림이 두 줄일 때 줄과 줄의 간격(m). 키의 옆면까지 겹치지 않는다 */
+const ROW_STEP = KEY.size + KEY.depth + 0.09;
 
 /**
  * 키 그림의 가운데까지의 높이(m). talker는 인물의 발밑에서 잰다. 말풍선의 위 끝이 발밑에서 1.97m라(view/roomView.ts의 drawBubble)
@@ -56,11 +62,11 @@ export class HintView {
   private readonly shown = new Map<string, Shown>();
   private time = 0;
 
-  /** moveKeys는 지금 움직이는 데 쓰는 키의 묶음을 준다(view/inputReader.ts) */
+  /** moveSlot은 지금 움직이는 데 쓰는 키의 칸을 준다(view/inputReader.ts) */
   constructor(
     scene: Phaser.Scene,
     private readonly sim: Simulation,
-    private readonly moveKeys: () => MoveKeys = () => 'letters',
+    private readonly moveSlot: () => KeySlot | null = () => null,
   ) {
     this.graphics = scene.add.graphics().setDepth(DEPTH);
   }
@@ -87,10 +93,14 @@ export class HintView {
   }
 
   private draw(g: Phaser.GameObjects.Graphics, { mark, alpha }: Shown): void {
-    const labels = mark.keys.map((key) => hintLabel(key, this.moveKeys()));
+    const rows = hintRows(mark.keys, this.moveSlot());
     const { x, y } = this.spot(mark);
-    const center = { x, y: y + (1 - alpha) * FADE.rise };
-    keyRow(g, center, labels, pressedAt(this.time, labels.length, mark.gap ?? 0), alpha);
+    rows.forEach((labels, i) => {
+      const center = { x, y: y + (1 - alpha) * FADE.rise - (rows.length - 1 - i) * ROW_STEP };
+      // 두 줄은 번갈아 눌린다. 함께 눌리면 넷을 다 눌러야 하는 것으로 읽힌다
+      const turn = (i * (labels.length === 1 ? TAP.seconds : COMBO.seconds)) / rows.length;
+      keyRow(g, center, labels, pressedAt(this.time + turn, labels.length, mark.gap ?? 0), alpha);
+    });
   }
 
   /** 키 그림의 가운데(m) */

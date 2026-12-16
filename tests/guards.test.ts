@@ -11,6 +11,7 @@ import type { GuardData, Point, RoomData } from '../src/rooms/rooms';
 import type { Guard } from '../src/sim/guards';
 import { NO_RULES } from '../src/config/weapons';
 import { clearGroup } from './foeBot';
+import { SPITTER } from './spitter';
 import { arrivalState } from '../src/rooms/scenes';
 import { createInputState } from '../src/sim/inputState';
 import type { InputState } from '../src/sim/inputState';
@@ -37,7 +38,7 @@ const SOLO_2: Partial<GameState> = { ...AFTER_CUT, guardsDown: ['scene-7-guard-2
 const LONG_PLATFORM = { left: m(5686), top: m(206) };
 
 function guardData(id: string): GuardData {
-  const guard = GI_SECTION.guards?.find((each) => each.id === id);
+  const guard = [...(GI_SECTION.guards ?? []), SPITTER].find((each) => each.id === id);
   if (!guard) throw new Error(`${id}가 방 데이터에 없다`);
   return guard;
 }
@@ -47,6 +48,8 @@ const frontOf = ({ x, width, facing }: GuardData): number => x + (facing * width
 
 /** 덫과 바위를 뺀 방. 2의 뒤(왼쪽)에는 #7의 덩굴 덫이 깔려 있어(묶음 너) 걸어 지나가면 묶인다. */
 const NO_HAZARDS: RoomData = { ...GI_SECTION, traps: [], boulders: [] };
+/** 침 몬스터를 있던 자리에 다시 세운 방 */
+const WITH_SPITTER: RoomData = { ...NO_HAZARDS, guards: [...(GI_SECTION.guards ?? []), SPITTER] };
 
 /** 몬스터 앞 distance(m)에 선 토리. 몸통 중심이 땅 위 0.5m다. guard는 config의 guard에서 바꿀 값이다. */
 function inFront(
@@ -135,7 +138,7 @@ function hold(sim: Simulation, steps: number, set: (input: InputState, i: number
 /** 무리(2026-12-15). 토리가 들어서는 자리와 딛는 땅 한 토막(m) */
 const GROUPS = [
   { name: '큰 방 아래층(#4)', ids: ['scene-4-guard-first'], at: { x: m(1400), y: m(719) - 0.5 }, ground: [m(1342), m(2460)] as const },
-  { name: '큰 방 고리(#4)', ids: ['scene-4-guard-1', 'scene-4-guard-2', 'scene-4-guard-3'], at: { x: m(4020), y: m(-1470) - 0.5 }, ground: [m(3940), m(5080)] as const },
+  { name: '큰 방 고리(#4)', ids: ['scene-4-guard-1', 'scene-4-guard-2'], at: { x: m(4020), y: m(-1470) - 0.5 }, ground: [m(3940), m(5080)] as const },
   { name: '등이 달린 방(#5)', ids: ['scene-5-guard'], at: { x: m(5760), y: m(206) - 0.5 }, ground: [m(5686), m(6926)] as const },
   { name: '위층 왼쪽 방(#7)', ids: ['scene-7-guard', 'scene-7-guard-2'], at: { x: m(6640), y: m(-2590) - 0.5 }, ground: [m(4835), m(6672)] as const },
 ];
@@ -144,15 +147,15 @@ const ALL = GI_SECTION.guards ?? [];
 const MOVERS = ALL.filter(({ kind }) => kind !== undefined && kind !== 'post');
 
 /** 몬스터 하나만 남기고 나머지를 쓰러뜨린 것으로 둔 상태 */
-const only = (id: string): Partial<GameState> => ({ ...AFTER_CUT, guardsDown: ALL.filter((each) => each.id !== id).map((each) => each.id) });
+const only = (id: string): Partial<GameState> => ({ ...AFTER_CUT, guardsDown: [...ALL, SPITTER].filter((each) => each.id !== id).map((each) => each.id) });
 
 /** 몬스터 하나와 토리를 그 앞 distance(m)에 둔다. 토리는 몬스터가 보는 쪽에 선다. */
 function facing(id: string, distance: number, values: Partial<GameConfig['guard']> = {}): { sim: Simulation; guard: Guard } {
   const data = guardData(id);
   const config = cloneConfig(DEFAULTS);
   Object.assign(config.guard, values);
-  const sim = new Simulation(config, NO_HAZARDS, 'B', only(id));
-  sim.enterRoom(NO_HAZARDS, { x: data.x + data.facing * distance, y: data.y - 0.5 });
+  const sim = new Simulation(config, WITH_SPITTER, 'B', only(id));
+  sim.enterRoom(WITH_SPITTER, { x: data.x + data.facing * distance, y: data.y - 0.5 });
   return { sim, guard: guardIn(sim, id) };
 }
 
@@ -160,7 +163,7 @@ describe('길의 경비 몬스터(2026-12-15 다시 짬)', () => {
   it('무리마다 역할이 다른 몬스터를 섞고, 움직이는 몬스터는 모두 딛는 땅 위에 오가는 구역이 있다', () => {
     const kinds = (ids: readonly string[]): string[] => ids.map((id) => guardData(id).kind ?? 'post');
     expect(kinds(GROUPS[0].ids)).toEqual(['charger']);
-    expect(kinds(GROUPS[1].ids).sort()).toEqual(['charger', 'leaper', 'spitter']);
+    expect(kinds(GROUPS[1].ids).sort()).toEqual(['charger', 'leaper']);
     expect(kinds(GROUPS[2].ids)).toEqual(['shield']);
     expect(kinds(GROUPS[3].ids).sort()).toEqual(['charger', 'shield']);
     // #1에는 서서 밀쳐 내는 몬스터 대신 허수아비만 서고, 적은 다리를 건넌 #4에서 처음 나온다(2026-12-15)
@@ -221,53 +224,50 @@ describe('길의 경비 몬스터(2026-12-15 다시 짬)', () => {
     expect(hurts).toBe(0);
   });
 
-  /** 고리의 긴 판 왼쪽 끝에 선 토리. 셋 다 서 있다 */
-  const onDeck = (x = m(4020)): { sim: Simulation; leaper: Guard; pair: readonly Guard[] } => {
+  /** 고리의 긴 판 왼쪽 끝에 선 토리. 둘 다 서 있다 */
+  const onDeck = (x = m(4020)): { sim: Simulation; leaper: Guard; charger: Guard } => {
     const sim = new Simulation(cloneConfig(DEFAULTS), NO_HAZARDS, 'B', AFTER_CUT);
     sim.enterRoom(NO_HAZARDS, { x, y: m(-1470) - 0.5 });
-    return { sim, leaper: guardIn(sim, 'scene-4-guard-2'), pair: ['scene-4-guard-1', 'scene-4-guard-3'].map((id) => guardIn(sim, id)) };
+    return { sim, leaper: guardIn(sim, 'scene-4-guard-2'), charger: guardIn(sim, 'scene-4-guard-1') };
   };
 
-  it('고리에서는 뛰어들기를 먼저 혼자 만난다. 쓰러뜨릴 때까지 돌진과 침은 토리를 알아보지 못하고 안쪽 구역만 오간다', () => {
-    const { sim, leaper, pair } = onDeck();
+  it('고리에서는 뛰어들기를 먼저 혼자 만난다. 쓰러뜨릴 때까지 돌진은 토리를 알아보지 못하고 안쪽 구역만 오간다', () => {
+    const { sim, leaper, charger } = onDeck();
     let leaps = 0;
     hold(sim, Math.round(12 / FIXED_DT), () => {
       if (leaper.phase === 'attack') leaps += 1;
-      for (const guard of pair) {
-        const [left, right] = guard.data.after?.zone ?? [0, 0];
-        expect(guard.phase).toBe('idle');
-        expect(guard.x - guard.data.width / 2).toBeGreaterThanOrEqual(left - 1e-6);
-        expect(guard.x + guard.data.width / 2).toBeLessThanOrEqual(right + 1e-6);
-      }
+      const [left, right] = charger.data.after?.zone ?? [0, 0];
+      expect(charger.phase).toBe('idle');
+      expect(charger.x - charger.data.width / 2).toBeGreaterThanOrEqual(left - 1e-6);
+      expect(charger.x + charger.data.width / 2).toBeLessThanOrEqual(right + 1e-6);
     });
     expect(leaps).toBeGreaterThan(0);
-    // 쓰러뜨리면 잠깐 쉬었다가 둘 다 공격한다
+    // 쓰러뜨리면 잠깐 쉬었다가 공격한다
     leaper.health = 0;
     leaper.phase = 'down';
-    const first = new Map<string, number>();
+    let first = Infinity;
     hold(sim, Math.round(6 / FIXED_DT), (_input, i) => {
-      for (const guard of pair) if (guard.phase === 'windup' && !first.has(guard.data.id)) first.set(guard.data.id, i * FIXED_DT);
+      if (charger.phase === 'windup') first = Math.min(first, i * FIXED_DT);
     });
-    expect([...first.keys()].sort()).toEqual(['scene-4-guard-1', 'scene-4-guard-3']);
-    for (const at of first.values()) expect(at).toBeGreaterThanOrEqual(DEFAULTS.guard.wakeSeconds - 2 * FIXED_DT);
+    expect(first).toBeLessThan(6);
+    expect(first).toBeGreaterThanOrEqual(DEFAULTS.guard.wakeSeconds - 2 * FIXED_DT);
   });
 
   it('뛰어들기를 두고 안쪽 구역에 들어서거나, 안쪽의 몬스터를 치면 그때부터 알아본다. 뛰어들기를 쓰러뜨리고 다시 만든 방에서도 알아본다', () => {
     const walked = onDeck(m(4700));
     hold(walked.sim, 2, () => undefined);
-    expect(walked.pair.map(({ awake }) => awake)).toEqual([true, true]);
+    expect(walked.charger.awake).toBe(true);
     // 뚜껑 밑으로 내려와 뒤에서 온 때
     const behind = onDeck(m(5000));
     hold(behind.sim, 2, () => undefined);
-    expect(behind.pair.map(({ awake }) => awake)).toEqual([true, true]);
+    expect(behind.charger.awake).toBe(true);
     const struck = onDeck();
-    const [charger, spitter] = struck.pair;
-    charger.strike(true, true, 1, DEFAULTS, NO_RULES, struck.sim.tori.position);
-    expect([charger.awake, spitter.awake]).toEqual([true, false]);
+    struck.charger.strike(true, true, 1, DEFAULTS, NO_RULES, struck.sim.tori.position);
+    expect(struck.charger.awake).toBe(true);
     const again = new Simulation(cloneConfig(DEFAULTS), NO_HAZARDS, 'B', { ...AFTER_CUT, guardsDown: ['scene-4-guard-2'] });
     again.enterRoom(NO_HAZARDS, { x: m(4020), y: m(-1470) - 0.5 });
     hold(again, 2, () => undefined);
-    expect(['scene-4-guard-1', 'scene-4-guard-3'].map((id) => guardIn(again, id).awake)).toEqual([true, true]);
+    expect(guardIn(again, 'scene-4-guard-1').awake).toBe(true);
   });
 
   it('토리가 보이지 않으면 모두 구역을 오가고, 구역 밖으로 나가지 않는다', () => {
@@ -328,7 +328,6 @@ describe('길의 경비 몬스터(2026-12-15 다시 짬)', () => {
   const KINDS = [
     { id: 'scene-4-guard-1', big: false },
     { id: 'scene-4-guard-2', big: false },
-    { id: 'scene-4-guard-3', big: false },
     { id: 'scene-5-guard', big: true },
   ];
 
@@ -359,7 +358,7 @@ describe('길의 경비 몬스터(2026-12-15 다시 짬)', () => {
   });
 
   it('불(근접 강타 무기)은 키 0.5m인 돌진 몬스터도 불이 닿는 거리(꼬리 밖 1.6m)에서 맞힌다(weaponHeavy.flameReachDown)', () => {
-    for (const id of ['scene-4-guard-1', 'scene-4-guard-2', 'scene-4-guard-3']) {
+    for (const id of ['scene-4-guard-1', 'scene-4-guard-2']) {
       const data = guardData(id);
       const config = cloneConfig(DEFAULTS);
       for (const values of [config.foeCharge, config.foeLeap, config.foeSpit]) Object.assign(values, { sight: 0, walkSpeed: 0 });
@@ -445,7 +444,7 @@ describe('길의 경비 몬스터(2026-12-15 다시 짬)', () => {
 
   it('침: 목주머니를 부풀린 뒤 낮게 뱉는다. 서 있으면 맞고, 뛰면 넘고, 꼬리로 치면 터진다', () => {
     const run = (answer: 'stand' | 'jump' | 'swing'): string[] => {
-      const { sim } = facing('scene-4-guard-3', 4);
+      const { sim } = facing(SPITTER.id, 4);
       const seen: string[] = [];
       let acted = false;
       hold(sim, Math.round(2.5 / FIXED_DT), (input) => {
@@ -470,8 +469,8 @@ describe('길의 경비 몬스터(2026-12-15 다시 짬)', () => {
   });
 
   it('침: 다가가면 뒷걸음질하고, 구역 끝에 몰리면 그 자리에서 뱉는다', () => {
-    const { sim, guard } = facing('scene-4-guard-3', 1.5);
-    const zone = guardData('scene-4-guard-3').zone ?? [0, 0];
+    const { sim, guard } = facing(SPITTER.id, 1.5);
+    const zone = SPITTER.zone ?? [0, 0];
     let spat = false;
     hold(sim, Math.round(2 / FIXED_DT), () => {
       if (sim.drainEvents().includes('guard-spit')) spat = true;
@@ -482,7 +481,7 @@ describe('길의 경비 몬스터(2026-12-15 다시 짬)', () => {
 
   it('작은 몬스터는 예고하는 동안 맞으면 뒤로 밀리고 예고가 끊긴다(먼저 치면 공격이 나가지 않는다)', () => {
     // 저마다 예고를 시작하는 거리에 세운다. 침은 2.8m 안이면 구역 끝까지 뒷걸음질한 뒤에 예고한다
-    for (const [id, distance] of [['scene-4-guard-1', 2.6], ['scene-4-guard-2', 2.6], ['scene-4-guard-3', 3.6]] as const) {
+    for (const [id, distance] of [['scene-4-guard-1', 2.6], ['scene-4-guard-2', 2.6], [SPITTER.id, 3.6]] as const) {
       const { sim, guard } = facing(id, distance);
       hold(sim, Math.round(1.5 / FIXED_DT), () => undefined);
       // 구역의 뒤쪽 끝에서는 밀릴 자리가 없으므로, 0.3m 넘게 남은 자리에서 예고할 때를 기다린다
@@ -597,9 +596,9 @@ describe('길의 경비 몬스터(2026-12-15 다시 짬)', () => {
     const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', AFTER_CUT);
     sim.enterRoom(GI_SECTION, GROUPS[1].at);
     const times: number[] = [];
-    // 안쪽 구역까지 걸어 들어가 셋 사이에 서 있는다
+    // 두 몬스터의 구역이 겹치는 자리까지 걸어 들어가 서 있는다
     hold(sim, Math.round(12 / FIXED_DT), (input, i) => {
-      input.moveX = sim.tori.position.x < m(4640) ? 1 : 0;
+      input.moveX = sim.tori.position.x < m(4480) ? 1 : 0;
       if (sim.drainEvents().includes('guard-shove')) times.push(i * FIXED_DT);
     });
     expect(times.length).toBeGreaterThan(1);

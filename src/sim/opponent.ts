@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
-import { readOpponent } from '../config/opponents';
+import { BLIND_SKIPS, readOpponent, TAIL_ATTACKS } from '../config/opponents';
 import type { Attack, AttackGroup, OpponentData, OpponentKind, RageConfig, SecondPhaseConfig } from '../config/opponents';
 import { NO_RULES } from '../config/weapons';
 import type { HitRules } from '../config/weapons';
@@ -200,7 +200,8 @@ export class Opponent {
   /** 꼬리나 독니에 맞아 체력이 준 횟수. struck과 달리 매달린 줄이 상한 것(fray)은 세지 않는다. 결투가 바뀐 것을 보고 'foe-hit'을 알린다. */
   wounds = 0;
   /**
-   * 맞지 않는 무기로 쳐서 가시덤불 갑옷이나 꽃망울 줄기에 막힌 타의 횟수(config/opponents.ts의 MatchConfig). 결투가 바뀐 것을 보고
+   * 막힌 타의 횟수. 빈틈이 아닐 때 맞아 방어구가 피해를 줄였을 때(guardDamage)와, 보스의 가시덤불 갑옷이나 꽃망울 줄기에 맞지 않는 무기가
+   * 막혔을 때(config/opponents.ts의 MatchConfig) 센다. 결투가 바뀐 것을 보고
    * 'foe-hit' 대신 'foe-block'을 알리고, 그리기 쪽은 하양 대신 회색으로 번쩍이며 불꽃을 튀긴다
    */
   deflected = 0;
@@ -225,6 +226,8 @@ export class Opponent {
   finale = false;
   /** 결투장의 장치가 움직이는 동안 새 공격을 시작하지 않고 기다린다(sim/duel.ts의 stepDevices) */
   waits = false;
+  /** 애벌레가 토리의 눈을 가리고 있어 몸통 박치기(BLIND_SKIPS)를 새로 시작하지 않는지(sim/duel.ts의 stepCaterpillars) */
+  toriBlind = false;
   /** 결투장의 기계를 부르는 중인지. 장치가 예고하는 동안 제자리에 서서 고개를 든다(view/naruView.ts) */
   calling = false;
   /** 기계가 깨어나는 동안 포효하는 시간(초). 2페이즈로 넘어갈 때의 포효(rage.roarSeconds)와 따로다 */
@@ -236,6 +239,8 @@ export class Opponent {
   starCut = false;
   /** 이번에 떨어져 굳는 시간(초) */
   private groundFor = 0;
+  /** 줄이 끊겨 떨어진 횟수(boss2.maxFalls) */
+  private falls = 0;
   /** 2페이즈에 들어섰는지. 한 번 들어서면 돌아가지 않는다. */
   second = false;
   /** 2페이즈에서 매달린(매달리러 가는) 쪽. 왼쪽 -1, 오른쪽 1 */
@@ -361,6 +366,17 @@ export class Opponent {
     // 토리를 맞힌 공격 뒤의 쉬는 틈은 hitOpens가 켜진 상대만 빈틈이다
     const recovering = this.phase === 'recover' && (hitOpens || !this.landedAny);
     return recovering || this.phase === 'stunned' || this.phase === 'grounded' || staggered || this.cornered;
+  }
+
+  /**
+   * 지금 빈틈의 전체 길이(초). 공격 뒤의 빈틈, 굳음, 떨어져 굳음일 때만 있고, 그 밖에는 null이다. 약점이 있는 패턴의 빈틈은 맞는 무기만
+   * 들어가므로 뺀다. 맞은 순간의 짧은 경직도 뺀다. 그리기 쪽이 빈틈 표시(view/openingMark.ts)에 쓴다.
+   */
+  get openSeconds(): number | null {
+    if (!this.opening || this.weakness !== null) return null;
+    if (this.phase === 'grounded') return this.groundFor;
+    if (this.phase === 'stunned') return this.stunFor ?? this.attack?.wallStunSeconds ?? null;
+    return this.phase === 'recover' ? (this.attack?.recoverSeconds ?? null) : null;
   }
 
   /** 2페이즈의 단계에 있는지. 이 단계들은 정해 둔 곡선과 시간으로만 움직이고, 거리 재기와 1페이즈의 공격을 하지 않는다. */
@@ -517,7 +533,8 @@ export class Opponent {
     }
     if (this.attack.kind !== 'body') return null;
     const front = x + (this.facing * this.width) / 2;
-    const inner = front - this.facing * HIT_INSET;
+    // 꼬리로 치는 공격은 등을 돌린 몸 가운데부터 꼬리까지 쓴다. 긴 몸 옆에 붙어 선 토리도 맞는다
+    const inner = this.tailFirst ? x : front - this.facing * HIT_INSET;
     const outer = front + this.facing * this.attack.reach;
     const feet = y + this.height / 2;
     return {
@@ -526,6 +543,39 @@ export class Opponent {
       top: feet - this.attack.hitTop,
       bottom: feet - this.attack.hitBottom,
     };
+  }
+
+  /**
+   * 등을 돌려 꼬리로 치는 중인지(TAIL_ATTACKS). facing은 그대로 토리 쪽이고, 그리기 쪽이 이때만 그림을 반대로 돌려 꼬리가 토리를 향하게 한다.
+   * 연출 담당의 그림에서 꼬리는 몸 뒤에서 위로 휘둘러져, 토리를 보고 선 채로는 꼬리가 토리에게 닿지 않는다(2026-12-16).
+   */
+  get tailFirst(): boolean {
+    return (this.phase === 'windup' || this.phase === 'attack') && this.attack !== null && TAIL_ATTACKS.includes(this.attack.group);
+  }
+
+  /** 몸 뒤로 뻗은 꼬리에서 토리의 공격이 맞는 네모(FoeConfig.tailLength). 꼬리로 치는 동안에는 꼬리가 토리 쪽에 있어 없다 */
+  get tailBox(): Box | null {
+    const { tailLength, tailTop } = this.data.body;
+    if (tailLength <= 0 || tailTop <= 0 || this.tailFirst || this.defeated) return null;
+    const { x, y } = this.body.translation();
+    const root = x - (this.facing * this.width) / 2;
+    const tip = root - this.facing * tailLength;
+    const feet = y + this.height / 2;
+    return { left: Math.min(root, tip), right: Math.max(root, tip), top: feet - tailTop, bottom: feet };
+  }
+
+  /** 토리가 휘두르거나 뿜거나 던진 것이 몸이나 꼬리에 닿았는지. 토리를 막는 것은 몸(collider)뿐이다 */
+  touchedBy(shape: RAPIER.Shape, at: { x: number; y: number }, angle: number): boolean {
+    if (this.collider.intersectsShape(shape, at, angle)) return true;
+    const tail = this.tailBox;
+    if (!tail) return false;
+    const box = new RAPIER.Cuboid((tail.right - tail.left) / 2, (tail.bottom - tail.top) / 2);
+    return box.intersectsShape({ x: (tail.left + tail.right) / 2, y: (tail.top + tail.bottom) / 2 }, 0, shape, at, angle);
+  }
+
+  /** touchedBy를 방 좌표의 사각형으로 본다 */
+  touchedByBox({ left, right, top, bottom }: Box): boolean {
+    return this.touchedBy(new RAPIER.Cuboid((right - left) / 2, (bottom - top) / 2), { x: (left + right) / 2, y: (top + bottom) / 2 }, 0);
   }
 
   /** 몸 앞쪽 끝에서 토리 몸통 끝까지의 간격. 겹치면 0이다. */
@@ -578,11 +628,11 @@ export class Opponent {
 
     switch (this.phase) {
       case 'idle':
-        this.face(toward);
+        this.faceTori(toward);
         this.drive(0, body.accel);
         break;
       case 'measure': {
-        this.face(toward);
+        this.faceTori(toward);
         // 몰린 채 cornerSeconds가 지났으면 공격 대신 웅크려 뛸 준비를 한다
         if (body.cornerSeconds > 0 && this.cornerTime + 1e-9 >= body.cornerSeconds) {
           this.enter('crouch');
@@ -614,7 +664,7 @@ export class Opponent {
       }
       // 2페이즈로 넘어가며 서서 포효한다. 이 동안은 맞아도 경직되지 않는다
       case 'roar':
-        this.face(toward);
+        this.faceTori(toward);
         this.drive(0, body.slideDecel);
         if (this.elapsed + 1e-9 >= (this.howlFor ?? this.data.rage?.roarSeconds ?? 0)) {
           this.howlFor = null;
@@ -624,7 +674,7 @@ export class Opponent {
       case 'windup':
         this.drive(0, body.accel);
         // 돌아서 다시 오는 돌진(2페이즈)과 이어 내려찍기는 예고하는 동안 토리 쪽을 본다
-        if (this.strike > 0 && this.attack && (this.attack.kind === 'slam' || this.attack.wallStunSeconds > 0)) this.face(toward);
+        if (this.strike > 0 && this.attack && (this.attack.kind === 'slam' || this.attack.wallStunSeconds > 0)) this.faceTori(toward);
         // 공격 단계로 넘어가는 곳은 여기 하나다
         if (this.attack && this.elapsed + 1e-9 >= this.windupSeconds) this.startAttack();
         break;
@@ -656,7 +706,7 @@ export class Opponent {
         }
         break;
       case 'retreat':
-        this.face(toward);
+        this.faceTori(toward);
         this.drive(gap < body.retreatGap ? -toward * body.walkSpeed : 0, body.accel);
         break;
       // 뛰기 예고. 예고가 시작되면 토리가 물러나도 뛴다(예고는 약속이다).
@@ -714,6 +764,9 @@ export class Opponent {
     const earned = (this.phase === 'recover' && this.opening) || this.phase === 'stunned' || this.phase === 'grounded' || staggered;
     const bonus = earned && (missed || !rules.openingNeedsMiss) ? rules.openingDamage : 1;
     const scale = (this.phase === 'stunned' ? body.stunDamage : this.opening ? 1 : body.guardDamage) * bonus;
+    // 빈틈이 아니면 막힌 타로 알린다. 하얗게 번쩍이면 같은 공격의 피해가 왜 들쭉날쭉한지 알 수 없었다(2026-12-16, known-issues 158번).
+    // 약점이 있는 패턴은 맞지 않는 무기를 위에서 이미 셌고, 맞는 무기는 무너뜨리는 칸을 채우므로 막힌 타가 아니다
+    if (weakness === null && !this.opening && body.guardDamage < 1) this.deflected += 1;
     const dealt = Math.max(0, Math.min(this.health - this.healthFloor, damage * scale));
     this.health -= dealt;
     if (dealt > 0) {
@@ -865,6 +918,7 @@ export class Opponent {
   /** 지금 쓸 수 있는 공격인지. 무게가 있고 거리 안이어야 한다. 뒤로 뛰기는 내려설 자리가 있어야 한다(hopTarget). away는 토리 반대쪽이다. */
   private usable(attack: Attack, gap: number, away: number): boolean {
     if (!(attack.weight > 0) || gap < attack.minRange || gap > attack.maxRange) return false;
+    if (this.toriBlind && BLIND_SKIPS.includes(attack.group)) return false;
     if (attack.kind === 'hop') return this.hopTarget(attack, away) !== null;
     return true;
   }
@@ -1232,7 +1286,7 @@ export class Opponent {
         this.drive(0, this.data.body.slideDecel);
         // 이번에 떨어져 깎일 만큼 깎였으면 굳기를 일찍 끝낸다(boss2.fallDamage)
         if (this.elapsed + 1e-9 < this.groundFor && !(this.fallFloor > 0 && this.health <= this.fallFloor + 1e-9) && !this.worn) break;
-        if (this.worn) this.startFinale();
+        if (this.worn || (second.maxFalls > 0 && this.falls >= second.maxFalls)) this.startFinale();
         else this.startClimb(toriX);
         break;
       default:
@@ -1433,24 +1487,32 @@ export class Opponent {
     const cap = star ? bossMatch.starFallDamage : second.fallDamage;
     if (cap > 0) this.fallFloor = Math.max(0, this.health - this.maxHealth * cap);
     this.groundFor = star ? bossMatch.starStunSeconds : second.stunSeconds;
+    this.falls += 1;
     this.enter('grounded');
     this.signals.push('crash');
   }
 
-  /** 체력이 0이 되면 토리 반대쪽으로 넘어진다. 바닥에만 닿아서 토리가 넘어 지나갈 수 있다. */
+  /** 체력이 0이 되면 토리 반대쪽으로 넘어진다. 바닥에만 닿아서 토리가 넘어 지나갈 수 있다. 키보다 긴 몸은 넘어지지 않고 그 자리에 주저앉는다 */
   private fall(away: number): void {
     this.enter('defeated');
     this.shove = null;
     this.poisoned = 0;
     this.body.setGravityScale(1, true);
-    this.body.lockRotations(false, true);
-    this.body.setAngvel(away * TOPPLE_SPIN, true);
+    if (this.width < this.height) {
+      this.body.lockRotations(false, true);
+      this.body.setAngvel(away * TOPPLE_SPIN, true);
+    }
     this.collider.setFriction(FALLEN_FRICTION);
     this.collider.setCollisionGroups(collisionGroups('Fallen'));
   }
 
   private face(direction: number): void {
     if (direction !== 0) this.facing = direction > 0 ? 1 : -1;
+  }
+
+  /** 토리 쪽을 본다. 토리가 몸 가운데에 겹쳐 있으면(turnGap) 보던 쪽을 그대로 본다 */
+  private faceTori(toward: number): void {
+    if (Math.abs(this.toriX - this.x) >= this.data.body.turnGap) this.face(toward);
   }
 
   /** 가로 속도를 accel(m/s²)을 넘지 않게 target으로 옮긴다 */

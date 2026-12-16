@@ -51,6 +51,8 @@ const GROUND_SEARCH = 1.3;
 const DASH_LOOK_SECONDS = 0.08;
 /** 다시 선 토리가 하얗게 켜졌다 꺼지는 한 번의 길이(초). 0.6초 동안 네 번쯤 번쩍인다. */
 const FLASH_BLINK_SECONDS = 0.075;
+/** 맞아서 다 젖혀졌을 때 그림을 들어 올리는 높이(m)와, 폭을 줄이고 키를 늘리는 비율. 젖혀지며 꼬리 쪽이 땅에 묻히지 않게 조금 든다 */
+const FLINCH = { rise: 0.05, narrow: 0.05, tall: 0.06 };
 
 /**
  * 토리를 그린다. 디자인 담당이 그린 프레임이 있는 움직임(걷기, 걷기 프레임에 멈춰 서는 서 있기와 공중, 자르지 않은 꼬리의 1타,
@@ -145,14 +147,14 @@ export class ToriView {
       frames.walkSpeed,
     );
     // 걷는 동안에만 걷기 프레임을 넘긴다. 코드나 1타 프레임으로 그리는 동안에는 넘기지 않아, 돌아왔을 때 보던 장에서 잇는다.
-    this.clock.advance(dt, motion === 'walk' && strikeAt === null && fangAt === null, frames.fps);
+    this.clock.advance(this.sim.stopped ? 0 : dt, motion === 'walk' && strikeAt === null && fangAt === null, frames.fps);
     const strikeCanvas = this.strike.canvas;
     const fangCanvas = this.fang.canvas;
     if (bite && fangAt !== null && fangLine !== null && canvas && fangCanvas) {
       // 독니 공격 그림은 무는 쪽을 보는 모습이다. 동작이 시작될 때의 무는 쪽으로 뒤집는다
       const body = this.sim.poseOf(tori.torso);
       const settle = this.settleOn(dt, canvas, body, bite.side);
-      const place = this.dashPlace(placeFang(frames, fangCanvas, canvas.width, body, tori.standDistance, bite.side, fangAt, settle), dt);
+      const place = this.flinchPlace(this.dashPlace(placeFang(frames, fangCanvas, canvas.width, body, tori.standDistance, bite.side, fangAt, settle), dt));
       this.fang.draw(fangAt, place, config.look.detail, fangLine, fangSeed());
       onFrame = this.fang.spines();
       this.frames.hide();
@@ -162,7 +164,7 @@ export class ToriView {
       // 1타 그림은 칠 쪽을 보는 모습에서 시작해 몸을 돌리므로, 돌아서기와 상관없이 동작이 시작될 때의 칠 쪽으로 뒤집는다
       const body = this.sim.poseOf(tori.torso);
       const settle = this.settleOn(dt, canvas, body, swing.side);
-      const place = this.dashPlace(placeStrike(frames, strikeCanvas, canvas.width, body, tori.standDistance, swing.side, settle), dt);
+      const place = this.flinchPlace(this.dashPlace(placeStrike(frames, strikeCanvas, canvas.width, body, tori.standDistance, swing.side, settle), dt));
       this.strike.draw(strikeAt, place, config.look.detail, strikeLine, strikeSeed(strikeAt));
       onFrame = this.strike.spines();
       this.frames.hide();
@@ -174,7 +176,7 @@ export class ToriView {
       const facing = frames.fold ? flip : tori.facing;
       const settle = this.settleOn(dt, canvas, body, facing);
       const index = this.clock.index(this.frames.count);
-      const place = this.tremble(this.dashPlace(placeFrame(frames, canvas, body, tori.standDistance, facing, index, settle), dt), dt);
+      const place = this.flinchPlace(this.tremble(this.dashPlace(placeFrame(frames, canvas, body, tori.standDistance, facing, index, settle), dt), dt));
       // 꼬리를 끊은 뒤에 남길 몸 안의 한 점. 몸통 가운데 줄에서 발 줄보다 0.2m 위다(그림 px)
       const seed = { x: frames.centerX, y: footLine(frames, index) - (0.2 * canvas.width) / frames.width };
       this.frames.draw(index, place, config.look.detail, cutLine(frames, cuts) ?? 0, seed);
@@ -205,11 +207,36 @@ export class ToriView {
     this.lights.update(dt, lit, onFrame, spots);
   }
 
-  /** 땅의 위험에 맞아 다시 선 뒤 hazard.flashSeconds 동안 토리를 하얗게 깜빡인다(새 계획 6.1). 회귀의 어두워짐과 가르려고 밝게 번쩍인다. */
+  /**
+   * 맞은 순간 토리를 하얗게 칠하고, 그 뒤 다시 맞지 않는 동안 옅어졌다 짙어지게 한다(sim/hurt.ts).
+   * 땅의 위험에 맞아 다시 선 뒤에는 hazard.flashSeconds 동안 하얗게 깜빡인다(새 계획 6.1). 회귀의 어두워짐과 가르려고 밝게 번쩍인다.
+   */
   private flash(): void {
     const since = this.sim.respawnFlash;
-    const white = since !== null && Math.floor(since / FLASH_BLINK_SECONDS) % 2 === 0;
-    for (const sprite of [this.frames, this.strike, this.fang, this.body]) sprite.whiten(white, Phaser.TintModes.FILL, Phaser.TintModes.MULTIPLY);
+    const look = this.sim.hurtLook;
+    const white = look?.white === true || (since !== null && Math.floor(since / FLASH_BLINK_SECONDS) % 2 === 0);
+    for (const sprite of [this.frames, this.strike, this.fang, this.body]) {
+      sprite.whiten(white, Phaser.TintModes.FILL, Phaser.TintModes.MULTIPLY);
+      sprite.setAlpha(look?.alpha ?? 1);
+    }
+    this.lights.fade(look?.alpha ?? 1);
+  }
+
+  /**
+   * 맞은 토리의 그림을 밀려나는 쪽으로 젖히고 떨게 한다(sim/hurt.ts). 맞는 모습의 그림을 받을 때까지의 자리표시라, 그리던 장을 그대로 기울인다.
+   */
+  private flinchPlace(place: FramePlace): FramePlace {
+    const look = this.sim.hurtLook;
+    if (!look) return place;
+    const { side, lean, shake } = look;
+    return {
+      ...place,
+      x: place.x + shake,
+      y: place.y - FLINCH.rise * lean,
+      width: place.width * (1 - FLINCH.narrow * lean),
+      height: place.height * (1 + FLINCH.tall * lean),
+      rotation: place.rotation + side * ((this.config.hurt.tiltDeg * Math.PI) / 180) * lean,
+    };
   }
 
   /**

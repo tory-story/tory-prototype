@@ -1,6 +1,5 @@
 import { TITLE } from '../config/title';
 import type { TitleRect } from '../config/title';
-import { commonKeys, keyList, SCHEME_GUIDES, systemKeys } from './controlsGuide';
 import { element } from './dom';
 import './startScreen.css';
 import type { VolumeName } from '../config/userSettings';
@@ -44,18 +43,12 @@ const UP_KEYS = new Set(['ArrowUp', 'KeyW']);
 const DOWN_KEYS = new Set(['ArrowDown', 'KeyS']);
 /** 메뉴의 항목을 고르는 키. 게임의 공격 키(J, X)로도 고른다 */
 const CONFIRM_KEYS = new Set(['Enter', 'NumpadEnter', 'Space', 'KeyJ', 'KeyX']);
-/** 조작법 창을 닫는 키 */
-const CLOSE_KEYS = new Set(['Escape', 'Backspace', ...CONFIRM_KEYS]);
-
-/** 화면 오른쪽 아래의 키 안내. 메뉴와 조작법 창에서 다르다 */
-const HINTS = {
-  menu: '↑↓ 이동   Enter 선택',
-  controls: 'Esc 뒤로',
-} as const;
+/** 메뉴가 떠 있는 동안 화면 오른쪽 아래의 키 안내 */
+const MENU_HINT = '↑↓ 이동   Enter 선택';
 /** 전체 화면으로 바꾸지 못했을 때 안내 줄에 잠깐 띄우는 글 */
 const FULLSCREEN_FAILED = '전체 화면으로 바꾸지 못했습니다. F11 키를 눌러 주세요.';
 
-type Stage = 'press' | 'menu' | 'controls' | 'settings';
+type Stage = 'press' | 'menu' | 'settings';
 
 interface MenuItem {
   button: HTMLButtonElement;
@@ -73,7 +66,7 @@ const isFullscreen = (): boolean => document.fullscreenElement !== null;
 
 /**
  * 첫 화면. 디자인 담당의 타이틀 그림을 띄우고, 아무 키나 눌렀다 떼거나 클릭하면 메뉴가 뜬다(2026-12-15).
- * 메뉴는 게임 시작, 설정(2026-12-16), 조작법, 전체 화면 넷이다. 사용자가 예전에 만든 Eyes on You의 시작 화면(로고 아래의 세로 메뉴, 구석의 키 안내)과
+ * 메뉴는 게임 시작, 설정(2026-12-16), 전체 화면 셋이다. 키는 설정에서 보고 바꾸므로 따로 있던 조작법 창은 지웠다(2026-12-16 사용자 지시). 사용자가 예전에 만든 Eyes on You의 시작 화면(로고 아래의 세로 메뉴, 구석의 키 안내)과
  * 팀의 본보기 게임인 할로우 나이트의 메인 메뉴(고른 항목만 밝고 양옆에 장식)를 본떴다. 고른 항목 양옆의 "-"는 "press to start" 그림의 것을 따랐다.
  * 예전에는 그 뒤에 꼬리 조작 방식을 고르는 화면이 있었는데, 2026-12-05에 사용자가 지우기로 해 게임이 바로 B 방식으로 시작한다.
  * 타이틀 그림이 없으면 이 화면을 만들지 않는다(hasTitle).
@@ -122,16 +115,6 @@ export class StartScreen {
     const menu = element('div', 'title-menu');
     menu.setAttribute('role', 'menu');
     const hint = element('div', 'title-hint');
-    const controls = element('div', 'title-controls');
-    controls.setAttribute('role', 'dialog');
-    controls.setAttribute('aria-label', '조작법');
-    // 대시는 첫 회귀 뒤에 열리므로 넣지 않는다. 화면 키 가운데 물리 디버그(F1)와 튜닝 패널(F2)은 만드는 사람의 것이라 뺀다
-    const renderControls = (): void =>
-      controls.replaceChildren(
-        element('h2', '', '조작법'),
-        keyList([...commonKeys(false), ...SCHEME_GUIDES.B.keys()]),
-        keyList(systemKeys(false).filter(([key]) => key !== 'F1' && key !== 'F2')),
-      );
 
     // 세 겹과 메뉴는 게임 화면과 같은 상자 안에만 그린다. 보통은 창 전체다(ui/viewFit.ts)
     // 오프닝의 나뭇잎을 날리는 캔버스와 가장자리를 어둡게 하는 막은 배경 그림과 로고 사이에 놓는다(2026-12-15).
@@ -140,7 +123,7 @@ export class StartScreen {
     const shade = element('div', 'title-shade');
     const curtain = element('div', 'title-curtain');
     const frame = element('div', 'title-frame');
-    frame.append(bg, ...(this.leaves ? [this.leaves.canvas] : []), shade, logo, press, menu, controls, hint);
+    frame.append(bg, ...(this.leaves ? [this.leaves.canvas] : []), shade, logo, press, menu, hint);
     title.append(frame, curtain);
     this.root.replaceChildren(title);
 
@@ -154,7 +137,7 @@ export class StartScreen {
     };
     const note = (text: string): void => {
       setHint(text);
-      noteTimer = window.setTimeout(() => setHint(stage === 'controls' ? HINTS.controls : HINTS.menu), 4000);
+      noteTimer = window.setTimeout(() => setHint(MENU_HINT), 4000);
     };
 
     const toggleFullscreen = (): void => {
@@ -193,12 +176,7 @@ export class StartScreen {
     const setStage = (next: Stage): void => {
       stage = next;
       title.dataset.stage = next;
-      if (next === 'menu') setHint(HINTS.menu);
-      if (next === 'controls') {
-        // 설정 화면에서 키를 바꿨을 수 있어 열 때마다 다시 만든다
-        renderControls();
-        setHint(HINTS.controls);
-      }
+      if (next === 'menu') setHint(MENU_HINT);
     };
     const openSettings = (): void => {
       setStage('settings');
@@ -217,7 +195,6 @@ export class StartScreen {
 
     addItem(() => '게임 시작', () => this.next());
     addItem(() => '설정', openSettings);
-    addItem(() => '조작법', () => setStage('controls'));
     addItem(() => (isFullscreen() ? '창 모드' : '전체 화면'), toggleFullscreen);
     renderItems();
     setStage('press');
@@ -237,7 +214,7 @@ export class StartScreen {
       put(press, placed.press);
       put(menu, placed.menu);
       this.leaves?.resize(placed.frame.width, placed.frame.height);
-      // 메뉴의 글자는 칸 높이의 절반이고, 안내 줄과 조작법 창의 글자는 상자 높이에 맞춘다(1080px 높이에서 각각 22px, 24px)
+      // 메뉴의 글자는 칸 높이의 절반이고, 안내 줄의 글자는 상자 높이에 맞춘다(1080px 높이에서 22px)
       menu.style.setProperty('--row', `${placed.menu.height / TITLE.menu.rows}px`);
       frame.style.setProperty('--ui', `${placed.frame.height / 1080}px`);
     };
@@ -276,11 +253,9 @@ export class StartScreen {
       if (stage === 'press') setStage('menu');
       else if (stage === 'menu' && CONFIRM_KEYS.has(event.code)) items[selected]?.run();
       else if (stage === 'menu' && event.code === 'Escape') setStage('press');
-      else if (stage === 'controls' && CLOSE_KEYS.has(event.code)) setStage('menu');
     };
     const onClick = (): void => {
       if (stage === 'press') setStage('menu');
-      else if (stage === 'controls') setStage('menu');
     };
     const onFullscreen = (): void => renderItems();
     window.addEventListener('keydown', onKeyDown);

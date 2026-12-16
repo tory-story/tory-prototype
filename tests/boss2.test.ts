@@ -125,7 +125,7 @@ describe('#10의 보스전 2페이즈', () => {
     for (const toriSide of [-1, 1]) {
       // 한 번 떨어져 깎이는 체력의 상한(fallDamage)은 아래의 따로 된 테스트가 본다. 표창으로 끊어 더 크게 다치는 것(무기 상성)은
       // tests/bossMatch.test.ts가 본다
-      const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, ...NO_ROCKS, 'boss2.fallDamage': 0, 'bossMatch.enabled': false }, ARRIVED)));
+      const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, ...NO_ROCKS, 'boss2.fallDamage': 0, 'boss2.maxFalls': 0, 'bossMatch.enabled': false }, ARRIVED)));
       // 보스는 오른쪽 자리에 매달려 있다. 토리가 오른쪽 발판 밑으로 가 있으면 떨어진 보스는 왼쪽 자리로 오른다
       if (toriSide > 0) walkTo(run, BOSS.right - boss2.platformInset - boss2.platformWidth / 2);
       const x = run.foe.x;
@@ -171,8 +171,22 @@ describe('#10의 보스전 2페이즈', () => {
   });
 
   // 2026-12-15. 숨은 무기는 떨어진 보스를 한 번에 2페이즈 끝까지 깎았고, 근접 강타 무기는 네 번 넘게 떨어뜨려야 했다
+  it('maxFalls번 떨어지면 하나도 깎이지 않았어도 다시 오르지 않고 바닥에서 포효한 뒤 끝까지 싸운다', () => {
+    const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, ...NO_ROCKS, 'boss2.maxFalls': 2 }, ARRIVED)));
+    const health = run.foe.health;
+    for (const after of ['ride', 'roar']) {
+      run.until(() => run.foe.phase === 'hang', boss2.climbSeconds + 0.5);
+      cutRope(run);
+      run.until(() => run.foe.phase === 'grounded', boss2.fallSeconds + 0.2);
+      run.until(() => run.foe.phase !== 'grounded', 5);
+      expect(run.foe.phase).toBe(after);
+    }
+    expect(run.foe.health).toBe(health);
+    expect(run.foe.part).toBe(3);
+  });
+
   it('한 번 떨어진 동안 fallDamage만큼 깎이면 일찍 다시 오르고, 다음에 줄이 끊길 때까지 그 밑으로 깎이지 않는다', () => {
-    const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, ...NO_ROCKS, 'bossMatch.enabled': false }, ARRIVED)));
+    const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, ...NO_ROCKS, 'boss2.maxFalls': 0, 'bossMatch.enabled': false }, ARRIVED)));
     cutRope(run);
     run.until(() => run.foe.phase === 'grounded', boss2.fallSeconds + 0.2);
     const health = run.foe.health;

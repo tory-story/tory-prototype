@@ -19,6 +19,7 @@ import { toPx } from '../physics/world';
 import { clampViewX, SceneChange } from '../rooms/sceneCuts';
 import { confineView, viewAreas } from '../rooms/viewAreas';
 import { WALL_WIDTH } from '../sim/duel';
+import { byStrength } from '../sim/hurt';
 import { groundRumble } from '../sim/rumble';
 import { Simulation } from '../sim/simulation';
 import type { SimEvent } from '../sim/simulation';
@@ -29,6 +30,7 @@ import { queueBackdrops, releaseBackdrops } from '../view/backdrops';
 import { duelHold, FollowCamera } from '../view/camera';
 import { DebugDraw } from '../view/debugDraw';
 import { ArenaView } from '../view/arenaView';
+import { CaterpillarView } from '../view/caterpillarView';
 import { DuelView } from '../view/duelView';
 import { EventView } from '../view/eventView';
 import { HazardView } from '../view/hazardView';
@@ -76,11 +78,10 @@ let bridgeLooked = false;
 let factoryShown = false;
 /** 잘린 꼬리 끝 그림의 깊이. 상자와 토리보다 앞에 그려 가려지지 않게 한다 */
 const TAIL_TIP_DEPTH = 40;
-/** 결투 연출의 자리표시: 토리가 맞으면 짧게, 쓰러지면 길게 흔들린다(ms, 세기) */
-const HURT_SHAKE = { ms: 120, intensity: 0.006 };
-/** 센 타(세기가 config의 auto.heavyHitFrom 이상: 굳은 상대를 친 타, 센 무기)를 맞혔을 때. 맞는 쪽보다 약하게 흔든다. */
+/** 센 타(세기가 config의 auto.heavyHitFrom 이상: 굳은 상대를 친 타, 센 무기)를 맞혔을 때. 맞는 쪽(config의 hurt)보다 약하게 흔든다. */
 const HEAVY_HIT_SHAKE = { ms: 100, intensity: 0.004 };
-const DOWN_SHAKE = { ms: 300, intensity: 0.01 };
+/** 토리가 쓰러질 때. 가장 세게 맞았을 때(hurt.shakeBig)와 같은 세기로 더 길게 흔들린다 */
+const DOWN_SHAKE = { ms: 300, intensity: 0.012 };
 /** 보스를 쓰러뜨린 마지막 타. 세상이 멈춰 있는 동안 흔들린다(duel.finishFreezeSeconds) */
 const FINISH_SHAKE = { ms: 360, intensity: 0.012 };
 /** 엔딩이 정해진 뒤(이긴 뒤 대사를 닫거나, 쓰러진 채 시간이 다 된 뒤) 엔딩의 선택지를 띄울 때까지(ms) */
@@ -143,6 +144,7 @@ export class RoomScene extends Phaser.Scene {
   private roomView?: RoomView;
   private toriView?: ToriView;
   private duelView?: DuelView;
+  private caterpillarView?: CaterpillarView;
   /** 보스전 결투장의 장치와 분위기(2026-12-16) */
   private arenaView?: ArenaView;
   private eventView?: EventView;
@@ -381,6 +383,7 @@ export class RoomScene extends Phaser.Scene {
     const { tori } = this.sim;
     this.roomView?.update(view.backdropShade, this.paused ? 0 : dt, this.session.config);
     this.duelView?.update(this.paused ? 0 : dt);
+    this.caterpillarView?.update(this.paused ? 0 : dt);
     this.arenaView?.update(this.paused ? 0 : dt);
     this.eventView?.update(this.paused ? 0 : dt);
     this.hazardView?.update(this.paused ? 0 : dt);
@@ -560,9 +563,9 @@ export class RoomScene extends Phaser.Scene {
         camera.shake(CUT_SHAKE.ms, CUT_SHAKE.intensity);
         this.startRewindScene();
       }
-      else if (event === 'tori-hurt' || event === 'boulder-hit' || event === 'rock-hit' || event === 'road-hurt') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
+      else if (event === 'tori-hurt' || event === 'road-hurt') this.playHurt();
       else if (event === 'heavy-hit') camera.shake(HEAVY_HIT_SHAKE.ms, HEAVY_HIT_SHAKE.intensity);
-      else if (event === 'down') camera.shake(DOWN_SHAKE.ms, DOWN_SHAKE.intensity);
+      else if (event === 'down') camera.shake(DOWN_SHAKE.ms, DOWN_SHAKE.intensity, true);
       else if (event === 'won' && this.sim.duels.some((duel) => duel.opponent.kind === 'boss' && duel.phase === 'won')) camera.shake(FINISH_SHAKE.ms, FINISH_SHAKE.intensity);
       else if (event === 'pinned' || event === 'event-land' || event === 'guard-down' || event === 'wall-open' || event === 'boss-crash')
         camera.shake(DROP_SHAKE.ms, DROP_SHAKE.intensity);
@@ -623,6 +626,17 @@ export class RoomScene extends Phaser.Scene {
       this.tailTipFall = { from: { x: toPx(tip.x), y: toPx(tip.y) }, to: { x: image.x, y: image.y }, spin: -facing * 0.9 };
     }
     this.rewindScene = new RewindScene(this.game.canvas, config);
+  }
+
+  /**
+   * 토리가 맞은 순간 화면이 흔들리고 가장자리가 한 번 붉어졌다 걷힌다(2026-12-16). 정도는 깎인 체력에 따른다(config의 hurt, sim/hurt.ts).
+   * Phaser는 화면이 이미 흔들리는 중이면 새 흔들림을 버린다. 바위가 구르는 동안에는 늘 흔들리고 있으므로 덮어쓴다(known-issues 175번).
+   */
+  private playHurt(): void {
+    const { hurt } = this.session.config;
+    const strength = this.sim.hurtStrength;
+    this.cameras.main.shake(hurt.shakeSeconds * 1000, byStrength(hurt.shakeSmall, hurt.shakeBig, strength), true);
+    this.hud.flashHurt(byStrength(hurt.edgeSmall, hurt.edgeBig, strength), hurt.edgeSeconds);
   }
 
   /** 끊긴 다리가 무너지는 연출 담당의 영상을 틀고, 끝날 때까지 시뮬레이션이 장면을 끝내지 않게 한다(sim/bridgeFall.ts) */
@@ -860,6 +874,7 @@ export class RoomScene extends Phaser.Scene {
   private rebuildViews(): void {
     this.roomView?.destroy();
     this.duelView?.destroy();
+    this.caterpillarView?.destroy();
     this.arenaView?.destroy();
     this.eventView?.destroy();
     this.hazardView?.destroy();
@@ -877,6 +892,7 @@ export class RoomScene extends Phaser.Scene {
     this.loadBackdrops(backdrop);
     this.roomView = new RoomView(this, this.sim, backdrop, this.session.config.look.detail, this.session.config);
     this.duelView = new DuelView(this, this.sim, this.session.config, this.roomView.silhouette);
+    this.caterpillarView = new CaterpillarView(this, this.sim, this.session.config);
     this.arenaView = new ArenaView(this, this.sim, this.session.config, backdrop);
     this.eventView = new EventView(this, this.sim, this.session.config, this.roomView.silhouette);
     this.hazardView = new HazardView(this, this.sim, this.session.config);
@@ -887,7 +903,7 @@ export class RoomScene extends Phaser.Scene {
     // 배경 그림이 없는 자리는 검게 둔다(PLAN 9.1). 그림이 없는 방은 게임의 기본 배경색 그대로다.
     this.cameras.main.setBackgroundColor(this.roomView.silhouette ? '#000000' : 'rgba(0,0,0,0)');
     this.toriView = new ToriView(this, this.sim, this.session.config);
-    this.hintView = new HintView(this, this.sim, () => this.reader.moveKeys);
+    this.hintView = new HintView(this, this.sim, () => this.reader.moveSlot);
     this.soulView = new SoulView(this, this.sim, this.session.config);
     this.bridgeView = backdrop ? new BridgeView(this, this.sim, this.session.config) : undefined;
     this.overlay = new TailOverlay(this, this.sim);

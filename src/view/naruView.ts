@@ -8,12 +8,11 @@ import { mix } from './hazardView';
 import { makeNaruAura, NARU_AURA, NARU_IDLE_KEY, NARU_IDLE_SIZE } from './naruArt';
 import { bendPoint, createNaruMesh, PoseFollower, poseTarget } from './naruPose';
 import type { NaruPose } from './naruPose';
+import { drawOpenStars, OPEN_COLOR, openingLeft } from './openingMark';
 import { FLAME_ART } from './weaponArt';
 
 /** 그림에서 딴 앞발의 색과 테두리 색. 매달린 동안 줄을 잡은 팔을 같은 색으로 그린다 */
 const LIMB = { body: 0x57c8d3, edge: 0x1b5a80, width: 0.17, line: 0.035 };
-/** 굳은 동안 머리 위를 도는 별. radius는 별의 크기, round와 flat은 도는 길의 가로와 세로 반지름(m)이다 */
-const STARS = { count: 3, hz: 0.8, radius: 0.085, round: 0.34, flat: 0.09, above: 0.16, color: 0xffe98a, edge: 0x2a2418 };
 /**
  * 불에 약한 패턴 동안 몸 둘레에 돋는 가시. 그림의 윤곽에서 딴 뿌리의 자리(px)와 뻗는 각도(rad), 길이(px)다. 발밑에는 두지 않는다.
  * 길이는 토리를 찌르는 자리(bossMatch.thornReach 0.35m, 그림에서 약 100px)에 맞췄다
@@ -32,6 +31,8 @@ const SPIKE = { half: 0.055, inset: 14, fly: 0.75, seconds: 0.38 };
 const FLAMES = { at: [[340, 240, 1], [252, 330, 0.85], [140, 350, 0.7], [395, 30, 0.95], [466, 300, 0.8]], scale: 0.42, hz: 9, lean: 0.16 } as const;
 /** 둘레의 빛이 켜지고 꺼지는 시간(초), 숨 쉬는 빠르기(1초에 몇 번), 막힌 타에 부푸는 비율과 시간(초) */
 const GLOW = { on: 0.1, off: 0.22, hz: 1.6, swell: 0.07, swellSeconds: 0.22 };
+/** 빈틈 동안 몸 둘레에 두르는 빛 */
+const OPEN_MATCH: NaruMatch = { color: OPEN_COLOR, spikes: 0 };
 /** 몸을 뒤집는 빠르기(1초에 몇 배로 다가가는지). 종이를 넘기듯 0.1초 안에 돌아선다 */
 const FLIP_RATE = 24;
 /** 꼬리 휩쓸기 동안 몸이 도는 바퀴 수. 그림 한 장이라 좌우로 얇아졌다 뒤집히며 도는 것으로 보인다 */
@@ -114,7 +115,7 @@ export class NaruPuppet {
 
   /**
    * 한 프레임을 그린다. pose는 몸 가운데의 자리(m), centerX는 그림에서 몸 가운데의 x(px)다.
-   * front에는 몸 앞에 오는 것(굳은 동안의 별)을 그린다. match는 지금 패턴의 상성이고, 짝이 없는 패턴이면 null이다.
+   * front에는 몸 앞에 오는 것(빈틈 동안의 별)을 그린다. match는 지금 패턴의 상성이고, 짝이 없는 패턴이면 null이다.
    */
   update(
     foe: Opponent,
@@ -166,10 +167,15 @@ export class NaruPuppet {
     });
     this.cover.setVisible(tint !== null);
     if (tint) this.cover.setTint(tint.color).setAlpha(tint.alpha);
-    this.drawMatch(match, dt, bent);
+    // 무엇으로 쳐도 다 들어가는 빈틈에는 상성의 색 대신 하얀 빛을 두르고 머리 위에 별을 돌린다(view/openingMark.ts)
+    const left = openingLeft(foe);
+    this.drawMatch(match ?? (left === null ? null : OPEN_MATCH), dt, bent);
     this.drawFlames(foe.burning && foe.poisoned > 0 && !foe.defeated, bent);
     this.drawArm(foe, bent);
-    if (foe.phase === 'stunned' || foe.phase === 'grounded') this.drawStars(front, bent);
+    if (left !== null) {
+      const head = this.place(415, 20, bent);
+      drawOpenStars(front, { x: toPx(head.x), y: toPx(head.y) }, this.time, left);
+    }
   }
 
   /** 그림의 점(px)이 화면에서 놓이는 자리(m). 매달렸으면 줄을 잡은 손을, 아니면 발을 가운데로 돈다 */
@@ -214,7 +220,8 @@ export class NaruPuppet {
   /** 몸 둘레에 통하는 무기의 색을 두른다. 불에 약한 패턴이면 닿으면 찔리는 가시도 그 색으로 돋는다 */
   private drawMatch(match: NaruMatch | null, dt: number, pose: NaruPose): void {
     const { lit } = this;
-    if (match) {
+    // 방금 무너졌으면 터지는 빛이 다 퍼진 뒤에 빈틈의 하얀 빛을 켠다
+    if (match && !(match === OPEN_MATCH && lit.broken < SPIKE.seconds)) {
       Object.assign(lit, { color: match.color, spikes: match.spikes, broken: Infinity });
       lit.on = Math.min(1, lit.on + dt / GLOW.on);
     } else if (lit.broken === Infinity) lit.on = Math.max(0, lit.on - dt / GLOW.off);
@@ -273,36 +280,10 @@ export class NaruPuppet {
     line(LIMB.edge, LIMB.width + LIMB.line * 2);
     line(LIMB.body, LIMB.width);
   }
-
-  /** 굳은 동안 머리 위를 도는 별 셋. 지금이 칠 때라는 것을 글 없이 알린다 */
-  private drawStars(g: Phaser.GameObjects.Graphics, pose: NaruPose): void {
-    const head = this.place(415, 20, pose);
-    for (let i = 0; i < STARS.count; i += 1) {
-      const turn = (this.time * STARS.hz + i / STARS.count) * Math.PI * 2;
-      const at = { x: head.x + Math.cos(turn) * STARS.round, y: head.y - STARS.above + Math.sin(turn) * STARS.flat };
-      // 뒤로 도는 별은 작게 그린다
-      const size = STARS.radius * (0.8 + 0.2 * Math.sin(turn));
-      star(g, at, size + 0.022, STARS.edge);
-      star(g, at, size, STARS.color);
-    }
-  }
 }
 
 /** 도는 몸의 가로 폭(1에서 -1까지). 옆으로 완전히 얇아져 사라지지 않게 가장 얇은 때를 건너뛴다 */
 function spinScale(progress: number): number {
   const wide = Math.cos(Math.min(1, progress) * SPIN_TURNS * Math.PI * 2);
   return Math.sign(wide || 1) * Math.max(0.16, Math.abs(wide));
-}
-
-/** 다섯 모 별 */
-function star(g: Phaser.GameObjects.Graphics, { x, y }: Point, radius: number, color: number): void {
-  g.fillStyle(color, 1).beginPath();
-  for (let i = 0; i < 10; i += 1) {
-    const r = i % 2 === 0 ? radius : radius * 0.48;
-    const angle = -Math.PI / 2 + (i * Math.PI) / 5;
-    const [px, py] = [toPx(x + Math.cos(angle) * r), toPx(y + Math.sin(angle) * r)];
-    if (i === 0) g.moveTo(px, py);
-    else g.lineTo(px, py);
-  }
-  g.closePath().fillPath();
 }

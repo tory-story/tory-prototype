@@ -1,8 +1,8 @@
 import type { WeaponId } from './weapons';
 
-/** 무기가 쇠갈고리에 걸리는 점(무기 가운데에서 m, x는 오른쪽, y는 아래)과 걸린 채 기운 각도(rad). 스프레이는 손잡이 고리로 걸려 조금 기운다 */
+/** 무기가 쇠갈고리에 걸리는 점(무기 가운데에서 m, x는 오른쪽, y는 아래)과 걸린 채 기운 각도(rad). 스프레이는 손잡이 고리로 걸려 조금 기운다. 독니는 빈 밑동의 왼쪽 테두리로 걸려 무게 중심이 갈고리 바로 아래에 온다 */
 export const WEAPON_GRIP: Record<WeaponId, { x: number; y: number; turn: number }> = {
-  hidden: { x: 0, y: -0.17, turn: 0 },
+  hidden: { x: -0.083, y: -0.18, turn: 0.33 },
   heavy: { x: -0.09, y: -0.075, turn: 0.38 },
   quick: { x: 0, y: -0.17, turn: 0 },
   cutter: { x: 0.005, y: -0.085, turn: 0.12 },

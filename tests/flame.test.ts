@@ -7,7 +7,8 @@ import { GI_SECTION } from '../src/rooms/giSection';
 import type { RoomData } from '../src/rooms/rooms';
 import type { GameState } from '../src/state/gameState';
 import { flameBox, Flames } from '../src/sim/flame';
-import type { FoeHitRules, Opponent } from '../src/sim/opponent';
+import { boxOverlaps } from '../src/sim/opponent';
+import type { Box, FoeHitRules, Opponent } from '../src/sim/opponent';
 import type { Strike } from '../src/sim/strike';
 import type { Tori } from '../src/tori/body';
 import { Duelist } from './duelist';
@@ -36,6 +37,7 @@ function foeAt(world: RAPIER.World, x: number): Opponent & { hits: { damage: num
     body,
     collider,
     hits,
+    touchedByBox: (box: Box) => boxOverlaps(collider, box),
     hurt: (damage: number, _push: number, _from: number, rules: FoeHitRules) => {
       hits.push({ damage, rules });
       return damage;

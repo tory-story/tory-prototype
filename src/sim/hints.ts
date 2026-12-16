@@ -23,13 +23,16 @@ import type { GroundWeapon } from './weapons';
  * - #2: 회귀한 뒤 토리가 덫을 기억해 오르막 가운데에서 멈춰 서고, 대시(Shift)와 점프(높은 점프)가 열린다.
  * 2026-12-08까지는 "조작 키 안내는 도움말(F3)에만 둔다"는 예전 규칙을 앞세워 둘 다 화면에 없었다(known-issues 95번).
  *
+ * 첫 전투의 애벌레가 처음 붙으면 토리 위에 대시 키를 띄운다(2026-12-16 연출 담당의 "Shift 대시로 털기" 안내). 한 번 털고 나면
+ * 붙은 채 cling.hintSeconds가 지났을 때만 다시 띄운다.
+ *
  * 말을 걸 수 있는 인물과 주울 수 있는 무기 앞에서는 상호작용 키를 띄운다. 말을 걸어야 인물이 알려 주는 것이 시작되기 때문이다.
  * 배운 것은 상태의 memory(회귀해도 남는다)에 적어, 한 번 해낸 조작은 다시 알려 주지 않는다.
  */
 
 /**
- * 안내하는 조작. 그리는 쪽이 키 그림으로 바꾼다(interact는 E, attack은 J나 X(view/hintView.ts의 hintLabel), dash는 SHIFT, jump는 SPACE,
- * move는 오른쪽으로 걷는 D나 →).
+ * 안내하는 조작. 그리는 쪽이 움직이는 손에 맞는 키 그림으로 바꾼다(view/hintView.ts의 hintRows). 화살표면 X, Z, C, →이고
+ * A/D면 J, SHIFT, SPACE, D다. interact는 E다.
  */
 export type HintKey = 'interact' | 'attack' | 'dash' | 'jump' | 'swap' | 'move';
 
@@ -74,6 +77,8 @@ export interface HintContext {
   canSwap: boolean;
   /** 맞지 않는 무기가 보스에게 막혔고 맞는 무기를 지니고 있어, 배운 뒤라도 바꾸기 키를 다시 띄울 때인지 */
   swapNow: boolean;
+  /** 애벌레가 붙은 지 지난 시간(초, sim/caterpillars.ts). 붙어 있지 않으면 null이다 */
+  clungFor: number | null;
 }
 
 /** 처음 자리에서 이만큼(m) 움직이면 걷기를 해낸 것으로 본다 */
@@ -171,7 +176,11 @@ export class Hints {
     if (nearTalker && !state.talkedTo.includes(nearTalker.id)) {
       marks.push({ keys: ['interact'], at: { kind: 'talker', x: nearTalker.x, y: nearTalker.y } });
     }
-    if (nearWeapon) marks.push({ keys: ['interact'], at: { kind: 'above', x: nearWeapon.x, y: nearWeapon.y - hint.weaponLift } });
+    const { clungFor, dashUnlocked } = context;
+    // 애벌레를 터는 키가 먼저다. 같은 자리에 뜨는 바꾸기 키는 털 때까지 미룬다
+    if (clungFor !== null && dashUnlocked && (!state.memory[LEARNED.shakeOff] || clungFor >= this.config.cling.hintSeconds)) {
+      marks.push({ keys: ['dash'], at: { kind: 'tori' } });
+    } else if (nearWeapon) marks.push({ keys: ['interact'], at: { kind: 'above', x: nearWeapon.x, y: nearWeapon.y - hint.weaponLift } });
     // 무기를 둘 이상 지니면 한 번 바꿔 볼 때까지 토리 위에 바꾸기 키를 띄운다(2026-12-15). 주울 무기 앞에서는 E를 먼저 띄운다
     else if (context.canSwap && (context.swapNow || !state.memory[LEARNED.swap])) marks.push({ keys: ['swap'], at: { kind: 'tori' } });
 

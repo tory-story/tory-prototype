@@ -54,6 +54,11 @@ export class TailLightView {
     this.drawEffects(dt);
   }
 
+  /** 불빛의 투명도(0~1). 맞은 토리가 깜빡이는 동안 몸과 함께 옅어진다(sim/hurt.ts) */
+  fade(alpha: number): void {
+    this.light.setAlpha(alpha);
+  }
+
   destroy(): void {
     this.light.destroy();
     this.effect.destroy();

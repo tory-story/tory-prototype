@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
-import { actionOf } from '../config/keys';
-import type { KeyBindings } from '../config/keys';
+import { actionOf, placeOf } from '../config/keys';
+import type { GameAction, KeyBindings, KeySlot } from '../config/keys';
 import { userSettings } from '../config/userSettings';
 import { toMeters } from '../physics/world';
 import { clearMomentary, createInputState } from '../sim/inputState';
@@ -67,13 +67,10 @@ export function actionsOf(code: string, keys: KeyBindings): readonly Action[] {
 const BUTTON_KEYS = new Set(['Space', 'Enter', 'NumpadEnter']);
 
 /** 키보드와 마우스를 읽어 InputState에 적는다 */
-/** 움직이는 데 쓰는 키의 묶음. A/D면 letters, 방향키면 arrows다. 공격 키 그림을 여기에 맞춘다(view/hintView.ts의 attackLabel). */
-export type MoveKeys = 'letters' | 'arrows';
-
 export class InputReader {
   readonly state = createInputState();
-  /** 마지막으로 누른 움직이는 키의 묶음. 아직 움직이지 않았으면 A/D로 본다 */
-  moveKeys: MoveKeys = 'letters';
+  /** 마지막으로 누른 움직이는 키의 칸(기본이면 화살표, 보조면 A/D). 키 그림을 여기에 맞춘다(view/hintView.ts). 아직 움직이지 않았으면 null이다 */
+  moveSlot: KeySlot | null = null;
   private readonly down = new Set<string>();
   private readonly client = { x: 0, y: 0 };
   private readonly listeners = new AbortController();
@@ -111,9 +108,9 @@ export class InputReader {
   /** 프레임마다 시뮬레이션보다 먼저 부른다 */
   poll(camera: Phaser.Cameras.Scene2D.Camera): void {
     if (this.locked && !this.wantsLock()) document.exitPointerLock();
-    const isDown = (code: string): boolean => this.down.has(code);
     const { keys } = userSettings();
-    this.state.moveX = Number(keys.right.some(isDown)) - Number(keys.left.some(isDown));
+    const isDown = (action: GameAction): boolean => [...this.down].some((code) => actionOf(keys, code) === action);
+    this.state.moveX = Number(isDown('right')) - Number(isDown('left'));
 
     // 마우스가 가만히 있어도 카메라가 움직이면 가리키는 자리가 바뀐다
     const rect = this.canvas.getBoundingClientRect();
@@ -219,8 +216,8 @@ export class InputReader {
     if (this.down.has(code)) return;
     this.down.add(code);
     const { keys } = userSettings();
-    const bound = actionOf(keys, code);
-    if (bound === 'left' || bound === 'right') this.moveKeys = code.startsWith('Arrow') ? 'arrows' : 'letters';
+    const place = placeOf(keys, code);
+    if (place?.action === 'left' || place?.action === 'right') this.moveSlot = place.slot;
     for (const action of actionsOf(code, keys)) {
       this.state.pressed[action] = true;
       this.state.held[action] = true;

@@ -192,7 +192,8 @@ const countOf = (events: SimEvent[], event: SimEvent): number => events.filter((
 
 describe('시뮬레이션이 내는 움직임의 사건', () => {
   it('공격을 누르면 꼬리를 휘두를 때 swing이 한 번 나고, 상대를 맞히면 foe-hit이 난다', () => {
-    const run = new Duelist('B', faceToFace(0.8), PASSIVE).seconds(1.5);
+    // 공격하지 않는 상대는 빈틈이 없어 막힌 타(foe-block)가 되므로, 방어구를 꺼서 제대로 맞은 타로 본다
+    const run = new Duelist('B', faceToFace(0.8), { ...PASSIVE, 'foe1.guardDamage': 1 }).seconds(1.5);
     const before = run.events.length;
     run.input.pressed.attack = true;
     run.seconds(0.6);

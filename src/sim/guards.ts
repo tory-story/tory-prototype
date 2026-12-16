@@ -718,6 +718,11 @@ export class Guards {
     this.emit = emit;
   }
 
+  /** 토리가 다친 뒤 다시 다칠 수 있을 때까지 남은 시간(초) */
+  get mercyLeft(): number {
+    return this.mercy;
+  }
+
   /** 지난번에 꺼낸 뒤 맞은 몬스터를 맞은 횟수만큼 꺼낸다. 방어구에 튕긴 것은 들어가지 않는다 */
   takeHits(): GuardData[] {
     return this.hits.splice(0);

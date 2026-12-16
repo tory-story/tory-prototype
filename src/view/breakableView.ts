@@ -8,6 +8,7 @@ import { cratePaints, crateStackLayout, stackDamage, type StackedCrate, WOOD } f
 import { ROPE_CURTAIN_PICTURE, ropeCurtainPlaces, STEM_WALL_PICTURE, stemWallPlace } from '../art/propPictures';
 import type { PropPicture } from '../art/propPictures';
 import type { BushWallPiece } from './bushWall';
+import { windAt } from './vineSway';
 import { mix, px, thorns, vine, VINE } from './hazardView';
 import { makePicture, pictureReady, showPicture } from './propPictures';
 import { PropSurface } from './propSurface';
@@ -345,7 +346,7 @@ export class BreakableView {
     const shake = WALL.shake * hit * Math.sin(this.time * 70);
     if (pictureReady(this.scene, STEM_WALL_PICTURE)) {
       const [image] = this.picturesOf(wall, STEM_WALL_PICTURE, 1);
-      showPicture(image, stemWallPlace(wall.data, wither, hit, shake));
+      showPicture(image, stemWallPlace(wall.data, wither, hit, shake, this.wind(x) / height));
       return;
     }
     const alpha = 1 - wither * wither;
@@ -506,6 +507,12 @@ export class BreakableView {
       g.lineBetween(left, t, right, t - toPx(0.03));
     }
     g.fillStyle(tone(mix(cyan, 0xffffff, 0.6)), 0.9).fillRect(left + toPx(0.05), top + toPx(0.05), toPx(0.18), toPx(0.03));
+  }
+
+  /** 자리 x(m)의 덩굴 꼭대기가 바람에 밀린 거리(m). 길의 덫과 같은 바람이다(view/vineSway.ts) */
+  private wind(x: number): number {
+    const { vineSway, vineSwayHz } = this.config.hazard;
+    return vineSway * windAt(this.time, x, vineSwayHz);
   }
 
   /** 문 하나의 그림 count장. 처음 부를 때 만든다 */

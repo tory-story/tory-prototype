@@ -1,4 +1,4 @@
-import { keyName, keyNames } from '../config/keys';
+import { hintCode, KEY_SLOTS, keyName, keyNames } from '../config/keys';
 import type { GameAction } from '../config/keys';
 import type { Scheme } from '../config/presets';
 import { userSettings } from '../config/userSettings';
@@ -14,7 +14,7 @@ export interface SchemeGuide {
   keys: () => readonly KeyRow[];
 }
 
-/** 그 동작의 키를 "J 또는 X"처럼 적는다 */
+/** 그 동작의 키를 "X 또는 J"처럼 적는다 */
 const either = (action: GameAction): string => keyNames(userSettings().keys, action).join(' 또는 ');
 
 export const SCHEME_GUIDES: Record<Scheme, SchemeGuide> = {
@@ -39,11 +39,16 @@ export const SCHEME_GUIDES: Record<Scheme, SchemeGuide> = {
   },
 };
 
-/** 움직이는 키. 왼쪽과 오른쪽을 짝지어 "A / D 또는 ← / →"처럼 적는다. */
+/** 움직이는 키. 왼쪽과 오른쪽을 짝지어 "← / → 또는 A / D"처럼 적는다. 한쪽만 빈 칸이 있으면 왼쪽과 오른쪽을 따로 적는다. */
 function moveNames(): string {
   const { left, right } = userSettings().keys;
-  if (left.length !== right.length) return `${either('left')} / ${either('right')}`;
-  return left.map((code, i) => `${keyName(code)} / ${keyName(right[i])}`).join(' 또는 ');
+  const pairs: string[] = [];
+  for (const { slot } of KEY_SLOTS) {
+    const [back, forward] = [left[slot], right[slot]];
+    if ((back === null) !== (forward === null)) return `${either('left')} / ${either('right')}`;
+    if (back && forward) pairs.push(`${keyName(back)} / ${keyName(forward)}`);
+  }
+  return pairs.join(' 또는 ');
 }
 
 /**
@@ -56,7 +61,7 @@ export function commonKeys(dash: boolean): readonly KeyRow[] {
   const { keys } = userSettings();
   const dashKeys: readonly KeyRow[] = [
     [either('dash'), '대시'],
-    [`점프하며 ${keyName(keys.dash[0])}`, '대시 점프'],
+    [`점프하며 ${keyName(hintCode(keys, 'dash', 0))}`, '대시 점프'],
   ];
   const spaceTalks = !Object.entries(keys).some(([action, codes]) => action !== 'jump' && codes.includes('Space'));
   return [
@@ -67,7 +72,7 @@ export function commonKeys(dash: boolean): readonly KeyRow[] {
     [either('interact'), '말 걸기'],
     [spaceTalks ? 'Space 또는 Enter' : 'Enter', '대사 넘기기'],
     ['대화 중 Esc', '대사 건너뛰기'],
-    // 길에서 집은 무기는 모두 지니고, K나 V로 다음 무기를 든다(2026-12-15 팀 회의). 보스전에서는 고른 둘 사이에서 바꾼다
+    // 길에서 집은 무기는 모두 지니고, V나 K로 다음 무기를 든다(2026-12-15 팀 회의). 보스전에서는 고른 둘 사이에서 바꾼다
     [`무기 앞에서 ${either('interact')}`, '무기 달기'],
     [either('swap'), '무기 바꾸기'],
   ];

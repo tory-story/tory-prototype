@@ -1,4 +1,5 @@
 import type { DialogueKey, TalkerRole } from '../config/dialogue';
+import type { BushArt } from '../config/caterpillars';
 import type { OpponentKind } from '../config/opponents';
 import type { WeaponId } from '../config/weapons';
 import { GI_SECTION } from './giSection';
@@ -179,6 +180,15 @@ export interface BranchData {
   thickness: number;
 }
 
+/** 갈색 덤불 하나(첫 전투, sim/caterpillars.ts). 그림마다의 크기와 얼굴을 내미는 자리는 config/caterpillars.ts의 BUSH_SHAPES에 있다. */
+export interface BushData {
+  id: string;
+  art: BushArt;
+  /** 그림의 왼쪽 위(m) */
+  left: number;
+  top: number;
+}
+
 /**
  * 결투장과 그 상대(PLAN 7.6). 토리의 몸통 중심이 startX를 넘어 들어서면 left와 right에 벽이 닫히고 결투가 시작된다.
  * 벽은 결투가 끝나면 열린다. 이긴 결투는 상태의 duelsWon에 id로 적히고, 방을 다시 만들어도 다시 생기지 않는다.
@@ -197,6 +207,8 @@ export interface DuelData extends Appearance {
   opponent: OpponentKind;
   /** 상대가 처음 서는 자리(발밑 가운데의 x). 토리 쪽(왼쪽)을 보고 선다. */
   opponentX: number;
+  /** 결투장의 덤불. 애벌레가 살면 싸우는 동안 얼굴을 내밀고 떨어진다(2026-12-16) */
+  bushes?: readonly BushData[];
   /** 전광판에 나오는 번호. 자리표시다. 앞이 토리, 뒤가 상대다. */
   numbers: readonly [string, string];
   /**
@@ -459,7 +471,7 @@ export interface RockDropData {
 /**
  * 저절로 덩굴을 쏘는 장치(PLAN 2.3, 2.8의 #9, 10절 묶음 너). 토리가 scene 장면의 맵 그림 안에 있는 동안 일정한 간격으로 예고한 뒤
  * 덩굴 하나를 곧게 쏜다. 덩굴은 보스의 덩굴과 같은 코드(sim/vines.ts의 Vine)로 날아가고, 맞으면 덫처럼 묶인다. 꼬리로 쳐서 끊거나
- * 대시로 지나간다. 장치는 부딪히지 않는 그림이라 길을 막지 않는다. 간격, 예고, 묶이는 시간은 config의 launcher에, 덩굴의 빠르기와 크기는 bossVine에 있고,
+ * 대시로 지나간다. 장치의 몸은 길을 막지 않지만 닿으면 묶고, 꼬리로 여러 번 치면 시든다(2026-12-16). 간격, 예고, 묶이는 시간은 config의 launcher에, 덩굴의 빠르기와 크기는 bossVine에 있고,
  * 자리와 쏘는 쪽, 날아가는 거리는 자리값이다.
  */
 export interface LauncherData {
@@ -689,9 +701,12 @@ export interface AreaData {
  * 화면의 가로를 이 네모의 가로 범위에 맞추고, 화면의 위 끝이 이 네모의 위 끝을 넘지 않게 한다.
  * 위아래로 놓인 두 그림이 가로로 어긋나 있거나 그 사이가 비어 있을 때 쓴다. 아래 그림의 바닥에서는 구역 밖이라 빈자리가 화면에 들어오지 않고,
  * 오르는 발판에 올라서면 화면이 위 그림의 가로 범위 안에서 따라 올라간다.
+ * opens가 있으면 몸통이 fromY에서 toY로 오르는 동안 네모의 오른쪽 끝이 right까지 고르게 넓어진다. 다 오른 뒤에 갈 곳을 오르는 동안 미리 보여
+ * 주고, 다음 구역으로 건너갈 때 화면이 한꺼번에 옆으로 밀리지 않게 한다.
  */
 export interface CameraAreaData extends AreaData {
   stand?: AreaData;
+  opens?: { right: number; fromY: number; toY: number };
 }
 
 /**

@@ -28,9 +28,6 @@ export const BUSH_WALL = {
   shuffle: 0.6,
 };
 
-/** 덩굴을 쏘는 장치의 덤불을 쌓는 키(m). 길의 덫(0.4m)보다 두 배쯤 커서 밟는 덫이 아니라 쏘는 것으로 보인다. */
-export const SHOOTER_HEIGHT = 0.95;
-
 /** 덩굴 벽을 이루는 덤불 한 장 */
 export interface BushWallPiece {
   /** BUSH_ART의 몇 번째 그림인지. 0은 초록 덤불, 1은 갈색 덤불이다 */

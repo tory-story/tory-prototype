@@ -5,11 +5,14 @@ import { surfacesAt } from '../rooms/mapSheet';
 import { appears } from '../rooms/rooms';
 import type { BoulderData, LauncherData, Point, RockDropData, RoomData, TerrainData, TrapData } from '../rooms/rooms';
 import { sceneAt } from '../rooms/scenes';
+import type { GameState } from '../state/gameState';
 import type { Tori } from '../tori/body';
+import { SwingGate } from './breakables';
 import type { InputState } from './inputState';
 import type { Box } from './opponent';
 import { boxOverlaps } from './opponent';
 import { StruggleGauge } from './struggle';
+import { boxesOverlap } from './strike';
 import { Rock, Vine } from './vines';
 
 /**
@@ -34,6 +37,8 @@ export type HazardEvent =
   | 'rock-break'
   | 'rock-hit'
   | 'launcher-shot'
+  | 'launcher-hit'
+  | 'launcher-down'
   | 'vine-cut'
   | 'vine-bind';
 
@@ -234,18 +239,66 @@ export class RockDrop {
   }
 }
 
-/** 장치의 단계. 토리가 그 장면 밖에 있으면 쉰다(idle). 안에 들어서면 기다림(rest)과 예고(windup)를 되풀이하고, 예고가 끝날 때 쏜다. */
-export type LauncherPhase = 'idle' | 'rest' | 'windup';
+/** 장치의 단계. 시든 장치는 dead에 머문다. 토리가 그 장면 밖에 있으면 쉰다(idle). 안에 들어서면 기다림(rest)과 예고(windup)를 되풀이하고, 예고가 끝날 때 쏜다. */
+export type LauncherPhase = 'idle' | 'rest' | 'windup' | 'dead';
 
-/** 저절로 덩굴을 쏘는 장치 하나(PLAN 2.3, 10절 묶음 너). 물리 바디가 아니고 길을 막지 않는다. */
+/**
+ * 저절로 덩굴을 쏘는 장치 하나(PLAN 2.3, 10절 묶음 너). 물리 바디가 아니라서 길을 막지는 않지만, 몸에 닿으면 덫처럼 묶는다.
+ * 꼬리로 launcher.health번 치면 시들어 더 쏘지도 묶지도 않는다(2026-12-16 사용자 결정). 예전에는 쳐도 지나가도 아무 일이 없어
+ * 무엇을 하라는 것인지 알 수 없었다(known-issues 174번).
+ */
 export class Launcher {
   readonly data: LauncherData;
   phase: LauncherPhase = 'idle';
   /** 지금 단계에 들어선 뒤 지난 시간(초) */
   elapsed = 0;
+  /** 남은 체력. 맨꼬리의 한 번이 1이다. 그리는 쪽이 이만큼 감긴 덩굴을 남긴다. */
+  health: number;
+  /** 맞아서 흔들리는 남은 시간(초) */
+  flash = 0;
+  /** 몸에 닿아 묶은 토리가 아직 벗어나지 않았는지. 풀리자마자 다시 묶지 않는다. */
+  clung = false;
+  private readonly gate = new SwingGate();
 
-  constructor(data: LauncherData) {
+  constructor(data: LauncherData, { launcher }: GameConfig, dead: boolean) {
     this.data = data;
+    this.health = dead ? 0 : launcher.health;
+    if (dead) this.phase = 'dead';
+  }
+
+  get dead(): boolean {
+    return this.phase === 'dead';
+  }
+
+  /** 치면 맞는 몸 */
+  box({ launcher }: GameConfig): Box {
+    const { x, y } = this.data;
+    return { left: x - launcher.bodyWidth / 2, right: x + launcher.bodyWidth / 2, top: y - launcher.bodyHeight, bottom: y };
+  }
+
+  /**
+   * 토리의 몸통 가운데가 이번 스텝에 몸을 지나갔는지(fromX에서 x까지). 발이 몸의 위 끝보다 높으면 뛰어넘은 것이다. 덫(Trap.reaches)과 같은 규칙이다.
+   * margin만큼 폭을 양쪽으로 넓혀 잴 수 있다.
+   */
+  reaches(fromX: number, x: number, foot: number, config: GameConfig, margin = 0): boolean {
+    const { top, bottom } = this.box(config);
+    const half = config.launcher.bindWidth / 2 + margin;
+    return foot > top && foot <= bottom + config.hazard.trapReach && Math.max(fromX, x) >= this.data.x - half && Math.min(fromX, x) <= this.data.x + half;
+  }
+
+  /** 꼬리 타격을 본다. 한 번 휘두를 때 한 번 맞는다. 맞았으면 true다. */
+  strike(touching: boolean, swinging: boolean, damage: number, config: GameConfig): boolean {
+    if (this.dead || !this.gate.take(touching, swinging, config.duel.strikeCooldownSeconds)) return false;
+    this.hurt(damage, config);
+    return true;
+  }
+
+  /** 맞았다. 쏘려던 것이 끊기고 쉼부터 다시 센다. 붙어서 치는 동안에는 쏘지 못하므로, 다가가서 치는 것이 물러나는 것보다 낫다. */
+  hurt(damage: number, config: GameConfig): void {
+    this.health = Math.max(0, this.health - damage);
+    this.flash = config.breakable.flashSeconds;
+    this.phase = this.health <= 1e-6 ? 'dead' : 'rest';
+    this.elapsed = 0;
   }
 
   /** 예고가 얼마나 지났는지(0~1). 예고 중이 아니면 null이다. 그리는 쪽이 깜빡임과 점선을 띄운다. */
@@ -264,6 +317,9 @@ export class Launcher {
    * 쏘는 간격은 intervalSeconds다. 이번 스텝에 쐈으면 true다.
    */
   step(active: boolean, { launcher }: GameConfig): boolean {
+    this.gate.tick();
+    this.flash = Math.max(0, this.flash - FIXED_DT);
+    if (this.dead) return false;
     if (!active) {
       this.phase = 'idle';
       this.elapsed = 0;
@@ -332,8 +388,8 @@ export class Hazards {
   /** 방 좌표의 한 점이 든 장면의 번호. 장치와 바위의 계기가 토리가 그 장면에 있는지 본다(known-issues 80번). */
   private readonly sceneOf: (point: Point) => number | null;
 
-  /** rewinds는 방을 만들 때의 회귀 횟수다. 회귀 횟수 범위(minRewinds, maxRewinds) 밖의 덫과 바위는 놓지 않는다. */
-  constructor(room: RoomData, config: GameConfig, rewinds: number, emit: (event: HazardEvent) => void) {
+  /** launchersDown은 이미 시든 장치의 id다(상태의 launchersDown). rewinds는 방을 만들 때의 회귀 횟수다. 회귀 횟수 범위(minRewinds, maxRewinds) 밖의 덫과 바위는 놓지 않는다. */
+  constructor(room: RoomData, config: GameConfig, rewinds: number, launchersDown: readonly string[], emit: (event: HazardEvent) => void) {
     this.config = config;
     this.emit = emit;
     this.sceneOf = (point) => sceneAt(room, point)?.number ?? null;
@@ -343,11 +399,11 @@ export class Hazards {
       const { trap } = boulder.data.trigger;
       if (trap && !(room.traps ?? []).some(({ id }) => id === trap)) throw new Error(`바위 ${boulder.data.id}의 계기 덫 ${trap}가 방에 없다`);
     }
-    this.launchers = (room.launchers ?? []).map((launcher) => new Launcher(launcher));
+    this.launchers = (room.launchers ?? []).map((launcher) => new Launcher(launcher, config, launchersDown.includes(launcher.id)));
     this.rockDrops = (room.rockDrops ?? []).map((drop, i) => new RockDrop(drop, i + 1));
   }
 
-  /** 덫이나 날아온 덩굴에 묶여 있는지. 이동, 점프, 대시를 막고 꼬리 공격만 받는다. */
+  /** 덫이나 날아온 덩굴, 장치의 몸에 묶여 있는지. 이동, 점프, 대시를 막고 꼬리 공격만 받는다. */
   get bound(): boolean {
     return this.vineBind > 0 || this.traps.some((trap) => trap.phase === 'holding');
   }
@@ -418,8 +474,12 @@ export class Hazards {
     if (this.returnScene !== null) this.returnElapsed += FIXED_DT;
     let full = false;
     if (this.mashing && !this.cut) full = this.struggle(tori, input, canCut);
-    this.stepTraps(tori, input);
-    this.stepLaunchers(tori, input);
+    // 지난 스텝의 자리. 대시는 한 스텝에 0.3m까지 가므로, 좁은 줄기를 건너뛰지 않게 지나온 자리도 본다
+    const { x } = tori.position;
+    const from = this.lastX ?? x;
+    this.lastX = x;
+    this.stepTraps(tori, input, from);
+    this.stepLaunchers(tori, input, from);
     this.stepBoulders(tori);
     this.stepRockDrops(tori);
     return full;
@@ -458,13 +518,45 @@ export class Hazards {
   // ---- 덩굴을 쏘는 장치 ----
 
   /**
+   * 꼬리(불과 독니도 같다)가 장치를 친다. 한 번 휘두를 때 한 번 맞고, damage만큼 체력이 준다. 다하면 시들고 상태의 launchersDown에 적는다.
+   * hit은 맞은 자리를 알린다(맞은 표시와 히트스톱).
+   */
+  strikeLaunchers(touches: (box: Box) => boolean, swinging: boolean, damage: number, state: GameState, hit: (at: Point) => void): void {
+    for (const launcher of this.launchers) {
+      if (launcher.strike(swinging && touches(launcher.box(this.config)), swinging, damage, this.config)) this.landOn(launcher, state, hit);
+    }
+  }
+
+  /** 날아가는 표창이 이번 스텝에 지나가는 네모(sweep)가 장치에 닿으면 맞힌다. 맞혔으면 true다. */
+  shootLaunchers(sweep: Box, damage: number, state: GameState, hit: (at: Point) => void): boolean {
+    const met = this.launchers.find((launcher) => !launcher.dead && boxesOverlap(sweep, launcher.box(this.config)));
+    if (!met) return false;
+    met.hurt(damage, this.config);
+    this.landOn(met, state, hit);
+    return true;
+  }
+
+  private landOn(launcher: Launcher, state: GameState, hit: (at: Point) => void): void {
+    const { id, x, y } = launcher.data;
+    hit({ x, y: y - this.config.launcher.bodyHeight / 2 });
+    this.emit('launcher-hit');
+    if (!launcher.dead) return;
+    // 몸에 묶여 있던 토리도 풀린다
+    if (launcher.clung) this.vineBind = 0;
+    if (!state.launchersDown.includes(id)) state.launchersDown.push(id);
+    this.emit('launcher-down');
+  }
+
+  /**
    * 장치를 진행하고 덩굴을 날린다. 장치는 토리가 그 장면에 있을 때만 쏜다. 날아온 덩굴에 묶인 시간은 덫처럼 꼬리 공격을 누를 때마다
    * hazard.trapAttackCut만큼 줄고, 덩굴을 끊는 무기로는 한 번에 풀린다(PLAN 2.4).
    */
-  private stepLaunchers(tori: Tori, input: InputState): void {
+  private stepLaunchers(tori: Tori, input: InputState, from: number): void {
     const { config } = this;
     const scene = this.launchers.length > 0 ? this.sceneOf(tori.position) : null;
+    const foot = tori.position.y + tori.standDistance;
     for (const launcher of this.launchers) {
+      this.cling(launcher, tori, from, foot);
       if (!launcher.step(scene === launcher.data.scene, config)) continue;
       const { x, y } = launcher.muzzle(config);
       this.vines.push(new Vine(x, y, launcher.data.direction, launcher.data.range));
@@ -475,6 +567,20 @@ export class Hazards {
     if (this.vineBind <= 0) return;
     this.vineBind = Math.max(0, this.vineBind - FIXED_DT);
     if (input.pressed.attack) this.vineBind = tori.weapon.cutsVines ? 0 : Math.max(0, this.vineBind - config.hazard.trapAttackCut);
+  }
+
+  /** 장치의 몸에 닿으면 덫처럼 묶는다. 대시로도 지나가지 못한다. 벗어났다가 다시 닿아야 또 묶는다. */
+  private cling(launcher: Launcher, tori: Tori, from: number, foot: number): void {
+    const { x } = tori.position;
+    if (launcher.clung) {
+      if (!launcher.reaches(x, x, foot, this.config, PLANT_REARM)) launcher.clung = false;
+      return;
+    }
+    if (launcher.dead || tori.downed || this.returnScene !== null || !launcher.reaches(from, x, foot, this.config)) return;
+    launcher.clung = true;
+    this.vineBind = Math.max(this.vineBind, this.config.launcher.bindSeconds);
+    tori.motion.stopDash();
+    this.emit('vine-bind');
   }
 
   /** 날아가는 덩굴이 토리의 몸통이나 머리에 닿으면 묶인다. 대시하는 동안에는 지나간다(PLAN 2.7). 길에는 체력이 없다(PLAN 2.3). */
@@ -494,13 +600,10 @@ export class Hazards {
 
   // ---- 덫 ----
 
-  private stepTraps(tori: Tori, input: InputState): void {
+  private stepTraps(tori: Tori, input: InputState, from: number): void {
     const { hazard } = this.config;
     const { x, y } = tori.position;
     const foot = y + tori.standDistance;
-    // 지난 스텝의 자리. 대시는 한 스텝에 0.3m까지 가므로, 좁은 줄기를 건너뛰지 않게 지나온 자리도 본다
-    const from = this.lastX ?? x;
-    this.lastX = x;
     for (const trap of this.traps) {
       // 결투가 벌어지는 동안에만 나타나는 덩굴은 그 밖에서는 걸지 않는다
       if (trap.data.duel !== undefined && !this.activeDuels.has(trap.data.duel)) {

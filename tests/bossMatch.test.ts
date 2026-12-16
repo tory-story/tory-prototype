@@ -6,7 +6,7 @@ import { initPhysics } from '../src/physics/world';
 import { LEARNED } from '../src/state/memory';
 import type { FoeHitRules } from '../src/sim/opponent';
 import { ARRIVED, AT_10, collect, FAR_ONLY, fighting, hanging, NO_ROCKS, QUIET } from './bossRun';
-import { Duelist } from './duelist';
+import { Duelist, NO_FREEZE } from './duelist';
 
 beforeAll(() => initPhysics());
 
@@ -22,9 +22,9 @@ const star = weaponStats(DEFAULTS, 'cutter');
 const bare = weaponStats(DEFAULTS, null);
 
 /** 한 패턴만 쓰게 하고 싸움을 시작해 그 패턴의 예고가 시작될 때까지 돌린다 */
-function only(group: 'bossTrap' | 'bossVolley', extra: Record<string, ParamValue> = {}): Duelist {
+function only(group: 'bossShot' | 'bossTrap' | 'bossVolley', extra: Record<string, ParamValue> = {}): Duelist {
   const weights = { ...FAR_ONLY, 'bossShot.weight': 0, 'bossTrap.weight': 0, 'bossVolley.weight': 0, [`${group}.weight`]: 1 };
-  const run = fighting(new Duelist('B', AT_10, { ...weights, ...extra }, ARRIVED));
+  const run = fighting(new Duelist('B', AT_10, { ...weights, ...NO_FREEZE, ...extra }, ARRIVED));
   run.until(() => run.foe.phase === 'windup', 5);
   expect(run.foe.attack?.group).toBe(group);
   return run;
@@ -186,6 +186,27 @@ describe('보스전의 무기 상성', () => {
     run.seconds(0.05);
     expect(run.events).toContain('foe-hit');
     expect(run.events).not.toContain('foe-block');
+  });
+
+  it('짝이 없는 패턴에서도 빈틈이 아닐 때 치면 막힌 타로 알리고, 굳은 동안 치면 맞은 타로 알린다', () => {
+    const run = only('bossShot');
+    run.until(() => run.foe.phase === 'windup', 2);
+    expect(run.foe.weakness).toBeNull();
+    expect(run.foe.openSeconds).toBeNull();
+    run.events.length = 0;
+    run.foe.hurt(10, 0, run.center.x, star);
+    run.seconds(0.05);
+    expect(run.events).toContain('foe-block');
+    const trap = only('bossTrap');
+    trap.until(() => trap.foe.thorny, 2);
+    for (let hit = 0; hit < bossMatch.breakHits; hit += 1) trap.foe.hurt(1, 0, trap.center.x, fire);
+    expect(trap.foe.openSeconds).toBe(bossMatch.breakSeconds);
+    trap.seconds(0.05);
+    trap.events.length = 0;
+    trap.foe.hurt(10, 0, trap.center.x, star);
+    trap.seconds(0.05);
+    expect(trap.events).toContain('foe-hit');
+    expect(trap.events).not.toContain('foe-block');
   });
 
   it('맞지 않는 무기가 막히면 맞는 무기를 지녔을 때만 바꾸기 키가 hint.swapSeconds 동안 다시 뜬다', () => {

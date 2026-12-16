@@ -1,4 +1,3 @@
-import RAPIER from '@dimforge/rapier2d-compat';
 import type { GameConfig } from '../config/defaults';
 import type { FlameParams } from '../config/weapons';
 import type { Tori } from '../tori/body';
@@ -26,12 +25,6 @@ export function flameBox(tori: Tori, side: number, flame: FlameParams): Box {
   const [near, far] = [x + side * Math.max(0, flame.flameFrom - flame.flameBack), x + side * (flame.flameFrom + flame.flameRange)];
   const half = flame.flameThickness / 2;
   return { left: Math.min(near, far), right: Math.max(near, far), top: middle - half, bottom: middle + half };
-}
-
-/** 사각형이 결투 상대의 판정에 닿았는지(독니 공격의 판정과 같은 방법, sim/strike.ts) */
-function touchesFoe({ left, right, top, bottom }: Box, foe: Opponent): boolean {
-  const shape = new RAPIER.Cuboid((right - left) / 2, (bottom - top) / 2);
-  return foe.collider.intersectsShape(shape, { x: (left + right) / 2, y: (top + bottom) / 2 }, 0);
 }
 
 /**
@@ -63,7 +56,7 @@ export class Flames {
       burns: true,
     };
     for (const foe of foes) {
-      if (foe.defeated || this.burnt.has(foe) || !touchesFoe(box, foe)) continue;
+      if (foe.defeated || this.burnt.has(foe) || !foe.touchedByBox(box)) continue;
       this.burnt.add(foe);
       const dealt = foe.hurt(duel.maxDamage * flame.flameStrength * power, 0, tori.position.x, rules);
       // 자국은 불의 사각형에서 상대의 가운데에 가장 가까운 점에 남긴다

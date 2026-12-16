@@ -4,7 +4,8 @@ import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import { MOVES } from '../src/config/moves';
 import { weaponStats } from '../src/config/weapons';
 import { initPhysics } from '../src/physics/world';
-import type { Opponent } from '../src/sim/opponent';
+import { boxOverlaps } from '../src/sim/opponent';
+import type { Box, Opponent } from '../src/sim/opponent';
 import { fangBox, Strikes } from '../src/sim/strike';
 import type { Tori } from '../src/tori/body';
 import { MovePlayer } from '../src/tori/moves';
@@ -33,6 +34,7 @@ function foeAt(world: RAPIER.World, x: number): Opponent & { hits: number[] } {
     body,
     collider,
     hits,
+    touchedByBox: (box: Box) => boxOverlaps(collider, box),
     hurt: (damage: number) => {
       hits.push(damage);
       return damage;

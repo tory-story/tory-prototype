@@ -18,3 +18,13 @@
 - `ledge-rock.png`: #1의 뛰어넘는 턱에 쓰는 이끼 낀 바위(2026-12-16 연출 담당). 바위의 키가 0.8m(160px)가 되게 줄였음. 충돌 선은 바위 윗변을 따름(rooms/giSection.ts의 VILLAGE_ROCK_TOP)
 - `ledge-rock-front.png`: 마을 그림(gi-village-1)의 바위 뒤 큰 바위를 오려 낸 조각(2026-12-16 연출 담당). 그림의 제자리에 바위보다 앞에 얹음(view/weaponArt.ts의 ROCK_FRONT_AT)
 - `vine-column.png`: 세로 덩굴(2026-12-16 연출 담당). 길을 막는 덩굴 벽(#4의 가시덤불)을 덤불을 쌓는 대신 이 한 장으로 벽의 키에 맞춰 세움(view/breakableView.ts)
+
+## 덩굴을 쏘는 장치 (2026-12-16)
+
+개발 담당이 나노바나나(제미나이)로 한 장에 네 상태를 나란히 그린 그림(2986×1280px)을 `tools/launcher-art.py`로 나눈 것임. 별 표시만 지웠고 색은 바꾸지 않음. 이 그림들만 게임의 1m가 300px임.
+
+- `launcher-3.png`, `launcher-2.png`, `launcher-1.png`: 남은 층 수대로 멀쩡함, 한 번 맞음, 두 번 맞음. 205×260px의 같은 판이고 더미 가운데의 땅이 (110.6, 254.4)px임. 멀쩡한 더미의 키가 0.82m임. 꽃봉오리는 지웠음
+- `launcher-0.png`: 시든 모습
+- `launcher-bud.png`: 떼어 낸 꽃봉오리. 54×57px이고 오른쪽 변의 가운데를 목에 붙임(`src/view/launcherView.ts`의 `BUD_AT`)
+
+그림을 다시 뽑으면 `python tools/launcher-art.py <원본> src/assets/traps`를 돌림. 원본에서 상태마다의 뿌리 자리와 꽃봉오리의 네모는 그 파일의 맨 위에 적혀 있어 새 그림에 맞춰 고쳐야 함.

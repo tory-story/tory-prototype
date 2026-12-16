@@ -126,37 +126,35 @@ describe('둘째 장치와 그 앞의 덫', () => {
   it('덫은 세로 통로 왼쪽 방의 덫과 같은 줄기이고, 둘째 장치의 덩굴이 지나가는 줄 위에 있다', () => {
     const twin = (GI_SECTION.traps ?? []).find(({ id }) => id === 'scene-7-trap')!;
     expect([TRAP.width, TRAP.height]).toEqual([twin.width, twin.height]);
-    expect(TRAP.x).toBeCloseTo(m(10500), 6);
+    expect(TRAP.x).toBeCloseTo(m(10250), 6);
     expect(shooter.x - TRAP.x).toBeLessThan(shooter.range);
     // 첫째 장치 둘레에는 덫이 없어 덩굴만 먼저 만난다
     expect((GI_SECTION.traps ?? []).filter(({ x, y }) => y === TRAP.y && Math.abs(x - LAUNCHERS[0].x) < LAUNCHERS[0].range)).toEqual([]);
   });
 
-  it('덫 앞에서 덩굴 하나를 뛰어넘어 보낸 뒤에는, 1초 안의 어느 때에 떠나도 보통 점프 한 번으로 덫을 넘어 묶이지 않고 장치를 지난다', () => {
-    // 덫 왼쪽 끝의 1.2m 앞에 서서 기다린다. 뛰는 자리는 덫의 0.3~0.9m 앞이고, 점프 키는 짧게 누르거나 누르고 있는다
-    for (const late of [0, 0.25, 0.5, 0.75, 1]) {
-      for (const ahead of [0.3, 0.6, 0.9]) {
-        for (const hold of [false, true]) {
-          const name = `늦게 ${late}초, 덫 ${ahead}m 앞, 누르고 있기 ${hold}`;
-          const run = new Run({ x: left - 1.2, y: FLOOR }, room);
-          const { hazards } = run.sim;
-          expect(run.until(4, () => hazards.vines.some(({ tipX }) => tipX > run.x && tipX - run.x < 1.9))).toBe(true);
-          run.input.pressed.jump = true;
-          run.input.held.jump = true;
-          run.wait(0.1);
-          const past = (): boolean => hazards.vines.every((vine) => vine.direction > 0 || vine.box(DEFAULTS.bossVine).right < run.x);
-          expect(run.until(2, () => past() && run.sim.tori.grounded)).toBe(true);
-          run.input.held.jump = false;
-          run.wait(late);
-          run.input.moveX = 1;
-          expect(run.until(3, () => run.x >= left - ahead)).toBe(true);
-          run.input.pressed.jump = true;
-          run.input.held.jump = hold;
-          expect(run.until(3, () => run.x > shooter.x + 0.4), name).toBe(true);
-          expect(run.events, name).not.toContain('trap-caught');
-          expect(run.events, name).not.toContain('vine-bind');
-        }
-      }
+  it('보통 점프로 덫을 넘으면 장치에 묶이지 않고 내려서고, 거기서 다가가 치면 장치가 시든다', () => {
+    for (const ahead of [0.3, 0.6, 0.9]) {
+      const run = new Run({ x: left - 1.5, y: FLOOR }, room);
+      const launcher = run.sim.hazards.launchers[1];
+      run.input.moveX = 1;
+      expect(run.until(3, () => run.x >= left - ahead)).toBe(true);
+      run.input.pressed.jump = true;
+      run.input.held.jump = true;
+      run.wait(0.2);
+      expect(run.until(2, () => run.sim.tori.grounded)).toBe(true);
+      expect(run.x, `${ahead}m 앞`).toBeLessThan(shooter.x - DEFAULTS.launcher.bindWidth / 2);
+      let frame = 0;
+      const struck = run.until(6, () => {
+        const near = shooter.x - run.x < 0.85;
+        run.input.moveX = near ? 0 : 1;
+        if (near && frame % 20 === 0) run.input.pressed.attack = true;
+        frame += 1;
+        return launcher.dead;
+      });
+      expect(struck, `${ahead}m 앞`).toBe(true);
+      expect(launcher.clung).toBe(false);
+      expect(run.events).not.toContain('trap-caught');
+      expect(run.count('launcher-hit')).toBe(DEFAULTS.launcher.health);
     }
   });
 

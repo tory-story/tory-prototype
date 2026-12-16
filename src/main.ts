@@ -8,15 +8,17 @@ import { MapScene } from './scenes/MapScene';
 import { RoomScene } from './scenes/RoomScene';
 import { StartScene } from './scenes/StartScene';
 import { IDLE_EVENT, idleSeconds, watchIdle } from './ui/idleReset';
-import { fitView } from './ui/viewFit';
+import { fitView, hudScale } from './ui/viewFit';
 
-/** 게임 화면의 상자(#game)를 창에 맞춰 놓고, 게임이 그릴 화면 크기를 준다. 왼쪽 위에 붙는 DOM은 --game-left와 --game-top으로 이 상자를 따라간다(style.css). */
+/** 게임 화면의 상자(#game)를 창에 맞춰 놓고, 게임이 그릴 화면 크기를 준다. 왼쪽 위에 붙는 DOM은 --game-left와 --game-top으로 이 상자를 따라가고, 꼬리와 체력 그림은 --hud-scale로 화면과 함께 커진다(style.css). */
 function placeGame(): { width: number; height: number } {
-  const { frame, view } = fitView(window.innerWidth, window.innerHeight);
+  const fit = fitView(window.innerWidth, window.innerHeight);
+  const { frame, view } = fit;
   const box = document.getElementById('game');
   if (box) Object.assign(box.style, { left: `${frame.x}px`, top: `${frame.y}px`, width: `${frame.width}px`, height: `${frame.height}px` });
   document.documentElement.style.setProperty('--game-left', `${frame.x}px`);
   document.documentElement.style.setProperty('--game-top', `${frame.y}px`);
+  document.documentElement.style.setProperty('--hud-scale', hudScale(fit).toFixed(4));
   return view;
 }
 

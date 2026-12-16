@@ -110,7 +110,7 @@ export function poseTarget(state: NaruState): NaruPose {
     case 'recover':
       // 내리꽂은 뒤에는 깊이 주저앉아 앞발로 땅을 짚는다
       if (attack === 'bossPounce') return { bend: 0.3, head: 0.34, squash: 0.3 * (1 - smooth(0.5, 1.1, elapsed)) + 0.06, tail: 10, arm: -0.1, turn: 0 };
-      return { bend: 0.14, head: 0.3, squash: 0.08 + 0.025 * wave(time, 1.5), tail: 0, arm: 0.1, turn: 0 };
+      return { bend: 0.22, head: 0.38, squash: 0.2 + 0.035 * wave(time, 1.5), tail: 0, arm: 0.1, turn: 0 };
     case 'stagger':
       return { bend: -0.26, head: -0.32, squash: 0.04, tail: 22, arm: 0.5, turn: 0 };
     // 무기 상성에 무너지거나 벽에 부딪혀 굳었다. 머리가 빙빙 돈다

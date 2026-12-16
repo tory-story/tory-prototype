@@ -52,6 +52,8 @@ export const SCHEMA = {
   guardsDown: timeline<string[]>([]),
   /** 꼬리로 쳐서 연 덩굴 벽(PLAN 2.7, 묶음 너). 저장한 뒤에 열었으면 회귀하면 다시 닫힌다. */
   wallsOpened: timeline<string[]>([]),
+  /** 꼬리로 쳐서 시들게 한 덩굴 장치(새 계획 8.2의 #9). 저장한 뒤에 시들게 했으면 회귀하면 다시 살아난다. */
+  launchersDown: timeline<string[]>([]),
   /** NPC마다의 상태(2단계) */
   npcs: timeline<Record<string, string>>({}),
   /** 갈림길에서 고른 길(3단계) */

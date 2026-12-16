@@ -20,7 +20,7 @@ export type BreakableEvent = 'crate-break' | 'wall-hit' | 'wall-open' | 'thorn-b
  * 한 번 휘두를 때 한 번만 맞게 하는 문. 꼬리를 쉬면(칠 수 있는 구간이 끝나면) 다시 열린다. A 방식처럼 칠 수 있는 구간이 길어도
  * 다시 맞으려면 duel.strikeCooldownSeconds를 기다린다. 경비 몬스터(Guard.strike)와 같은 규칙이다.
  */
-class SwingGate {
+export class SwingGate {
   private open = true;
   private wait = 0;
 

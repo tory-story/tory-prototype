@@ -51,6 +51,9 @@ export function faceToFace(face: number): RoomData {
 /** 상대가 거리를 재기만 하고 공격하지 않게 하는 설정. 튜닝 패널의 범위(3초)를 넘지만 테스트에서는 그대로 쓴다. */
 export const PASSIVE = { 'foe1.measureMinSeconds': 20, 'foe1.measureMaxSeconds': 20 };
 
+/** 토리가 맞아도 세상이 멈추지 않게 하는 설정(config의 hurt). 맞은 뒤의 시간을 스텝으로 세는 테스트에서 쓴다 */
+export const NO_FREEZE = { 'hurt.freezeSmall': 0, 'hurt.freezeBig': 0 };
+
 export class Duelist {
   readonly sim: Simulation;
   readonly input: InputState = createInputState();

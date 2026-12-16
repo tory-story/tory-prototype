@@ -1,5 +1,5 @@
 import type { GameConfig } from './defaults';
-import { DEFAULT_KEYS, parseKeys } from './keys';
+import { DEFAULT_KEYS, parseKeys, upgradeKeys } from './keys';
 import type { KeyBindings } from './keys';
 
 /**
@@ -18,15 +18,21 @@ export type VolumeName = 'master' | 'music' | 'effects';
 
 export const DEFAULT_SETTINGS: UserSettings = { master: 100, music: 100, effects: 100, keys: DEFAULT_KEYS };
 const STORE_KEY = 'tory-settings';
+/** 저장하는 모양의 번호. 2부터 키가 동작마다 두 칸이다(config/keys.ts). 번호가 없으면 그전의 모양이라 옮겨 읽는다(upgradeKeys). */
+const VERSION = 2;
+
+/** 저장할 글 */
+export const serializeSettings = (settings: UserSettings): string => JSON.stringify({ ...settings, version: VERSION });
 
 const percent = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value))) : 100);
 
 /** 저장된 글을 읽는다. 깨진 값은 처음의 값으로 채운다. */
 export function parseSettings(text: string | null): UserSettings {
   try {
-    const found = JSON.parse(text ?? 'null') as Partial<Record<keyof UserSettings, unknown>> | null;
+    const found = JSON.parse(text ?? 'null') as Partial<Record<keyof UserSettings | 'version', unknown>> | null;
     if (typeof found !== 'object' || found === null) return DEFAULT_SETTINGS;
-    return { master: percent(found.master), music: percent(found.music), effects: percent(found.effects), keys: parseKeys(found.keys) };
+    const keys = parseKeys(found.version === VERSION ? found.keys : upgradeKeys(found.keys));
+    return { master: percent(found.master), music: percent(found.music), effects: percent(found.effects), keys };
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -49,7 +55,7 @@ export const userSettings = (): UserSettings => current;
 export function changeSettings(change: Partial<UserSettings>): void {
   current = { ...current, ...change };
   try {
-    globalThis.localStorage?.setItem(STORE_KEY, JSON.stringify(current));
+    globalThis.localStorage?.setItem(STORE_KEY, serializeSettings(current));
   } catch {
     // 저장하지 못해도 이번 판에는 바뀐 값을 쓴다
   }

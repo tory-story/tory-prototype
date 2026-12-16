@@ -8,14 +8,17 @@ import { guardPaints } from '../src/art/guard';
 import type { GuardPose } from '../src/art/guard';
 import { critterPaints, spitPaints } from '../src/art/critter';
 import type { CritterKind, CritterPose } from '../src/art/critter';
-import { BUSH_WALL, bushWallLayout, SHOOTER_HEIGHT } from '../src/view/bushWall';
-import { ART_PX_PER_M, BUSH_ART } from '../src/view/weaponArt';
-import { creeperPaints, dartPaints, plantPaints, podPaints, wrapPaints } from '../src/art/plant';
+import { BUSH_WALL, bushWallLayout } from '../src/view/bushWall';
+import { ART_PX_PER_M, BUSH_ART, LAUNCHER_ART, LAUNCHER_BUD } from '../src/view/weaponArt';
+import type { ArtPiece } from '../src/view/weaponArt';
+import { creeperPaints, plantPaints, wrapPaints } from '../src/art/plant';
+import { vineShotPaints } from '../src/art/vineShot';
 import { PICTURE_PX_PER_M, ropeBandHeight, ropeCurtainPlaces, scarecrowPlace, stemWallPlace } from '../src/art/propPictures';
 import type { PicturePlace } from '../src/art/propPictures';
 import type { PlantPose } from '../src/art/plant';
 import { DEFAULTS, PPM } from '../src/config/defaults';
 import { GI_SECTION } from '../src/rooms/giSection';
+import { SPITTER } from '../tests/spitter';
 import { surfacesAt } from '../src/rooms/mapSheet';
 import type { Point } from '../src/rooms/rooms';
 import type { Paint, Stop } from '../src/tori/paint';
@@ -224,8 +227,8 @@ const guardOf = (id: string) => GI_SECTION.guards!.find((guard) => guard.id === 
 /** 등이 달린 방의 목도리 방패(#5)와 위층 왼쪽 방의 목도리 방패(#7). 둘 다 큰 몬스터다. */
 const GUARD_1 = guardOf('scene-5-guard');
 const GUARD_2 = guardOf('scene-7-guard');
-/** 큰 방 고리의 작은 몬스터 셋(#4) */
-const CRITTERS = (['scene-4-guard-1', 'scene-4-guard-2', 'scene-4-guard-3'] as const).map(guardOf);
+/** 큰 방 고리의 작은 몬스터 둘(#4)과, 길에서 뺀 침 몬스터 */
+const CRITTERS = [...(['scene-4-guard-1', 'scene-4-guard-2'] as const).map(guardOf), SPITTER];
 /** 위층 복도 바닥(#9) */
 const UPPER = { x: m(10350), y: m(-1889) };
 const ARENA = GI_SECTION.duels?.find((duel) => duel.finale) ?? GI_SECTION.duels?.[0];
@@ -268,7 +271,7 @@ function plantSheet(): Sheet {
   const view2 = { center: { x: root2.x + 0.2, y: root2.y - 0.75 }, size: [4.2, 3] as const };
   const held = { x: root2.x + 0.05, y: root2.y - 0.255 };
   const wrap = (grow: number, squeeze = 0): { back: Paint[]; front: Paint[] } =>
-    wrapPaints({ root: root2, body: held, tilt: SLOPE_2 * 0.7, radius: 0.125, from: -0.24, to: 0.2, height: visible2, grow, squeeze, glow: 1, time: 0.4 });
+    wrapPaints({ root: root2, body: held, tilt: SLOPE_2 * 0.7, radius: 0.125, from: -0.24, to: 0.2, height: visible2, grow, squeeze, time: 0.4 });
   // #2의 눕은 덩굴. 덮은 땅의 점은 시뮬레이션(Trap)처럼 폭을 고르게 나눠 땅 윗면에서 잡는다
   const band = GI_SECTION.traps![0];
   const groundUnder = (x: number, near: number): number => [...surfacesAt(GI_SECTION.terrain, x)].sort((p, q) => Math.abs(p - near) - Math.abs(q - near))[0];
@@ -278,7 +281,6 @@ function plantSheet(): Sheet {
   });
   const cells: Cell[] = [
     { title: '서 있는 줄기 기다림 (2배)', ...view2, zoom: 2, back: plantPaints(plant(root2, visible2, { slope: SLOPE_2 })) },
-    { title: '서 있는 줄기 토리가 다가옴: 기울고 밝아짐 (2배)', ...view2, zoom: 2, tori: { x: root2.x - 1.3, y: root2.y + 0.5 - 0.255 }, back: plantPaints(plant(root2, visible2, { slope: SLOPE_2, lean: -0.1, glow: 1, coil: 1.08 })) },
     { title: '서 있는 줄기 솟는 중 (2배)', ...view2, zoom: 2, back: plantPaints(plant(root2, visible2, { slope: SLOPE_2, grow: 0.5, coil: 0.7 })) },
     { title: '서 있는 줄기 묶음: 감아 오르는 중 (2배)', ...view2, zoom: 2, tori: held, ...wrap(0.55, 1) },
     { title: '서 있는 줄기 묶음 (2배)', ...view2, zoom: 2, tori: held, ...wrap(1) },
@@ -297,17 +299,8 @@ function plantSheet(): Sheet {
       center: { x, y: y - 0.6 },
       size: [4.2, 3],
       zoom: 2,
-      front: dartPaints({ x: x - 0.6, y: y - 0.45 }, { x: x + 0.5, y: y - 0.45 }, 0.14, 0.2),
+      front: vineShotPaints({ x: x - 0.6, y: y - 0.45 }, { x: x + 0.5, y: y - 0.45 }, 0.14, 0.2),
     });
-    for (const [title, warning] of [['덩굴을 쏘는 꼬투리: 기다림 (2배)', 0], ['덩굴을 쏘는 꼬투리: 예고 (2배)', 0.8]] as const) {
-      cells.push({
-        title,
-        center: { x, y: y - 0.6 },
-        size: [4.2, 3],
-        zoom: 2,
-        back: podPaints({ x: x + 0.8, y, direction: -1, mouth: 0.3, warning, time: 0.3 }),
-      });
-    }
   }
   return { name: 'plant', cells, columns: 3 };
 }
@@ -653,7 +646,7 @@ function artSheet(): Sheet {
   return { name: 'art', cells, columns: 4 };
 }
 
-/** 초록 덤불 무더기 하나(길의 덫과 덩굴을 쏘는 장치). 배치와 배율은 게임과 같다(src/view/bushWall.ts). */
+/** 초록 덤불 무더기 하나(길의 덫). 배치와 배율은 게임과 같다(src/view/bushWall.ts). */
 function bushSprites(id: string, root: Point, height: number): Sprite[] {
   return bushWallLayout(id, height, 0).map((piece) => {
     const { key, width, height: tall } = BUSH_ART[piece.art];
@@ -670,9 +663,20 @@ function hallSheet(): Sheet {
   const cells: Cell[] = [];
   const shooters = GI_SECTION.launchers ?? [];
   const traps = (GI_SECTION.traps ?? []).filter(({ id }) => id.startsWith('scene-9'));
-  const bushes = [...shooters.flatMap(({ id, x, y }) => bushSprites(id, { x, y }, SHOOTER_HEIGHT)), ...traps.flatMap(({ id, x, y, height }) => bushSprites(id, { x, y }, (height ?? 0.6) + 0.1))];
+  const bushes = traps.flatMap(({ id, x, y, height }) => bushSprites(id, { x, y }, (height ?? 0.6) + 0.1));
   const { bossVine, bossRock } = DEFAULTS;
-  const dart = (tip: Point): Paint[] => dartPaints({ x: tip.x + bossVine.length, y: tip.y }, tip, bossVine.thickness, 0.2);
+  /** 장치의 그림 한 장(1m가 300px)과 꽃봉오리. 게임의 움직임은 붙이지 않는다 */
+  const shooter = ({ x, y }: Point, layers: number): Sprite[] => {
+    const place = (piece: ArtPiece, px: number, py: number): Sprite => ({
+      href: piece.key,
+      center: { x: px + (piece.width / 2 - piece.hold.x) / 300, y: py + (piece.height / 2 - piece.hold.y) / 300 },
+      width: piece.width / 300,
+      height: piece.height / 300,
+    });
+    return [place(LAUNCHER_ART[layers], x, y), ...(layers > 0 ? [place(LAUNCHER_BUD, x - 0.187, y - 0.436)] : [])];
+  };
+  const standing = shooters.flatMap((each) => shooter(each, 3));
+  const dart = (tip: Point): Paint[] => vineShotPaints({ x: tip.x + bossVine.length, y: tip.y }, tip, bossVine.thickness, 0.2);
   const chips = (GI_SECTION.rockDrops ?? []).flatMap(({ x, y }, i) => boulderPaints({ x, y: y - 1.6, radius: bossRock.size / 2, angle: 0.4, seed: i + 1 }));
   for (const { x, y } of shooters) {
     cells.push({
@@ -681,16 +685,33 @@ function hallSheet(): Sheet {
       size: [4.2, 2.6],
       zoom: 2,
       frame: { foot: { x: x - 1.9, y }, facing: 1 },
-      sprites: bushes,
+      sprites: [...bushes, ...standing],
       front: dart({ x: x - 0.9, y: y - bossVine.height }),
     });
+  }
+  for (const layers of [3, 2, 1, 0]) {
+    const { x, y } = shooters[0];
+    cells.push({ title: `장치 ${layers}층 (4배)`, center: { x, y: y - 0.55 }, size: [2.1, 1.5], zoom: 4, sprites: shooter(shooters[0], layers) });
   }
   for (const { x, y } of traps) {
     cells.push({ title: '둘째 장치 앞의 덫 (2배)', center: { x: x + 0.6, y: y - 0.8 }, size: [4.2, 2.6], zoom: 2, frame: { foot: { x: x - 1, y }, facing: 1 }, sprites: bushes });
   }
   for (const x of [shooters[0].x, shooters[1].x - 1.5, (GI_SECTION.rockDrops ?? [])[1].x]) {
     const { y } = shooters[0];
-    cells.push({ title: '게임 화면 크기', center: { x, y: y - 2.6 }, size: [12.8, 7.2], zoom: 1, frame: { foot: { x: x - 3, y }, facing: 1 }, sprites: bushes, front: chips });
+    cells.push({ title: '게임 화면 크기', center: { x, y: y - 2.6 }, size: [12.8, 7.2], zoom: 1, frame: { foot: { x: x - 3, y }, facing: 1 }, sprites: [...bushes, ...standing], front: chips });
+  }
+  // 날아가는 덩굴을 때를 바꿔 가며. 앞의 셋은 길의 장치, 뒤의 둘은 보스의 연사(분홍)와 막 나온 순간이다
+  const { x: flyX, y: flyY } = shooters[1];
+  const flights: [string, number, number | undefined, number][] = [['0초', 0, undefined, 1], ['0.1초', 0.1, undefined, 1], ['0.2초', 0.2, undefined, 1], ['보스의 색', 0.1, DEFAULTS.weaponHidden.color, 1], ['막 나온 순간', 0.1, undefined, 0.3]];
+  for (const [title, time, light, part] of flights) {
+    const tip = { x: flyX - 1.6, y: flyY - bossVine.height };
+    cells.push({
+      title: `날아가는 덩굴 ${title} (4배)`,
+      center: { x: tip.x + 0.5, y: tip.y },
+      size: [2.1, 1.1],
+      zoom: 4,
+      front: vineShotPaints({ x: tip.x + bossVine.length * part, y: tip.y }, tip, bossVine.thickness, time, light),
+    });
   }
   return { name: 'hall', cells, columns: 3 };
 }
