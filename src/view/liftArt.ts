@@ -14,9 +14,14 @@ const KEYS = { base: 'lift-base', cab: 'lift-cab', rail: 'lift-rail', top: 'lift
 const CAB = { width: 327, deck: 193 };
 /** 기초 구조물: 폭, 판이 맨 아래에 섰을 때 칸 바닥 윗면의 y, 칸 가운데의 x */
 const BASE = { width: 599, deck: 492.5, centerX: 301 };
-/** 기초 구조물 밑에 까는 쇠 발판(art/propPictures.ts의 PLATFORM_PICTURE). 바닥보다 높이 떠 있는 리프트에만 깐다. widen은 기초보다 넓힌 비율, overlap은 겹치는 깊이(m) */
-const SLAB = { key: 'props/platform-slab.png', widen: 1.08, overlap: 0.04 };
-const SLAB_UNDER: readonly string[] = ['scene-4-lift'];
+/**
+ * 바닥보다 높이 떠 있는 리프트의 기초 밑에서 방 바닥까지 지지대를 이어 세운다. 값은 방 바닥의 y(m)다.
+ * 처음에는 기초 밑에 쇠 발판 그림을 깔았는데, 진짜 발판과 똑같아 보이면서 밟히지 않아 지지대로 바꿨다(2026-12-16 플레이테스트).
+ * 충돌을 주면 덤불을 넘는 샛길이 생기므로 발판으로 만들지 않는다.
+ */
+const FLOOR_UNDER: Readonly<Record<string, number>> = { 'scene-4-lift': 719 / 150 };
+/** 기초 구조물의 발이 끝나는 y(그림 px). 밑의 지지대를 이만큼에서 조금 겹쳐 시작한다 */
+const BASE_FOOT = { y: 649, overlap: 12 };
 /** 철골 지지대: 높이와, 기초 구조물의 왼쪽 끝에서 잰 지지대 그림의 왼쪽 끝(기둥 자리를 맞춘다) */
 const RAIL = { height: 766, offsetX: 16.6 };
 /** 지지대 맨 위에 얹는 윗단(그림 px). 기둥 자리가 기초 구조물과 같다(왼쪽 끝이 기초 구조물의 왼쪽 끝에서 TOP.offsetX) */
@@ -60,11 +65,14 @@ export class LiftArt {
     const baseTop = data.low - BASE.deck * k;
     const base = scene.add.image(toPx(baseLeft), toPx(baseTop), KEYS.base).setOrigin(0, 0).setScale(scale).setDepth(DEPTH.frame).setTint(LIFT_TINT);
     this.frame.push(base);
-    // 바닥 위에 떠 있는 기초 구조물은 쇠 발판 그림 위에 얹는다(2026-12-16 연출 담당)
-    if (SLAB_UNDER.includes(data.id) && scene.textures.exists(SLAB.key)) {
-      const slab = scene.add.image(toPx(this.centerX), toPx(baseTop) + base.displayHeight - toPx(SLAB.overlap), SLAB.key).setOrigin(0.5, 0).setDepth(DEPTH.frame - 0.02);
-      slab.setScale((base.displayWidth * SLAB.widen) / slab.width);
-      this.frame.push(slab);
+    // 바닥 위에 떠 있는 기초 구조물은 지지대로 방 바닥까지 받친다. 바닥 밑으로 내려가는 부분은 잘라 낸다
+    const floor = FLOOR_UNDER[data.id];
+    if (floor !== undefined) {
+      for (let y = baseTop + (BASE_FOOT.y - BASE_FOOT.overlap) * k; y < floor; y += RAIL.height * k) {
+        const leg = scene.add.image(toPx(baseLeft + RAIL.offsetX * k), toPx(y), KEYS.rail).setOrigin(0, 0).setScale(scale).setDepth(DEPTH.frame - 0.01).setTint(LIFT_TINT);
+        leg.setCrop(0, 0, leg.width, Math.min(RAIL.height, (floor - y) / k));
+        this.frame.push(leg);
+      }
     }
     // 기초 구조물 위로, 판이 위 끝에 섰을 때 칸의 지붕과 줄을 매단 높이를 넘을 때까지 지지대를 쌓는다
     const top = Math.min(data.ropeTop, data.high - CAB_ROOF * k);
