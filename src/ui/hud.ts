@@ -1,5 +1,5 @@
-import { EARLY_ENDINGS, endingsFor } from '../config/dialogue';
-import { EndingScene } from './endingScene';
+import { EARLY_ENDINGS, endingsFor, TALKER_NAMES } from '../config/dialogue';
+import { ENDING_SCENE, EndingScene } from './endingScene';
 import type { EarlyEndingKind, EndingData, EndingSide } from '../config/dialogue';
 import type { Scheme } from '../config/presets';
 import type { VolumeName } from '../config/userSettings';
@@ -235,7 +235,27 @@ export class Hud {
     this.shownEnding = kind;
     this.ending.hidden = kind === null;
     if (!kind) {
+      this.endingScene?.destroy();
+      this.endingScene = null;
       this.ending.replaceChildren();
+      return;
+    }
+    // 2026-12-16 연출 담당: 꼬리를 다 써서 탈락하면 game over 글 대신 엔딩 장면을 처음부터 튼다(ui/endingScene.ts).
+    // 장면이 끝나 검은 화면이 되면 처음부터 버튼을 얹는다. 예전 글은 장면을 끄면(ENDING_SCENE.enabled) 다시 쓴다
+    if (ENDING_SCENE.enabled) {
+      this.ending.replaceChildren();
+      this.ending.hidden = true;
+      this.endingScene?.destroy();
+      this.endingScene = new EndingScene(() => {
+        const restart = makeButton('처음부터', 'hud-button', () => {
+          this.endingScene?.destroy();
+          this.endingScene = null;
+          this.commands.restartRoom();
+        });
+        Object.assign(restart.style, { position: 'absolute', left: '50%', bottom: '12vh', transform: 'translateX(-50%)' });
+        this.endingScene?.add(restart);
+        restart.focus();
+      });
       return;
     }
     const { title, story, note } = EARLY_ENDINGS[kind];
@@ -250,6 +270,7 @@ export class Hud {
     this.ending.replaceChildren(element('p', 'early-title', title), text, restart);
   }
 
+
   /**
    * 엔딩 화면(PLAN 2.1의 #11, 10절 묶음 하). side가 있으면 그 쪽 엔딩 둘의 선택지 단추를 띄우고, 고르면 그 엔딩의 글을 띄운다.
    * null이면 닫는다. 프레임마다 불러도 쪽이 바뀔 때만 다시 그린다.
@@ -259,8 +280,6 @@ export class Hud {
     this.shownFinale = side;
     this.finale.hidden = side === null;
     if (!side) {
-      this.endingScene?.destroy();
-      this.endingScene = null;
       this.finale.replaceChildren();
       return;
     }
@@ -280,21 +299,21 @@ export class Hud {
    */
   private showEndingText(ending: EndingData): void {
     this.onEndingChosen?.(ending.id);
-    // 2026-12-16 연출 담당: 제목과 대답, 그 뒤의 일을 적은 글 대신 엔딩 장면을 튼다(ui/endingScene.ts). 끝나면 첫 화면으로 버튼을 띄운다
-    // 선택지 화면의 어두운 막은 장면을 가리므로 감춘다
-    this.finale.replaceChildren();
-    this.finale.hidden = true;
-    this.endingScene?.destroy();
-    this.endingScene = new EndingScene(() => {
-      const toStart = makeButton('첫 화면으로', 'hud-button', () => {
-        this.endingScene?.destroy();
-        this.endingScene = null;
-        this.commands.toStart();
-      });
-      Object.assign(toStart.style, { position: 'absolute', left: '50%', bottom: '12vh', transform: 'translateX(-50%)' });
-      this.endingScene?.add(toStart);
-      toStart.focus();
+    const reply = element('div', 'ending-reply');
+    reply.append(element('p', 'ending-speaker', TALKER_NAMES.boss), element('p', '', ending.reply));
+    const toStart = makeButton('첫 화면으로', 'hud-button', () => this.commands.toStart());
+    const scene = ending.scene.map((line) => {
+      const paragraph = element('p', 'ending-scene');
+      paragraph.append(...sentences([phrasesOf(line)]));
+      return paragraph;
     });
+    const parts: HTMLElement[] = [element('h2', 'ending-title', ending.title), reply, ...scene, toStart];
+    // 몇째로 나타나는지
+    parts.forEach((part, i) => {
+      part.classList.add('ending-line');
+      part.style.setProperty('--line', String(i));
+    });
+    this.finale.replaceChildren(...parts);
   }
 
   /**

@@ -6,15 +6,22 @@ import { ENDING_SCENE_LAST_LINES, ENDING_SCENE_LINES } from '../config/dialogue'
 import { OPENING } from '../config/opening';
 import { gainOf, userSettings } from '../config/userSettings';
 import { element } from './dom';
+import { TitleLeaves } from './titleLeaves';
 import { CAPTION_FONT, loadCaptionFont } from './opening';
 
 const HILL_URL = Object.values(import.meta.glob<string>('../assets/ending/ending-hill.jpg', { eager: true, query: '?url&no-inline', import: 'default' }))[0];
 const FACTORY_URL = Object.values(import.meta.glob<string>('../assets/ending/ending-factory.jpg', { eager: true, query: '?url&no-inline', import: 'default' }))[0];
 const WATCH_URL = Object.values(import.meta.glob<string>('../assets/ending/ending-watch.gif', { eager: true, query: '?url&no-inline', import: 'default' }))[0];
+const TREE_URL = Object.values(import.meta.glob<string>('../assets/ending/ending-tree.jpg', { eager: true, query: '?url&no-inline', import: 'default' }))[0];
+const FACE_URL = Object.values(import.meta.glob<string>('../assets/ending/ending-face.jpg', { eager: true, query: '?url&no-inline', import: 'default' }))[0];
+const PODIUM_URL = Object.values(import.meta.glob<string>('../assets/ending/ending-podium.jpg', { eager: true, query: '?url&no-inline', import: 'default' }))[0];
+/** 타이틀 화면의 나뭇잎(ui/titleLeaves.ts)과 같은 그림 */
+const LEAF_URL = Object.values(import.meta.glob<string>('../assets/opening/leaf.png', { eager: true, query: '?url&no-inline', import: 'default' }))[0] ?? '';
 const FLY_URL = Object.values(import.meta.glob<string>('../assets/ending/ending-fly.jpg', { eager: true, query: '?url&no-inline', import: 'default' }))[0];
 
 /**
- * 엔딩을 고른 뒤의 장면(2026-12-16 연출 담당). 예전의 제목, 나루의 대답, 그 뒤의 일을 적은 글 대신 이 장면을 튼다.
+ * 꼬리를 다 써서 탈락했을 때의 엔딩 장면(2026-12-16 연출 담당). 예전의 game over 글 대신 이 장면을 처음부터 튼다(ui/hud.ts의 showEnding).
+ * 번호마다 한 장면이고, 글과 그림은 겹치지 않는다.
  * 1. 검은 화면에 "토리야, 그거 알아?"가 뜨고 바람이 솨아악 커진다.
  * 2. 언덕 그림이 오프닝 씬 1처럼 왼쪽에서 오른쪽으로 흐른다. 바람은 조금 작아진다.
  * 3. 검은 화면에 "우리도"가 뜬다.
@@ -24,9 +31,15 @@ const FLY_URL = Object.values(import.meta.glob<string>('../assets/ending/ending-
  * 7. 감시구역 움직이는 그림(GIF).
  * 8, 9. 하얀 화면에 검은 글씨로 끝 글 둘이 차례로 뜬다.
  * 10. 화면이 사라진다.
+ * 11. 나무 아래 둘 그림 위로 타이틀 화면의 나뭇잎이 날린다(그림 색에 맞게 눌렀다). 2초쯤 보이고 사라진다.
+ * 12. 둘의 얼굴 그림이 나타나 1초쯤 보인다.
+ * 13. 시상대 그림이 1초쯤 뜬다.
+ * 14. 뚝 끊기고 검은 화면이다.
  * 끝나면 onDone을 부른다(첫 화면으로 버튼을 띄운다). 시간은 ENDING_SCENE에 있는 자리값이다.
  */
 export const ENDING_SCENE = {
+  /** 끄면 예전의 game over 글을 띄운다 */
+  enabled: true,
   /** 첫 글이 머무는 시간과 바람이 커지는 시간(초) */
   firstSeconds: 3.2,
   /** 언덕 그림이 흐르는 시간(초)과 확대 비율(오프닝 씬 1과 같다) */
@@ -55,6 +68,13 @@ export const ENDING_SCENE = {
   watchSeconds: 3.2,
   /** 8, 9. 하얀 화면의 글이 머무는 시간(초) */
   whiteSeconds: 2.4,
+  /** 11~13. 나무 아래 둘(나뭇잎과 함께), 얼굴, 시상대 그림이 보이는 시간(초) */
+  treeSeconds: 2,
+  faceSeconds: 1,
+  podiumSeconds: 1,
+  /** 11의 나뭇잎을 그림 색에 맞게 누르는 필터. 검은 실루엣을 어두운 올리브 갈색으로 띄운다 */
+  leafFilter: 'invert(0.2) sepia(1) saturate(1.6) hue-rotate(20deg) brightness(0.85)',
+  leafOpacity: 1,
 } as const;
 
 export class EndingScene {
@@ -65,6 +85,7 @@ export class EndingScene {
   private wind: GainNode | null = null;
   private stopped = false;
   private readonly timers: number[] = [];
+  private leaves: TitleLeaves | null = null;
 
   constructor(private readonly onDone: () => void) {
     void loadCaptionFont();
@@ -116,10 +137,25 @@ export class EndingScene {
     await this.wait(ENDING_SCENE.fadeSeconds);
   }
 
+  /** 그림 한 장을 놓고 나타나게 한다. 다음 장면을 위해 transform과 filter를 비운다 */
+  private showPicture(url: string, opacityIn: number, transform = 'none'): void {
+    this.picture.getAnimations().forEach((animation) => animation.cancel());
+    this.picture.src = url;
+    Object.assign(this.picture.style, { transition: 'none', opacity: '0', filter: 'none', transform });
+    void this.picture.offsetWidth;
+    if (opacityIn <= 0) this.picture.style.opacity = '1';
+    else this.fade(this.picture, 1, opacityIn);
+  }
+
+  private async hidePicture(seconds: number = ENDING_SCENE.fadeSeconds): Promise<void> {
+    this.fade(this.picture, 0, seconds);
+    await this.wait(seconds);
+  }
+
   private async play(): Promise<void> {
     const s = ENDING_SCENE;
     const [first, us, last] = ENDING_SCENE_LINES;
-    const total = s.firstSeconds + s.hillSeconds + s.usSeconds + s.lastSeconds + s.flySeconds + s.factorySeconds + s.factoryOutSeconds + s.watchSeconds + s.whiteSeconds * 2 + s.fadeSeconds * 16;
+    const total = s.firstSeconds + s.hillSeconds + s.usSeconds + s.lastSeconds + s.flySeconds + s.factorySeconds + s.factoryOutSeconds + s.watchSeconds + s.whiteSeconds * 2 + s.fadeSeconds * 20;
     this.startWind(total);
     // 1. 검은 화면에 첫 글, 바람이 솨아악 커진다
     this.windTo(s.windLoud, s.firstSeconds);
@@ -128,8 +164,8 @@ export class EndingScene {
     // 2. 언덕 그림이 왼쪽에서 오른쪽으로 흐른다. 바람은 조금 작게
     if (HILL_URL) {
       const shift = ((s.panScale - 1) / 2 / s.panScale) * 100;
-      this.picture.src = HILL_URL;
-      Object.assign(this.picture.style, { transition: 'none', transform: `scale(${s.panScale}) translateX(${shift}%)` });
+      this.showPicture(HILL_URL, 0, `scale(${s.panScale}) translateX(${shift}%)`);
+      this.picture.style.opacity = '0';
       void this.picture.offsetWidth;
       this.picture.style.transition = `opacity ${s.fadeSeconds}s ease, transform ${s.hillSeconds + s.fadeSeconds * 2}s linear`;
       this.picture.style.opacity = '1';
@@ -137,53 +173,39 @@ export class EndingScene {
     }
     this.windTo(s.windSoft, 1.5);
     await this.wait(s.fadeSeconds + s.hillSeconds);
-    this.fade(this.picture, 0);
-    await this.wait(s.fadeSeconds);
+    await this.hidePicture();
     if (this.stopped) return;
     // 3. 검은 화면에 "우리도"
     await this.say(us, s.usSeconds);
     if (this.stopped) return;
-    // 4. 하늘을 나는 도마뱀 그림 위에 마지막 글
-    if (FLY_URL) {
-      this.picture.src = FLY_URL;
-      Object.assign(this.picture.style, { transition: 'none', transform: 'scale(1)' });
-      void this.picture.offsetWidth;
-      this.picture.style.transition = `opacity ${s.fadeSeconds}s ease, transform ${s.lastSeconds + s.fadeSeconds * 2}s ease-out`;
-      this.picture.style.opacity = '1';
-      this.picture.style.transform = 'scale(1.06)';
-    }
-    // 4번부터 바람이 작게 깔린다
+    // 4. 검은 화면에 마지막 글. 여기서부터 바람이 작게 깔린다
     this.windTo(s.windSmall, 1.5);
-    this.caption.textContent = last;
-    this.fade(this.caption, 1);
-    await this.wait(s.fadeSeconds + s.lastSeconds);
-    this.fade(this.caption, 0);
-    await this.wait(s.fadeSeconds);
+    await this.say(last, s.lastSeconds);
     if (this.stopped) return;
     // 5. 도마뱀이 날갯짓하며 멀어진다. 퍼덕이는 소리가 크게 났다가 멀어지며 작아진다
-    this.playFlaps();
-    const beats = Math.max(1, Math.round(s.flySeconds / s.flapEvery));
-    const frames: Keyframe[] = [];
-    for (let i = 0; i <= beats; i += 1) {
-      const p = i / beats;
-      // 그림 가장자리가 드러나지 않게 1배보다 작아지지 않는다
-      const scale = 1.16 - 0.14 * p;
-      const lift = -3 * p + (i % 2 === 0 ? 0 : -1.2 * (1 - p));
-      frames.push({ transform: `translateY(${lift}%) scale(${scale})`, offset: p });
+    if (FLY_URL) {
+      this.showPicture(FLY_URL, s.fadeSeconds * 0.5, 'scale(1.16)');
+      this.playFlaps();
+      const beats = Math.max(1, Math.round(s.flySeconds / s.flapEvery));
+      const frames: Keyframe[] = [];
+      for (let i = 0; i <= beats; i += 1) {
+        const p = i / beats;
+        // 그림 가장자리가 드러나지 않게 1배보다 작아지지 않는다
+        const scale = 1.16 - 0.14 * p;
+        const lift = -3 * p + (i % 2 === 0 ? 0 : -1.2 * (1 - p));
+        frames.push({ transform: `translateY(${lift}%) scale(${scale})`, offset: p });
+      }
+      this.picture.animate(frames, { duration: s.flySeconds * 1000, easing: 'linear', fill: 'forwards' });
+      await this.wait(s.flySeconds - s.fadeSeconds);
+      await this.hidePicture();
     }
-    this.picture.style.transition = 'none';
-    this.picture.animate(frames, { duration: s.flySeconds * 1000, easing: 'linear', fill: 'forwards' });
-    await this.wait(s.flySeconds - s.fadeSeconds);
-    this.fade(this.picture, 0);
-    await this.wait(s.fadeSeconds);
     if (this.stopped) return;
-    for (const animation of this.picture.getAnimations()) animation.cancel();
     // 6. 폐품공장 그림이 왼쪽에서 오른쪽으로 3초에 걸쳐 지나간 뒤 흐려지며 사라진다
     if (FACTORY_URL) {
       const scale = 1.35;
       const shift = ((scale - 1) / 2 / scale) * 100;
-      this.picture.src = FACTORY_URL;
-      Object.assign(this.picture.style, { transition: 'none', filter: 'blur(0px)', transform: `scale(${scale}) translateX(${shift}%)` });
+      this.showPicture(FACTORY_URL, 0, `scale(${scale}) translateX(${shift}%)`);
+      this.picture.style.opacity = '0';
       void this.picture.offsetWidth;
       this.picture.style.transition = `opacity ${s.fadeSeconds * 0.6}s ease, transform ${s.factorySeconds}s linear`;
       this.picture.style.opacity = '1';
@@ -197,13 +219,9 @@ export class EndingScene {
     if (this.stopped) return;
     // 7. 감시구역 움직이는 그림
     if (WATCH_URL) {
-      this.picture.src = WATCH_URL;
-      Object.assign(this.picture.style, { transition: 'none', filter: 'none', transform: 'none' });
-      void this.picture.offsetWidth;
-      this.fade(this.picture, 1, s.fadeSeconds * 0.6);
+      this.showPicture(WATCH_URL, s.fadeSeconds * 0.6);
       await this.wait(s.watchSeconds);
-      this.fade(this.picture, 0);
-      await this.wait(s.fadeSeconds);
+      await this.hidePicture();
     }
     if (this.stopped) return;
     // 8, 9. 하얀 화면에 검은 글씨
@@ -220,6 +238,45 @@ export class EndingScene {
     this.windTo(0, 1.5);
     this.box.style.backgroundColor = '#000';
     await this.wait(s.fadeSeconds + 0.6);
+    if (this.stopped) return;
+    // 11. 나무 아래 둘 위로 나뭇잎이 날린다
+    if (TREE_URL) {
+      this.showPicture(TREE_URL, s.fadeSeconds);
+      const leaves = LEAF_URL ? new TitleLeaves(LEAF_URL, '') : null;
+      if (leaves) {
+        Object.assign(leaves.canvas.style, { position: 'absolute', inset: '0', pointerEvents: 'none', filter: s.leafFilter, opacity: '0', transition: `opacity ${s.fadeSeconds}s ease` });
+        this.box.insertBefore(leaves.canvas, this.caption);
+        leaves.resize(window.innerWidth, window.innerHeight);
+        leaves.start();
+        this.leaves = leaves;
+        void leaves.canvas.offsetWidth;
+        leaves.canvas.style.opacity = String(s.leafOpacity);
+      }
+      await this.wait(s.fadeSeconds + s.treeSeconds);
+      if (leaves) leaves.canvas.style.opacity = '0';
+      await this.hidePicture();
+      this.leaves?.stop();
+      this.leaves?.canvas.remove();
+      this.leaves = null;
+    }
+    if (this.stopped) return;
+    // 12. 둘의 얼굴이 나타나 1초쯤 보인다
+    if (FACE_URL) {
+      this.showPicture(FACE_URL, s.fadeSeconds * 0.7);
+      await this.wait(s.fadeSeconds * 0.7 + s.faceSeconds);
+    }
+    if (this.stopped) return;
+    // 13. 시상대 그림이 1초쯤 뜬다
+    if (PODIUM_URL) {
+      this.showPicture(PODIUM_URL, 0);
+      await this.wait(s.podiumSeconds);
+    }
+    if (this.stopped) return;
+    // 14. 뚝 끊기고 검은 화면
+    this.picture.style.transition = 'none';
+    this.picture.style.opacity = '0';
+    // 검은 화면에 잠시 머문 뒤 버튼을 띄운다
+    await this.wait(1.5);
     if (this.stopped) return;
     this.onDone();
   }
@@ -296,6 +353,7 @@ export class EndingScene {
   /** 첫 화면으로 나갈 때 */
   destroy(): void {
     this.stopped = true;
+    this.leaves?.stop();
     for (const id of this.timers) window.clearTimeout(id);
     const audio = this.audio;
     this.audio = null;
