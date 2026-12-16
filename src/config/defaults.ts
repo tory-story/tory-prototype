@@ -1386,7 +1386,7 @@ export const DEFAULTS: GameConfig = {
     range: 3, // m. 쳐 볼 나무상자와 허수아비(#1)에 이만큼 가까이 오면 공격 키가 뜬다
     waitSeconds: 4, // #1의 처음 자리에서 걷지 않거나 돌담 앞에서 넘지 않고 이만큼 머물면 걷기나 점프 키가 뜬다. 자리값이다
     weaponLift: 0.55, // m. 주울 수 있는 무기가 놓인 자리에서 이만큼 위에 키 그림을 띄운다. 떠 있는 무기와 그 둘레의 고리(0.52m)보다 위다
-    // 보스에게 맞지 않는 무기가 막혔을 때, 맞는 무기를 지니고 있으면 바꾸기 키를 토리 위에 이만큼 다시 띄운다. 0이면 띄우지 않는다
+    // 보스에게 맞지 않는 무기가 막혔을 때, 맞는 무기를 지니고 있으면 그 무기를 쓰는 키를 토리 위에 이만큼 다시 띄운다. 0이면 띄우지 않는다
     swapSeconds: 1.8,
     dashShowAhead: 2.2, // m. 덫 왼쪽 끝의 이만큼 앞에서부터 점프와 대시 키가 토리의 머리 위에 뜬다. 멈추는 자리보다 1.1m 앞이다
     // m. 덫 왼쪽 끝의 이만큼 앞에 닿으면 멈춰 선다. 토리의 머리가 덩굴에 거의 닿는 자리다. #2의 눕은 덩굴은 여기서 오른쪽 키를 누른 채
@@ -2082,7 +2082,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'hint.range': { label: '공격 키가 뜨는 거리 (m)', min: 0.5, max: 8, step: 0.1 },
   'hint.waitSeconds': { label: '걷기와 점프 키가 뜨기까지 (초)', min: 0, max: 15, step: 0.5 },
   'hint.weaponLift': { label: '무기 위 키 그림 높이 (m)', min: 0.2, max: 2, step: 0.05 },
-  'hint.swapSeconds': { label: '막혔을 때 바꾸기 키 (초)', min: 0, max: 6, step: 0.1 },
+  'hint.swapSeconds': { label: '막혔을 때 맞는 무기 키 (초)', min: 0, max: 6, step: 0.1 },
   'hint.dashShowAhead': { label: '대시 키가 뜨는 거리 (m)', min: 1, max: 10, step: 0.1 },
   'hint.dashStopAhead': { label: '덫 앞에 멈추는 거리 (m)', min: 0.2, max: 6, step: 0.05 },
   'hint.dashStopSeconds': { label: '덫 앞에 멈추는 시간 (초)', min: 0, max: 3, step: 0.05 },

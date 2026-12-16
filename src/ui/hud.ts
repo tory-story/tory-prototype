@@ -214,7 +214,12 @@ export class Hud {
    * 대사와 장면을 보여 주는 동안에는 저절로 감춘다(style.css의 .talking, .cinema).
    */
   showWeapons(slots: WeaponSlots, quiet: boolean, tori: ScreenArea): void {
-    this.weapons.show(slots, quiet, tori);
+    this.weapons.show(slots, quiet || this.helpReaches(), tori);
+  }
+
+  /** 펴 둔 도움말이 무기 칸까지 내려왔는지. 도움말의 길이는 창 크기와 지닌 것에 따라 달라서 펴 둔 동안에만 잰다 */
+  private helpReaches(): boolean {
+    return !this.help.hidden && this.help.getBoundingClientRect().bottom > this.weapons.root.getBoundingClientRect().top;
   }
 
   /** 장면을 보여 주는 동안 왼쪽 위의 꼬리와 체력 그림, 왼쪽 아래의 무기 칸을 감춘다(결투장에 들어설 때, 2026-12-16) */
