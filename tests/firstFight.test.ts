@@ -152,11 +152,11 @@ describe('#8의 첫 전투', () => {
   });
 
   // 2026-12-15 측정: 체력 140과 걷는 속도 3.6m/s에서 잘하는 입력은 맨꼬리로 37~47초, 숨은 무기로 24초쯤에 이긴다. 길에서는 숨은 무기를
-  // 얻어야 첫 전투에 오므로 맨꼬리로 싸우는 일은 없다
+  // 얻어야 첫 전투에 오므로 맨꼬리로 싸우는 일은 없다. 상대의 공격을 보고 피할 수 있는지를 재는 것이라 천장의 애벌레는 떨어지지 않게 한다
   for (const weapon of [null, ...WEAPON_IDS]) {
     for (const aggressive of [false, true]) {
       it(`예고를 보고 0.2초 뒤에 대응하는 입력은 ${weapon ?? '맨꼬리'}로 체력을 절반 넘게 남기고 이긴다(${aggressive ? '쉬는 동안에도 붙어서 친다' : '빈틈에만 친다'})`, () => {
-        const run = fighting(new Duelist('B', AT_8, {}, { ...ARRIVED, weapon }));
+        const run = fighting(new Duelist('B', AT_8, { 'caterpillar.maxCrawling': 0 }, { ...ARRIVED, weapon }));
         const { moves, seconds } = play(run, skilled(aggressive));
         expect(run.duel.phase).toBe('won');
         expect(run.sim.state.duelsWon).toEqual([DUEL.id]);
@@ -171,6 +171,20 @@ describe('#8의 첫 전투', () => {
       });
     }
   }
+
+  it('애벌레가 떨어지고 달라붙어도, 붙은 뒤 0.4초에 대시로 터는 입력은 첫 전투에 들고 오는 무기로 이긴다', () => {
+    let clung = 0;
+    for (const weapon of ['hidden', 'heavy'] as const) {
+      for (const aggressive of [false, true]) {
+        const run = fighting(new Duelist('B', AT_8, {}, { ...ARRIVED, weapon }));
+        play(run, skilled(aggressive));
+        expect(run.duel.phase, `${weapon} ${aggressive}`).toBe('won');
+        clung += run.events.filter((event) => event === 'caterpillar-cling').length;
+      }
+    }
+    // 네 판에서 한 번도 붙지 않았으면 이 테스트는 아무것도 재지 못한 것이다
+    expect(clung).toBeGreaterThan(0);
+  });
 
   it('맨꼬리로 싸우면 상대는 네 동작을 모두 쓰고, 같은 공격을 세 번 잇지 않는다', () => {
     const seen = new Set<string>();

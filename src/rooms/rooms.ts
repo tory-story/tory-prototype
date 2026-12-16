@@ -1,4 +1,5 @@
 import type { DialogueKey, TalkerRole } from '../config/dialogue';
+import type { BushArt } from '../config/caterpillars';
 import type { OpponentKind } from '../config/opponents';
 import type { WeaponId } from '../config/weapons';
 import { GI_SECTION } from './giSection';
@@ -179,6 +180,15 @@ export interface BranchData {
   thickness: number;
 }
 
+/** 갈색 덤불 하나(첫 전투, sim/caterpillars.ts). 그림마다의 크기와 얼굴을 내미는 자리는 config/caterpillars.ts의 BUSH_SHAPES에 있다. */
+export interface BushData {
+  id: string;
+  art: BushArt;
+  /** 그림의 왼쪽 위(m) */
+  left: number;
+  top: number;
+}
+
 /**
  * 결투장과 그 상대(PLAN 7.6). 토리의 몸통 중심이 startX를 넘어 들어서면 left와 right에 벽이 닫히고 결투가 시작된다.
  * 벽은 결투가 끝나면 열린다. 이긴 결투는 상태의 duelsWon에 id로 적히고, 방을 다시 만들어도 다시 생기지 않는다.
@@ -197,6 +207,8 @@ export interface DuelData extends Appearance {
   opponent: OpponentKind;
   /** 상대가 처음 서는 자리(발밑 가운데의 x). 토리 쪽(왼쪽)을 보고 선다. */
   opponentX: number;
+  /** 결투장의 덤불. 애벌레가 살면 싸우는 동안 얼굴을 내밀고 떨어진다(2026-12-16) */
+  bushes?: readonly BushData[];
   /** 전광판에 나오는 번호. 자리표시다. 앞이 토리, 뒤가 상대다. */
   numbers: readonly [string, string];
   /**

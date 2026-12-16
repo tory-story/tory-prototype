@@ -1,3 +1,4 @@
+import { CATERPILLAR_DEFAULTS } from './caterpillars';
 import { GROUP_LABELS, paramPaths } from './defaults';
 import type { GameConfig } from './defaults';
 import { OPPONENT_DEFAULTS } from './opponents';
@@ -23,6 +24,7 @@ export const PANEL_TOP: readonly Group[] = [
   'duel',
   'hurt',
   ...(Object.keys(OPPONENT_DEFAULTS) as Group[]),
+  ...(Object.keys(CATERPILLAR_DEFAULTS) as Group[]),
   'guard',
   'foeShield',
   'foeCharge',

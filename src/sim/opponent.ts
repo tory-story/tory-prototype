@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
-import { readOpponent, TAIL_ATTACKS } from '../config/opponents';
+import { BLIND_SKIPS, readOpponent, TAIL_ATTACKS } from '../config/opponents';
 import type { Attack, AttackGroup, OpponentData, OpponentKind, RageConfig, SecondPhaseConfig } from '../config/opponents';
 import { NO_RULES } from '../config/weapons';
 import type { HitRules } from '../config/weapons';
@@ -226,6 +226,8 @@ export class Opponent {
   finale = false;
   /** 결투장의 장치가 움직이는 동안 새 공격을 시작하지 않고 기다린다(sim/duel.ts의 stepDevices) */
   waits = false;
+  /** 애벌레가 토리의 눈을 가리고 있어 몸통 박치기(BLIND_SKIPS)를 새로 시작하지 않는지(sim/duel.ts의 stepCaterpillars) */
+  toriBlind = false;
   /** 결투장의 기계를 부르는 중인지. 장치가 예고하는 동안 제자리에 서서 고개를 든다(view/naruView.ts) */
   calling = false;
   /** 기계가 깨어나는 동안 포효하는 시간(초). 2페이즈로 넘어갈 때의 포효(rage.roarSeconds)와 따로다 */
@@ -916,6 +918,7 @@ export class Opponent {
   /** 지금 쓸 수 있는 공격인지. 무게가 있고 거리 안이어야 한다. 뒤로 뛰기는 내려설 자리가 있어야 한다(hopTarget). away는 토리 반대쪽이다. */
   private usable(attack: Attack, gap: number, away: number): boolean {
     if (!(attack.weight > 0) || gap < attack.minRange || gap > attack.maxRange) return false;
+    if (this.toriBlind && BLIND_SKIPS.includes(attack.group)) return false;
     if (attack.kind === 'hop') return this.hopTarget(attack, away) !== null;
     return true;
   }

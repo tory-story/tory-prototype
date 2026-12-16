@@ -320,6 +320,82 @@ const SOUND_DEFS = {
       ],
     },
   },
+  /** 첫 전투의 천장 덤불이 흔들리는 소리. 애벌레가 떨어지기 직전의 예고다(2026-12-16 연출 담당의 "잎 바스락"). rustle보다 작고 잘게 바스락거린다 */
+  'leaf-shake': {
+    group: 'world',
+    volume: 0.32,
+    jitter: true,
+    synth: {
+      layers: [
+        {
+          wave: 'noise',
+          attack: 0.03,
+          hold: 0.12,
+          decay: 0.3,
+          gain: 0.8,
+          filter: { type: 'band', freq: 2000, to: 1600, q: 0.9 },
+          tremolo: { rate: 13, depth: 0.85 },
+        },
+        {
+          wave: 'noise',
+          attack: 0.001,
+          decay: 0.02,
+          gain: 0.6,
+          filter: { type: 'band', freq: 3000, q: 1.4 },
+          grains: { count: 9, spread: 0.42 },
+        },
+      ],
+    },
+  },
+  /** 애벌레가 바닥에 떨어짐("툭") */
+  plop: {
+    group: 'world',
+    volume: 0.4,
+    jitter: true,
+    synth: {
+      layers: [
+        { wave: 'sine', freq: 210, to: 90, attack: 0.002, decay: 0.08, gain: 1 },
+        { wave: 'noise', attack: 0.001, decay: 0.035, gain: 0.5, filter: { type: 'low', freq: 1100 } },
+      ],
+    },
+  },
+  /** 애벌레가 토리에게 붙음("착"). 젖은 것이 달라붙는 짧은 소리다 */
+  stick: {
+    group: 'hit',
+    volume: 0.7,
+    jitter: true,
+    synth: {
+      layers: [
+        { wave: 'noise', attack: 0.001, decay: 0.028, gain: 1, filter: { type: 'band', freq: 1500, to: 900, q: 1.1 } },
+        { wave: 'sine', freq: 300, to: 130, attack: 0.001, decay: 0.07, gain: 0.8 },
+        { wave: 'noise', attack: 0.004, decay: 0.05, gain: 0.4, delay: 0.03, filter: { type: 'low', freq: 800 } },
+      ],
+    },
+  },
+  /** 대시로 애벌레를 털어 냄("톡"). 대시 소리와 겹쳐 나므로 짧다 */
+  'shake-off': {
+    group: 'hit',
+    volume: 0.65,
+    jitter: true,
+    synth: {
+      layers: [
+        { wave: 'sine', freq: 420, to: 220, attack: 0.001, decay: 0.05, gain: 1 },
+        { wave: 'noise', attack: 0.001, decay: 0.018, gain: 0.6, filter: { type: 'band', freq: 2000, q: 1.2 } },
+      ],
+    },
+  },
+  /** 애벌레나 덤불에 불이 붙음("치익"). 물기가 타는 소리가 나고 잔가지가 튄다 */
+  sizzle: {
+    group: 'world',
+    volume: 0.34,
+    jitter: true,
+    synth: {
+      layers: [
+        { wave: 'noise', attack: 0.015, hold: 0.06, decay: 0.42, gain: 0.8, filter: { type: 'band', freq: 3400, to: 1900, q: 0.8 }, tremolo: { rate: 34, depth: 0.35 } },
+        { wave: 'noise', attack: 0.001, decay: 0.012, gain: 0.7, delay: 0.06, filter: { type: 'band', freq: 2200, q: 1.6 }, grains: { count: 7, spread: 0.4 } },
+      ],
+    },
+  },
   /** 꼬리가 덩굴 벽을 침 */
   chop: {
     group: 'world',

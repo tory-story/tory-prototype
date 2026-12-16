@@ -69,6 +69,8 @@ export class Locomotion {
   private dashCooldown = 0;
   /** 땅에 닿기 전에 남은 공중 대시 수. 대시하다 뛰면 그 대시가 한 번을 쓴 것으로 친다. */
   private airDashesLeft = 0;
+  /** 걷는 속도의 배율. 애벌레가 다리에 붙으면 느려진다(sim/caterpillars.ts). Simulation이 스텝마다 넣는다 */
+  pace = 1;
 
   constructor(config: GameConfig) {
     this.config = config;
@@ -135,7 +137,7 @@ export class Locomotion {
     if (dashSpeed !== null) {
       // 대시하는 쪽을 누르고 있으면 잦아드는 속도가 걷는 속도 밑으로 내려가지 않고 걷기로 이어진다. 0까지 줄었다가 다음 스텝에
       // 걷는 속도로 붙으면 출발의 쏠림이 다시 생겨 몸 기울기가 꺾였다(tests/motion.test.ts의 걷다 대시).
-      const walk = Math.max(0, intent.moveX * this.dashSide) * this.config.move.maxSpeed;
+      const walk = Math.max(0, intent.moveX * this.dashSide) * this.config.move.maxSpeed * this.pace;
       this.velocity.x = this.dashSide * Math.max(dashSpeed, walk);
       this.pushed = false;
       if (!this.config.move.instant) this.accelX = (this.velocity.x - vx0) / dt;
@@ -287,7 +289,7 @@ export class Locomotion {
   private nextVelocityX(moveX: number, surface: Surface, dt: number): number {
     const { move, ground } = this.config;
     const vx = this.velocity.x;
-    const target = moveX * move.maxSpeed;
+    const target = moveX * move.maxSpeed * this.pace;
     // 가는 쪽으로 더 빨라질 때만 가속 값을 쓰고, 느려지거나 되돌아설 때는 감속 값을 쓴다
     const speedingUp = moveX !== 0 && vx * moveX >= 0 && Math.abs(target) > Math.abs(vx);
     const slippery = this.grounded && surface === 'slippery';

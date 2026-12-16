@@ -606,6 +606,12 @@ const DUELS: readonly DuelData[] = [
     numbers: ['번호 1', '번호 2'],
     // 시작 자리를 넘으면 싸움 전에 첫 전투 상대의 한 줄이 뜬다(2026-12-15, config/dialogue.ts). 이름 칸은 줄에서 비운다
     intro: 'scene-8-opponent-before',
+    // 디자인 담당이 피그마에 놓은 자리다(2026-12-16). 천장의 둘에는 애벌레가 살고, 왼쪽 벽 밖 바닥의 것은 배경이다
+    bushes: [
+      { id: 'bush-8-ceiling', art: 'wide', left: m(1525), top: m(FAR_WEST_FLOOR) - 5.8 },
+      { id: 'bush-8-hanging', art: 'hang', left: m(2299), top: m(FAR_WEST_FLOOR) - 5.9 },
+      { id: 'bush-8-floor', art: 'floor', left: m(-91), top: m(FAR_WEST_FLOOR) - 1.4 },
+    ],
   },
   {
     id: DUEL_10,

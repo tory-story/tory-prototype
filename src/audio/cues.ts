@@ -86,6 +86,16 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'bed-warn': ['tremor', 'rustle'],
   'bed-rise': ['crumble', 'slice'],
   'perch-fall': ['rope-snap', 'crumble'],
+  // 첫 전투의 천장 덤불과 애벌레(2026-12-16 연출 담당). 덤불이 흔들리고, 떨어져 닿고, 붙고, 대시로 털리고, 불에 탄다
+  'bush-rustle': 'leaf-shake',
+  'bush-burn': 'sizzle',
+  'caterpillar-land': 'plop',
+  'caterpillar-cling': 'stick',
+  // 독은 다칠 때의 소리를 그대로 쓴다(연출 담당의 지정)
+  'caterpillar-poison': 'hurt',
+  'caterpillar-off': 'shake-off',
+  'caterpillar-burn': 'sizzle',
+  'caterpillar-bitten': 'hit',
   'vine-shot': 'shot',
   'snare-laid': 'rustle',
   'phase-two': 'quake',

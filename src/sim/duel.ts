@@ -11,6 +11,8 @@ import type { GameState } from '../state/gameState';
 import type { Tori } from '../tori/body';
 import { ArenaDevices } from './arenaDevices';
 import type { DeviceSignal } from './arenaDevices';
+import { Caterpillars } from './caterpillars';
+import type { CaterpillarSignal } from './caterpillars';
 import type { InputState } from './inputState';
 import { boxOverlaps, Opponent } from './opponent';
 import type { Box, FoeOrder, FoePhase } from './opponent';
@@ -54,6 +56,7 @@ export type DuelEvent =
   | 'foe-slam'
   | 'perch-fall'
   | DeviceSignal
+  | CaterpillarSignal
   | 'foe-hit'
   | 'foe-block'
   | EventSignal;
@@ -177,6 +180,8 @@ export class Duel {
   steps: Perch[] = [];
   /** 결투장의 장치(보스전). 바닥을 쓸고 가는 빛과 솟는 가시다 */
   readonly devices: ArenaDevices | null;
+  /** 천장 덤불과 애벌레(첫 전투). 덤불이 없는 결투장이면 null이다 */
+  readonly caterpillars: Caterpillars | null;
 
   private readonly world: RAPIER.World;
   private readonly config: GameConfig;
@@ -227,7 +232,11 @@ export class Duel {
     this.toriMaxHealth = config.duel.toriHealth * abilities.maxHealth;
     this.toriHealth = this.toriMaxHealth;
     this.opponent = new Opponent(physics, data.opponent, data.opponentX, data.floorY, config, { left: data.left, right: data.right });
-    this.devices = data.opponent === 'boss' ? new ArenaDevices(config, data.left + WALL_WIDTH / 2, data.right - WALL_WIDTH / 2) : null;
+    const [inner, outer] = [data.left + WALL_WIDTH / 2, data.right - WALL_WIDTH / 2];
+    this.devices = data.opponent === 'boss' ? new ArenaDevices(config, inner, outer) : null;
+    // 회귀할 때마다 다른 차례로 나온다
+    const seed = this.opponent.data.body.seed * 131 + rewinds;
+    this.caterpillars = data.bushes ? new Caterpillars(config, data.bushes, data.floorY, inner, outer, seed) : null;
   }
 
   /** 벽이 닫혀 있는지 */
@@ -408,6 +417,7 @@ export class Duel {
       this.stepWaves();
       this.stepDevices(tori, talking);
     } else this.clearVines();
+    this.stepCaterpillars(tori);
     return full;
   }
 
@@ -504,6 +514,7 @@ export class Duel {
     if (x !== null) {
       for (const direction of [-1, 1] as const) this.waves.push(new Wave(x, direction, floorY));
       this.emit('foe-slam');
+      this.caterpillars?.quake();
     }
     for (const flying of this.waves) flying.move(wave, inner, outer);
     this.waves = this.waves.filter(({ gone }) => !gone);
@@ -526,6 +537,23 @@ export class Duel {
       tori.knockback(flying.direction, wave.knockback / Math.max(this.abilities.poise, 1e-3), wave.lift);
       this.emit('tori-hurt');
     }
+  }
+
+  /**
+   * 천장 덤불과 애벌레를 진행한다(sim/caterpillars.ts). 붙은 애벌레의 독은 체력을 1까지만 깎는다(자리값). 독만으로 쓰러지면
+   * 무엇에 졌는지 알기 어렵다. 눈이 가려진 동안에는 상대가 몸통 박치기를 새로 시작하지 않는다.
+   */
+  private stepCaterpillars(tori: Tori): void {
+    const { caterpillars } = this;
+    if (!caterpillars) return;
+    const poison = caterpillars.step(this.phase === 'fighting', tori.torso.translation().x);
+    this.toriHealth = Math.max(Math.min(GUARD_HEALTH, this.toriHealth), this.toriHealth - poison);
+    this.opponent.toriBlind = caterpillars.blinding && this.config.cling.blindNoDash;
+    this.tellCaterpillars();
+  }
+
+  private tellCaterpillars(): void {
+    for (const signal of this.caterpillars?.takeSignals() ?? []) this.emit(signal);
   }
 
   /** 결투장의 장치를 진행한다. 보스가 거리를 재거나 매달려 있을 때만 새로 움직이고, 장치가 토리를 지나갈 때까지 보스가 기다린다 */
@@ -824,7 +852,12 @@ export class Duel {
     const left = this.toriHealth;
     this.hitDevices(tori);
     if (this.toriHealth < left) this.opponent.mend(false);
-    if (this.toriHealth > 0) return;
+    if (this.toriHealth > 0) {
+      // 맞고 굳은 동안에는 새로 붙지 않는다
+      this.caterpillars?.touch(tori, this.stagger > 0);
+      this.tellCaterpillars();
+      return;
+    }
     this.clearVines();
     this.enter('downed');
     this.gauge.reset();

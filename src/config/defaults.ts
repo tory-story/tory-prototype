@@ -1,3 +1,5 @@
+import { CATERPILLAR_DEFAULTS, CATERPILLAR_LABELS, CATERPILLAR_META } from './caterpillars';
+import type { CaterpillarGroups } from './caterpillars';
 import { OPPONENT_DEFAULTS, OPPONENT_LABELS, OPPONENT_META } from './opponents';
 import type { OpponentGroups } from './opponents';
 import { WEAPON_DEFAULTS, WEAPON_LABELS, WEAPON_META } from './weapons';
@@ -30,8 +32,8 @@ export const DEG = Math.PI / 180;
 
 // ---- 튜닝 패널에서 바꾸는 값 ----
 
-/** 결투 상대의 묶음(foe1 등)은 config/opponents.ts에, 무기의 묶음(weapon 등)은 config/weapons.ts에 있다 */
-export interface GameConfig extends OpponentGroups, WeaponGroups {
+/** 결투 상대의 묶음(foe1 등)은 config/opponents.ts에, 무기의 묶음(weapon 등)은 config/weapons.ts에, 애벌레의 묶음은 config/caterpillars.ts에 있다 */
+export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGroups {
   move: {
     maxSpeed: number;
     instant: boolean;
@@ -998,6 +1000,7 @@ export const DEFAULTS: GameConfig = {
   },
   // 결투 상대의 묶음. 튜닝 패널의 자리는 config/panelLayout.ts가 정한다
   ...OPPONENT_DEFAULTS,
+  ...CATERPILLAR_DEFAULTS,
   // 대본 사건(PLAN 7.8). 사건마다의 계기와 배치는 방 데이터(rooms.ts의 events)에 있다
   scripted: {
     warnSeconds: 1.2, // 계기가 온 뒤 구조물이 떨어질 때까지 위쪽 인물이 예고하는 시간. 0이면 오류다(예고 없이 동작하지 못한다)
@@ -1798,6 +1801,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'hurt.edgeSmall': { label: '작은 타의 가장자리 붉기', min: 0, max: 1, step: 0.05 },
   'hurt.edgeBig': { label: '큰 타의 가장자리 붉기', min: 0, max: 1, step: 0.05 },
   ...OPPONENT_META,
+  ...CATERPILLAR_META,
   'scripted.warnSeconds': { label: '떨어뜨리기 전 예고 (초)', min: 0.2, max: 5, step: 0.1 },
   'scripted.aimSpeed': { label: '예고 전 토리 따라오기 (m/s)', min: 0, max: 10, step: 0.1 },
   'scripted.fallAccel': { label: '떨어지는 가속 (m/s²)', min: 2, max: 80, step: 1 },
@@ -2130,6 +2134,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   duel: '결투 공통',
   hurt: '토리가 맞을 때',
   ...OPPONENT_LABELS,
+  ...CATERPILLAR_LABELS,
   scripted: '대본 사건',
   hazard: '덫과 바위',
   road: '길의 체력',

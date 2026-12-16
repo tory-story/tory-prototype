@@ -10,6 +10,7 @@ import { FixedStepper, PhysicsWorld } from '../physics/world';
 import type { Pose } from '../physics/world';
 import { standDistance } from '../rooms/mapSheet';
 import { BridgeFall } from './bridgeFall';
+import type { Caterpillars } from './caterpillars';
 import { findRoom, roomByNumber, wallKey } from '../rooms/rooms';
 import type { ExitData, NpcData, PitData, Point, RoomData, SceneData } from '../rooms/rooms';
 import { MAP_VIEW } from '../config/mapView';
@@ -277,6 +278,11 @@ export class Simulation {
 
   get duels(): readonly Duel[] {
     return this.room.duels;
+  }
+
+  /** 방에 있는 덤불과 애벌레. 결투장의 것과, 이긴 결투장에 남은 덤불이다 */
+  get caterpillars(): readonly Caterpillars[] {
+    return [...this.room.duels.flatMap(({ caterpillars }) => caterpillars ?? []), ...this.room.thickets];
   }
 
   /** 대본 사건(PLAN 7.8). 저마다 딸린 결투가 진행한다. */
@@ -678,6 +684,7 @@ export class Simulation {
     const live = this.liveInput(input);
     const { tori, config } = this;
     tori.canDash = this.dashUnlocked;
+    tori.motion.pace = Math.min(1, ...this.room.duels.map(({ caterpillars }) => caterpillars?.toriPace ?? 1));
     tori.weapon = weaponStats(config, this.state.weapon);
     const command = this.controller.update(live, { tori, config, grabbables: this.room.grabbables });
     tori.step(live, command);
@@ -720,6 +727,9 @@ export class Simulation {
     };
     // 경비 몬스터는 불의 아랫변을 더 내려 맞힌다(weaponHeavy.flameReachDown, 키 0.5m인 돌진 몬스터도 불이 닿는 거리에서 잡게)
     const lowFlame = flame && { ...flame, bottom: flame.bottom + config.weaponHeavy.flameReachDown };
+    // 애벌레는 불과 독니로만 없어지고, 꼬리로 치면 눌렸다 펴지기만 한다. 불은 천장의 덤불에도 붙는다(sim/caterpillars.ts)
+    const lash = (box: Box): boolean => !bite && !flame && this.strikes.touches(tori, config, box, lashing);
+    for (const caterpillars of this.caterpillars) caterpillars.strike({ flame: lowFlame, bite, lash });
     const touchesGuard = (box: Box): boolean =>
       bite ? boxesOverlap(bite, box) : (lowFlame !== null && boxesOverlap(lowFlame, box)) || this.strikes.touches(tori, config, box, lashing);
     // 불을 뿜는 동안 맞으면 결투 상대처럼 불에 탄다(sim/flame.ts와 같은 값, 2026-12-15 밤 연출 담당)
@@ -742,6 +752,7 @@ export class Simulation {
       duel.afterStep(tori, this.state);
       if (fighting && duel.phase === 'won' && duel.opponent.kind === 'boss') this.finishing = 0;
     }
+    if (this.events.includes('caterpillar-off')) this.state.memory[LEARNED.shakeOff] = true;
     this.nudgeSwap();
     this.chargeGauge();
     this.duelLines();
@@ -1389,6 +1400,10 @@ export class Simulation {
 
   /** 결투를 한 스텝 진행한다. 쓰러져 버둥거린 게이지가 다 차면 꼬리를 자른다(PLAN 7.6의 자르기 계기). */
   private stepDuels(input: InputState): void {
+    for (const thicket of this.room.thickets) {
+      thicket.step(false, 0);
+      this.events.push(...thicket.takeSignals());
+    }
     for (const duel of this.room.duels) {
       // 싸움 전 대사가 있는 결투는 토리가 시작 자리를 넘으면 대사부터 띄운다. 대사를 닫으면 결투가 시작된다. 회귀해서 다시 왔으면 바로 시작된다.
       const { intro, rally } = duel.data;
@@ -1438,7 +1453,7 @@ export class Simulation {
   private hintContext(): HintContext {
     const { tori, state } = this;
     const { hazards, breakables, scarecrows } = this.room;
-    return { tori, state, hazards, crates: breakables.crates, scarecrows, nearTalker: this.nearTalker, nearWeapon: this.nearWeapon, canSwap: this.canSwap, swapNow: this.swapNudge > 0, dashUnlocked: this.dashUnlocked };
+    return { tori, state, hazards, crates: breakables.crates, scarecrows, nearTalker: this.nearTalker, nearWeapon: this.nearWeapon, canSwap: this.canSwap, swapNow: this.swapNudge > 0, dashUnlocked: this.dashUnlocked, clungFor: this.duel?.caterpillars?.clinging?.elapsed ?? null };
   }
 
   /**

@@ -105,6 +105,9 @@ export interface FoeConfig {
 /** 등을 돌려 꼬리로 치는 공격. 그림은 꼬리를 토리 쪽으로 돌리고, 몸 가운데부터 꼬리 쪽 전부가 맞는 자리다(첫 전투 상대의 꼬리 후려치기) */
 export const TAIL_ATTACKS: readonly AttackGroup[] = ['foe1Shove'];
 
+/** 토리의 눈이 가려진 동안 새로 시작하지 않는 공격(cling.blindNoDash, sim/caterpillars.ts). 앞이 안 보이는데 가장 빠른 공격이 오면 피할 수가 없다 */
+export const BLIND_SKIPS: readonly AttackGroup[] = ['foe1Dash'];
+
 /**
  * 공격의 종류. body는 몸으로 치는 공격(돌진, 베기)이라 몸 앞에 판정 범위가 생긴다. shot은 예고 뒤 덩굴을 곧게 쏘고(bossVine),
  * trap은 예고 동안 토리가 있던 자리의 땅에 표시를 띄운 뒤 거기에 덩굴 덫을 깐다(bossSnare). 보스의 1페이즈 공격이다(PLAN 2.1).
