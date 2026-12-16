@@ -1,3 +1,4 @@
+import { tailWeapons } from '../config/weapons';
 import { LEARNED } from '../state/memory';
 import type { GameState } from '../state/schema';
 import { backdropAt } from './mapSheet';
@@ -94,12 +95,12 @@ export function savedArrival(room: RoomData, number: number, fullSections: numbe
   return last === undefined ? null : arrivalState(room, last, fullSections);
 }
 
-/** 그 장면에 걸어서 왔을 때 지닌 무기와 든 무기. 앞 장면의 무기를 장면 순서대로 모두 집었고, 마지막에 집은 것을 든 것으로 본다. */
+/** 그 장면에 걸어서 왔을 때 지닌 무기와 든 무기. 앞 장면의 무기를 장면 순서대로 모두 집었고, 마지막에 집은 꼬리 무기를 든 것으로 본다. */
 function carriedWeapons(room: RoomData, number: number): Pick<GameState, 'weapon' | 'weaponsHeld'> {
   const order = (room.weapons ?? [])
     .map((weapon, i) => ({ weapon, i, scene: sceneAt(room, { x: weapon.x, y: weapon.y - 0.5 })?.number ?? Infinity }))
     .filter(({ scene }) => scene < number)
     .sort((a, b) => a.scene - b.scene || a.i - b.i)
     .map(({ weapon }) => weapon.kind);
-  return { weapon: order.at(-1) ?? null, weaponsHeld: order };
+  return { weapon: tailWeapons(order).at(-1) ?? null, weaponsHeld: order };
 }

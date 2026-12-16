@@ -1,3 +1,4 @@
+import { tailWeapons } from '../config/weapons';
 import { smoothstep } from '../tori/follow';
 import { restoreCheckpoint } from './checkpoints';
 import type { Checkpoint } from './checkpoints';
@@ -44,13 +45,13 @@ export function fillGauge(state: GameState, amount: number): boolean {
  * 회귀의 상태 부분. meta를 고친 뒤(회귀 횟수 +1) 체크포인트의 timeline을 복원한다. 불빛은 자르는 순간에 이미 꺼졌다(spendLight).
  * 지닌 무기는 하나도 잃지 않는다(2026-12-16 개발 담당). 접수에서 무기를 맡기고 결투장에서 다시 집기 전에는 맨꼬리인데(sim/simulation.ts의
  * startStow와 stepBossDrop), 그때 쓰러져 회귀하면 맡긴 것을 돌려받았는데도 빈 꼬리로 눈을 떠 무기를 잃은 것처럼 보인다. 그래서 든 것이 없으면
- * 지닌 것 가운데 처음 집은 것을 든다.
+ * 지닌 꼬리 무기 가운데 처음 집은 것을 든다. 독니는 입에 끼우는 것이라 꼬리에 들지 않는다.
  * 그 앞의 자르기와 꿈틀거림, 그 뒤의 방 다시 만들기는 sim/simulation.ts가 한다.
  */
 export function rewindState(state: GameState, checkpoint: Checkpoint): void {
   state.rewinds += 1;
   restoreCheckpoint(state, checkpoint);
-  state.weapon ??= state.weaponsHeld[0] ?? null;
+  state.weapon ??= tailWeapons(state.weaponsHeld)[0] ?? null;
 }
 
 /**

@@ -373,6 +373,22 @@ export const FANG_FRAMES: readonly FangFrame[] = [
 ];
 
 /**
+ * 독니 공격 프레임 속 꼬리 끝과 그 끝에서 꼬리를 따라 40px쯤 들어간 점(그림 px, 2026-12-16). 독니는 늘 쓰는 공격이라 무는 동안에도 꼬리 끝에
+ * 단 무기가 보인다(guardView.ts의 drawTipWeapon). 3번 장부터는 꼬리를 위로 치켜들어, 가장 왼쪽 세로줄을 재면(tailTipOf) 꼬리의 굽은
+ * 가운데가 잡힌다. 1, 2번 장은 걷기 프레임과 자리가 이어지게 null로 두고 걷기처럼 잰다. 꼬리를 끊은 그림도 걷기처럼 끊긴 자리를 잰다.
+ */
+export const FANG_TIPS: readonly (FrameTailTip | null)[] = [
+  null,
+  null,
+  { tip: { x: 137, y: 360 }, back: { x: 117, y: 400 } },
+  { tip: { x: 212, y: 217 }, back: { x: 180, y: 255 } },
+  { tip: { x: 260, y: 172 }, back: { x: 227, y: 195 } },
+  { tip: { x: 300, y: 143 }, back: { x: 265, y: 165 } },
+  { tip: { x: 260, y: 172 }, back: { x: 227, y: 195 } },
+  { tip: { x: 170, y: 285 }, back: { x: 144, y: 320 } },
+];
+
+/**
  * 독니 공격 프레임 가운데 지금 보일 장(0부터). 동작이 시작된 뒤 지난 시간(elapsed, 초)으로 1초에 fps장씩 FANG_ORDER를 넘긴다.
  * 차례를 다 넘겼거나 여덟 장이 다 있지 않으면 null이고, 그때는 평소의 프레임으로 그린다. elapsed가 음수(칠 쪽으로 먼저 돌아서는 동안)이면 첫 장이다.
  */
@@ -819,6 +835,8 @@ export class FrameSprite {
   private readonly keys: readonly string[];
   /** 장마다 재 둔 꼬리 끝(1타). 없으면 그림에서 잰다(걷기, tailTipOf). */
   private readonly tips: readonly FrameTailTip[] | null;
+  /** 끊지 않은 그림에서만 쓰는 재 둔 꼬리 끝(독니 공격, FANG_TIPS). null인 장은 그림에서 잰다. */
+  private readonly wholeTips: readonly (FrameTailTip | null)[];
   private image: Phaser.GameObjects.Image | null = null;
   /** 장마다 잰 꼬리 가시(FRAME_SPINES) */
   private readonly spineSet: readonly (readonly FrameSpine[])[];
@@ -834,6 +852,7 @@ export class FrameSprite {
     const all = SETS[set].map(({ key }) => key);
     const loaded = all.filter((key) => sourceOf(scene, key) !== null);
     this.tips = set === 'attack1' ? ATTACK1_TIPS : null;
+    this.wholeTips = set === 'fang' ? FANG_TIPS : [];
     this.spineSet = FRAME_SPINES[set];
     this.keys = set !== 'walk' && loaded.length < all.length ? [] : loaded;
   }
@@ -860,7 +879,8 @@ export class FrameSprite {
       this.hide();
       return;
     }
-    const tip = this.tips ? this.fixedTip(index, cut) : this.measuredTip(source, key, cut, seed);
+    const whole = cutKey(cut) === null ? (this.wholeTips[index] ?? null) : null;
+    const tip = this.tips ? this.fixedTip(index, cut) : (whole ?? this.measuredTip(source, key, cut, seed));
     this.shown = tip ? { tip, place, canvas: { width: source.width, height: source.height } } : null;
     this.placed = { index: index % Math.max(1, this.keys.length), place, canvas: { width: source.width, height: source.height } };
     // 사본은 원본보다 크게 만들지 않는다. 돌아서며 접히는 동안에도 크기는 같다(flip은 화면에 놓을 때만 곱한다).

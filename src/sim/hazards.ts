@@ -8,6 +8,7 @@ import { sceneAt } from '../rooms/scenes';
 import type { GameState } from '../state/gameState';
 import type { Tori } from '../tori/body';
 import { SwingGate } from './breakables';
+import { pressedStrike } from './inputState';
 import type { InputState } from './inputState';
 import type { Box } from './opponent';
 import { boxOverlaps } from './opponent';
@@ -567,7 +568,8 @@ export class Hazards {
     this.vines = this.vines.filter(({ gone }) => !gone);
     if (this.vineBind <= 0) return;
     this.vineBind = Math.max(0, this.vineBind - FIXED_DT);
-    if (input.pressed.attack) this.vineBind = tori.weapon.cutsVines ? 0 : Math.max(0, this.vineBind - config.hazard.trapAttackCut);
+    if (input.pressed.attack && tori.weapon.cutsVines) this.vineBind = 0;
+    else if (pressedStrike(input)) this.vineBind = Math.max(0, this.vineBind - config.hazard.trapAttackCut);
   }
 
   /** 장치의 몸에 닿으면 덫처럼 묶는다. 대시로도 지나가지 못한다. 벗어났다가 다시 닿아야 또 묶는다. */
@@ -628,7 +630,8 @@ export class Hazards {
         case 'holding':
           trap.remaining -= FIXED_DT;
           // 덩굴을 끊는 무기를 달았으면 꼬리 공격 한 번에 풀린다(PLAN 2.4, 10절 묶음 거)
-          if (input.pressed.attack) trap.remaining -= tori.weapon.cutsVines ? trap.remaining : hazard.trapAttackCut;
+          if (input.pressed.attack && tori.weapon.cutsVines) trap.remaining = 0;
+          else if (pressedStrike(input)) trap.remaining -= hazard.trapAttackCut;
           if (trap.remaining <= 1e-9) this.release(trap);
           break;
         case 'spent':

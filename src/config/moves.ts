@@ -40,6 +40,8 @@ export interface Move {
 }
 
 export type MoveName = 'spinLash' | 'heavyChop' | 'quickFlick' | 'fang';
+/** 깨물기 키로 시작하는 동작. 독니(config/weapons.ts의 BITE_WEAPON)를 집은 뒤로 꼬리에 무엇을 달았든 이 동작으로 문다(2026-12-16) */
+export const BITE_MOVE: MoveName = 'fang';
 
 /**
  * 무기마다 공격 키를 눌렀을 때 시작하는 동작(PLAN 2.4, 7.9). 키는 무기의 종류(config/weapons.ts의 WeaponId)이고 bare는 맨꼬리다.
@@ -58,11 +60,6 @@ export const WEAPON_MOVES: Record<'bare' | 'hidden' | 'heavy' | 'quick' | 'cutte
 /** 공격 키를 눌렀을 때 시작하는 동작. ownMoves는 설정의 weapon.ownMoves다. */
 export function attackMove(weapon: keyof typeof WEAPON_MOVES | null, ownMoves: boolean): MoveName {
   return ownMoves ? WEAPON_MOVES[weapon ?? 'bare'] : WEAPON_MOVES.bare;
-}
-
-/** 이 무기로 공격하면 입으로 무는지(Move.mouth). 그러면 무기를 꼬리 끝에 그리지 않는다(view/guardView.ts). */
-export function bitesWith(weapon: keyof typeof WEAPON_MOVES | null, ownMoves: boolean): boolean {
-  return MOVES[attackMove(weapon, ownMoves)].mouth === true;
 }
 
 /** 쉬는 자세의 값. 동작의 첫 키와 끝 키에 쓴다. */

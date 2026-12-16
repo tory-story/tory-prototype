@@ -16,13 +16,12 @@ import type { KeyLabel } from './keyCap';
 /** 연타 표시(48)와 같은 높이에 그린다. 말풍선(45)보다 앞이고 꼬리 조준 표시(50)보다 뒤다. */
 const DEPTH = 48;
 /** 안내하는 조작에 맞는 게임의 동작. move는 오른쪽으로 걷기다. */
-const ACTIONS: Record<HintKey, GameAction> = { interact: 'interact', attack: 'attack', dash: 'dash', jump: 'jump', swap: 'swap', move: 'right' };
+const ACTIONS: Record<HintKey, GameAction> = { interact: 'interact', attack: 'attack', bite: 'bite', dash: 'dash', jump: 'jump', swap: 'swap', move: 'right' };
 
 /**
- * 안내하는 조작에 그리는 키 그림의 줄들. 한 줄이 한 손의 키다. 설정 화면에서 바꾼 키를 따른다.
- * 화살표로 움직이는 사람에게는 X, Z, C, V를, A/D로 움직이는 사람에게는 J, SHIFT, SPACE, K를 그린다(2026-12-15 개발 담당 결정).
- * 아직 움직이지 않아 어느 손인지 모르면(slot이 null) 두 손의 키를 위아래로 함께 그린다. 위가 화살표 쪽이다(2026-12-16 사용자 결정).
- * 두 줄이 같으면(E처럼 키가 하나뿐이면) 한 줄만 그린다.
+ * 안내하는 조작에 그리는 키 그림의 줄들. 한 줄이 한 칸(기본 키, 보조 키)의 키다. 설정 화면에서 바꾼 키를 따른다.
+ * 조작법은 하나라(config/keys.ts의 DEFAULT_KEYS) 보조 칸을 채우지 않았으면 늘 한 줄이다. 채웠으면 움직이는 키의 칸을 그리고,
+ * 아직 움직이지 않아 어느 칸인지 모르면(slot이 null) 두 칸의 키를 위아래로 함께 그린다(2026-12-16 사용자 결정).
  */
 export function hintRows(marks: readonly HintKey[], slot: KeySlot | null, keys: KeyBindings = userSettings().keys): KeyLabel[][] {
   const row = (each: KeySlot): KeyLabel[] => marks.map((key) => capLabel(hintCode(keys, ACTIONS[key], each)));

@@ -36,13 +36,15 @@ describe('회귀해도 무기가 그대로 남는다', () => {
     expect(groundWeapons(GI_SECTION, state).map(({ kind }) => kind)).not.toContain('heavy');
   });
 
-  it('무기를 맡겨 맨꼬리일 때 회귀하면 지닌 것 가운데 처음 집은 것을 들고, 지닌 것이 없으면 맨꼬리다', () => {
+  it('무기를 맡겨 맨꼬리일 때 회귀하면 지닌 꼬리 무기 가운데 처음 집은 것을 들고, 독니뿐이거나 지닌 것이 없으면 맨꼬리다', () => {
     const state = createGameState({ weapon: null, weaponsHeld: ALL });
     rewindState(state, takeCheckpoint(state));
-    expect(state.weapon).toBe('hidden');
-    const bare = createGameState();
-    rewindState(bare, takeCheckpoint(bare));
-    expect(bare).toMatchObject({ weapon: null, weaponsHeld: [] });
+    expect(state.weapon).toBe('heavy');
+    for (const weaponsHeld of [['hidden'], []]) {
+      const bare = createGameState({ weaponsHeld });
+      rewindState(bare, takeCheckpoint(bare));
+      expect(bare).toMatchObject({ weapon: null, weaponsHeld });
+    }
   });
 
   it('첫 전투에서 불 무기로 싸우다 쓰러져 회귀해도 그 무기를 들고 일어난다', () => {

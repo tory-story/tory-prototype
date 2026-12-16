@@ -36,7 +36,7 @@ import { clearMomentary, createInputState } from './inputState';
 import type { InputState } from './inputState';
 import type { Hazards, HazardEvent } from './hazards';
 import { Hints } from './hints';
-import type { HintContext, HintMark } from './hints';
+import type { HintContext, HintMark, WeaponNudge } from './hints';
 import { byStrength, hurtLookOf, hurtOver, hurtStrengthOf } from './hurt';
 import type { HurtLook, HurtMoment } from './hurt';
 import type { Keys, KeyEvent } from './keys';
@@ -46,11 +46,11 @@ import type { Guards, GuardEvent } from './guards';
 import type { Breakables, BreakableEvent } from './breakables';
 import { MoveCues } from './moveCues';
 import type { MoveEvent } from './moveCues';
-import { cycleWeapon, handOver, hostOf, picksDone, reachableWeapon, received, STORE, storedWeapons, storeSlots, swappable, takeWeapon } from './weapons';
+import { cycleWeapon, handOver, hostOf, ownsBite, picksDone, reachableWeapon, received, STORE, storedWeapons, storeSlots, swappable, takeWeapon } from './weapons';
 import { ArenaEntrance } from './arenaEntrance';
 import { HEARD, LEARNED, SEEN_ENTRANCE, SEEN_MACHINE } from '../state/memory';
 import type { GroundWeapon } from './weapons';
-import { weaponStats } from '../config/weapons';
+import { BITE_WEAPON, weaponStats } from '../config/weapons';
 import type { WeaponStats } from '../config/weapons';
 import { spokenLines } from './talker';
 import type { Dialogue, Talker } from './talker';
@@ -210,15 +210,15 @@ export class Simulation {
   private readonly narrowed: Sight = { shade: 0, narrow: 0, shut: 0 };
   /** 보스를 쓰러뜨린 뒤 실제로 지난 시간(초). 마지막 타에 세상이 멈췄다가 느리게 흐른다(duel.finishFreezeSeconds 등). 아직이면 null이다 */
   private finishing: number | null = null;
-  /** 바꾸기 키를 다시 띄울 남은 시간(초)과, 마지막으로 본 보스의 막힌 횟수(nudgeSwap) */
-  private swapNudge = 0;
+  /** 보스에게 맞는 무기의 키를 띄울 남은 시간(초)과 그 키, 마지막으로 본 보스의 막힌 횟수(nudgeWeapon) */
+  private nudge: { key: WeaponNudge; left: number } | null = null;
   private blockedSeen = 0;
   private readonly events: SimEvent[] = [];
   /** 회귀로 돌아갈 수 있게 들어가 본 방을 번호로 기억한다. 테스트용 방은 ROOMS에 없다. */
   private readonly knownRooms = new Map<number, RoomData>();
   /** 막은 입력. 대화를 시작할 때 잡고 있던 것만 이어서 잡는다. */
   private readonly blockedInput = createInputState();
-  /** 덫에 묶인 동안의 입력. 꼬리 공격만 받는다(PLAN 2.3). */
+  /** 덫에 묶인 동안의 입력. 꼬리 공격과 깨물기만 받는다(PLAN 2.3). */
   private readonly boundInput = createInputState();
   /**
    * 땅의 위험에 맞거나 구덩이에 빠져 다시 선 뒤 지난 시간. 그동안 토리가 하얗게 번쩍인다(hazard.flashSeconds, 새 계획 6.1).
@@ -649,6 +649,8 @@ export class Simulation {
       return;
     }
     this.tori.pushedTo = null;
+    // 독니를 집기 전에는 깨물기 키를 눌러도 아무 일이 없다
+    if (!this.canBite) input.pressed.bite = false;
     this.holdCutKey(input);
     // 위기에 세상이 느려져도 탈락까지의 시간과 연타 게이지는 실제 시간으로 센다
     const pace = Math.max(0.05, this.timeScale);
@@ -699,16 +701,19 @@ export class Simulation {
     this.physics.step();
     this.stepCount += 1;
     const swinging = command.strike ?? !command.idle;
-    // 숨은 무기의 독니 공격은 꼬리가 아니라 입 앞의 사각형이 문다(config/moves.ts의 fang, config.fang). 그동안 꼬리는 치지 않는다
+    // 독니 공격은 꼬리가 아니라 입 앞의 사각형이 문다(config/moves.ts의 fang, config.fang). 그동안 꼬리는 치지 않는다
     const bite = swinging && command.mouth ? fangBox(tori, config, command.body?.side) : null;
     const lashing = swinging && !command.mouth;
+    if (command.mouth) this.state.memory[LEARNED.bite] = true;
+    // 이번 공격의 값. 물 때는 꼬리에 단 무기가 아니라 독니의 값이다. tori.weapon은 늘 꼬리에 단 무기라, 날아가던 표창과 꼬리 끝 그림은 그대로다
+    const weapon = command.mouth ? weaponStats(config, BITE_WEAPON) : tori.weapon;
     // 근접 강타 무기는 치는 구간 동안 칠 쪽으로 불을 뿜고(sim/flame.ts), 결투 상대는 꼬리 대신 불이 맞힌다. 덩굴, 경비 몬스터, 나무상자는
     // 불이나 꼬리 어느 쪽에 닿아도 한 번 맞는다. 불이 몸통 높이로 뻗어 바닥의 상자와 덫의 덩굴에 닿지 않아도 예전처럼 꼬리로 치울 수 있다
     const flame = lashing && command.body && spraysFlame(tori, config) ? flameBox(tori, command.body.side, config.weaponHeavy) : null;
-    // 꼬리 공격의 피해에는 능력표의 whipPower와 단 무기의 피해 배율을 곱한다(PLAN 7.5, 7.9)
-    const power = this.abilities.whipPower * tori.weapon.damage;
+    // 공격의 피해에는 능력표의 whipPower와 무기의 피해 배율을 곱한다(PLAN 7.5, 7.9)
+    const power = this.abilities.whipPower * weapon.damage;
     this.strikes.after(this.world, tori, this.objects, config, this.stepCount, flame ? [] : foes, power, lashing);
-    this.strikes.bite(tori, config, this.stepCount, foes, power, bite);
+    this.strikes.bite(tori, config, this.stepCount, foes, power, bite, weapon);
     this.spray = flame;
     this.flames.spray(tori, config, this.stepCount, foes, power, flame, (strike) => this.strikes.mark(strike));
     const touches = (box: Box): boolean =>
@@ -735,7 +740,7 @@ export class Simulation {
     const touchesGuard = (box: Box): boolean =>
       bite ? boxesOverlap(bite, box) : (lowFlame !== null && boxesOverlap(lowFlame, box)) || this.strikes.touches(tori, config, box, lashing);
     // 불을 뿜는 동안 맞으면 결투 상대처럼 불에 탄다(sim/flame.ts와 같은 값, 2026-12-15 밤 연출 담당)
-    const guardRules = flame ? { ...tori.weapon, poisonSeconds: config.weaponHeavy.burnSeconds, poisonDamage: config.weaponHeavy.burnDamage, burns: true } : tori.weapon;
+    const guardRules = flame ? { ...tori.weapon, poisonSeconds: config.weaponHeavy.burnSeconds, poisonDamage: config.weaponHeavy.burnDamage, burns: true } : weapon;
     this.room.guards.strike(touchesGuard, swinging, power, this.state, config, guardMark, guardRules, tori.position);
     this.room.hazards.strikeLaunchers(touches, swinging, power, this.state, mark);
     this.strikeScarecrows(touches, swinging, mark);
@@ -743,12 +748,12 @@ export class Simulation {
     // 가시덤불은 불이 닿아야 타고, 꼬리나 다른 무기로 치면 튕긴다(PLAN 2.10)
     const burns = (box: Box): boolean => flame !== null && boxesOverlap(flame, box);
     const thornBlocked = (at: Point): void => guardMark(at, 'blocked', at.x > tori.position.x ? -1 : 1);
-    this.room.breakables.strike(touches, swinging, power, this.state, config, mark, burns, thornBlocked, tori.weapon.id);
+    this.room.breakables.strike(touches, swinging, power, this.state, config, mark, burns, thornBlocked, weapon.id);
     // 덩굴을 끊는 무기는 휘두르면 표창이 날아간다(PLAN 2.4, 11.10). 꼬리의 타를 본 뒤라, 붙어서 치면 꼬리가 먼저 맞고 표창은 멈추기만 한다
     const side = this.controller instanceof AutoTail ? (this.controller.playing?.side ?? tori.facing) : tori.facing;
     this.shurikens.launch(tori, command, side, config.weaponCutter);
-    this.shurikens.fly(this.world, config.weaponCutter, this.starHits(foes, power, mark));
-    this.hitStop(config, tori.weapon);
+    this.shurikens.fly(this.world, config.weaponCutter, this.starHits(foes, this.abilities.whipPower * tori.weapon.damage, mark));
+    this.hitStop(config, weapon);
     for (const duel of this.room.duels) {
       const fighting = duel.phase === 'fighting';
       duel.afterStep(tori, this.state);
@@ -756,7 +761,7 @@ export class Simulation {
     }
     // 저절로 떨어진 것은 터는 법을 배운 것이 아니다
     if (this.events.includes('caterpillar-off') && this.tori.dashing) this.state.memory[LEARNED.shakeOff] = true;
-    this.nudgeSwap();
+    this.nudgeWeapon();
     this.chargeGauge();
     this.duelLines();
     if (!this.sequence.active) {
@@ -1010,7 +1015,7 @@ export class Simulation {
   }
 
   /**
-   * 바꾸기 키(K, V)로 지닌 무기의 다음 것을 든다(2026-12-15 팀 회의). 보스전에서는 고른 무기가 떨어져 붙은 뒤에 그 사이에서만 바꾼다.
+   * 바꾸기 키(V)로 지닌 꼬리 무기의 다음 것을 든다(2026-12-15 팀 회의). 보스전에는 하나만 들고 들어가므로 바꿀 것이 없다.
    * 대화 중이나 회귀 연출 중에는 바꾸지 않는다. 묶이거나 쓰러져 있어도 바꾸지 않는다.
    */
   private handleSwap(input: InputState): void {
@@ -1019,23 +1024,47 @@ export class Simulation {
     if (!cycleWeapon(this.state, this.swapOrder)) return;
     this.state.memory[LEARNED.swap] = true;
     this.tori.weapon = weaponStats(this.config, this.state.weapon);
-    this.swapNudge = 0;
+    this.nudge = null;
     this.events.push('weapon-swapped');
   }
 
   /**
-   * 맞지 않는 무기가 보스에게 막히면(sim/opponent.ts의 deflected), 맞는 무기를 지니고 있을 때만 바꾸기 키를 한동안 다시 띄운다(hint.swapSeconds).
-   * 지닌 둘 가운데 맞는 것이 없으면 바꿔도 소용없으므로 띄우지 않는다.
+   * 맞지 않는 무기가 보스에게 막히면(sim/opponent.ts의 deflected), 맞는 무기를 지니고 있을 때만 그 무기를 쓰는 키를 한동안 띄운다(hint.swapSeconds).
+   * 독니면 깨물기 키, 꼬리에 단 것이면 공격 키, 바꿔 들 수 있는 것이면 바꾸기 키다. 맞는 것을 지니지 않았으면 피하는 수밖에 없어 띄우지 않는다.
    */
-  private nudgeSwap(): void {
-    this.swapNudge = Math.max(0, this.swapNudge - FIXED_DT);
+  private nudgeWeapon(): void {
+    if (this.nudge && (this.nudge.left -= FIXED_DT) <= 0) this.nudge = null;
     const boss = this.bossDuel;
     const blocked = boss?.active ? boss.opponent.deflected : 0;
     if (blocked > this.blockedSeen) {
       const weakness = boss?.opponent.weakness ?? null;
-      if (weakness !== null && this.swapOrder.includes(ANSWER[weakness])) this.swapNudge = this.config.hint.swapSeconds;
+      const key = weakness && this.keyFor(ANSWER[weakness]);
+      if (key) this.nudge = { key, left: this.config.hint.swapSeconds };
     }
     this.blockedSeen = blocked;
+  }
+
+  /** 그 무기로 치려면 누를 키. 지니지 않았으면 null이다 */
+  private keyFor(kind: string): WeaponNudge | null {
+    if (kind === BITE_WEAPON) return this.canBite ? 'bite' : null;
+    if (kind === this.state.weapon) return 'attack';
+    return this.swapOrder.includes(kind) ? 'swap' : null;
+  }
+
+  /** 독니를 집어 깨물 수 있는지. 무는 동작은 B 방식에만 있다 */
+  get canBite(): boolean {
+    return this.controller instanceof AutoTail && ownsBite(this.state);
+  }
+
+  /**
+   * 화면의 무기 칸(ui/weaponHud.ts)에 보일 것. held는 꼬리에 든 무기, next는 바꾸기 키를 누르면 들 무기, bite는 독니를 집었는지다.
+   * 접수에서 맡긴 무기는 빠지고, 결투장에서 다시 집으면 held에 온다.
+   */
+  get weaponSlots(): { held: string | null; next: string | null; bite: boolean } {
+    const { weapon } = this.state;
+    const order = this.swapOrder;
+    const next = order.length === 0 ? null : order[(order.indexOf(weapon ?? '') + 1) % order.length];
+    return { held: weapon, next: next === weapon ? null : next, bite: ownsBite(this.state) };
   }
 
   /** 바꾸기 키로 바꿔 들 무기가 둘 이상인지. 보스전에서는 고른 무기가 떨어져 붙은 뒤다. */
@@ -1140,9 +1169,9 @@ export class Simulation {
   }
 
   /**
-   * 맡긴 무기를 떨어뜨리고 집게 한다(2026-12-15 개발 담당의 "전투 시작할 때 바닥에 무기 두 개 떨어지게"). 싸움이 시작되는
+   * 맡긴 무기를 떨어뜨리고 집게 한다(2026-12-15 개발 담당. 2026-12-16부터 하나다). 싸움이 시작되는
    * 순간 결투장 위에서 토리 앞 바닥으로 떨어진다(weapon.dropSeconds). 땅에 닿은 뒤 토리의 몸통이 닿으면 집는다. 처음 집은 것을 들고,
-   * 바꾸기 키는 집은 것 사이를 바꾼다. 맡긴 무기가 없으면 아무것도 떨어지지 않는다.
+   * 바꾸기 키는 집은 것 사이를 바꾼다. 맡긴 무기가 없으면 아무것도 떨어지지 않는다. 독니는 맡기지 않아 집기 전에도 깨물 수 있다.
    */
   private stepBossDrop(): void {
     const boss = this.bossDuel;
@@ -1446,7 +1475,7 @@ export class Simulation {
 
   /**
    * 조작을 얼마나 받는지. 대화 중, 회귀 연출 중(눈을 다 뜰 때까지), 결투에서 맞아 경직됐거나 쓰러져 있을 때, 길에서 쓰러졌거나 밀쳐져
-   * 입구로 돌아갈 때는 막고(blocked), 덫에 묶여 있으면 꼬리 공격만 받는다(bound, PLAN 2.3).
+   * 입구로 돌아갈 때는 막고(blocked), 덫에 묶여 있으면 꼬리 공격과 깨물기만 받는다(bound, PLAN 2.3).
    */
   private control(): 'free' | 'bound' | 'blocked' {
     const held = this.room.duels.some((duel) => duel.holdsTori) || this.room.hazards.holdsTori;
@@ -1458,11 +1487,11 @@ export class Simulation {
   private hintContext(): HintContext {
     const { tori, state } = this;
     const { hazards, breakables, scarecrows } = this.room;
-    return { tori, state, hazards, crates: breakables.crates, scarecrows, nearTalker: this.nearTalker, nearWeapon: this.nearWeapon, canSwap: this.canSwap, swapNow: this.swapNudge > 0, dashUnlocked: this.dashUnlocked, clungFor: this.duel?.caterpillars?.clinging?.elapsed ?? null };
+    return { tori, state, hazards, crates: breakables.crates, scarecrows, nearTalker: this.nearTalker, nearWeapon: this.nearWeapon, canSwap: this.canSwap, canBite: this.canBite, nudge: this.nudge?.key ?? null, dashUnlocked: this.dashUnlocked, clungFor: this.duel?.caterpillars?.clinging?.elapsed ?? null };
   }
 
   /**
-   * 토리에게 넘길 입력. 막는 때에는 이동과 꼬리 입력을 막고, 묶여 있으면 꼬리 공격만 넘긴다(control).
+   * 토리에게 넘길 입력. 막는 때에는 이동과 꼬리 입력을 막고, 묶여 있으면 꼬리 공격과 깨물기만 넘긴다(control).
    * 대시 점프를 알려 주는 자리에서 멈춰 서는 동안에는 좌우 이동만 막는다(sim/hints.ts).
    */
   private liveInput(input: InputState): InputState {
@@ -1470,6 +1499,7 @@ export class Simulation {
     if (control === 'bound') {
       this.boundInput.held.attack = input.held.attack;
       this.boundInput.pressed.attack = input.pressed.attack;
+      this.boundInput.pressed.bite = input.pressed.bite;
       return this.boundInput;
     }
     if (control === 'free' && this.entrance.phase === 'walk') {

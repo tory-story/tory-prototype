@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
+import type { WeaponStats } from '../config/weapons';
 import { collisionGroups } from '../physics/groups';
 import type { Point } from '../rooms/rooms';
 import type { Tori } from '../tori/body';
@@ -138,9 +139,10 @@ export class Strikes {
   /**
    * 입으로 무는 공격(config/moves.ts의 fang). box는 지금 무는 판정의 사각형(fangBox)이고, 물 수 있는 구간이 아니면 null이다.
    * 한 번 무는 동안 한 상대는 한 번만 문다. 피해는 꼬리로 친 한 타의 상한(duel.maxDamage)에 fang.strength와 whipPower를 곱한 것이고,
-   * 무기의 규칙(빈틈 피해, 독)은 꼬리로 칠 때처럼 상대가 읽는다. 문 뒤에는 꼬리의 타와 같은 되때리기 간격(duel.strikeCooldownSeconds)을 건다.
+   * 무기의 규칙(빈틈 피해, 독)은 꼬리로 칠 때처럼 상대가 읽는다. rules는 꼬리에 단 무기가 아니라 독니의 값이다.
+   * 문 뒤에는 꼬리의 타와 같은 되때리기 간격(duel.strikeCooldownSeconds)을 건다.
    */
-  bite(tori: Tori, config: GameConfig, step: number, foes: readonly Opponent[], whipPower: number, box: Box | null): void {
+  bite(tori: Tori, config: GameConfig, step: number, foes: readonly Opponent[], whipPower: number, box: Box | null, rules: WeaponStats): void {
     if (!box) {
       this.bitten.clear();
       return;
@@ -149,7 +151,7 @@ export class Strikes {
     for (const foe of foes) {
       if (foe.defeated || this.bitten.has(foe) || !foe.touchedByBox(box)) continue;
       this.bitten.add(foe);
-      const dealt = foe.hurt(duel.maxDamage * fang.strength * whipPower, duel.maxPush * fang.push, tori.position.x, tori.weapon);
+      const dealt = foe.hurt(duel.maxDamage * fang.strength * whipPower, duel.maxPush * fang.push, tori.position.x, rules);
       this.cooldown.set(foe, duel.strikeCooldownSeconds);
       // 자국은 판정 사각형에서 상대의 가운데에 가장 가까운 점에 남긴다
       const at = foe.body.translation();
