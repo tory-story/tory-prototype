@@ -37,3 +37,10 @@ python tools/prop-art.py <원본> src/assets/props/rope-curtain.png --height 3.8
 ```
 python tools/reception-art.py <거치대.png> <벽걸이.png> <문.png> <통로 벽.png>
 ```
+
+## 방 끝의 바위 (2026-12-16)
+
+트인 것처럼 보이는데 막히는 자리에 세우는 바위벽임. 세로 통로 그림(`src/assets/backdrops/gi-shaft.webp`)의 오른쪽 바위벽을 오려 만들었고, 세로 통로 그림이 바뀌면 `python tools/rock-edge-art.py`로 다시 만들면 됨. 놓는 자리는 `src/config/edgeProps.ts`에 있음.
+
+- `rock-edge.png`: 왼쪽을 보는 바위벽. 155×795px. 위 끝은 투명하게 옅어짐.
+- `rock-pillar.png`: 양쪽을 보는 바위 기둥. 176×610px.

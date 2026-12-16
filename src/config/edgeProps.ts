@@ -21,6 +21,13 @@ export const EDGE_PROPS: readonly EdgeProp[] = [
   { file: 'edge-pillar', picture: 'gi-hall-2', x: 4178, bottom: 748, height: 1016, anchorX: 0.76 },
   // #9 위층 복도(gi-upper-1) 입구의 잠긴 문 다음 천장(2026-12-16 연출 담당이 피그마에 짚은 자리). 피그마의 4987x1662 네모를 게임 크기(1.558배 작게)로 옮겼다. 왼쪽 끝이 x다
   { file: 'factory-ceiling', picture: 'gi-upper-1', x: 7800, bottom: -1889, height: 1067, anchorX: 0 },
+  // 트인 것처럼 보이는데 막히는 자리를 메우는 바위(2026-12-16 플레이테스트, tools/rock-edge-art.py). 바위 면이 giSection.ts의 TERRAIN에 적은 막는 면과 맞는다.
+  // #5 등이 달린 방의 오른쪽 끝
+  { file: 'rock-edge', picture: 'gi-hall-3', x: 8459, bottom: 762, height: 1272, anchorX: 1 },
+  // #8 첫 전투 방의 왼쪽 끝
+  { file: 'rock-edge', picture: 'gi-west-2', x: -808, bottom: -2191, height: 1240, anchorX: 1, flip: true },
+  // #8의 오른쪽 끝. 위의 비탈(FAR_WEST_RAMP) 밑까지만 선다. 위는 #7에서 건너오는 길이다
+  { file: 'rock-pillar', picture: 'gi-west-2', x: 3040, bottom: -2191, height: 915, anchorX: 0 },
 ];
 
 /**
