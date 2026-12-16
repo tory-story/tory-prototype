@@ -18,7 +18,7 @@ import { drawTemporary } from './roomView';
  * 빛은 기계의 등과 같은 연둣빛 하양이다. 무기 상성의 색(빨강, 분홍, 하늘색)과 보스의 예고(노랑)와 겹치지 않는다.
  *
  * 빛은 다치지 않는 예고라서 무대 조명처럼 옅게 그린다. 처음에는 바닥을 태우는 굵은 빛줄기로 그렸는데, 개발 담당이 "강렬한 레이저가 갑자기
- * 튀어나왔다"고 짚었다. 다치는 것은 가시뿐이고, 솟기 전에 솟을 자리와 키가 빛 속에 비친다.
+ * 튀어나왔다"고 짚었다. 다치는 것은 가시뿐이고, 가시가 솟을 바닥에는 솟기 전에 빨간 장판이 깔린다(MARK).
  */
 const LIGHT = { core: 0xf6ffe0, body: 0xc9ff8f, deep: 0x7fe06a };
 /** 배경 그림(gi-arena)에서 등의 자리와 크기(그림 폭과 높이에 대한 비율). 앞의 둘이 바닥을 쓰는 큰 등이고 나머지는 함께 밝아진다 */
@@ -39,6 +39,13 @@ const KEYS = { glow: 'arena-glow', thorn: 'arena-thorn' };
 const SHAFT = { layers: 18, half: 0.95, alpha: 0.2, near: 0.13, pool: 0.42, fadeIn: 0.45 };
 /** 번지는 가시가 솟고 들어가는 시간(초)과 사이의 거리(m) */
 const SPROUT = { rise: 0.07, stay: 0.12, sink: 0.26, every: 0.27 };
+/**
+ * 가시가 솟을 바닥에 까는 빨간 장판(2026-12-17). 그 전에는 솟을 가시의 모습을 빛으로 비추고 바닥에서 끝을 조금 내밀어 보여 줬는데, 예고를 진짜 가시로
+ * 보고 그때 뛰는 사람이 많았다(플레이테스트). 그래서 솟기 전에는 가시를 하나도 그리지 않고, 맞을 자리와 때만 바닥에 칠한다.
+ * 솟을 때가 가까울수록 진해진다(far에서 near로). up과 down은 바닥 윗면에서 위아래로 칠하는 두께, glow는 그 위로 번지는 붉은빛의 높이(m)다.
+ * 빨강은 불(config/weapons.ts의 0xff4a26)보다 붉어서, 불이 통하는 때라는 뜻으로 읽히지 않는다.
+ */
+const MARK = { color: 0xff1a36, hot: 0xff8d92, up: 0.04, down: 0.1, glow: 0.42, far: 0.3, near: 1, step: 0.125 };
 /** 빛이 지나간 길을 따라 솟는 가시. early는 닿으면 다치는 자리보다 먼저 솟기 시작하는 시간(초)이다 */
 const RUN = { every: 0.25, early: 0.07, sink: 0.24, wide: 0.5 };
 /**
@@ -47,9 +54,6 @@ const RUN = { every: 0.25, early: 0.07, sink: 0.24, wide: 0.5 };
  */
 const WAKE = { x: 0.618, y: 0.27, zoom: 1.3, rise: 0.2, fall: 0.72, shade: 0.66, dust: 46 };
 const FALL = { seconds: 1.1, gravity: 16 };
-/** Phaser.TintModes의 MULTIPLY와 FILL. 테스트가 이 파일을 불러도 Phaser를 실행하지 않게 값으로 적는다 */
-const TINT_MULTIPLY = 0;
-const TINT_FILL = 1;
 const MOTES = 26;
 
 const smooth = (t: number): number => {
@@ -318,7 +322,27 @@ export class ArenaView {
     this.glows.next(KEYS.glow).setPosition(toPx(x), toPx(floorY - 0.02)).setDisplaySize(pool, Math.min(pool * 0.34, toPx(0.9))).setTint(LIGHT.body).setAlpha(SHAFT.pool * strength);
   }
 
-  /** 훑는 빛과 그 뒤를 따라 솟는 가시. 빛이 지나간 자리에 솟을 가시의 모습이 비치고, 곧 그 자리에서 가시가 솟는다 */
+  /** 가시가 솟을 바닥에 빨간 장판을 깐다. heat는 그 자리에서 솟을 때가 얼마나 가까운지(0~1)다 */
+  private mark(left: number, right: number, floorY: number, heat: (x: number) => number): void {
+    const g = this.floor;
+    const count = Math.max(1, Math.ceil((right - left) / MARK.step));
+    const wide = toPx((right - left) / count);
+    const [top, thick] = [toPx(floorY - MARK.up), toPx(MARK.up + MARK.down)];
+    for (let i = 0; i < count; i += 1) {
+      const x = toPx(left) + wide * i;
+      const near = heat(left + ((right - left) * (i + 0.5)) / count);
+      const alpha = MARK.far + (MARK.near - MARK.far) * near;
+      // 바닥에서 위로 번지며 옅어지는 붉은빛. 위로 갈수록 옅어 가시로 보이지 않는다
+      for (let k = 0; k < 4; k += 1) {
+        const tall = toPx((MARK.glow * (k + 1)) / 4);
+        g.fillStyle(MARK.color, 0.1 * alpha).fillRect(x, top - tall, wide, tall);
+      }
+      g.fillStyle(MARK.color, alpha).fillRect(x, top, wide, thick);
+      if (near > 0.5) g.fillStyle(MARK.hot, (near - 0.5) * 1.4).fillRect(x, top, wide, toPx(0.03));
+    }
+  }
+
+  /** 훑는 빛과 그 뒤를 따라 솟는 가시. 빛이 지나간 바닥에 빨간 장판이 깔리고, 가시가 올 때가 가까울수록 진해지다가 그 자리에서 솟는다 */
   private drawBeam(beam: Beam, floorY: number): void {
     if (beam.elapsed < 0) return;
     const { width, height, speed, leadSeconds, chargeSeconds } = this.config.bossBeam;
@@ -341,29 +365,14 @@ export class ArenaView {
       this.sprouts.push({ x, born: this.time, variant: seed, tall: height * (1.1 + 0.4 * hash(seed)), wide: RUN.wide, stay: RUN.early + width / speed, sink: RUN.sink });
     }
     this.sprouted.set(beam, next);
-    for (let i = next; i < count; i += 1) {
-      const at = (i + 0.5) * RUN.every;
-      if (at > lit) break;
-      const x = start + direction * at;
-      const seed = Math.round(x * 100);
-      const near = smooth(1 - (at - front) / lead);
-      const tall = height * (1.1 + 0.4 * hash(seed));
-      const [lean, flip] = [(hash(seed) - 0.5) * 0.3, seed % 2 === 0];
-      this.thorn(x, floorY, tall, RUN.wide, seed, lean, flip, 0.08 + 0.26 * near);
-      this.thorn(x + Math.sin(this.time * 40 + i * 2.9) * 0.012, floorY, 0.2 * near, RUN.wide, seed, lean, flip);
-    }
-    // 빛이 지나간 바닥에 남는 옅은 빛. 가시가 올 길이다
     const [a, b] = [start + direction * Math.max(0, front), start + direction * Math.min(lit, count * RUN.every)];
-    if ((b - a) * direction > 0) this.floor.fillStyle(LIGHT.body, 0.3).fillRect(toPx(Math.min(a, b)), toPx(floorY - 0.05), toPx(Math.abs(b - a)), toPx(0.07));
+    if ((b - a) * direction > 0) this.mark(Math.min(a, b), Math.max(a, b), floorY, (x) => smooth(1 - ((x - start) * direction - front) / lead));
   }
 
-  private thorn(x: number, floorY: number, height: number, wide: number, variant: number, lean: number, flip: boolean, ghost = 0): void {
+  private thorn(x: number, floorY: number, height: number, wide: number, variant: number, lean: number, flip: boolean): void {
     if (height <= 0.01) return;
-    const image = this.thorns.next(`${KEYS.thorn}-${variant % THORN.variants}`);
-    // 솟기 전에는 솟을 자리와 키를 빛으로만 비친다
-    if (ghost > 0) image.setTint(LIGHT.body).setTintMode(TINT_FILL).setAlpha(ghost);
-    else image.setTintMode(TINT_MULTIPLY);
-    image
+    this.thorns
+      .next(`${KEYS.thorn}-${variant % THORN.variants}`)
       .setOrigin(0.5, 1)
       .setPosition(toPx(x), toPx(floorY + 0.03))
       .setDisplaySize(toPx(wide), toPx(height))
@@ -371,38 +380,30 @@ export class ArenaView {
       .setFlipX(flip);
   }
 
-  /** 가시 바닥. 두 등이 구역을 비추는 동안 바닥이 들썩이고 솟을 가시의 모습이 비치다가, 한꺼번에 솟는다 */
+  /**
+   * 가시 바닥. 두 등이 구역을 비추는 동안 구역 전체에 빨간 장판이 깔리고, 가운데부터 양 끝으로 진하게 차올라 다 차면 가시가 한꺼번에 솟는다.
+   * 솟아 있는 동안에도 장판이 남아 어디까지가 다치는 자리인지 보인다.
+   */
   private drawBed(bed: ThornBed, floorY: number): void {
     const { height } = this.config.bossBed;
-    const g = this.floor;
     const width = bed.right - bed.left;
-    const warn = smooth(bed.warning);
+    const middle = (bed.left + bed.right) / 2;
     const waiting = bed.grown === 0 && bed.warning < 1;
-    const blink = 0.6 + 0.4 * Math.sin(this.time * (10 + 22 * warn));
-    const alpha = waiting ? (0.35 + 0.6 * warn) * blink : 0.75 * bed.grown;
     const shine = waiting ? smooth(bed.elapsed / SHAFT.fadeIn) : bed.grown;
-    for (const lamp of [this.lampAt(0), this.lampAt(1)]) if (lamp) this.drawShaft(lamp, (bed.left + bed.right) / 2, width / 2, 0.6 * shine, floorY);
-    // 구역의 폭을 바닥에서 위로 번지며 옅어지는 빛과 바닥의 띠로 보인다
-    for (let i = 0; i < 8; i += 1) {
-      g.fillStyle(LIGHT.deep, 0.26 * alpha * (1 - i / 8) ** 1.6).fillRect(toPx(bed.left), toPx(floorY - (height * (i + 1)) / 8), toPx(width), toPx(height / 8));
-    }
-    g.fillStyle(LIGHT.body, alpha).fillRect(toPx(bed.left), toPx(floorY - 0.08), toPx(width), toPx(0.1));
+    for (const lamp of [this.lampAt(0), this.lampAt(1)]) if (lamp) this.drawShaft(lamp, middle, width / 2, 0.6 * shine, floorY);
+    const filled = (width / 2) * bed.warning;
+    if (waiting) this.mark(bed.left, bed.right, floorY, (x) => (Math.abs(x - middle) <= filled ? 1 : 0));
+    else if (bed.grown > 0) this.mark(bed.left, bed.right, floorY, () => bed.grown);
+    if (waiting) return;
     const count = Math.max(4, Math.round(width / 0.58));
     for (let i = 0; i < count; i += 1) {
       const seed = i + Math.round(bed.left * 10);
       const x = bed.left + ((i + 0.5) / count) * width + (hash(seed) - 0.5) * 0.12;
       const tall = height * (0.82 + 0.36 * hash(seed + 4));
-      const peek = 0.22 * warn * (0.75 + 0.25 * Math.sin(this.time * 24 + i * 1.7));
       // 가운데에서 바깥으로 조금씩 늦게 솟는다
       const late = Math.abs((i + 0.5) / count - 0.5) * 0.35;
-      const grown = waiting ? 0 : pop(Math.min(1, bed.grown * (1 + late) - late));
-      const jitter = waiting ? Math.sin(this.time * 40 + i * 2.9) * 0.012 * warn : 0;
-      const [lean, flip] = [(hash(seed + 7) - 0.5) * 0.24, hash(seed + 2) > 0.5];
-      if (waiting) this.thorn(x, floorY, tall, 0.74, seed, lean, flip, (0.1 + 0.28 * warn) * blink);
-      this.thorn(x + jitter, floorY, waiting ? peek : Math.max(0, tall * grown), 0.74, seed, lean, flip);
-      if (waiting && hash(i + Math.floor(this.time * 9) * 13) > 0.72) {
-        g.fillStyle(0x1b2b27, 0.8).fillCircle(toPx(x + (hash(i + 31) - 0.5) * 0.3), toPx(floorY - 0.08 - 0.16 * hash(i + Math.floor(this.time * 9))), toPx(0.03));
-      }
+      const grown = pop(Math.min(1, bed.grown * (1 + late) - late));
+      this.thorn(x, floorY, Math.max(0, tall * grown), 0.74, seed, (hash(seed + 7) - 0.5) * 0.24, hash(seed + 2) > 0.5);
     }
   }
 
