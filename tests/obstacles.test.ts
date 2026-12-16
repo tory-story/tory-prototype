@@ -307,10 +307,93 @@ describe('#9의 덩굴을 쏘는 장치', () => {
     expect(dash.events).not.toContain('vine-bind');
     dash.input.moveX = 1;
     dash.input.pressed.dash = true;
-    dash.wait(0.6);
+    dash.wait(DEFAULTS.dash.seconds);
+    // 장치의 몸에 닿지 않게 멈춘다
+    dash.input.moveX = 0;
+    dash.wait(0.4);
     expect(dash.events).not.toContain('vine-bind');
     // 그 덩굴은 토리 뒤(왼쪽)로 지나갔다
     expect(vine.gone || vine.box(DEFAULTS.bossVine).right < dash.x).toBe(true);
+  });
+});
+
+describe('장치의 몸(2026-12-16): 닿으면 묶이고, 꼬리로 세 번 치면 시든다', () => {
+  const [first] = GI_SECTION.launchers ?? [];
+  /** 장치 하나만 있고 쏘지 않는 방. 몸의 판정만 잰다. */
+  const still = (): GameConfig => {
+    const config = cloneConfig(DEFAULTS);
+    config.launcher.intervalSeconds = 999;
+    return config;
+  };
+  const beside = (ahead: number, config = still()): Run => Run.on(GI_SECTION, { x: first.x - ahead, y: first.y }, AFTER_CUT, config);
+  const strikeUntilDead = (run: Run): void => {
+    let frame = 0;
+    expect(run.until(6, () => {
+      if (frame % 30 === 0) run.input.pressed.attack = true;
+      frame += 1;
+      return run.sim.hazards.launchers[0].dead;
+    })).toBe(true);
+  };
+
+  it('걸어서도 대시로도 닿으면 묶이고, 풀린 자리에서 벗어나기 전에는 다시 묶지 않으며, 체력은 깎이지 않는다', () => {
+    for (const dash of [false, true]) {
+      const run = beside(1.5);
+      run.input.moveX = 1;
+      run.input.pressed.dash = dash;
+      expect(run.until(2, () => run.sim.hazards.bound)).toBe(true);
+      expect(run.until(3, () => !run.sim.hazards.bound)).toBe(true);
+      expect(run.until(3, () => run.x > first.x + 1)).toBe(true);
+      expect(run.count('vine-bind')).toBe(1);
+      expect(run.sim.roadHealth).toBe(DEFAULTS.road.health);
+    }
+  });
+
+  it('보통 점프로 뛰어넘으면 묶이지 않는다', () => {
+    const run = beside(2.5);
+    run.leap(1, first.x - 1.4, false);
+    run.wait(0.3);
+    expect(run.x).toBeGreaterThan(first.x + DEFAULTS.launcher.bindWidth / 2);
+    expect(run.events).not.toContain('vine-bind');
+  });
+
+  it('맨꼬리로 세 번 맞으면 시들고, 시든 장치는 쏘지도 묶지도 않으며, 상태(launchersDown)에 적혀 방을 다시 만들어도 그대로다', () => {
+    const run = beside(0.8);
+    run.input.moveX = 1;
+    run.step();
+    run.input.moveX = 0;
+    strikeUntilDead(run);
+    expect(run.count('launcher-hit')).toBe(3);
+    expect(run.count('launcher-down')).toBe(1);
+    expect(run.sim.state.launchersDown).toEqual([first.id]);
+
+    const again = new Run({ ...GI_SECTION, launchers: [first] }, { ...AFTER_CUT, launchersDown: [first.id] });
+    again.sim.enterRoom({ ...GI_SECTION, launchers: [first] }, { x: first.x - 1.5, y: first.y - 0.5 });
+    again.wait(6);
+    again.input.moveX = 1;
+    expect(again.until(3, () => again.x > first.x + 1)).toBe(true);
+    expect(again.events).not.toContain('launcher-shot');
+    expect(again.events).not.toContain('vine-bind');
+  });
+
+  it('예고하는 동안 맞으면 쏘려던 것이 끊긴다', () => {
+    const run = beside(0.8, cloneConfig(DEFAULTS));
+    run.input.moveX = 1;
+    run.step();
+    run.input.moveX = 0;
+    const [launcher] = run.sim.hazards.launchers;
+    expect(run.until(4, () => launcher.phase === 'windup')).toBe(true);
+    run.input.pressed.attack = true;
+    expect(run.until(0.7, () => run.events.includes('launcher-hit'))).toBe(true);
+    expect(launcher.phase).toBe('rest');
+  });
+
+  it('덩굴을 끊는 무기의 표창은 멀리서도 장치를 맞힌다', () => {
+    const run = Run.on(GI_SECTION, { x: first.x - 2, y: first.y }, { ...AFTER_CUT, weapon: 'cutter', weaponsHeld: ['cutter'] }, still());
+    run.input.moveX = 1;
+    run.step();
+    run.input.moveX = 0;
+    strikeUntilDead(run);
+    expect(run.x).toBeLessThan(first.x - 1.5);
   });
 });
 
@@ -369,7 +452,7 @@ describe('계기 선으로 굴러오는 바위(#9의 구르는 바위는 10절 1
 });
 
 describe('#9 지나가기', () => {
-  it('#9의 입구에서 정해 둔 입력(대시)으로 장치 둘을 지나 복도 끝의 덩굴을 끊는 무기에 닿는다', () => {
+  it('#9의 입구에서 정해 둔 입력(대시와 꼬리 공격)으로 장치 둘을 시들게 하고 복도 끝의 덩굴을 끊는 무기에 닿는다', () => {
     const run = Run.scene(9);
     const { hazards } = run.sim;
     const cutter = byId(
@@ -387,6 +470,13 @@ describe('#9 지나가기', () => {
       if (hazards.rockDrops.some(({ data, phase }) => (phase === 'warning' || phase === 'falling') && data.x > run.x && data.x - run.x < 1.8)) run.input.moveX = 0;
       const trap = byId(GI_SECTION.traps, 'scene-9-trap');
       if (grounded && trap.x > run.x && trap.x - run.x < 0.9) run.input.pressed.jump = true;
+      // 장치는 꼬리가 닿는 자리에 서서 쳐서 시들게 하고 지나간다
+      if (grounded && hazards.launchers.some(({ data, dead }) => !dead && data.x > run.x && data.x - run.x < 0.85)) {
+        run.input.moveX = 0;
+        run.input.pressed.attack = i % 20 === 0;
+        run.step();
+        continue;
+      }
       const vine = hazards.vines.find((each) => {
         const box = each.box(DEFAULTS.bossVine);
         return box.right > run.x && box.left - run.x < 1.5;
@@ -397,7 +487,12 @@ describe('#9 지나가기', () => {
         lastDash = t;
         continue;
       }
-      if (vine && t - lastDash > DEFAULTS.dash.cooldownSeconds) {
+      const close = hazards.launchers.some(({ data, dead }) => !dead && data.x > run.x && data.x - run.x < 3);
+      if (vine && close) {
+        // 장치가 가까우면 대시가 장치의 몸까지 가서 묶이므로, 제자리에서 뛰어 덩굴을 보낸다
+        run.input.moveX = 0;
+        if (grounded) run.input.pressed.jump = run.input.held.jump = true;
+      } else if (vine && t - lastDash > DEFAULTS.dash.cooldownSeconds) {
         // 덩굴이 1.5m 안에 오면 대시로 지나간다
         run.input.pressed.dash = true;
         lastDash = t;
@@ -411,6 +506,7 @@ describe('#9 지나가기', () => {
     expect(reached).toBe(true);
     expect(run.events).not.toContain('boulder-hit');
     expect(run.events).not.toContain('vine-bind');
+    expect(run.sim.state.launchersDown).toHaveLength(2);
     expect(run.events).not.toContain('trap-caught');
     expect(run.events).not.toContain('rock-hit');
     expect(run.count('rock-fall')).toBe(2);

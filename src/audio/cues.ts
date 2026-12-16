@@ -41,6 +41,8 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'boulder-warn': null,
   'boulder-roll': 'tremor',
   'launcher-shot': 'shot',
+  'launcher-hit': 'chop',
+  'launcher-down': 'rustle',
   'vine-cut': 'slice',
   'crate-break': 'crate',
   'wall-hit': 'chop',

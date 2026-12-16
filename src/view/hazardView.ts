@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { boulderPaints, dustPaints } from '../art/boulder';
 import { clamp01, INK } from '../art/ink';
-import { creeperPaints, plantPaints, podPaints, wrapPaints } from '../art/plant';
+import { creeperPaints, plantPaints, wrapPaints } from '../art/plant';
+import { vineCoilPaints } from '../art/vineCoil';
 import { vineShotPaints } from '../art/vineShot';
 import type { GameConfig } from '../config/defaults';
 import { toPx } from '../physics/world';
@@ -12,12 +13,10 @@ import { ROCK_BREAK_SECONDS } from '../sim/vines';
 import type { Rock, Vine } from '../sim/vines';
 import type { Simulation } from '../sim/simulation';
 import type { Paint } from '../tori/paint';
-import { BUSH_WALL, bushWallLayout, SHOOTER_HEIGHT } from './bushWall';
-import type { BushWallPiece } from './bushWall';
 import { drawMashMark, PULSE_SECONDS } from './mashMark';
 import { PropSurface } from './propSurface';
 import { swayInArtPx, VINE_MESH_INDICES, vineMeshVertices, windAt } from './vineSway';
-import { ART_PX_PER_M, artReady, BUSH_ART, matchColor, VINE_MOVE, VINE_MOVE_SECONDS, VINE_TOP } from './weaponArt';
+import { artReady, BUSH_ART, matchColor, VINE_MOVE, VINE_MOVE_SECONDS, VINE_TOP } from './weaponArt';
 
 /**
  * 길의 위험을 그린다(PLAN 10절 묶음 타, 너). 덩굴 덫, 구르는 바위, #9의 덩굴을 쏘는 장치, 길에서 쓰러졌을 때 꼬리 위에 뜨는 연타 표시다.
@@ -48,7 +47,7 @@ const PLANT = { grow: 0.3, wrap: 0.3, droop: 0.35, rise: 0.7, glow: 0.8, above: 
 /** 캔버스 한 변(m). 식물, 감긴 줄기, 보스가 깐 덫, 날아가는 덩굴, 장치의 꼬투리 */
 const SURFACE = { plant: 2.6, wrap: 2.6, creeper: 3.2, dart: 2.4, pod: 2.4, chip: 2.4 };
 /**
- * 가만히 기다리는 식물과 꼬투리를 1초에 다시 칠하는 번수. 흔들림이 느려(2~4초에 한 번) 이만큼이면 끊겨 보이지 않는다.
+ * 가만히 기다리는 식물과 장치를 1초에 다시 칠하는 번수. 흔들림이 느려(2~4초에 한 번) 이만큼이면 끊겨 보이지 않는다.
  * 예고가 시작되면 프레임마다 칠한다.
  */
 const IDLE_HZ = 15;
@@ -77,12 +76,11 @@ const WAVE = { shards: 3, lean: 0.12, jitter: 0.06, rimWidth: 0.025, dust: 0.16,
  */
 const BUSH = { sink: 0.03, from: 0.85, sag: 0.18, fade: 0.55 };
 /**
- * 길의 덫을 덤불 그림으로 그릴 때(frames.trapBushArt, 2026-12-14). 초록 덤불만 층마다 둘씩 겹쳐 덫의 키만큼 쌓는다(PLAN 5절).
- * backShade는 뒷줄 덤불을 어둡게 하는 곱이고,
+ * 길의 덫을 덤불 그림으로 그릴 때(frames.trapBushArt, 2026-12-14). 초록 덤불 한 장을 덫의 키만큼 키운다(PLAN 5절).
  * shiver는 묶은 동안 떠는 폭(m), from은 솟기 시작할 때 덤불 한 장의 크기다(다 솟으면 1). 덤불마다 기울어 있어
  * 높이만 줄이면 가는 막대처럼 눌려 보여서, 솟는 동안에는 가로세로를 같은 비율로 키운다.
  */
-const ROAD_BUSH = { backShade: 0xb3b3b3, shiver: 0.015, from: 0.3 };
+const ROAD_BUSH = { shiver: 0.015, from: 0.3 };
 /**
  * 숨은 덫이 들썩일 때(Trap.stirring, 2026-12-14 팀 회의). 덤불 끝이 키의 peek만큼 땅 위로 나와 jitter(m) 폭으로 hz번 떨고,
  * 흙 알갱이 grains개가 뿌리 둘레 spread(m) 안에서 hop(m)까지 튀었다 떨어진다. ease초에 걸쳐 들썩임이 붙고 가라앉는다.
@@ -94,23 +92,19 @@ const STIR = { peek: 0.22, jitter: 0.025, hz: 22, grains: 7, spread: 0.32, hop: 
  */
 const ROCK_SHIVER = { amplitude: 0.035, hz: 16, dust: 0.55 };
 /**
- * 덩굴을 쏘는 장치의 몸(새 계획 8.2의 #9). 길의 덫과 같은 초록 덤불을 더 높이(SHOOTER_HEIGHT) 쌓는다.
- * 예고하는 동안에는 보스처럼 쏘는 쪽의 반대로 lean(라디안)만큼 젖혀지고 swell만큼 부풀며 shiver(m) 폭으로 떤다. 뒷줄 덤불이 보스의 예고와
- * 같은 박자로 주황으로 번쩍이고, 덩굴이 나갈 자리에 mouth(m) 크기의 빛이 모인다. ease초에 걸쳐 제 모습으로 돌아온다.
+ * 덩굴을 쏘는 장치(새 계획 8.2의 #9, 그림은 art/vineCoil.ts). ease초에 걸쳐 예고에서 제 모습으로 돌아오고, 맞으면 burst초 동안 한 층이 풀려 날아가며
+ * shake(m) 폭으로 떤다. 다 풀리면 wilt초에 걸쳐 땅에 늘어진다.
  */
-const SHOOTER = { lean: 0.16, swell: 0.1, shiver: 0.012, shiverHz: 18, mouth: 0.16, mouthAhead: 0.3, ease: 0.2 };
-/** 덤불 무더기 하나의 배치와 그림 */
-interface Clump {
-  pieces: readonly BushWallPiece[];
-  images: Phaser.GameObjects.Image[];
-}
+const SHOOTER = { ease: 0.2, burst: 0.45, shake: 0.03, shakeHz: 22, wilt: 0.7 };
 /** 덩굴을 쏘는 장치 하나의 그림 상태 */
 interface ShooterLook {
-  /** 덤불 그림을 껐을 때 그리는 꼬투리 */
-  pod: PropSurface;
-  clump?: Clump;
+  surface: PropSurface;
   /** 예고가 오른 정도(0~1). 쏜 뒤에는 조금씩 가라앉는다 */
   charge: number;
+  /** 지난 프레임의 남은 층 수, 마지막 층이 풀린 뒤 지난 시간(초), 시든 정도(0~1) */
+  layers: number;
+  since: number;
+  wilt: number;
 }
 
 /** 덫 하나의 그림 상태 */
@@ -369,10 +363,7 @@ export class HazardView {
     }
     for (const look of this.rocks.values()) look.surface.destroy();
     for (const surface of [...this.darts, ...this.chips, this.bound.back, this.bound.front]) surface.destroy();
-    for (const look of this.shooters.values()) {
-      look.pod.destroy();
-      for (const image of look.clump?.images ?? []) image.destroy();
-    }
+    for (const look of this.shooters.values()) look.surface.destroy();
     this.shooters.clear();
     this.plants.clear();
     this.rocks.clear();
@@ -381,56 +372,39 @@ export class HazardView {
   // ---- #9의 덩굴을 쏘는 장치(묶음 너) ----
 
   /**
-   * 길의 덫과 같은 초록 덤불을 더 크게 쌓은 몸(SHOOTER)이 예고하는 동안 젖혀지며 번쩍이고, 덩굴이 날아갈 높이에 날아갈 거리만큼
-   * 점선을 띄운다(보스의 덩굴 쏘기와 같은 표시). 덤불 그림을 껐거나 불러오지 못했으면 코드로 그린 꼬투리(art/plant.ts의 podPaints)다.
+   * 덩굴을 쏘는 장치. 예고하는 동안 순을 뒤로 당기며 주황으로 달아오르고, 덩굴이 날아갈 줄에 점선을 띄운다(보스의 덩굴 쏘기와 같은 표시).
+   * 남은 체력만큼 똬리의 층이 남고, 시들면 땅에 늘어진 채 남는다.
    */
   private drawLauncher(launcher: Launcher, dt: number): void {
     const { x, y, direction, range } = launcher.data;
-    const warning = launcher.warning(this.config);
-    const muzzle = launcher.muzzle(this.config);
+    const { config } = this;
+    const warning = launcher.warning(config);
+    const mouth = y - launcher.muzzle(config).y;
+    const layers = Math.ceil(launcher.health - 1e-6);
     let look = this.shooters.get(launcher);
     if (!look) {
-      look = { pod: new PropSurface(this.scene, SURFACE.pod, DEPTH.plant), charge: 0 };
+      look = { surface: new PropSurface(this.scene, SURFACE.pod, DEPTH.plant), charge: 0, layers, since: SHOOTER.burst, wilt: launcher.dead ? 1 : 0 };
       this.shooters.set(launcher, look);
     }
+    look.since = layers < look.layers ? 0 : look.since + dt;
+    look.layers = layers;
     look.charge = warning ?? approach(look.charge, 0, dt / SHOOTER.ease);
-    if (warning !== null) this.drawShotWarning({ x: x + direction * 0.4, y: muzzle.y }, direction, range - 0.4, warning);
-    if (this.config.frames.trapBushArt && artReady(this.scene, BUSH_ART)) {
-      look.pod.hide();
-      this.drawShooter(look, launcher, warning);
-      return;
-    }
-    for (const image of look.clump?.images ?? []) image.setVisible(false);
-    look.pod.show(
-      { x, y: y - 0.45 },
-      () => podPaints({ x, y, direction, mouth: y - muzzle.y, warning: warning ?? 0, time: this.time }),
-      this.config.look.detail,
+    look.wilt = launcher.dead ? approach(look.wilt, 1, dt / SHOOTER.wilt) : 0;
+    if (warning !== null) this.drawShotWarning({ x: x + direction * 0.4, y: y - mouth }, direction, range - 0.4, warning);
+    const { charge, since, wilt } = look;
+    const hurt = launcher.flash / Math.max(config.breakable.flashSeconds, 1e-3);
+    const burst = Math.min(1, since / SHOOTER.burst);
+    const wind = config.hazard.vineSway * windAt(this.time, x, config.hazard.vineSwayHz) * (1 - wilt);
+    const shake = SHOOTER.shake * hurt * Math.sin(this.time * SHOOTER.shakeHz * Math.PI * 2);
+    const idle = charge <= 0 && hurt <= 0 && burst >= 1;
+    look.surface.show(
+      { x, y: y - 0.5 },
+      () => vineCoilPaints({ x: x + shake, y, direction, mouth, layers, charge, hurt, burst, wilt, sway: wind, time: this.time }),
+      config.look.detail,
       1,
-      warning === null ? Math.floor(this.time * IDLE_HZ) : null,
+      // 시든 것은 다시 칠하지 않는다
+      !idle ? null : wilt >= 1 ? 'wilted' : wilt > 0 ? null : Math.floor(this.time * IDLE_HZ),
     );
-  }
-
-  /** 장치의 덤불 몸. warning은 예고가 지나간 정도(예고가 아니면 null)다. */
-  private drawShooter(look: ShooterLook, launcher: Launcher, warning: number | null): void {
-    const { id, x, y, direction } = launcher.data;
-    const { charge } = look;
-    look.clump ??= this.makeClump(id, SHOOTER_HEIGHT);
-    const sway = (this.config.hazard.vineSway / SHOOTER_HEIGHT) * windAt(this.time, x, this.config.hazard.vineSwayHz);
-    const shake = SHOOTER.shiver * charge * Math.sin(this.time * SHOOTER.shiverHz * Math.PI * 2);
-    placeClump(look.clump, { x, y }, { lean: sway - direction * SHOOTER.lean * charge, shake, size: 1 + SHOOTER.swell * charge });
-    const on = warning !== null && Math.floor(this.time * WARN.hz * 2) % 2 === 0;
-    look.clump.pieces.forEach(({ back }, i) => {
-      if (!back) return;
-      const image = look.clump!.images[i];
-      if (on) image.setTint(mix(INK.dark, WARN.color, 0.35 + 0.65 * charge)).setTintMode(Phaser.TintModes.FILL);
-      else image.setTint(ROAD_BUSH.backShade).setTintMode(Phaser.TintModes.MULTIPLY);
-    });
-    if (charge <= 0.01) return;
-    const mouth = { x: x + direction * SHOOTER.mouthAhead, y: launcher.muzzle(this.config).y };
-    for (const [size, alpha] of [[1, 0.25], [0.6, 0.4], [0.3, 0.8]] as const) {
-      this.wrap.fillStyle(WARN.color, alpha * charge);
-      this.wrap.fillCircle(toPx(mouth.x), toPx(mouth.y), toPx(SHOOTER.mouth * size * (0.5 + 0.5 * charge)));
-    }
   }
 
   // ---- 덫 ----
@@ -607,17 +581,6 @@ export class HazardView {
     return true;
   }
 
-  /** 덩굴을 쏘는 장치의 덤불 그림을 만든다. 같은 깊이에서는 만든 차례로 그려지므로 배치의 차례(뒷줄 먼저)대로 만들어 앞줄이 앞에 온다. */
-  private makeClump(id: string, height: number): Clump {
-    const pieces = bushWallLayout(id, height, 0);
-    const images = pieces.map((piece) => {
-      const image = this.scene.add.image(0, 0, BUSH_ART[piece.art].key).setDepth(DEPTH.plant).setFlipX(piece.flip).setVisible(false);
-      if (piece.back) image.setTint(ROAD_BUSH.backShade).setTintMode(Phaser.TintModes.MULTIPLY);
-      return image;
-    });
-    return { pieces, images };
-  }
-
   /**
    * 숨은 덫이 들썩이는 모습(Trap.stirring). 덤불 끝(덤불 그림을 끄면 식물 끝)이 키의 STIR.peek만큼 땅 위로 나와 좌우로 떨고,
    * 뿌리 둘레에서 흙 알갱이가 튀었다 떨어진다. 화면 흔들림과 땅 울림은 RoomScene이 맡는다.
@@ -667,7 +630,6 @@ export class HazardView {
         height,
         grow: look.held / PLANT.wrap,
         squeeze: look.squeeze,
-        glow: 1,
         time: this.time,
       }));
     const center = { x: torso.x, y: torso.y - 0.2 };
@@ -757,30 +719,6 @@ export class HazardView {
       time: this.time,
     });
   }
-}
-
-/**
- * 덤불 무더기를 뿌리(root)에 놓는다. rise는 솟은 정도, shake는 좌우로 떠는 거리(m), lean은 뿌리를 축으로 기우는 각(라디안),
- * sink는 땅 밑으로 내린 깊이(m), droop은 늘어진 정도, size는 전체의 배율이다. 솟는 동안과 늘어진 동안에는 높이를 줄인다.
- */
-function placeClump(
-  { pieces, images }: Clump,
-  root: Point,
-  { rise = 1, shake = 0, lean = 0, sink = 0, droop = 0, size = 1 }: { rise?: number; shake?: number; lean?: number; sink?: number; droop?: number; size?: number },
-): void {
-  const scale = (toPx(1) / ART_PX_PER_M) * BUSH_WALL.scale * size * (ROAD_BUSH.from + (1 - ROAD_BUSH.from) * rise);
-  const sag = 1 - BUSH.sag * droop;
-  const [cos, sin] = [Math.cos(lean), Math.sin(lean)];
-  pieces.forEach((piece, i) => {
-    const across = piece.x * size;
-    const up = piece.y * size * rise * sag;
-    images[i]
-      .setPosition(toPx(root.x + across * cos - up * sin + shake), toPx(root.y + across * sin + up * cos + sink))
-      .setRotation(piece.angle + lean)
-      .setScale(scale, scale * sag)
-      .setAlpha(1 - BUSH.fade * droop)
-      .setVisible(true);
-  });
 }
 
 /** 값을 목표로 step만큼 옮긴다 */

@@ -712,6 +712,7 @@ export class Simulation {
     // 불을 뿜는 동안 맞으면 결투 상대처럼 불에 탄다(sim/flame.ts와 같은 값, 2026-12-15 밤 연출 담당)
     const guardRules = flame ? { ...tori.weapon, poisonSeconds: config.weaponHeavy.burnSeconds, poisonDamage: config.weaponHeavy.burnDamage, burns: true } : tori.weapon;
     this.room.guards.strike(touchesGuard, swinging, power, this.state, config, guardMark, guardRules, tori.position);
+    this.room.hazards.strikeLaunchers(touches, swinging, power, this.state, mark);
     this.strikeScarecrows(touches, swinging, mark);
     this.room.breakables.tick();
     // 가시덤불은 불이 닿아야 타고, 꼬리나 다른 무기로 치면 튕긴다(PLAN 2.10)
@@ -791,6 +792,7 @@ export class Simulation {
       // 표창으로만 끊는 밧줄 발(2026-12-15)
       if (this.room.breakables.shoot(sweep, this.state, mark)) return 'stop';
       const starPower = power * weaponCutter.starDamage;
+      if (this.room.hazards.shootLaunchers(low, starPower, this.state, mark)) return 'stop';
       if (this.room.guards.shoot(low, starPower, this.state, config, guardHit, tori.weapon)) return 'stop';
       return cut ? 'pass' : null;
     };

@@ -8,9 +8,11 @@ import { guardPaints } from '../src/art/guard';
 import type { GuardPose } from '../src/art/guard';
 import { critterPaints, spitPaints } from '../src/art/critter';
 import type { CritterKind, CritterPose } from '../src/art/critter';
-import { BUSH_WALL, bushWallLayout, SHOOTER_HEIGHT } from '../src/view/bushWall';
+import { BUSH_WALL, bushWallLayout } from '../src/view/bushWall';
 import { ART_PX_PER_M, BUSH_ART } from '../src/view/weaponArt';
-import { creeperPaints, plantPaints, podPaints, wrapPaints } from '../src/art/plant';
+import { creeperPaints, plantPaints, wrapPaints } from '../src/art/plant';
+import { vineCoilPaints } from '../src/art/vineCoil';
+import type { CoilPose } from '../src/art/vineCoil';
 import { vineShotPaints } from '../src/art/vineShot';
 import { PICTURE_PX_PER_M, ropeBandHeight, ropeCurtainPlaces, scarecrowPlace, stemWallPlace } from '../src/art/propPictures';
 import type { PicturePlace } from '../src/art/propPictures';
@@ -269,7 +271,7 @@ function plantSheet(): Sheet {
   const view2 = { center: { x: root2.x + 0.2, y: root2.y - 0.75 }, size: [4.2, 3] as const };
   const held = { x: root2.x + 0.05, y: root2.y - 0.255 };
   const wrap = (grow: number, squeeze = 0): { back: Paint[]; front: Paint[] } =>
-    wrapPaints({ root: root2, body: held, tilt: SLOPE_2 * 0.7, radius: 0.125, from: -0.24, to: 0.2, height: visible2, grow, squeeze, glow: 1, time: 0.4 });
+    wrapPaints({ root: root2, body: held, tilt: SLOPE_2 * 0.7, radius: 0.125, from: -0.24, to: 0.2, height: visible2, grow, squeeze, time: 0.4 });
   // #2의 눕은 덩굴. 덮은 땅의 점은 시뮬레이션(Trap)처럼 폭을 고르게 나눠 땅 윗면에서 잡는다
   const band = GI_SECTION.traps![0];
   const groundUnder = (x: number, near: number): number => [...surfacesAt(GI_SECTION.terrain, x)].sort((p, q) => Math.abs(p - near) - Math.abs(q - near))[0];
@@ -299,15 +301,6 @@ function plantSheet(): Sheet {
       zoom: 2,
       front: vineShotPaints({ x: x - 0.6, y: y - 0.45 }, { x: x + 0.5, y: y - 0.45 }, 0.14, 0.2),
     });
-    for (const [title, warning] of [['덩굴을 쏘는 꼬투리: 기다림 (2배)', 0], ['덩굴을 쏘는 꼬투리: 예고 (2배)', 0.8]] as const) {
-      cells.push({
-        title,
-        center: { x, y: y - 0.6 },
-        size: [4.2, 3],
-        zoom: 2,
-        back: podPaints({ x: x + 0.8, y, direction: -1, mouth: 0.3, warning, time: 0.3 }),
-      });
-    }
   }
   return { name: 'plant', cells, columns: 3 };
 }
@@ -653,7 +646,7 @@ function artSheet(): Sheet {
   return { name: 'art', cells, columns: 4 };
 }
 
-/** 초록 덤불 무더기 하나(길의 덫과 덩굴을 쏘는 장치). 배치와 배율은 게임과 같다(src/view/bushWall.ts). */
+/** 초록 덤불 무더기 하나(길의 덫). 배치와 배율은 게임과 같다(src/view/bushWall.ts). */
 function bushSprites(id: string, root: Point, height: number): Sprite[] {
   return bushWallLayout(id, height, 0).map((piece) => {
     const { key, width, height: tall } = BUSH_ART[piece.art];
@@ -670,8 +663,10 @@ function hallSheet(): Sheet {
   const cells: Cell[] = [];
   const shooters = GI_SECTION.launchers ?? [];
   const traps = (GI_SECTION.traps ?? []).filter(({ id }) => id.startsWith('scene-9'));
-  const bushes = [...shooters.flatMap(({ id, x, y }) => bushSprites(id, { x, y }, SHOOTER_HEIGHT)), ...traps.flatMap(({ id, x, y, height }) => bushSprites(id, { x, y }, (height ?? 0.6) + 0.1))];
-  const { bossVine, bossRock } = DEFAULTS;
+  const bushes = traps.flatMap(({ id, x, y, height }) => bushSprites(id, { x, y }, (height ?? 0.6) + 0.1));
+  const { bossVine, bossRock, launcher } = DEFAULTS;
+  const coil = ({ x, y, direction }: { x: number; y: number; direction: 1 | -1 }, pose: Partial<CoilPose> = {}): Paint[] =>
+    vineCoilPaints({ x, y, direction, mouth: bossVine.height, layers: launcher.health, charge: 0, hurt: 0, burst: 1, wilt: 0, sway: 0, time: 0.3, ...pose });
   const dart = (tip: Point): Paint[] => vineShotPaints({ x: tip.x + bossVine.length, y: tip.y }, tip, bossVine.thickness, 0.2);
   const chips = (GI_SECTION.rockDrops ?? []).flatMap(({ x, y }, i) => boulderPaints({ x, y: y - 1.6, radius: bossRock.size / 2, angle: 0.4, seed: i + 1 }));
   for (const { x, y } of shooters) {
@@ -682,15 +677,25 @@ function hallSheet(): Sheet {
       zoom: 2,
       frame: { foot: { x: x - 1.9, y }, facing: 1 },
       sprites: bushes,
-      front: dart({ x: x - 0.9, y: y - bossVine.height }),
+      front: [...coil(shooters.find((each) => each.x === x)!), ...dart({ x: x - 0.9, y: y - bossVine.height })],
     });
+  }
+  // 장치의 때. 기다림, 예고, 맞은 순간, 한 층과 두 층이 풀린 뒤, 시드는 중과 시든 뒤
+  const states: [string, Partial<CoilPose>][] = [
+    ['기다림', {}], ['예고 절반', { charge: 0.5 }], ['예고 끝', { charge: 1 }],
+    ['맞은 순간', { layers: 2, hurt: 0.8, burst: 0.25 }], ['두 층 남음', { layers: 2 }], ['한 층 남음', { layers: 1 }],
+    ['시드는 중', { layers: 0, hurt: 0.3, burst: 0.4, wilt: 0.4 }], ['시든 뒤', { layers: 0, wilt: 1 }],
+  ];
+  for (const [title, pose] of states) {
+    const { x, y } = shooters[0];
+    cells.push({ title: `장치 ${title} (4배)`, center: { x, y: y - 0.55 }, size: [2.1, 1.5], zoom: 4, front: coil(shooters[0], pose) });
   }
   for (const { x, y } of traps) {
     cells.push({ title: '둘째 장치 앞의 덫 (2배)', center: { x: x + 0.6, y: y - 0.8 }, size: [4.2, 2.6], zoom: 2, frame: { foot: { x: x - 1, y }, facing: 1 }, sprites: bushes });
   }
   for (const x of [shooters[0].x, shooters[1].x - 1.5, (GI_SECTION.rockDrops ?? [])[1].x]) {
     const { y } = shooters[0];
-    cells.push({ title: '게임 화면 크기', center: { x, y: y - 2.6 }, size: [12.8, 7.2], zoom: 1, frame: { foot: { x: x - 3, y }, facing: 1 }, sprites: bushes, front: chips });
+    cells.push({ title: '게임 화면 크기', center: { x, y: y - 2.6 }, size: [12.8, 7.2], zoom: 1, frame: { foot: { x: x - 3, y }, facing: 1 }, sprites: bushes, front: [...shooters.flatMap((each) => coil(each)), ...chips] });
   }
   // 날아가는 덩굴을 때를 바꿔 가며. 앞의 셋은 길의 장치, 뒤의 둘은 보스의 연사(분홍)와 막 나온 순간이다
   const { x: flyX, y: flyY } = shooters[1];

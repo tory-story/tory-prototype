@@ -1,6 +1,7 @@
 import type { Point } from '../rooms/rooms';
 import type { Paint } from '../tori/paint';
 import { mix } from '../tori/paint';
+import { LEAF, leaf, tendril, twine } from './vineShot';
 import { add, bezier, clamp01, ease, glow, gradient, INK, LIGHT, lerp, lit, ribbon, ribbonRim, rotate, smooth } from './ink';
 
 /**
@@ -224,21 +225,27 @@ export interface WrapPose {
   grow: number;
   /** 조이는 정도(0~1). 막 감았을 때와 토리가 꼬리로 칠 때 튄다. */
   squeeze: number;
-  glow: number;
   time: number;
 }
 
 /** 몸통을 감는 바퀴 수. 한 바퀴 반이면 앞으로 넘어오는 띠가 둘이고 등 위에서 끝난다. */
 const LOOPS = 1.5;
 
+/** 줄기(path)의 index째 점에서 side 쪽으로 돋은 담쟁이 잎 한 장 */
+function sprig(path: readonly Point[], index: number, side: 1 | -1, size: number, red: boolean): Paint[] {
+  const p = path[Math.min(index, path.length - 1)];
+  const [a, b] = [path[Math.max(0, index - 1)], path[Math.min(path.length - 1, index + 1)]];
+  return leaf(p, Math.atan2(b.y - a.y, b.x - a.x) + side * 1.1, size, 0.85, red ? LEAF.red : LEAF.oliveLight);
+}
+
 /**
- * 토리를 묶은 줄기. 뿌리에서 올라와 몸통을 한 바퀴 반 감고, 등 위에서 다시 말린다. 몸통 뒤로 돌아가는 부분(back)은 토리보다 먼저,
+ * 토리를 묶은 줄기. 날아가는 덩굴과 연출 담당의 덤불 그림에 맞춘 갈색 꼬인 줄기다(art/vineShot.ts의 twine, 2026-12-16). 뿌리에서 올라와 몸통을 한 바퀴 반 감고, 등 위에서 다시 말린다. 몸통 뒤로 돌아가는 부분(back)은 토리보다 먼저,
  * 앞으로 넘어오는 부분(front)은 토리보다 나중에 그려야 감긴 것으로 보인다.
  */
 export function wrapPaints(pose: WrapPose): { back: Paint[]; front: Paint[] } {
-  const size = sizeOf(pose.height);
+  const size = Math.max(0.75, sizeOf(pose.height)); // 낮은 덫에 묶여도 감긴 줄기가 실처럼 가늘지 않게 한다
   const grow = ease(pose.grow);
-  const width = WIDTH.neck * size * 1.15;
+  const width = WIDTH.neck * size * 1.7;
   const radius = pose.radius * (1 - 0.12 * pose.squeeze) + 0.02 + 0.006 * Math.sin(pose.time * 8.5);
   const total = LOOPS * 2 * Math.PI;
   const shown = total * grow;
@@ -262,9 +269,8 @@ export function wrapPaints(pose: WrapPose): { back: Paint[]; front: Paint[] } {
       14,
     );
     const stalkWidth = (t: number): number => lerp(WIDTH.root * size, width, Math.pow(t, 0.7));
-    back.push(...strand(stalk, stalkWidth, 1));
-    if (pose.mound ?? true) back.push(...base(root, size, 1, 0));
-    back.push(...thorn(stalk, stalkWidth, 0.4, bow, 0.062 * size), ...thorn(stalk, stalkWidth, 0.75, -bow, 0.055 * size));
+    back.push(...twine(stalk, stalkWidth, 4, 0, INK.spore, 0));
+    back.push(...sprig(stalk, 5, bow, 0.15 * size, false), ...sprig(stalk, 10, bow > 0 ? -1 : 1, 0.13 * size, true));
   }
 
   // 반 바퀴씩 끊어 앞과 뒤로 나눈다
@@ -279,31 +285,18 @@ export function wrapPaints(pose: WrapPose): { back: Paint[]; front: Paint[] } {
     if (h % 2 === 0) {
       // 몸통에 드리운 그늘을 먼저 깔아 띠가 몸에서 떠 보이게 한다
       front.push({ kind: 'poly', points: ribbon(path.map((p) => ({ x: p.x + 0.018, y: p.y + 0.02 })), band), fill: 0x000000, alpha: 0.28 });
-      front.push(...strand(path, band, 1));
-      front.push(...thorn(path, band, 0.32, -1, 0.05 * size), ...thorn(path, band, 0.7, 1, 0.045 * size));
-    } else back.push({ kind: 'poly', points: ribbon(path, band), fill: STEM.root });
+      front.push(...twine(path, band, 2.2, h, INK.spore, 0));
+      front.push(...sprig(path, 4, -1, 0.14 * size, true), ...sprig(path, 8, 1, 0.13 * size, false));
+    } else back.push(...twine(path, band, 2.2, h, INK.spore, 0, 0.45));
   }
 
-  // 등 위에서 다시 말린 끝과 싹. 다 감은 뒤에 솟는다.
-  const tipGrow = clamp01((pose.grow - 0.7) / 0.3);
+  // 등 위로 빠져나온 덩굴손과 잎. 다 감은 뒤에 돋는다.
+  const tipGrow = ease(clamp01((pose.grow - 0.7) / 0.3));
   if (tipGrow > 0.02) {
     const top = helix(total);
-    const up = rotate({ x: 0, y: -1 }, pose.tilt);
-    const r = 0.1 * size * ease(tipGrow);
-    const center = add(top, { x: up.x * r * 2.1 + r * 0.9, y: up.y * r * 2.1 });
-    const neck = bezier(top, add(top, { x: up.x * r * 1.0 - r * 0.5, y: up.y * r * 1.0 }), add(center, { x: -r, y: r * 1.0 }), add(center, { x: -r, y: 0 }), 8);
-    const spiral: Point[] = [];
-    for (let i = 1; i <= 20; i += 1) {
-      const u = i / 20;
-      const angle = Math.PI + u * 1.3 * Math.PI * 2;
-      const rr = r * (1 - 0.72 * Math.pow(u, 0.85));
-      spiral.push({ x: center.x + Math.cos(angle) * rr, y: center.y + Math.sin(angle) * rr });
-    }
-    const path = [...neck, ...spiral];
-    const taper = (t: number): number => lerp(width, WIDTH.tip * size, t);
-    front.push(...strand(path, taper, 1));
-    front.push(...thorn(path, taper, 0.2, 1, 0.045 * size));
-    front.push(...bud(path[path.length - 1], size * 0.85, pose.glow * tipGrow, pose.time));
+    const sway = 0.08 * Math.sin(pose.time * 2.3);
+    front.push(...tendril(top, pose.tilt - 1.9 + sway, 1, 0.17 * size * tipGrow, INK.spore, 0));
+    front.push(...leaf(top, pose.tilt - 0.9 + sway, 0.16 * size * tipGrow, 0.85, LEAF.oliveLight));
   }
   return { back, front };
 }
@@ -369,57 +362,3 @@ export function creeperPaints(pose: CreeperPose): Paint[] {
   return paints;
 }
 
-export interface PodPose {
-  /** 꼬투리가 선 땅의 자리 */
-  x: number;
-  y: number;
-  /** 쏘는 쪽 */
-  direction: 1 | -1;
-  /** 입의 높이(땅에서 위로, m). 덩굴이 이 높이로 나간다. */
-  mouth: number;
-  /** 예고가 지나간 정도(0~1). 예고가 아니면 0이다. */
-  warning: number;
-  time: number;
-}
-
-/**
- * #9의 덩굴을 쏘는 장치. 땅을 쥔 뿌리 위에 앉은 검은 꼬투리이고, 쏘는 쪽 옆면에 입이 있다. 입 안은 평소에 싹의 빛으로 희미하게 빛나고,
- * 예고하는 동안에는 꼬투리가 부풀며 입 안이 등불의 주황으로 달아오른다. 가운데는 땅에서 0.3m 위다.
- */
-export function podPaints(pose: PodPose): Paint[] {
-  const { x, y, direction, time } = pose;
-  const warning = clamp01(pose.warning);
-  const swell = 1 + 0.12 * warning * (0.8 + 0.2 * Math.sin(time * 38));
-  const at = (dx: number, dy: number): Point => ({ x: x + direction * dx * swell, y: y + dy * swell });
-  const paints: Paint[] = [...base({ x, y }, 1.3, 1, 0)];
-  // 꼬투리: 뒤로 조금 젖혀진 봉오리. 꼭대기가 뾰족하다.
-  const outline = smooth(
-    [at(-0.31, -0.25), at(-0.3, -0.43), at(-0.2, -0.57), at(-0.06, -0.66), at(0.12, -0.6), at(0.27, -0.46), at(0.32, -0.27), at(0.24, -0.09), at(0.02, -0.02), at(-0.2, -0.07)],
-    true,
-    5,
-  );
-  const rim = mix(STEM.rim, INK.ember, 0.7 * warning);
-  paints.push(...lit(outline, gradient(at(0, -0.66), at(0, 0), [0, STEM.top], [0.5, STEM.mid], [1, STEM.root]), rim, 0.014));
-  // 세로 골: 꼭대기에서 밑으로 흐르는 결
-  const ribs: Paint[] = [];
-  for (const k of [-0.62, -0.2, 0.25]) {
-    const rib = bezier(at(-0.06 + k * 0.08, -0.64), at(k * 0.42, -0.5), at(k * 0.5, -0.2), at(k * 0.3, -0.03), 10);
-    ribs.push({ kind: 'line', points: rib, width: 0.014, color: STEM.rim, alpha: 0.28 });
-    ribs.push({ kind: 'line', points: rib.map((q) => ({ x: q.x + 0.012, y: q.y + 0.006 })), width: 0.016, color: STEM.root, alpha: 0.8 });
-  }
-  paints.push({ kind: 'clip', points: outline, paints: ribs });
-  // 꼭대기의 가시 셋
-  for (const [dx, dy, lean] of [[-0.2, -0.57, -0.08], [-0.06, -0.66, -0.03], [0.12, -0.6, 0.05]] as const) {
-    const [a, b, tip] = [at(dx - 0.035, dy + 0.02), at(dx + 0.04, dy + 0.02), at(dx + lean, dy - 0.13)];
-    paints.push({ kind: 'poly', points: [a, tip, b], fill: STEM.thorn });
-    paints.push({ kind: 'line', points: [a, tip], width: 0.009, color: STEM.rim, alpha: 0.7 });
-  }
-  // 입: 쏘는 쪽 옆면의 어두운 구멍. 안에서 빛이 샌다.
-  const mouth = { x: x + direction * 0.235 * swell, y: y - pose.mouth };
-  const light = mix(INK.spore, INK.ember, warning);
-  const power = 0.3 + 0.7 * warning;
-  paints.push(glow(mouth.x + direction * 0.04, mouth.y, 0.2 + 0.4 * warning, light, 0.3 * power));
-  paints.push({ kind: 'ellipse', x: mouth.x, y: mouth.y, rx: 0.075, ry: 0.1, angle: direction * 0.25, fill: STEM.root });
-  paints.push({ kind: 'ellipse', x: mouth.x + direction * 0.012, y: mouth.y, rx: 0.05, ry: 0.074, angle: direction * 0.25, fill: [[0, mix(light, 0xffffff, 0.5 * warning), power], [0.6, light, 0.55 * power], [1, light, 0]] });
-  return paints;
-}

@@ -112,7 +112,7 @@ export class Room {
     this.keys = new Keys(physics, data.keys ?? [], data.keyDoors ?? [], emit);
     this.lifts = new Lifts(physics, data.lifts ?? [], this.duels);
     this.guards = new Guards(physics, data.guards ?? [], state, emit, config.foeShield.armorPoints);
-    this.hazards = new Hazards(data, config, state.rewinds, emit);
+    this.hazards = new Hazards(data, config, state.rewinds, state.launchersDown, emit);
     this.breakables = new Breakables(physics, data, state, emit);
     this.scarecrows = (data.scarecrows ?? []).map((scarecrow) => new Scarecrow(scarecrow));
     this.applyMaterials(config);

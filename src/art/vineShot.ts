@@ -10,8 +10,8 @@ import { clamp01, glow, INK, lerp, ribbon, ribbonRim } from './ink';
  */
 
 /** 줄기와 잎의 색. bush-1.png에서 자주 나오는 색이다 */
-const BARK = { edge: 0x19140b, dark: 0x574029, body: 0x7a5a3b, light: 0xd3ab81 };
-const LEAF = { edge: 0x19140b, olive: 0x644f31, oliveLight: 0x856841, red: 0x553225, vein: 0xbd9469 };
+export const BARK = { edge: 0x19140b, dark: 0x574029, body: 0x7a5a3b, light: 0xd3ab81 };
+export const LEAF = { edge: 0x19140b, olive: 0x644f31, oliveLight: 0x856841, red: 0x553225, vein: 0xbd9469 };
 
 /** 꼬인 횟수, 꼬인 두 줄기가 벌어진 거리(굵기에 대한 비), 몸이 물결치는 폭(m)과 빠르기(라디안/초) */
 const BODY = { twists: 4.6, apart: 0.3, strand: 0.36, wave: 0.045, waves: 2.6, speed: 15, steps: 44 };
@@ -29,7 +29,7 @@ const IVY: readonly (readonly [number, number])[] = [
 ];
 
 /** 잎 한 장. angle은 잎끝이 향하는 쪽(라디안), squash는 날리며 옆으로 선 정도다(1이면 정면) */
-function leaf(at: Point, angle: number, size: number, squash: number, fill: number, alpha = 1): Paint[] {
+export function leaf(at: Point, angle: number, size: number, squash: number, fill: number, alpha = 1): Paint[] {
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
   const to = (x: number, y: number): Point => ({ x: at.x + (x * cos - y * squash * sin) * size, y: at.y + (x * sin + y * squash * cos) * size });
   const outline = IVY.map(([x, y]) => to(x, y));
@@ -52,7 +52,7 @@ function stem(path: readonly Point[], width: (t: number) => number, light: numbe
 }
 
 /** 풀린 덩굴손. at에서 angle 쪽으로 뻗다가 turn 쪽으로 말린다 */
-function tendril(at: Point, angle: number, turn: 1 | -1, size: number, light: number, tint: number): Paint[] {
+export function tendril(at: Point, angle: number, turn: 1 | -1, size: number, light: number, tint: number): Paint[] {
   const path: Point[] = [at];
   let [x, y, a] = [at.x, at.y, angle];
   for (let i = 1; i <= 22; i += 1) {
@@ -63,6 +63,36 @@ function tendril(at: Point, angle: number, turn: 1 | -1, size: number, light: nu
     path.push({ x, y });
   }
   return stem(path, (t) => 0.026 * (1 - 0.6 * t), light, tint);
+}
+
+/**
+ * 서로 꼬인 두 줄기. 둘째를 깔고 첫째를 얹은 뒤 둘째가 앞으로 나오는 마디만 다시 얹는다(아래 날아가는 덩굴의 몸과 같은 방법).
+ * twists는 꼬인 횟수, phase는 꼬임이 시작하는 자리다.
+ */
+export function twine(path: readonly Point[], width: (t: number) => number, twists: number, phase: number, light: number, tint: number, shade = 0): Paint[] {
+  const n = path.length - 1;
+  const turn = (t: number): number => phase + t * Math.PI * twists;
+  const strand = (k: 0 | 1, from = 0, to = n): Point[] =>
+    path.slice(from, to + 1).map((p, i) => {
+      const at = from + i;
+      const [a, b] = [path[Math.max(0, at - 1)], path[Math.min(n, at + 1)]];
+      const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const off = Math.sin(turn(at / n) + k * Math.PI) * width(at / n) * 0.27;
+      return { x: p.x - ((b.y - a.y) / length) * off, y: p.y + ((b.x - a.x) / length) * off };
+    });
+  const body = (k: 0 | 1, from = 0, to = n): Paint[] => stem(strand(k, from, to), (t) => width(lerp(from, to, t) / n) * 0.56, light, tint);
+  const paints = [...body(1), ...body(0)];
+  let start: number | null = null;
+  for (let i = 0; i <= n; i += 1) {
+    const front = i < n && Math.cos(turn(i / n)) < 0;
+    if (front && start === null) start = i;
+    if (!front && start !== null) {
+      if (i - start > 1) paints.push(...body(1, start, i));
+      start = null;
+    }
+  }
+  if (shade > 0) paints.push({ kind: 'line', points: path, width: width(0.5) * 1.15, color: BARK.edge, alpha: shade });
+  return paints;
 }
 
 /**

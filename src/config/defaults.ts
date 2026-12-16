@@ -437,6 +437,10 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     intervalSeconds: number;
     windupSeconds: number;
     bindSeconds: number;
+    health: number;
+    bodyWidth: number;
+    bindWidth: number;
+    bodyHeight: number;
   };
   breakable: {
     flashSeconds: number;
@@ -1222,7 +1226,11 @@ export const DEFAULTS: GameConfig = {
   launcher: {
     intervalSeconds: 2.5, // 한 번 쏜 뒤 다음에 쏠 때까지. 토리가 그 장면에 들어서면 이만큼 지나 처음 쏜다
     windupSeconds: 0.75, // 쏘기 전의 예고. 보스의 덩굴 쏘기(bossShot)와 같은 시간이다. 장치가 주황으로 깜빡이고 덩굴이 날아갈 줄에 점선이 뜬다
-    bindSeconds: 1.5, // 맞으면 묶이는 시간. 덫(2.5초)처럼 꼬리 공격을 누를 때마다 hazard.trapAttackCut만큼 빨리 풀린다
+    bindSeconds: 1.5, // 날아온 덩굴이나 장치의 몸에 묶이는 시간. 덫(2.5초)처럼 꼬리 공격을 누를 때마다 hazard.trapAttackCut만큼 빨리 풀린다
+    health: 3, // 맨꼬리로 세 번 치면 시든다. 맞을 때마다 감긴 덩굴이 한 층씩 벗겨져 남은 수가 보인다. 본보기는 세 번 맞는 요시 시리즈의 뻐끔플라워다(2026-12-16)
+    bodyWidth: 0.6, // m. 꼬리, 불, 표창에 맞는 폭
+    bindWidth: 0.4, // m. 토리의 몸통 가운데가 이 폭 안에 들어오면 묶인다(길의 덫과 같은 폭). 한 번 칠 때마다 토리가 0.14m씩 앞으로 나가므로, 맞는 폭보다 좁아야 붙어서 치다가 묶이지 않는다
+    bodyHeight: 0.75, // m. 발이 이보다 높으면 뛰어넘은 것이다. 보통 점프(1.33m)로 넘는다
   },
   // 꼬리로 쳐서 부수거나 여는 것(PLAN 2.7, 10절 묶음 너). 나무상자와 덩굴 벽의 자리, 크기, 덩굴 벽의 체력은 방 데이터(rooms.ts의 crates, vineWalls)에 있다.
   breakable: {
@@ -1816,7 +1824,11 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'foeSpit.lift': { label: '침에 맞아 튀는 속도 (m/s)', min: 0, max: 10, step: 0.5 },
   'launcher.intervalSeconds': { label: '쏘는 간격 (초)', min: 0.5, max: 10, step: 0.1 },
   'launcher.windupSeconds': { label: '쏘기 전 예고 (초)', min: 0.1, max: 3, step: 0.05 },
-  'launcher.bindSeconds': { label: '맞으면 묶이는 시간 (초)', min: 0.1, max: 6, step: 0.1 },
+  'launcher.bindSeconds': { label: '묶이는 시간 (초)', min: 0.1, max: 6, step: 0.1 },
+  'launcher.health': { label: '시들 때까지 치는 횟수', min: 1, max: 10, step: 1 },
+  'launcher.bodyWidth': { label: '꼬리에 맞는 폭 (m)', min: 0.1, max: 2, step: 0.05 },
+  'launcher.bindWidth': { label: '닿으면 묶이는 폭 (m)', min: 0.1, max: 2, step: 0.05 },
+  'launcher.bodyHeight': { label: '뛰어넘어야 하는 키 (m)', min: 0.1, max: 1.3, step: 0.05 },
   'breakable.flashSeconds': { label: '덩굴 벽 맞은 흔들림 (초)', min: 0, max: 1, step: 0.01 },
   'breakable.crateReach': { label: '나무상자 맞는 여유 (m)', min: 0, max: 1.5, step: 0.05 },
   'hint.enabled': { label: '키 그림 띄우기' },
