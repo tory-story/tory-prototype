@@ -661,8 +661,9 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     size: number;
     wind: number;
     alpha: number;
-    front: boolean;
-    frontGap: number;
+    lifeSeconds: number;
+    frontCount: number;
+    frontSize: number;
   };
   /** 패럴랙스 배경의 먼 층(config/parallax.ts, view/parallax.ts). far1이 가장 멀다. X는 가로, Y는 세로로 카메라를 따라가는 비율이다. */
   parallax: {
@@ -1660,12 +1661,14 @@ export const DEFAULTS: GameConfig = {
   // 마을 바깥길(#1, #2)에 날리는 나뭇잎(2026-12-17 개발 담당). 타이틀의 잎과 같은 그림이다. 자리값이다
   villageLeaves: {
     enabled: true, // 끄면 잎이 날리지 않는다
-    count: 18, // 토리 뒤로 날리는 잎. 절반은 큰 나무와 땅 그림 뒤로 지나간다
-    size: 0.4, // m. 보통 잎의 긴 변. 먼 잎은 이것의 0.6~0.9배, 토리 앞의 잎은 1.9~2.4배다
-    wind: 1.1, // m/s. 보통 잎이 오른쪽으로 실려 가는 빠르기
-    alpha: 0.85,
-    front: true, // 끄면 토리 앞으로 지나가는 큰 잎을 뺀다
-    frontGap: 3, // 토리 앞의 잎이 다시 올 때까지의 거리(화면 폭의 배수). 클수록 드물게 지나간다
+    // 2026-12-17에 개발 담당이 잎이 너무 많고 느리고 또렷하다고 해서 18장을 앞뒤 합쳐 8장으로, 0.4m를 0.15m로, 바람을 두 배로 바꿨다
+    count: 4, // 토리 뒤로 날리는 잎. 절반은 큰 나무와 땅 그림 뒤로 지나간다
+    size: 0.15, // m. 토리 뒤의 잎의 긴 변. 잎마다 0.75~1.3배로 흩는다
+    wind: 2.2, // m/s. 보통 잎이 오른쪽으로 실려 가는 빠르기
+    alpha: 1,
+    lifeSeconds: 2.4, // 잎 하나가 떠올랐다 사라지는 시간. 잎마다 0.8~1.25배로 흩는다. 보통 화면 폭의 절반쯤 날아간다
+    frontCount: 4, // 토리 앞으로 크게 번져 지나가는 잎
+    frontSize: 0.55, // m. 토리 앞의 잎의 긴 변. 잎마다 0.75~1.25배로 흩는다
   },
   // 패럴랙스 배경(2026-12-15 연출 담당). 먼 층이 카메라를 따라가는 비율이다. 1이면 땅과 똑같이 움직이고 0이면 화면에 붙어 움직이지 않는다.
   // 2D 횡스크롤에서 흔히 쓰는 값(하늘 0~0.2, 먼 건물 0.3~0.5, 가까운 건물 0.6~0.8)에서 고른 자리값이다. 세로는 가로보다 약하게 둔다.
@@ -2381,11 +2384,12 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'factoryMood.fightFront': { label: '싸울 때 맨 앞 층 짙기', min: 0, max: 1, step: 0.05 },
   'villageLeaves.enabled': { label: '마을에 나뭇잎 날리기' },
   'villageLeaves.count': { label: '토리 뒤의 잎 수 (장)', min: 0, max: 40, step: 1 },
-  'villageLeaves.size': { label: '잎의 크기 (m)', min: 0.05, max: 1, step: 0.05 },
+  'villageLeaves.size': { label: '토리 뒤의 잎 크기 (m)', min: 0.05, max: 1, step: 0.05 },
   'villageLeaves.wind': { label: '잎을 날리는 바람 (m/s)', min: 0, max: 6, step: 0.1 },
   'villageLeaves.alpha': { label: '잎의 짙기', min: 0, max: 1, step: 0.05 },
-  'villageLeaves.front': { label: '토리 앞의 큰 잎 보이기' },
-  'villageLeaves.frontGap': { label: '앞 잎의 간격 (화면 폭)', min: 1.2, max: 10, step: 0.2 },
+  'villageLeaves.lifeSeconds': { label: '잎이 떠 있는 시간 (초)', min: 0.5, max: 12, step: 0.1 },
+  'villageLeaves.frontCount': { label: '토리 앞의 잎 수 (장)', min: 0, max: 20, step: 1 },
+  'villageLeaves.frontSize': { label: '토리 앞의 잎 크기 (m)', min: 0.05, max: 1.5, step: 0.05 },
   'parallax.enabled': { label: '먼 배경 층 보이기' },
   'parallax.far1X': { label: '가장 먼 층 가로 따라감', min: 0, max: 1, step: 0.05 },
   'parallax.far1Y': { label: '가장 먼 층 세로 따라감', min: 0, max: 1, step: 0.05 },
