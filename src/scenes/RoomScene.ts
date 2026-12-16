@@ -1022,8 +1022,8 @@ export class RoomScene extends Phaser.Scene {
         )
       : null;
     this.hud.showScoreboard(board);
-    // 회귀 셋을 다 쓴 뒤(꼬리 불빛이 하나도 없을 때) 쓰러지면 엔딩 장면, 그 전의 탈락은 예전 글이다(2026-12-16 연출 담당)
-    this.hud.showEnding(this.sim.eliminatedOn, this.sim.state.lights === 0);
+    // 탈락하면 언제든 엔딩 장면을 튼다(2026-12-16 연출 담당. 꼬리를 못 자르고 탈락해도 같다)
+    this.hud.showEnding(this.sim.eliminatedOn, true);
     // 쓰러져 시야가 좁아지는 동안에는 검은 테두리 위에 붉은 빛이 겹치지 않게 걷는다
     this.hud.showDanger(this.sim.sight.shade > 0 ? 0 : this.sim.danger);
     const { state } = this.sim;
