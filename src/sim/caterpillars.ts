@@ -254,7 +254,9 @@ export class Caterpillars {
     if (held) {
       // 대시가 잠긴 설정에서는 털 방법이 없으므로 독이 끝나면 저절로 떨어진다
       const spent = !tori.canDash && held.poisoned >= cling.poisonMax;
-      if (tori.dashing || spent) this.shakeOff(held, tori);
+      // 눈을 가린 애벌레는 털지 못해도 잠시 뒤 저절로 떨어진다
+      const tired = held.site === 'eyes' && cling.blindSeconds > 0 && held.elapsed + 1e-9 >= cling.blindSeconds;
+      if (tori.dashing || spent || tired) this.shakeOff(held, tori);
       return;
     }
     if (safe || this.again > 0 || tori.dashing) return;

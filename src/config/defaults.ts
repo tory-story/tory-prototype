@@ -230,6 +230,8 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
   };
   duel: {
     toriHealth: number;
+    /** 첫 전투에서 토리의 체력 상한에 곱한다. 보스전에는 곱하지 않는다 */
+    firstFightHealth: number;
     regenPerSecond: number;
     startSeconds: number;
     wallHeight: number;
@@ -995,6 +997,8 @@ export const DEFAULTS: GameConfig = {
   },
   duel: {
     toriHealth: 100, // 토리의 체력 상한. 능력표의 maxHealth를 곱한다(PLAN 7.6)
+    // 자리값. 천장의 애벌레가 들어오며 첫 전투가 너무 어려워져 올렸다(2026-12-16 개발 담당). 돌진(36)과 내려찍기(34)를 세 번 맞고도 버틴다
+    firstFightHealth: 1.2,
     regenPerSecond: 0, // 1초에 저절로 차는 체력. 비교용으로만 둔다(PLAN 7.6)
     startSeconds: 1, // 벽이 닫힌 뒤 상대가 움직이기 시작할 때까지
     wallHeight: 4, // 결투장 벽의 높이. 뛰어도 넘지 못한다
@@ -1886,6 +1890,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'talk.lineHoldSeconds': { label: '대사를 넘길 수 있을 때까지 (초)', min: 0, max: 2, step: 0.05 },
   'talk.repeatLines': { label: '들은 대사도 다시 띄우기' },
   'duel.toriHealth': { label: '토리 체력', min: 1, max: 500, step: 1, rebuild: true },
+  'duel.firstFightHealth': { label: '첫 전투에서 토리 체력 (배)', min: 0.5, max: 3, step: 0.05, rebuild: true },
   'duel.regenPerSecond': { label: '1초에 차는 토리 체력', min: 0, max: 20, step: 0.5 },
   'duel.startSeconds': { label: '벽 닫히고 싸움 시작까지 (초)', min: 0, max: 5, step: 0.1 },
   'duel.wallHeight': { label: '결투장 벽 높이 (m)', min: 1, max: 10, step: 0.1, rebuild: true },

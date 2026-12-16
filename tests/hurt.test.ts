@@ -116,7 +116,7 @@ describe('맞으면 세상이 잠깐 멈춘다', () => {
     const run = new Duelist('B', duelRoom({ spawnX: 12 }), { 'foe1Shove.weight': 0, 'foe1Slam.weight': 0, 'foe1Dash.minRange': 0 });
     run.until(() => run.events.includes('tori-hurt'), 20);
     const share = 1 - run.duel.toriHealth / run.duel.toriMaxHealth;
-    expect(share).toBeCloseTo(DEFAULTS.foe1Dash.damage / DEFAULTS.duel.toriHealth, 6);
+    expect(share).toBeCloseTo(DEFAULTS.foe1Dash.damage / run.duel.toriMaxHealth, 6);
     const { steps } = stillSteps(run.sim);
     expect(steps).toBe(stepsFor(share));
     expect(steps).toBeGreaterThan(stepsFor(DEFAULTS.road.guardDamage / DEFAULTS.road.health));

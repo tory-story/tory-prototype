@@ -161,7 +161,7 @@ describe('#8의 첫 전투', () => {
         expect(run.duel.phase).toBe('won');
         expect(run.sim.state.duelsWon).toEqual([DUEL.id]);
         // 쉬는 동안에도 붙어서 치면 세 번 베기와 내려찍기에 맞곤 해서 체력을 반 넘게 잃기도 한다(근접 강타 무기 37~43, 2026-12-15 측정)
-        if (!aggressive) expect(run.duel.toriHealth).toBeGreaterThan(DEFAULTS.duel.toriHealth / 2);
+        if (!aggressive) expect(run.duel.toriHealth).toBeGreaterThan(run.duel.toriMaxHealth / 2);
         // 2페이즈에 들어섰다
         expect(moves).toContain('roar');
         if (weapon === null) {
@@ -226,7 +226,7 @@ describe('#8의 첫 전투', () => {
       for (const every of [0.1, 0.25, 0.4])
         for (const stopNear of [false, true]) {
           const left = mash(weapon, every, stopNear);
-          if (left > DEFAULTS.duel.toriHealth / 2) easy.push(`${weapon ?? 'bare'} ${every}초 ${stopNear ? '멈춤' : '걸음'} 남은 체력 ${left}`);
+          if (left > (DEFAULTS.duel.toriHealth * DEFAULTS.duel.firstFightHealth) / 2) easy.push(`${weapon ?? 'bare'} ${every}초 ${stopNear ? '멈춤' : '걸음'} 남은 체력 ${left}`);
         }
     expect(easy).toEqual([]);
   });

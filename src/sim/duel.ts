@@ -231,7 +231,8 @@ export class Duel {
     this.abilities = abilities;
     this.emit = emit;
     this.rewinds = rewinds;
-    this.toriMaxHealth = config.duel.toriHealth * abilities.maxHealth;
+    const share = data.opponent === 'opponent-1' ? config.duel.firstFightHealth : 1;
+    this.toriMaxHealth = config.duel.toriHealth * share * abilities.maxHealth;
     this.toriHealth = this.toriMaxHealth;
     this.opponent = new Opponent(physics, data.opponent, data.opponentX, data.floorY, config, { left: data.left, right: data.right });
     const [inner, outer] = [data.left + WALL_WIDTH / 2, data.right - WALL_WIDTH / 2];
