@@ -4,7 +4,7 @@ import type { Beam } from '../src/sim/arenaDevices';
 import type { Vine } from '../src/sim/vines';
 import { pilot } from './bossRun';
 import type { Duelist } from './duelist';
-import { skilled } from './firstFightBot';
+import { shakeOff, skilled } from './firstFightBot';
 import type { Reach } from './firstFightBot';
 
 const TORSO_HALF = DEFAULTS.torso.length / 2;
@@ -192,17 +192,28 @@ const OPEN = new Set(['recover', 'stunned', 'grounded']);
 
 /** 충격파가 닿기까지 이만큼(초) 남았을 때 뛴다. 0.07~0.43초에 뛰면 넘는다(2026-12-15에 거리마다 잼) */
 const WAVE_LEAD = 0.25;
+/**
+ * 붙은 애벌레를 알아본 뒤 대시로 털기까지(초). 무엇을 해야 하는지 아는 사람은 싸우던 손을 거기로 옮기는 만큼만 늦고, 모르는 사람은 머리 위에
+ * 뜬 대시 키를 읽고 누른다. 2026-12-16의 어림이다
+ */
+const SHAKE = { known: 0.3, lost: 1.3 } as const;
+/** 눈을 가리는 그림(cling.coverWidth, 화면 폭의 60%)이 토리에게서 양쪽으로 덮는 거리(m). 이 안에 선 상대의 예고와 빈틈은 보이지 않는다 */
+const COVERED = (DEFAULTS.cling.coverWidth * 12.8) / 2;
 
 /**
  * 첫 전투를 사람처럼 치른다. 예고는 알아볼 때까지 보이지 않고(그동안은 하던 대로 다가가 치거나 기다린다), 무엇을 해야 하는지 모르는 공격은
  * 끝날 때까지 보지 못한 것과 같다. 빈틈도 알아본 뒤에야 다가간다.
  * 충격파는 나온 뒤에 보고 뛰지 않는다. 상대가 뛰어오르는 동안(0.8초) 내려설 때를 가늠해 미리 뛴다. 나온 뒤에야 알아보게 하던 때는 다른 실수가 없어도
  * 한 판에 네 번 넘게 맞아, 첫 전투가 실제보다 훨씬 어렵게 재였다.
+ * 기어오는 애벌레는 피하지 않는다(불을 뿜는 앞에 있으면 저절로 탄다). 붙은 것을 알아보면 대시로 털고, 눈이 가려진 동안에는 가까운 상대가
+ * 무엇을 하는지 보지 못한다(2026-12-16).
  */
 export function humanFirstFight(run: Duelist, human: Human): (time: number) => void {
   const press = sparse(run, human);
-  const close = skilled(true, reachOf);
-  const far = skilled(false, reachOf);
+  // 애벌레는 여기서 사람처럼 늦게 턴다
+  const close = skilled(true, reachOf, Infinity);
+  const far = skilled(false, reachOf, Infinity);
+  const clings = new Notices(human);
   let was = '';
   let attack: Notice & { group: string } = { at: Infinity, right: false, slip: 0, group: '' };
   let openAt = Infinity;
@@ -213,8 +224,10 @@ export function humanFirstFight(run: Duelist, human: Human): (time: number) => v
   const { duel } = run;
   const foe = duel.opponent;
   let health = duel.toriHealth;
+  const covered = (): boolean => (duel.caterpillars?.blinding ?? false) && Math.abs(foe.x - run.center.x) < COVERED;
   const seen = view(foe, {
     phase: () => {
+      if (covered() && (BUSY.has(foe.phase) || OPEN.has(foe.phase))) return 'measure';
       if (BUSY.has(foe.phase)) return now >= attack.at && attack.right ? foe.phase : 'measure';
       if (OPEN.has(foe.phase)) return now >= openAt ? foe.phase : 'measure';
       return foe.phase;
@@ -264,6 +277,11 @@ export function humanFirstFight(run: Duelist, human: Human): (time: number) => v
       run.input.pressed.jump = true;
       run.input.held.jump = true;
       wave.tried = true;
+    }
+    const held = duel.caterpillars?.clinging;
+    if (held) {
+      const notice = clings.of(held, 'cling', time);
+      if (time >= notice.at + (notice.right ? SHAKE.known : SHAKE.lost)) shakeOff(run, 0);
     }
     press(time);
   };
