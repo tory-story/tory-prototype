@@ -1518,7 +1518,7 @@ export const DEFAULTS: GameConfig = {
     steamMinSeconds: 3, // 연기가 뿜어져 나오는 쉬이익 사이의 가장 짧은 간격
     steamMaxSeconds: 10,
     fog: true, // 끄면 안개를 띄우지 않는다
-    fogAlpha: 0.75,
+    fogAlpha: 0.45,
     fogInSeconds: 2.5, // 안개가 나타나며 다가오는 시간
     fogShift: 0.08, // 안개 반쪽이 가운데로 다가오는 거리(화면 폭에 대한 비율)
     fogWidth: 0.62, // 안개 반쪽 한 장의 폭(화면 폭에 대한 비율)

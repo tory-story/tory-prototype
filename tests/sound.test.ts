@@ -73,8 +73,8 @@ describe('배경음악', () => {
 
   it('쓰러지면 작아지고, 음악 없이 두는 장면이나 소리를 끄면 나지 않는다', () => {
     expect(musicLevels({ ...ROAD, downed: true }, sound).road).toBeCloseTo(musicLevels(ROAD, sound).road * sound.musicDowned);
-    expect(musicLevels({ ...ROAD, silent: true }, sound)).toEqual({ road: 0, battle: 0 });
-    expect(musicLevels(ROAD, { ...sound, enabled: false })).toEqual({ road: 0, battle: 0 });
+    expect(musicLevels({ ...ROAD, silent: true }, sound)).toEqual({ road: 0, battle: 0, factory: 0 });
+    expect(musicLevels(ROAD, { ...sound, enabled: false })).toEqual({ road: 0, battle: 0, factory: 0 });
   });
 
   it('곡마다 파일이 있고 한 개가 3MB를 넘지 않는다', () => {

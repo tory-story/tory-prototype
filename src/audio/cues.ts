@@ -154,7 +154,7 @@ export function soundsFor(events: readonly SimEvent[]): SoundName[] {
 }
 
 /** 사건이 아니라 화면의 장면에 맞춰 RoomScene이 바로 내는 소리. 결투장에 들어서는 장면의 발소리와 등이 켜지는 소리다 */
-export const VIEW_SOUNDS: readonly SoundName[] = ['step-echo', 'lamp-on', 'rack-hang', 'gate-lift'];
+export const VIEW_SOUNDS: readonly SoundName[] = ['step-echo', 'lamp-on', 'rack-hang', 'gate-lift', 'unlock', 'steam'];
 
 /**
  * 되풀이하는 소리의 지금 크기(0~1). rumble은 땅이 울리는 크기이고(바위가 구르는 동안 1, 구르기 전에 흔들리는 동안 0.4에서 1로,
