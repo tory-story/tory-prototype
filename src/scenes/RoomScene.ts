@@ -1087,9 +1087,18 @@ export class RoomScene extends Phaser.Scene {
     if (factoryShown || gate.closed || this.factoryTitle || this.rewindScene || this.rewindCaption || this.sim.rewinding || this.sim.waking) return;
     // 폐품공장(#4)으로 넘어가는 화면 전환이 다 끝난 뒤에 이름을 띄운다. 순간이동하지 않는다(2026-12-16 연출 담당)
     if (this.sim.tori.position.x < gate.data.x + 1) return;
-    if (sceneAt(this.sim.roomData, this.sim.tori.position)?.number !== FACTORY_SCENES.from || !this.sceneChange.settledAt(this.sim.toriLook().torso)) return;
+    if (this.settledScene() !== FACTORY_SCENES.from) return;
     factoryShown = true;
     this.factoryTitle = new RewindCaption([FACTORY_TITLE], FACTORY_TITLE_FADE);
+  }
+
+  /**
+   * 화면 전환이 다 끝나 화면이 비추고 있는 장면의 번호. 전환 중이거나 아직 시작하지 않았으면 null이다. 장면과 전환을 같은 자리로 본다.
+   * 그려지는 자리(toriLook)는 실제 자리보다 한 걸음 늦어서, 둘을 섞으면 선을 넘는 프레임에 어긋난다(known-issues 205번)
+   */
+  private settledScene(): number | null {
+    const at = this.sim.tori.position;
+    return this.sceneChange.settledAt(at) ? (sceneAt(this.sim.roomData, at)?.number ?? null) : null;
   }
 
   /** 토리가 #3(다리)에 처음 땅을 딛고 들어서면 속말을 띄우고 부서진 다리를 비춘다(2026-12-16 연출 담당). 판마다 한 번이다 */
@@ -1097,9 +1106,8 @@ export class RoomScene extends Phaser.Scene {
     const { config } = this.session;
     if (bridgeLooked || this.bridgeLook || !config.bridgeLook.enabled || this.rewindScene || this.rewindCaption) return;
     if (!this.sim.roomData.brokenSpans?.length || !this.sim.tori.grounded || this.sim.waking || this.sim.rewinding) return;
-    if (sceneAt(this.sim.roomData, this.sim.tori.position)?.number !== 3) return;
     // 다리 맵으로 넘어가는 화면 전환이 다 끝난 뒤에 비춘다. 전환 중에 비추면 앞 맵이 보인다(2026-12-16 연출 담당)
-    if (!this.sceneChange.settledAt(this.sim.toriLook().torso)) return;
+    if (this.settledScene() !== 3) return;
     bridgeLooked = true;
     this.bridgeLook = { time: 0, caption: new LineCaption(document.body, BRIDGE_MONOLOGUE) };
   }

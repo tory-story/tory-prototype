@@ -60,7 +60,7 @@ export class SceneChange {
   /**
    * 전환이 끝나 화면이 토리(torso)가 있는 쪽을 밝게 보여 주는지(2026-12-16, 장면에 들어선 뒤의 연출이 기다린다).
    * sides는 선을 margin만큼 넘어야 바뀌므로 보지 않고 토리의 자리로 본다. sides를 보면 선을 막 넘어 전환이 아직 시작하지 않은 때도
-   * 끝난 것으로 쳐서, 연출이 걷힌 뒤 화면이 앞 맵을 비춘다(known-issues 205번).
+   * 끝난 것으로 쳐서, 연출이 걷힌 뒤 화면이 앞 맵을 비춘다. 장면 번호를 보는 자리와 같은 자리를 넣는다(known-issues 205번).
    */
   settledAt(torso: Point): boolean {
     return this.phase === 'idle' && this.cuts.every((cut, i) => this.shown[i] === sideOf(cut, torso.x));

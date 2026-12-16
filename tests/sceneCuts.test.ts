@@ -53,7 +53,8 @@ describe('맵 사이의 장면 전환', () => {
       const i = CUTS.indexOf(cut);
       let first: number | null = null;
       for (const x of path(cut.x - 1, cut.x + 6)) {
-        change.update(1 / 60, { x, y: FLOOR_Y }, SETTINGS);
+        // 그려지는 자리는 실제 자리보다 한 걸음(0.06m) 늦다. 전환은 그려지는 자리로 진행한다
+        change.update(1 / 60, { x: x - 0.06, y: FLOOR_Y }, SETTINGS);
         if (x < cut.x || !change.settledAt({ x, y: FLOOR_Y })) continue;
         first ??= x;
         expect(change.shown[i]).toBe(1);
