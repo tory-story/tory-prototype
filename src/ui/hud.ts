@@ -94,7 +94,7 @@ export class Hud {
   private shownBoard = '';
   private toastTimer = 0;
 
-  /** debug가 꺼져 있으면 도움말의 디버그 키와 일시정지 창의 "처음부터"를 뺀다(PLAN 7.10) */
+  /** debug가 꺼져 있으면 왼쪽 위의 버튼 셋(F1~F3 키는 그대로 듣는다), 도움말의 디버그 키, 일시정지 창의 "처음부터"를 뺀다(PLAN 7.10) */
   constructor(root: HTMLElement, commands: SystemCommands, debug: boolean) {
     this.root = root;
     this.debug = debug;
@@ -171,7 +171,7 @@ export class Hud {
       this.danger,
       this.hurtEdge,
       this.tail.root,
-      bar,
+      ...(debug ? [bar] : []),
       this.board,
       this.help,
       this.dialogue,
@@ -375,9 +375,9 @@ export class Hud {
     this.buttons.get(name)?.setAttribute('aria-pressed', String(on));
   }
 
-  /** 팀원이 어느 버전을 해 봤는지 말할 수 있게 늘 보여 준다. dash는 대시가 열렸는지다(도움말에 대시 키를 넣는다). */
+  /** 팀원이 어느 버전을 해 봤는지 말할 수 있게 늘 보여 준다. 방과 조작 방식은 디버그 모드에서만 붙인다. dash는 대시가 열렸는지다(도움말에 대시 키를 넣는다). */
   setStatus(version: string, scheme: Scheme, room: number, dash = false): void {
-    this.status.textContent = `${version} · 방 ${room} · 조작 ${scheme}`;
+    this.status.textContent = this.debug ? `${version} · 방 ${room} · 조작 ${scheme}` : version;
     const { title, summary, keys } = SCHEME_GUIDES[scheme];
     this.help.replaceChildren(
       element('h2', '', '조작 도움말'),
