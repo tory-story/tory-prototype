@@ -29,38 +29,21 @@ export const GAME_ACTIONS: readonly { action: GameAction; label: string }[] = [
 ];
 
 /**
- * 처음의 키. 조작법은 하나다(2026-12-16 플레이테스트에서 정함). 오른손은 화살표, 왼손은 새끼손가락 Shift(대시), 약지부터 X(꼬리 공격), C(깨물기),
- * V(무기 바꾸기), 엄지 Space(점프)라 손가락마다 키가 하나씩이다. 무기 칸 그림(ui/weaponHud.ts)에 X, C, V가 그려져 있다.
- * 그전에는 A/D와 J, K로 하는 손을 보조 칸에 함께 두었고, 점프가 C, 대시가 Z였다. 보조 칸은 비워 두고 설정 화면에서 채울 수 있다.
+ * 처음의 키. 조작법은 하나다(2026-12-16 플레이테스트에서 정함). 오른손은 화살표, 왼손은 WASD에 얹은 모양 그대로 새끼손가락 Shift(대시), 약지 A(무기 바꾸기),
+ * 중지 S(깨물기), 검지 D(꼬리 공격), 엄지 Space(점프)다. 그날 저녁에는 X, C, V였는데, Shift와 같은 맨 아래 줄에 네 손가락이 몰려 불편해서
+ * 밤에 개발 담당이 한 줄 올렸다(known-issues 204번). 보조 칸은 비워 두고 설정 화면에서 채울 수 있다.
  * Shift는 왼쪽 것으로 적고 양쪽을 다 받는다(sameKey). 다섯 번 연달아 누르면 윈도우의 고정 키 창이 뜬다(옛 계획 12절).
  */
 export const DEFAULT_KEYS: KeyBindings = {
   left: ['ArrowLeft', null],
   right: ['ArrowRight', null],
   jump: ['Space', null],
-  attack: ['KeyX', null],
-  bite: ['KeyC', null],
+  attack: ['KeyD', null],
+  bite: ['KeyS', null],
   dash: ['ShiftLeft', null],
-  swap: ['KeyV', null],
+  swap: ['KeyA', null],
   interact: ['KeyE', null],
 };
-
-/**
- * 손 모양을 비교해 보려고 주소의 layout으로만 여는 배치(2026-12-16 밤). X, C, V를 누르며 Shift와 Space를 쓰면 새끼손가락, 엄지와 나머지 손가락이
- * 맨 아래 줄에 몰려 불편하다는 지적에서 만들었다. 설정에는 저장하지 않는다. 하나로 정하면 DEFAULT_KEYS로 옮기고 이 표를 지운다.
- */
-export const TRIAL_KEYS: Readonly<Record<string, KeyBindings>> = {
-  // 이동, 점프, 대시는 그대로 두고 왼손의 글자 키만 한 줄 올린다. WASD에 손을 얹는 모양 그대로라 검지 D, 중지 S, 약지 A, 새끼손가락 Shift, 엄지 Space다
-  asd: { ...DEFAULT_KEYS, attack: ['KeyD', null], bite: ['KeyS', null], swap: ['KeyA', null] },
-  // Space 점프와 Shift 대시를 쓰는 게임(블라스퍼머스, 데드 셀)처럼 왼손이 움직이고 오른손이 친다
-  wasd: { ...DEFAULT_KEYS, left: ['KeyA', null], right: ['KeyD', null], attack: ['KeyJ', null], bite: ['KeyK', null], swap: ['KeyL', null] },
-};
-
-/** 주소의 layout(asd, wasd)이 가리키는 비교용 배치. 없거나 모르는 이름이면 null이다. */
-export function trialKeys(search: string): KeyBindings | null {
-  const name = new URLSearchParams(search).get('layout') ?? '';
-  return Object.hasOwn(TRIAL_KEYS, name) ? TRIAL_KEYS[name] : null;
-}
 
 const PUNCTUATION: Record<string, string> = { Semicolon: ';', Comma: ',', Period: '.', Slash: '/' };
 const ARROWS: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };

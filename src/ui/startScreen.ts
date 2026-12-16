@@ -1,8 +1,10 @@
+import { actionOf } from '../config/keys';
 import { TITLE } from '../config/title';
 import type { TitleRect } from '../config/title';
+import { userSettings } from '../config/userSettings';
+import type { VolumeName } from '../config/userSettings';
 import { element } from './dom';
 import './startScreen.css';
-import type { VolumeName } from '../config/userSettings';
 import { SettingsPanel } from './settingsPanel';
 import { layoutTitle } from './titleLayout';
 import { TitleLeaves } from './titleLeaves';
@@ -41,8 +43,11 @@ const PASS_KEYS = /^(F\d+|Tab|Alt|Control|Shift|Meta|OS|ContextMenu|AltGraph|Cap
 /** 메뉴에서 위아래로 옮기는 키 */
 const UP_KEYS = new Set(['ArrowUp', 'KeyW']);
 const DOWN_KEYS = new Set(['ArrowDown', 'KeyS']);
-/** 메뉴의 항목을 고르는 키. 게임의 공격 키(J, X)로도 고른다 */
-const CONFIRM_KEYS = new Set(['Enter', 'NumpadEnter', 'Space', 'KeyJ', 'KeyX']);
+/** 메뉴의 항목을 고르는 키 */
+const CONFIRM_KEYS = new Set(['Enter', 'NumpadEnter', 'Space']);
+/** 게임의 꼬리 공격 키로도 항목을 고른다. 설정에서 위아래로 옮기는 키를 공격에 묶었으면 옮기기만 한다 */
+const confirms = (code: string): boolean =>
+  CONFIRM_KEYS.has(code) || (!UP_KEYS.has(code) && !DOWN_KEYS.has(code) && actionOf(userSettings().keys, code) === 'attack');
 /** 메뉴가 떠 있는 동안 화면 오른쪽 아래의 키 안내 */
 const MENU_HINT = '↑↓ 이동   Enter 선택';
 /** 전체 화면으로 바꾸지 못했을 때 안내 줄에 잠깐 띄우는 글 */
@@ -270,7 +275,7 @@ export class StartScreen {
       if (!pressed.delete(event.code)) return;
       event.preventDefault();
       if (stage === 'press') setStage('menu');
-      else if (stage === 'menu' && CONFIRM_KEYS.has(event.code)) items[selected]?.run();
+      else if (stage === 'menu' && confirms(event.code)) items[selected]?.run();
       else if (stage === 'menu' && event.code === 'Escape') {
         if (items === difficulty) openMenu(main, 0);
         else setStage('press');

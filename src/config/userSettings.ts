@@ -1,5 +1,5 @@
 import type { GameConfig } from './defaults';
-import { DEFAULT_KEYS, parseKeys, trialKeys } from './keys';
+import { DEFAULT_KEYS, GAME_ACTIONS, keysOf, parseKeys } from './keys';
 import type { KeyBindings } from './keys';
 
 /**
@@ -20,9 +20,27 @@ export const DEFAULT_SETTINGS: UserSettings = { master: 100, music: 100, effects
 const STORE_KEY = 'tory-settings';
 /**
  * 저장하는 모양의 번호. 3부터 깨물기 키가 있고 조작법이 하나다(config/keys.ts). 그전에 저장한 키는 동작의 수와 자리가 달라서 버리고
- * 처음의 키로 한다. 소리 크기는 그대로 읽는다.
+ * 처음의 키로 한다. 소리 크기는 그대로 읽는다. 4부터는 왼손의 글자 키가 한 줄 위다(fromLowRow).
  */
-const VERSION = 3;
+const VERSION = 4;
+const LOW_ROW_VERSION = 3;
+
+/**
+ * 처음의 키가 X, C, V였을 때 저장한 키를 지금의 것으로 옮긴다. 소리만 바꿔도 키가 함께 저장되므로, 그대로 두면 키를 바꾼 적 없는 사람이 옛 키로 남는다.
+ * 점프의 보조 키처럼 직접 바꾼 다른 키는 지킨다. 셋 가운데 하나라도 바꿨거나 새 키를 다른 동작에 쓰고 있으면 그 사람이 고른 손 모양이라 건드리지 않는다.
+ */
+function fromLowRow(keys: KeyBindings): KeyBindings {
+  const { attack, bite, swap } = keys;
+  if (attack[0] !== 'KeyX' || bite[0] !== 'KeyC' || swap[0] !== 'KeyV') return keys;
+  const next: KeyBindings = {
+    ...keys,
+    attack: [DEFAULT_KEYS.attack[0], attack[1]],
+    bite: [DEFAULT_KEYS.bite[0], bite[1]],
+    swap: [DEFAULT_KEYS.swap[0], swap[1]],
+  };
+  const codes = GAME_ACTIONS.flatMap(({ action }) => keysOf(next, action));
+  return new Set(codes).size === codes.length ? next : keys;
+}
 
 /** 저장할 글 */
 export const serializeSettings = (settings: UserSettings): string => JSON.stringify({ ...settings, version: VERSION });
@@ -34,7 +52,9 @@ export function parseSettings(text: string | null): UserSettings {
   try {
     const found = JSON.parse(text ?? 'null') as Partial<Record<keyof UserSettings | 'version', unknown>> | null;
     if (typeof found !== 'object' || found === null) return DEFAULT_SETTINGS;
-    const keys = found.version === VERSION ? parseKeys(found.keys) : DEFAULT_KEYS;
+    const low = found.version === LOW_ROW_VERSION;
+    const read = low || found.version === VERSION ? parseKeys(found.keys) : DEFAULT_KEYS;
+    const keys = low ? fromLowRow(read) : read;
     return { master: percent(found.master), music: percent(found.music), effects: percent(found.effects), keys };
   } catch {
     return DEFAULT_SETTINGS;
@@ -50,19 +70,15 @@ function load(): UserSettings {
   }
 }
 
-const saved = load();
-/** 주소의 layout으로 연 비교용 배치. 이 페이지를 보는 동안만 쓰고 저장하지 않는다 */
-const trial = typeof location === 'undefined' ? null : trialKeys(location.search);
-let current: UserSettings = trial ? { ...saved, keys: trial } : saved;
+let current = load();
 const listeners = new Set<() => void>();
 
 export const userSettings = (): UserSettings => current;
 
 export function changeSettings(change: Partial<UserSettings>): void {
   current = { ...current, ...change };
-  const kept = current.keys === trial ? { ...current, keys: saved.keys } : current;
   try {
-    globalThis.localStorage?.setItem(STORE_KEY, serializeSettings(kept));
+    globalThis.localStorage?.setItem(STORE_KEY, serializeSettings(current));
   } catch {
     // 저장하지 못해도 이번 판에는 바뀐 값을 쓴다
   }

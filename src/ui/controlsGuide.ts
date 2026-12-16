@@ -73,7 +73,7 @@ export function commonKeys(dash: boolean): readonly KeyRow[] {
     [either('interact'), '말 걸기'],
     [spaceTalks ? 'Space 또는 Enter' : 'Enter', '대사 넘기기'],
     ['대화 중 Esc', '대사 건너뛰기'],
-    // 길에서 집은 무기는 모두 지니고, V로 다음 무기를 든다(2026-12-15 팀 회의). 보스전에는 고른 하나만 들고 들어간다
+    // 길에서 집은 무기는 모두 지니고, 바꾸기 키로 다음 무기를 든다(2026-12-15 팀 회의). 보스전에는 고른 하나만 들고 들어간다
     [`무기 앞에서 ${either('interact')}`, '무기 달기'],
     [either('swap'), '무기 바꾸기'],
     // 싸움에서 쓰러질 공격이 닿기 직전에 세상이 멈추면 잔상을 고른다(sim/recall.ts)
