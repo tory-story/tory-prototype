@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
+import { PPM } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
+import { FrontSink } from '../config/frontFloors';
 import { toPx } from '../physics/world';
+import type { Point } from '../rooms/rooms';
 import { keyOf } from './edgePropsView';
 
 /**
@@ -19,7 +22,8 @@ export interface FogTile {
 }
 /**
  * 폐품공장의 맨 앞 층(2026-12-16 연출 담당, assets/props/factory-front.png). 화면 아래에 화면 폭으로 붙는 고철과 풀숲 실루엣이고,
- * 마을의 맨 앞 층(view/parallax.ts)과 같은 깊이와 놓는 법(parallax.frontScale, frontDrop)을 쓴다. 안개보다 앞이다
+ * 마을의 맨 앞 층(view/parallax.ts)과 같은 깊이와 놓는 법(parallax.frontScale, frontDrop)을 쓴다. 안개보다 앞이다.
+ * 높은 발판에 오르면 화면이 큰 바닥에서 올라간 만큼 내려가 사라진다(config/frontFloors.ts)
  */
 const FRONT = { file: 'factory-front', depth: 900, fadeSeconds: 0.6 };
 const SIDES = [
@@ -33,6 +37,7 @@ export class FactoryFog {
   private shown = 0;
   private readonly front: Phaser.GameObjects.Image | null = null;
   private frontShown = 0;
+  private readonly frontSink = new FrontSink();
   private readonly scene: Phaser.Scene;
   private config: GameConfig | null = null;
   /** 그리기 직전에 놓아 이번 프레임의 카메라 배율을 쓴다(view/parallax.ts의 맨 앞 층과 같은 까닭) */
@@ -55,9 +60,9 @@ export class FactoryFog {
   }
 
   /**
-   * inside는 토리가 폐품공장 안에 있고 안개를 띄울 때인지, fighting은 결투가 벌어지는 중이거나 상대가 막 말을 걸었는지다.
+   * inside는 토리가 폐품공장 안에 있고 안개를 띄울 때인지, fighting은 결투가 벌어지는 중이거나 상대가 막 말을 걸었는지, tori는 토리의 자리(m)다.
    */
-  update(dt: number, inside: boolean, fighting: boolean, config: GameConfig): void {
+  update(dt: number, inside: boolean, fighting: boolean, tori: Point, config: GameConfig): void {
     const { factoryMood } = config;
     const on = inside && factoryMood.fog;
     this.shown = Math.max(0, Math.min(1, this.shown + (on ? 1 : -1) * (dt / Math.max(factoryMood.fogInSeconds, 1e-3))));
@@ -65,6 +70,7 @@ export class FactoryFog {
     const frontGoal = inside && config.parallax.enabled && config.parallax.front ? (fighting ? factoryMood.fightFront : 1) : 0;
     const step = dt / FRONT.fadeSeconds;
     this.frontShown += Math.max(-step, Math.min(step, frontGoal - this.frontShown));
+    this.frontSink.step(dt, tori.x, tori.y);
     this.config = config;
   }
 
@@ -98,7 +104,9 @@ export class FactoryFog {
     const w = camera.width * parallax.frontScale;
     const h = (w * image.height) / image.width;
     const left = cx - w / 2;
-    const bottom = camera.height * (1 + parallax.frontDrop);
+    const rest = camera.height * (1 + parallax.frontDrop);
+    // 당기지 않은 화면의 아래 끝으로 잰다. 당긴 화면에서도 바닥에 서 있으면 앞 층은 그대로다
+    const bottom = rest + toPx(this.frontSink.drop((camera.scrollY + camera.height) / PPM, Math.max(0, h + rest - camera.height) / PPM));
     image.setAlpha(this.frontShown).setDisplaySize(w / zoom, h / zoom).setPosition(cx + (left - cx) / zoom, cy + (bottom - cy) / zoom);
   }
 
