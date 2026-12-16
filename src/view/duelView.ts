@@ -31,6 +31,8 @@ const FOE_COLORS = {
   warn: 0xff8a3d,
   open: 0xd9cfe8,
   hurt: 0xffffff,
+  // 빈틈이 아닐 때 쳐서 방어구에 막힌 타. 보스의 막힌 타(NARU_TINT.block)와 같은 회색이다
+  block: 0x55606c,
   fallen: 0x5d5070,
   eye: 0x20262d,
   edge: 0x14110f,
@@ -73,7 +75,7 @@ const RAGE = { eye: 0xff3b3b, eyeScale: 1.5, shake: 0.05, hz: 14, lean: 0.2 };
 const ARM = { thickness: 0.16, height: 0.55 };
 /** 맞았을 때 하얗게 깜빡이는 시간(초) */
 const FLASH_SECONDS = 0.1;
-/** 맞지 않는 무기가 막혔을 때 튀는 불꽃. lines줄이 from에서 to(m)까지 seconds초 동안 퍼진다. 상성이 있으면 막은 색으로 튄다 */
+/** 맞지 않는 무기나 빈틈이 아닐 때의 타가 막혔을 때 튀는 불꽃. lines줄이 from에서 to(m)까지 seconds초 동안 퍼진다. 상성이 있으면 막은 색으로 튄다 */
 const BLOCK_SPARK = { lines: 7, from: 0.07, to: 0.42, width: 0.035, seconds: 0.24, color: 0xfff1c8 };
 /** 맞는 무기에 패턴이 무너지거나 밧줄이 끊긴 순간, 몸에서 그 무기의 색으로 퍼지는 빛(m, 초) */
 const BREAK = { from: 0.5, to: 2.3, ringSeconds: 0.45, rays: 10, raySeconds: 0.36, ray: 1.7 };
@@ -363,7 +365,7 @@ export class DuelView {
     // 독은 1초에 POISON.hz번 초록으로, 불은 1초에 한 번 붉게 번쩍인다(view/burnMarks.ts, 2026-12-15 밤 연출 담당)
     const poisonOn = foe.poisoned > 0 && !foe.burning && color !== colors.warn && (this.time * POISON.hz) % 1 < POISON.share;
     const burnOn = this.burnFlash.has(duel) && color !== colors.warn;
-    const fill = flash.left > 0 ? colors.hurt : burnOn ? BURN_COLOR : poisonOn ? POISON.color : color;
+    const fill = flash.left > 0 ? (flash.blocked ? colors.block : colors.hurt) : burnOn ? BURN_COLOR : poisonOn ? POISON.color : color;
     g.fillStyle(fill);
     fillPolygon(g, [place(-w / 2, h / 2), place(w / 2, h / 2), place(w / 2, -h / 2), place(-w / 2, -h / 2)]);
     // 방어구를 두른 가슴
@@ -389,6 +391,7 @@ export class DuelView {
       g.fillStyle(colors.armor);
       fillPolygon(g, [place(-half, shoulder), place(half, shoulder), place(half, hand), place(-half, hand)]);
     }
+    if (flash.at && flash.since < BLOCK_SPARK.seconds) this.drawBlockSpark(flash.at, flash.since / BLOCK_SPARK.seconds, flash.color);
   }
 
   /**

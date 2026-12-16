@@ -33,6 +33,26 @@ const ARRIVED: Partial<GameState> = { checkpoints: [2, 7], talkedTo: ['scene-4-b
 const DASH_ONLY = { 'foe1Shove.weight': 0, 'foe1Slam.weight': 0, 'foe1Hop.weight': 0 };
 /** 상대가 내려찍기만 하게 하는 설정 */
 const SLAM_ONLY = { 'foe1Shove.weight': 0, 'foe1Dash.weight': 0, 'foe1Hop.weight': 0 };
+
+describe('첫 전투 상대의 막힌 타', () => {
+  it('빈틈이 아닐 때 치면 막힌 타로, 벽에 부딪혀 굳은 동안 치면 맞은 타로 알린다', () => {
+    const run = fighting(new Duelist('B', AT_8, DASH_ONLY, ARRIVED));
+    run.until(() => run.foe.phase === 'windup', 3);
+    run.events.length = 0;
+    run.foe.hurt(10, 0, run.center.x);
+    run.seconds(0.05);
+    expect(run.events).toContain('foe-block');
+    expect(run.events).not.toContain('foe-hit');
+    run.foe.landedAny = false;
+    (run.foe as unknown as { enter(phase: string): void }).enter('stunned');
+    run.events.length = 0;
+    run.foe.hurt(10, 0, run.center.x);
+    run.seconds(0.05);
+    expect(run.events).toContain('foe-hit');
+    expect(run.events).not.toContain('foe-block');
+  });
+});
+
 /** policy로 싸움이 끝날 때까지(최대 seconds) 돌린다. 싸움 도중에 대사가 뜨면 넘긴다(known-issues 101번). 고른 공격의 차례와 걸린 시간을 준다. */
 function play(run: Duelist, policy: (run: Duelist, time: number) => void, seconds = 120): { moves: string[]; seconds: number } {
   const moves: string[] = [];

@@ -200,7 +200,8 @@ export class Opponent {
   /** 꼬리나 독니에 맞아 체력이 준 횟수. struck과 달리 매달린 줄이 상한 것(fray)은 세지 않는다. 결투가 바뀐 것을 보고 'foe-hit'을 알린다. */
   wounds = 0;
   /**
-   * 맞지 않는 무기로 쳐서 가시덤불 갑옷이나 꽃망울 줄기에 막힌 타의 횟수(config/opponents.ts의 MatchConfig). 결투가 바뀐 것을 보고
+   * 막힌 타의 횟수. 보스는 맞지 않는 무기가 가시덤불 갑옷이나 꽃망울 줄기에 막혔을 때(config/opponents.ts의 MatchConfig), 첫 전투 상대는
+   * 빈틈이 아닐 때 맞아 방어구가 피해를 줄였을 때(guardDamage) 센다. 결투가 바뀐 것을 보고
    * 'foe-hit' 대신 'foe-block'을 알리고, 그리기 쪽은 하양 대신 회색으로 번쩍이며 불꽃을 튀긴다
    */
   deflected = 0;
@@ -714,6 +715,8 @@ export class Opponent {
     const earned = (this.phase === 'recover' && this.opening) || this.phase === 'stunned' || this.phase === 'grounded' || staggered;
     const bonus = earned && (missed || !rules.openingNeedsMiss) ? rules.openingDamage : 1;
     const scale = (this.phase === 'stunned' ? body.stunDamage : this.opening ? 1 : body.guardDamage) * bonus;
+    // 첫 전투 상대는 빈틈이 아니면 막힌 타로 알린다. 하얗게 번쩍이면 같은 공격의 피해가 왜 들쭉날쭉한지 알 수 없었다(2026-12-16, known-issues 158번)
+    if (this.kind !== 'boss' && !this.opening && body.guardDamage < 1) this.deflected += 1;
     const dealt = Math.max(0, Math.min(this.health - this.healthFloor, damage * scale));
     this.health -= dealt;
     if (dealt > 0) {

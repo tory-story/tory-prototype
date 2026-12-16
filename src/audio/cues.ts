@@ -21,7 +21,7 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'guard-hit': 'hit',
   'heavy-hit': 'heavy',
   'guard-block': null,
-  // 보스의 가시덤불 갑옷이나 꽃망울에 맞지 않는 무기가 막힘
+  // 보스의 가시덤불 갑옷이나 꽃망울에 맞지 않는 무기가 막히거나, 첫 전투 상대를 빈틈이 아닐 때 쳐서 방어구에 막힘
   'foe-block': null,
   'tori-hurt': 'hurt',
   'road-hurt': 'hurt',
