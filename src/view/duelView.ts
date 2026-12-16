@@ -13,6 +13,7 @@ import { Foe1Puppet } from './foe1View';
 import type { FigureTint } from './figureMarks';
 import { drawBurst, drawKnotRope } from './bossMatchView';
 import { drawClaw, drawPips, drawSpin, PIP_SECONDS } from './bossStrikeView';
+import { GATE_PICTURE, PICTURE_PX_PER_M } from '../art/propPictures';
 import { HealthBars } from './healthBar';
 import { mix, px, strokeLine, VINE, vine } from './hazardView';
 import { drawMashMark, PULSE_SECONDS } from './mashMark';
@@ -70,6 +71,11 @@ const OPEN_EDGE = 0.08;
 const WALL_COLORS = { panel: 0x6b5240, frame: 0x45352a };
 /** 배경 그림이 깔렸을 때의 벽 색(PLAN 10절 묶음 마) */
 const SILHOUETTE_WALL = { panel: SILHOUETTE.panel, frame: SILHOUETTE.frame };
+/**
+ * 싸우는 동안 닫힌 결투장 벽의 그림. 결투장 문과 같은 쇠문을 위로 이어 붙여, 어디까지 갈 수 있는지 보이게 한다(2026-12-16 플레이테스트. 그 전에는 배경과
+ * 같은 색의 가는 네모라 투명벽처럼 보였다). step은 위쪽 장의 아래 보강대가 아래쪽 장의 위 보강대에 겹치는 간격(그림 px)이고, dropSeconds는 위에서 내려오는 시간이다
+ */
+const GATE_WALL = { count: 2, step: 789, dropSeconds: 0.18, tint: 0xc4ccc9 };
 /** 예고 중 색이 바뀌는 빠르기(1초에 몇 번) */
 const WARN_HZ = 8;
 /** 예고 끝에 몸을 젖히는 거리와 웅크리는 높이, 공격할 때 앞으로 숙이는 거리(m) */
@@ -192,6 +198,9 @@ export class DuelView {
   private readonly pips = new Map<Duel, { cracked: number; mended: number; filled: number; pop: number; lost: number; lostCount: number }>();
 
   private readonly wallColors: { panel: number; frame: number };
+  /** 닫힌 벽의 쇠문 그림과, 결투마다 벽이 닫힌 뒤 지난 시간(초) */
+  private readonly gates: Phaser.GameObjects.Image[] = [];
+  private readonly closedFor = new Map<Duel, number>();
 
   private readonly config: GameConfig;
   private readonly scene: Phaser.Scene;
@@ -240,8 +249,8 @@ export class DuelView {
       if (this.burnMarks.mark(duel, on, burning.health, at.x, at.y - burning.height / 2 - 0.25, dt)) this.burnFlash.add(duel);
     }
     this.burnMarks.end();
+    this.drawWalls(realDt);
     for (const duel of this.sim.duels) {
-      for (const box of duel.wallBoxes) drawWall(this.walls, box, this.wallColors);
       this.drawPerches(duel, dt);
       this.drawRope(duel, dt);
       this.drawFoe(duel, dt);
@@ -257,6 +266,35 @@ export class DuelView {
       }
     }
     this.bars.end();
+  }
+
+  /** 닫힌 벽마다 쇠문을 세운다. 그림을 불러오지 못했으면 예전 네모로 그린다 */
+  private drawWalls(dt: number): void {
+    const art = this.scene.textures.exists(GATE_PICTURE.key);
+    const k = toPx(1) / PICTURE_PX_PER_M;
+    let used = 0;
+    for (const duel of this.sim.duels) {
+      const boxes = duel.wallBoxes;
+      const seconds = boxes.length > 0 ? (this.closedFor.get(duel) ?? 0) + dt : 0;
+      this.closedFor.set(duel, seconds);
+      const raised = (1 - Math.min(1, seconds / GATE_WALL.dropSeconds)) ** 2;
+      for (const box of boxes) {
+        if (!art) {
+          drawWall(this.walls, box, this.wallColors);
+          continue;
+        }
+        // 아래쪽 장을 나중에 놓아 이어진 자리의 보강대가 위쪽 장의 아래 끝을 덮는다
+        for (let i = GATE_WALL.count - 1; i >= 0; i -= 1) {
+          const gate = (this.gates[used] ??= this.scene.add.image(0, 0, GATE_PICTURE.key).setOrigin(GATE_PICTURE.foot.x / GATE_PICTURE.width, 1).setScale(k).setTint(GATE_WALL.tint));
+          used += 1;
+          gate
+            .setPosition(toPx((box.left + box.right) / 2), toPx(box.bottom) - i * GATE_WALL.step * k - raised * GATE_PICTURE.height * k)
+            .setDepth(DEPTH.wall - i * 0.01)
+            .setVisible(true);
+        }
+      }
+    }
+    for (const gate of this.gates.slice(used)) gate.setVisible(false);
   }
 
   /** 머리 위에 도는 보라 나선을 그린다. (x, y)는 나선 가운데(m)다 */
@@ -285,6 +323,7 @@ export class DuelView {
     for (const object of [this.walls, this.foes, this.gauge, ...this.naru.values(), ...this.lizards.values()]) object.destroy();
     for (const { figure } of this.midBoss.values()) figure.destroy();
     this.slabs.destroy();
+    for (const gate of this.gates) gate.destroy();
     this.burnMarks?.destroy();
     this.bars.destroy();
   }
