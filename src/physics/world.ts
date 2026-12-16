@@ -67,6 +67,8 @@ export function oneWayFilter(world: RAPIER.World, { x, y }: { x: number; y: numb
 export function restOnOneWay(world: RAPIER.World, x: number, floor: number, reach: number): number {
   let rest = floor;
   for (const top of oneWayTops.get(world)?.values() ?? []) {
+    // 평평한 판은 바닥의 높이 그대로다. 비탈도 x가 그 위에 있을 때만 센다(세지 않으면 멀리 있는 비슷한 높이의 판에 맞춰 놓는다)
+    if (typeof top === 'number' || x < top.left.x || x > top.right.x) continue;
     if (Math.abs(topAt(top, x) - floor) <= ONE_WAY_SLACK) rest = Math.min(rest, topAt(top, x - reach), topAt(top, x + reach));
   }
   return rest;

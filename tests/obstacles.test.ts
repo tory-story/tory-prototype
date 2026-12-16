@@ -201,14 +201,20 @@ describe('#7의 덩굴 덫(10절 8단계에서 정리의 표시인 계단 둘째
     expect(run.sim.state.lights).toBe(FULL - 1);
   });
 
-  it('계단을 내려올 때는 넷째 칸에서 보통 점프로 뛰면 줄기를 넘어 둘째 칸이나 그 아래로 내려선다', () => {
-    const run = Run.on(GI_SECTION, { x: m(4380), y: fourthTop }, DOWN);
-    run.wait(0.3);
-    run.leap(1, m(4430), false);
-    run.wait(0.3);
-    expect(run.events).not.toContain('trap-caught');
-    expect(run.x).toBeGreaterThan(right);
-    expect(run.foot).toBeGreaterThan(secondTop - 0.05);
+  it('계단을 내려올 때는 넷째 칸에서 걷든 뛰든 덫 위의 쇠 다리로 올라서서 줄기에 걸리지 않는다', () => {
+    // 2026-12-16에 쇠 다리를 밟히게 만들기 전에는 넷째 칸에서 뛰어 줄기를 넘었다
+    for (const jump of [false, true]) {
+      const run = Run.on(GI_SECTION, { x: m(4380), y: fourthTop }, DOWN);
+      run.wait(0.3);
+      if (jump) run.leap(1, m(4430), false);
+      run.input.moveX = 1;
+      run.until(5, () => run.x > right + 0.5 && run.sim.tori.grounded);
+      run.input.moveX = 0;
+      run.wait(0.3);
+      expect(run.events, `뛰기 ${jump}`).not.toContain('trap-caught');
+      expect(run.x, `뛰기 ${jump}`).toBeGreaterThan(right);
+      expect(run.foot, `뛰기 ${jump}`).toBeLessThan(fourthTop + 0.05);
+    }
   });
 });
 

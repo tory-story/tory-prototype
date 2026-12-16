@@ -29,10 +29,12 @@ function attackGate(id: string, weapon: string, side: 1 | -1, offset = 0.75, dur
 }
 
 describe('무기로만 여는 문', () => {
-  it('줄기 벽은 #7에 있고 독니(#4 고리)보다 뒤, #8의 첫 전투보다 앞이다. 밧줄 발은 #9의 표창 바로 뒤에 있다', () => {
+  it('줄기 벽은 #7의 지붕에 있고, 독니는 같은 방에서 그 벽보다 길의 앞쪽(오른쪽)에 있다. 밧줄 발은 #9의 표창 바로 뒤에 있다', () => {
     const at = (point: { x: number; y: number }) => sceneAt(GI_SECTION, { x: point.x, y: point.y - 0.5 })?.number;
     expect(at(gate(FANG_GATE))).toBe(7);
-    expect(at(weaponAt('hidden'))).toBe(4);
+    // 2026-12-16까지는 #4 큰 방의 꼭대기에 있었다. 벽에 막힌 사람들이 가장 많이 헤매서 벽 앞에서 보이는 자리로 옮겼다(known-issues 190번)
+    expect(at(weaponAt('hidden'))).toBe(7);
+    expect(weaponAt('hidden').x).toBeGreaterThan(gate(FANG_GATE).x);
     expect(at(gate(STAR_GATE))).toBe(9);
     const star = weaponAt('cutter');
     expect(gate(STAR_GATE).x).toBeGreaterThan(star.x);
