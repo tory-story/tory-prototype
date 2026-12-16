@@ -101,6 +101,8 @@ export interface WeaponCommon {
   bossPicks: number;
   /** 초. 싸움이 시작되면 맡긴 무기가 결투장 위에서 토리 앞 바닥으로 떨어지는 데 걸리는 시간. 자리값이다. */
   dropSeconds: number;
+  /** m. 맡긴 무기가 떨어지기 시작하는 높이(결투장 바닥에서). 보스전의 고정 시야의 위 끝(9.2m)보다 높아야 화면 가운데에서 생기지 않는다 */
+  dropHeight: number;
   /** m. 떨어진 무기 가운데 가까운 것이 토리 몸통 중심에서 앞으로 이만큼 떨어진 바닥에 떨어진다. 둘째는 dropGap만큼 더 앞이다. 자리값이다. */
   dropAhead: number;
   dropGap: number;
@@ -224,6 +226,7 @@ export const WEAPON_DEFAULTS: WeaponGroups = {
     ownMoves: true,
     bossPicks: 1,
     dropSeconds: 0.7,
+    dropHeight: 9.8,
     dropAhead: 1,
     dropGap: 0.7,
     dropWaitSeconds: 5,
@@ -374,6 +377,7 @@ export const WEAPON_META: Record<string, ParamMeta> = {
   'weapon.ownMoves': { label: '무기마다 공격 동작 따로' },
   'weapon.bossPicks': { label: '보스전에 가져가는 무기 수', min: 1, max: 2, step: 1 },
   'weapon.dropSeconds': { label: '보스전 무기 떨어지는 시간 (초)', min: 0.1, max: 3, step: 0.05 },
+  'weapon.dropHeight': { label: '보스전 무기 떨어지는 높이 (m)', min: 3, max: 12, step: 0.1 },
   'weapon.dropAhead': { label: '보스전 무기 떨어지는 거리 (m)', min: 0.3, max: 4, step: 0.05 },
   'weapon.dropGap': { label: '보스전 두 무기 사이 (m)', min: 0.2, max: 2, step: 0.05 },
   'weapon.dropWaitSeconds': { label: '무기 집기를 기다리기 (초)', min: 0, max: 15, step: 0.5 },

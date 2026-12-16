@@ -13,7 +13,7 @@ import type { StandBody } from '../rooms/mapSheet';
 import { findRoom, hasRoom, ROOMS, roomByNumber } from '../rooms/rooms';
 import { PlayLog, taintOf } from '../records/playLog';
 import { snapshotOf } from '../records/snapshot';
-import type { AreaData, LidLightData, Point } from '../rooms/rooms';
+import type { AreaData, BackdropData, LidLightData, Point } from '../rooms/rooms';
 import { toPx } from '../physics/world';
 import { clampViewX, SceneChange } from '../rooms/sceneCuts';
 import { FACTORY_GATE } from '../config/factoryGateLook';
@@ -27,6 +27,9 @@ import { groundWeapons, ownsBite } from '../sim/weapons';
 import { Hud, scoreboardFor } from '../ui/hud';
 import { TuningPanel } from '../ui/tuningPanel';
 import { queueBackdrops, releaseBackdrops } from '../view/backdrops';
+import { arenaShot } from '../view/arenaCamera';
+import type { Shot } from '../view/arenaCamera';
+import { ArenaFrame } from '../view/arenaFrame';
 import { duelHold, FollowCamera } from '../view/camera';
 import { DebugDraw } from '../view/debugDraw';
 import { ArenaView } from '../view/arenaView';
@@ -95,6 +98,8 @@ const FACTORY_TITLE_FADE = { in: 0.6, out: 0.9 };
 const BRIDGE_LANDING = 1.5;
 /** 중간보스(첫 전투)가 있는 장면. 여기서는 맨 앞 장식을 띄우지 않는다 */
 const MIDBOSS_SCENE = 8;
+/** 보스전 결투장은 옆문(들어서는 자리)에서 이만큼(m) 왼쪽, 윗단의 벽에서 시작한다 */
+const ARENA_DOOR_BACK = 0.5;
 /** #4에서 기폭 장치로 문을 부수는 나루 */
 const BOMB_TALKER = 'scene-4-boss';
 /** 부서진 문 조각과 연기. 조각 수, 조각 크기(m), 튀는 빠르기(m/s), 떨어지는 가속(m/s²), 연기 덩이 수 */
@@ -243,6 +248,8 @@ export class RoomScene extends Phaser.Scene {
   private viewAreas: AreaData[] = [];
   /** 토리가 마지막으로 땅에 섰던 몸통 높이. 카메라를 가로로 가둘 범위를 이 높이에서 잰다(rooms/viewAreas.ts의 confineView) */
   private standY = 0;
+  /** 앞 프레임에 보스전의 고정 시야(view/arenaCamera.ts)로 보았는지 */
+  private arenaHeld = false;
   /** 끊긴 다리에 빠진 자리. 카메라가 여기에 멈춘다. 빠지지 않았으면 null이다 */
   private fallView: { x: number; y: number } | null = null;
   private darkness!: Phaser.GameObjects.Rectangle;
@@ -264,6 +271,7 @@ export class RoomScene extends Phaser.Scene {
   private caterpillarView?: CaterpillarView;
   /** 보스전 결투장의 장치와 분위기(2026-12-16) */
   private arenaView?: ArenaView;
+  private arenaFrame?: ArenaFrame;
   private eventView?: EventView;
   private hazardView?: HazardView;
   private guardView?: GuardView;
@@ -539,7 +547,9 @@ export class RoomScene extends Phaser.Scene {
     const { tori } = this.sim;
     // 위기에는 세상이 거의 멈추므로 시뮬레이션 밖에서 움직이는 그림(불티, 나뭇잎, 장치의 빛)도 그만큼만 나아간다
     const viewDt = this.paused ? 0 : dt * this.sim.worldPace;
-    this.roomView?.update(view.backdropShade, viewDt, this.session.config);
+    const framed = this.inArena && (this.arenaFrame?.ready ?? false);
+    this.arenaFrame?.show(framed);
+    this.roomView?.update(view.backdropShade, viewDt, this.session.config, framed);
     if (this.villageLeaves?.room !== this.sim.roomData) {
       this.villageLeaves?.destroy();
       this.villageLeaves = new VillageLeaves(this, this.sim.roomData);
@@ -550,7 +560,7 @@ export class RoomScene extends Phaser.Scene {
       this.soundPlayer.play('rack-hang');
       this.cameras.main.shake(HATCH_SHAKE.ms, HATCH_SHAKE.intensity);
     }
-    this.duelView?.update(viewDt);
+    this.duelView?.update(viewDt, framed);
     this.caterpillarView?.update(viewDt, this.paused ? 0 : dt);
     this.arenaView?.update(viewDt);
     this.eventView?.update(viewDt);
@@ -599,6 +609,12 @@ export class RoomScene extends Phaser.Scene {
       });
     }
     const floor = config.camera.confine ? this.viewFloor(anchor) : null;
+    const arena = this.fixedShot();
+    // 고정 시야에서 벗어나면 카메라가 먼 데서 끌려오지 않고 토리에게 바로 간다
+    if (this.arenaHeld && !arena) this.follow.jump();
+    this.arenaHeld = arena !== null;
+    // 카메라는 방의 끝에서 멈추게 묶여 있다. 결투장은 방의 오른쪽 끝이라, 묶어 두면 옆으로 긴 창에서 싸움터가 화면 가운데에 오지 못한다
+    this.cameras.main.useBounds = arena === null;
     this.follow.update(dt, this.fallView ?? torso, tori.facing, config, {
       grounded: tori.grounded,
       clampX: (x, half) => clampViewX(cuts, shown, torso.y, x, half),
@@ -620,7 +636,10 @@ export class RoomScene extends Phaser.Scene {
     }
     this.aimTrapCamera(torso);
     this.aimBombCamera(torso);
-    this.aimRecallCamera(anchor);
+    if (arena) {
+      this.cameras.main.setZoom(arena.zoom);
+      this.cameras.main.centerOn(toPx(arena.x), toPx(arena.y));
+    } else this.aimRecallCamera(anchor);
     // 폐품공장에 들어서면 안개가 좌우에서 다가온다. 입구의 검은 화면이 걷힌 뒤에 나타난다
     const here = sceneAt(this.sim.roomData, tori.position)?.number;
     if (here !== undefined) this.inFactory = here >= FACTORY_SCENES.from && here <= FACTORY_SCENES.to;
@@ -686,6 +705,7 @@ export class RoomScene extends Phaser.Scene {
         // 맡기는 것은 꼬리에 단 무기뿐이다. 독니는 맡기지 않는다(config/weapons.ts의 tailWeapons)
         from: () => this.toriView?.frameTailTip()?.tip ?? tail[tail.length - 1] ?? torso,
         viewX: (camera.scrollX + camera.width / 2) / PPM,
+        inside: this.inArena,
       },
       dt,
     );
@@ -709,12 +729,10 @@ export class RoomScene extends Phaser.Scene {
   /** 결투장에 들어서는 통로와, 빛이 걷히며 드러나는 결투장. 통로를 걷는 발소리도 여기서 낸다(view/entranceView.ts) */
   private showEntrance(dt: number): void {
     const { reveal, walked, seconds, quick } = this.sim.entranceReveal;
-    const { config } = this.session;
     this.entranceView.update({ passage: this.sim.entrancePassage, clearing: reveal, quick, seconds, cut: this.tailCut() }, dt);
     if (this.entranceView.footfalls > 0) this.soundPlayer.play('step-echo');
     this.hud.setCinema(this.sim.entering || (this.sim.bossDuel?.waking ?? null) !== null);
     const boss = this.sim.bossDuel;
-    const picture = config.view.backdrop ? (this.sim.roomData.backdrops?.find(({ file }) => file === 'gi-arena') ?? null) : null;
     this.revealView.update(
       {
         reveal,
@@ -724,7 +742,7 @@ export class RoomScene extends Phaser.Scene {
         generation: this.sim.generation,
         tori: this.sim.tori.position,
         boss: boss ? { x: boss.opponent.x, floorY: boss.data.floorY } : null,
-        picture,
+        picture: this.arenaPicture,
       },
       dt,
     );
@@ -1274,6 +1292,30 @@ export class RoomScene extends Phaser.Scene {
     sound.tick(recall.phase === 'choosing' && !recall.patient, config.recall.tickVolume * withUserVolume(config.sound).volume);
   }
 
+  /** 보스전 결투장의 바닥에 있는지. 통로를 걷는 동안에도 토리는 이미 결투장의 옆문 앞에 옮겨져 있다(sim/arenaEntrance.ts) */
+  private get inArena(): boolean {
+    const door = this.sim.bossDuel?.data.entrance;
+    return door !== undefined && this.sim.tori.position.x > door.x - ARENA_DOOR_BACK;
+  }
+
+  /** 결투장 그림. 그림을 껐거나 이 방에 없으면 null이다 */
+  private get arenaPicture(): BackdropData | null {
+    if (!this.session.config.view.backdrop) return null;
+    return this.sim.roomData.backdrops?.find(({ file }) => file === 'gi-arena') ?? null;
+  }
+
+  /**
+   * 보스전 동안의 고정 시야. 결투장에 들어선 때부터 엔딩까지 싸움터만 한가운데에 비춘다. 들어서는 장면과 기계가 깨어나는 장면은 여기서 시작해
+   * 여기로 돌아온다. 통로를 걷는 동안에는 통로 그림이 화면을 덮으므로 평소 배율로 둔다.
+   */
+  private fixedShot(): Shot | null {
+    const { camera } = this.session.config;
+    const { bossDuel, entrancePassage } = this.sim;
+    const picture = this.arenaPicture;
+    if (!camera.arenaFixed || !bossDuel || !picture || !this.inArena || entrancePassage !== null) return null;
+    return arenaShot(picture, bossDuel.data, this.cameras.main, camera.arenaFloor);
+  }
+
   /** 위기에는 화면이 물러나 싸움터가 다 들어오고, 지난 자리로 돌아오면 다시 다가간다(view/recallView.ts의 framing) */
   private aimRecallCamera(anchor: Point): void {
     const framing = this.recallView?.framing ?? null;
@@ -1559,6 +1601,7 @@ export class RoomScene extends Phaser.Scene {
     this.duelView?.destroy();
     this.caterpillarView?.destroy();
     this.arenaView?.destroy();
+    this.arenaFrame?.destroy();
     this.eventView?.destroy();
     this.hazardView?.destroy();
     this.guardView?.destroy();
@@ -1579,6 +1622,7 @@ export class RoomScene extends Phaser.Scene {
     this.duelView = new DuelView(this, this.sim, this.session.config, this.roomView.silhouette);
     this.caterpillarView = new CaterpillarView(this, this.sim, this.session.config);
     this.arenaView = new ArenaView(this, this.sim, this.session.config, backdrop);
+    this.arenaFrame = new ArenaFrame(this, this.arenaPicture, this.sim.bossDuel?.data ?? null);
     this.eventView = new EventView(this, this.sim, this.session.config, this.roomView.silhouette);
     this.hazardView = new HazardView(this, this.sim, this.session.config);
     this.breakableView = new BreakableView(this, this.sim, this.session.config);
@@ -1690,6 +1734,7 @@ export class RoomScene extends Phaser.Scene {
     this.roomView = undefined;
     this.duelView = undefined;
     this.arenaView = undefined;
+    this.arenaFrame = undefined;
     this.eventView = undefined;
     this.hazardView = undefined;
     this.guardView = undefined;

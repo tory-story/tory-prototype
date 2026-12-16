@@ -14,7 +14,7 @@ beforeAll(() => initPhysics());
 const { boss, boss2, bossRock } = DEFAULTS;
 /** 결투장의 가운데(두 발판 사이의 바닥) */
 const MIDDLE = (BOSS.left + BOSS.right) / 2;
-/** 결투 중에 화면에 보이는 높이(m, 결투장 바닥에서) */
+/** 평소 배율의 화면에 보이는 높이(m, 결투장 바닥에서). 보스전의 시야를 고정한 뒤(camera.arenaFixed)에는 더 높이까지 보인다(tests/arenaCamera.test.ts) */
 const SCREEN_TOP = 6.2;
 
 /** 보스의 발밑 높이(m, 결투장 바닥에서) */
@@ -254,8 +254,8 @@ describe('#10의 보스전 2페이즈', () => {
     expect(run.events).toContain('rock-fall');
     const [rock] = run.duel.rocks;
     expect(rock.x).toBeCloseTo(warning.x, 6);
-    // 화면 위 끝 밖에서 떨어지기 시작한다
-    expect(above(rock.y) - bossRock.size / 2).toBeGreaterThan(SCREEN_TOP - 0.5);
+    // 정한 높이에서 떨어지기 시작한다. 그 높이가 화면 위 끝 밖인지는 tests/arenaCamera.test.ts가 본다
+    expect(above(rock.y)).toBeGreaterThan(bossRock.dropHeight - 0.2);
     run.until(() => run.events.includes('rock-break'), 1.5);
     expect(run.events).toContain('rock-break');
     expect(run.events).not.toContain('tori-hurt');

@@ -1,12 +1,13 @@
 import type Phaser from 'phaser';
 import { paintCone, paintGlow, seeded } from '../art/passage';
+import { ARENA_ART as ART } from '../config/arenaLook';
 import { REVEAL } from '../config/entranceLook';
 import { PPM } from '../config/defaults';
 import { toPx } from '../physics/world';
 
 /**
  * 결투장이 드러나는 순간(2026-12-16, sim/arenaEntrance.ts의 in과 walk). 통로 끝의 빛이 걷히면 불이 꺼진 결투장의 거대한 기계가 보이고,
- * 배경의 등이 하나씩 켜지며 카메라가 옆문 앞의 토리에게 내려온다. 토리가 걸어 나오면 보스에게 조명이 떨어지고, 싸움이 시작되면 둘레가 밝아진다.
+ * 배경의 등이 하나씩 켜지며 카메라가 물러나 싸우는 화면(보스전의 고정 시야, view/arenaCamera.ts)이 된다. 토리가 걸어 나오면 보스에게 조명이 떨어지고, 싸움이 시작되면 둘레가 밝아진다.
  * 한 번 본 뒤의 짧은 들어서기에서는 카메라를 옮기지 않고 등이 켜진 채 열린다. 숫자는 config/entranceLook.ts의 REVEAL에 있다.
  *
  * 어둠은 결투장 그림을 덮는 작은 캔버스다. 등이 켜지면 그 자리를 뚫어, 그림에 그려진 등과 빛줄기가 그대로 드러난다.
@@ -34,7 +35,6 @@ const DEPTH = { scraps: [-5, 25, 62], dark: 58, light: 59 } as const;
 /** 어둠 캔버스의 한 칸이 그림의 몇 px인지, 그림 밖으로 더 덮는 폭(그림 px) */
 const CELL = 8;
 const MARGIN = 240;
-const ART = { width: 2248, height: 963 };
 const CONE = { width: 420, height: 640 };
 const GLOW = 256;
 
@@ -60,6 +60,8 @@ export class ArenaRevealView {
   private time = 0;
   /** 카메라가 기계 쪽에 있는 정도(0~1) */
   private pull = 0;
+  /** RoomScene이 놓은 화면의 배율. 기계 쪽에서 물러나 이 배율로 간다 */
+  private base = 1;
   private readonly scraps: { layer: number; x: number; y: number; phase: number }[];
 
   constructor(scene: Phaser.Scene) {
@@ -68,7 +70,7 @@ export class ArenaRevealView {
     this.scraps = REVEAL.scraps.flatMap(({ count }, layer) => Array.from({ length: count }, () => ({ layer, x: rnd(), y: rnd(), phase: rnd() * Math.PI * 2 })));
   }
 
-  /** 카메라를 토리에게 놓은 다음(FollowCamera)에 부른다. 드러나는 동안에는 카메라를 기계 쪽으로 옮긴다 */
+  /** RoomScene이 카메라를 놓은 다음에 부른다. 드러나는 동안에는 카메라를 기계 쪽으로 옮긴다 */
   update(input: RevealInput, dt: number): void {
     this.thumps = 0;
     const { reveal, walked, quick } = input;
@@ -106,25 +108,26 @@ export class ArenaRevealView {
     this.pull = reveal === null ? this.pull * Math.exp(-dt * 9) : goal;
     if (this.pull < 1e-3) this.pull = 0;
     const camera = this.scene.cameras.main;
+    this.base = camera.zoom;
     if (this.level > 0) this.moveCamera(camera, input.picture);
     this.shown.clear();
     if (this.level > 0) {
       this.drawDark(input, input.picture);
       this.drawLights(input.picture);
-      this.drawSpot(input);
+      this.drawSpot(input, input.picture);
       this.drawScraps(camera, dt);
     }
     for (const [name, image] of this.images) if (!this.shown.has(name)) image.setVisible(false);
   }
 
-  /** 카메라를 기계 쪽으로 옮긴다. 배율은 RoomScene이 프레임마다 FollowCamera 앞에서 1로 돌려 둔다 */
+  /** 카메라를 기계 쪽으로 옮긴다. RoomScene이 프레임마다 놓는 자리와 배율에서 잰다 */
   private moveCamera(camera: Phaser.Cameras.Scene2D.Camera, picture: NonNullable<RevealInput['picture']>): void {
     if (this.pull <= 0) return;
     const { x, y, zoom } = REVEAL.camera;
     const from = { x: camera.scrollX + camera.width / 2, y: camera.scrollY + camera.height / 2 };
     const scale = (picture.width * PPM) / ART.width;
     const to = { x: toPx(picture.x) + x * scale, y: toPx(picture.y) + y * scale };
-    const now = lerp(1, zoom, this.pull);
+    const now = lerp(this.base, zoom, this.pull);
     // 그림 위쪽의 빈 곳이 보이지 않게 한다
     const top = toPx(picture.y) + camera.height / 2 / now;
     camera.setZoom(now);
@@ -206,11 +209,11 @@ export class ArenaRevealView {
   }
 
   /** 보스에게 떨어지는 조명. 결투장 위에서 바닥까지 내려오고 바닥에 둥글게 고인다 */
-  private drawSpot({ boss }: RevealInput): void {
+  private drawSpot({ boss }: RevealInput, picture: NonNullable<RevealInput['picture']>): void {
     if (!boss || this.spot < 0) return;
     const { spot } = REVEAL;
     const on = strike(this.spot) * this.level;
-    const height = 7.2;
+    const height = boss.floorY - picture.y + 0.2;
     this.put('spot', this.cone(), { x: boss.x, y: boss.floorY - height / 2 + 0.1, w: spot.width * 1.15, h: height * 1.12, tint: spot.color, alpha: 0.62 * on, add: true, depth: DEPTH.light });
     this.put('spot-floor', this.glow(), { x: boss.x, y: boss.floorY, w: spot.width * 1.5, h: 0.62, tint: spot.color, alpha: 0.75 * on, add: true, depth: DEPTH.light });
     const burst = Math.exp(-this.spot * 6);
@@ -219,8 +222,9 @@ export class ArenaRevealView {
 
   /** 흩날리는 종이 조각 세 겹. 뒤집히며 떨어지고, 가장 가까운 겹은 크고 흐린 검은 실루엣이다 */
   private drawScraps(camera: Phaser.Cameras.Scene2D.Camera, dt: number): void {
-    const view = { w: camera.width / PPM + 2, h: camera.height / PPM + 2 };
-    const [cx, cy] = [camera.scrollX / PPM, camera.scrollY / PPM];
+    // 카메라가 물러나는 동안에도 조각이 이어져 보이게, 다 물러난 화면의 크기로 흩는다
+    const view = { w: camera.width / this.base / PPM + 2, h: camera.height / this.base / PPM + 2 };
+    const [cx, cy] = [(camera.scrollX + camera.width / 2) / PPM - view.w / 2 + 1, (camera.scrollY + camera.height / 2) / PPM - view.h / 2 + 1];
     this.scraps.forEach((scrap, i) => {
       const layer = REVEAL.scraps[scrap.layer];
       scrap.y += (layer.fall * dt * (0.8 + 0.3 * Math.sin(scrap.phase))) / view.h;

@@ -9,11 +9,21 @@
  *
  * 새 배경을 넣는 순서는 src/assets/parallax/README.md에 있다.
  */
+import { ARENA_ART, MACHINE, ON_MACHINE } from './arenaLook';
+
 export interface ParallaxLayer {
   /** src/assets/parallax/<id>/의 파일 이름(확장자 뺌). 배포하면 파일 이름만 남으므로 세트의 id로 시작해 다른 세트와 겹치지 않게 짓는다 */
   file: string;
   /** 따라가는 비율을 가져올 칸. 1이 가장 멀다(설정의 far1X, far1Y). */
   slot: 1 | 2 | 3;
+}
+
+export interface StillView {
+  picture: string;
+  slots: readonly ParallaxLayer['slot'][];
+  scale: number;
+  from: { readonly x: number; readonly y: number };
+  to: { readonly x: number; readonly y: number };
 }
 
 export interface ParallaxSet {
@@ -28,6 +38,11 @@ export interface ParallaxSet {
    * 화면 폭으로 붙는다. 세트의 맵 그림이 화면에 들어올 때만 보인다. 크기와 내림은 설정의 parallax.frontScale, frontDrop이다.
    */
   front?: string;
+  /**
+   * 화면을 고정해 두고 보는 맵 그림(보스전 결투장). 토리가 거기 있는 동안 먼 층은 카메라를 따라 움직이지 않는다. slots의 층은 scale배로 줄이고,
+   * 구도대로 겹쳤을 때 picture의 왼쪽 위에서 from(m)에 있던 점이 to(m)에 오게 놓는다. 배경의 등에 얹는 빛(config/arenaLook.ts)이 그림의 등과 어긋나지 않는다.
+   */
+  still?: StillView;
 }
 
 export const PARALLAX_SETS: readonly ParallaxSet[] = [
@@ -99,5 +114,13 @@ export const PARALLAX_SETS: readonly ParallaxSet[] = [
       { file: 'gi-upper-far-2', slot: 2 },
       { file: 'gi-upper-far-3', slot: 3 },
     ],
+    // 기계는 1층과 2층에 나뉘어 그려져 있다. 3층의 철골은 앞 층의 비탈과 이어져 있어 옮기지 않는다
+    still: {
+      picture: 'gi-arena',
+      slots: MACHINE.slots,
+      scale: MACHINE.scale,
+      from: { x: ON_MACHINE.left[0] / ARENA_ART.perMeter, y: ON_MACHINE.left[1] / ARENA_ART.perMeter },
+      to: { x: MACHINE.left.x / ARENA_ART.perMeter, y: MACHINE.left.y / ARENA_ART.perMeter },
+    },
   },
 ];

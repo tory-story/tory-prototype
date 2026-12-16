@@ -528,6 +528,8 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     holdInAir: boolean;
     airTopMargin: number;
     airBottomMargin: number;
+    arenaFixed: boolean;
+    arenaFloor: number;
   };
   /** 보스전 결투장에 들어서는 연출(sim/arenaEntrance.ts). 시간은 초이고, 관중 소리는 소리 설정의 크기에 곱하는 비율(0~1)이다. */
   entrance: {
@@ -560,6 +562,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     interpolate: boolean;
     backdrop: boolean;
     backdropShade: number;
+    arenaShade: number;
     pixelSize: number;
   };
   /** 오프닝 뒤 첫 판의 연출(view/introView.ts, ui/introCaption.ts) */
@@ -1514,6 +1517,10 @@ export const DEFAULTS: GameConfig = {
     // 몸통이 화면 아래 끝에서 이 높이보다 내려가면 바로 따라 내려간다(낭떠러지에서 떨어지고 내려설 때). 서 있을 때 몸통은
     // 화면 아래 끝에서 1.255m 위라, 이보다 크게 두면 서 있는 화면이 내려간다. 공중에서 화면 높이를 붙잡을 때만 쓴다. 자리값이다
     airBottomMargin: 1.0,
+    // 보스전 결투장에 있는 동안 싸움터를 화면 한가운데에 두고 움직이지 않는다(2026-12-17 개발 담당, view/arenaCamera.ts). 끄면 토리를 따라간다
+    arenaFixed: true,
+    // 그때 바닥 선에서 화면 아래 끝까지의 높이(화면 px). 평소 화면(100)보다 높아 왼쪽 아래의 무기 칸과 대사 상자가 바닥의 빨간 장판과 발을 덮지 않는다
+    arenaFloor: 128,
   },
   // 맵 사이의 장면 전환(PLAN 10절 묶음 차). 시간은 자리값이고, 그동안 게임은 멈추지 않는다.
   // 2026-12-15 개발 담당의 "냅다 투기장에 떨어져서 전투하지 말고, 맵 이동이든 뭐든 연출 한 번 넣고". 모두 자리값이다.
@@ -1521,7 +1528,7 @@ export const DEFAULTS: GameConfig = {
   entrance: {
     fadeOutSeconds: 0.45, // 진행자의 문을 지나면 이 시간 동안 어두워진다
     passageSeconds: 3.2, // 어두운 통로를 걷는 시간. 끝의 밝은 문이 다가오고 관중 소리가 커지다가, 빛이 화면을 하얗게 덮는다
-    fadeInSeconds: 3.2, // 빛이 걷히고 결투장의 등이 하나씩 켜지며 카메라가 토리에게 내려오는 시간
+    fadeInSeconds: 3.2, // 빛이 걷히고 결투장의 등이 하나씩 켜지며 카메라가 싸움터의 시야로 내려오는 시간
     walkPace: 0.42, // 옆문에서 걸어 나오는 빠르기(걷는 속도에 곱한다). 걷는 동안 보스에게 조명이 떨어진다
     walkSeconds: 2.2, // 드러난 뒤 옆문에서 걸어 나오는 시간. 싸움이 시작되는 자리를 넘으면 일찍 끝난다
     // 한 번 본 뒤(회귀해서 다시 들어설 때)의 짧은 들어서기. 셋을 더해 1.5초 안팎이다(2026-12-16)
@@ -1550,6 +1557,8 @@ export const DEFAULTS: GameConfig = {
     backdrop: true,
     // 배경 그림의 밝기(1이면 그대로). 토리와 상대가 앞으로 나와 보이게 배경을 어둡게 누른다. 자리값이다.
     backdropShade: 0.6,
+    // 보스전 동안 싸움터 뒤의 기계와 하늘(먼 층)의 밝기. 앞의 검은 구조물은 backdropShade 그대로 두어, 빛나는 기계 앞에 실루엣으로 선다(2026-12-17)
+    arenaShade: 0.85,
     // 화면을 이 크기(px)의 칸으로 묶어 도트처럼 보이게 한다. 0이면 끈다. 팀이 도트와 일반 그래픽을 견주어 보게 하려는 것이다(PLAN 2.6, 11.4의 13번).
     pixelSize: 0,
   },
@@ -2290,6 +2299,8 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'camera.holdInAir': { label: '공중에서 화면 높이 붙잡기' },
   'camera.airTopMargin': { label: '공중에서 화면 위 끝 여유 (m)', min: 0, max: 5, step: 0.1 },
   'camera.airBottomMargin': { label: '떨어질 때 화면 아래 끝 여유 (m)', min: 0, max: 1.25, step: 0.05 },
+  'camera.arenaFixed': { label: '보스전에서 화면 고정하기' },
+  'camera.arenaFloor': { label: '보스전 화면의 바닥 아래 높이 (px)', min: 0, max: 200, step: 5 },
   'entrance.fadeOutSeconds': { label: '어두워지는 시간 (초)', min: 0, max: 3, step: 0.05 },
   'entrance.passageSeconds': { label: '통로를 걷는 시간 (초)', min: 0, max: 8, step: 0.1 },
   'entrance.fadeInSeconds': { label: '결투장이 드러나는 시간 (초)', min: 0, max: 6, step: 0.05 },
@@ -2312,6 +2323,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'view.interpolate': { label: '프레임 사이 부드럽게 그리기' },
   'view.backdrop': { label: '배경 그림 보이기' },
   'view.backdropShade': { label: '배경 밝기 (배)', min: 0.1, max: 1, step: 0.05 },
+  'view.arenaShade': { label: '보스전 뒤 기계의 밝기 (배)', min: 0.1, max: 1, step: 0.05 },
   'intro.enabled': { label: '오프닝 뒤 줌과 속말 띠' },
   'intro.zoom': { label: '첫 화면 당기기 (배)', min: 1, max: 3, step: 0.05 },
   'intro.zoomOutAfter': { label: '넓히기 시작하는 거리 (m)', min: 0, max: 60, step: 0.5 },

@@ -151,6 +151,8 @@ interface Keycard {
 export class RoomView {
   private readonly sim: Simulation;
   private readonly still: Phaser.GameObjects.GameObject[];
+  /** 보스전 결투장의 옆문. 싸움터 양옆을 철골이 막는 동안(view/arenaFrame.ts)에는 철골 뒤로 반쯤 걸치므로 감춘다 */
+  private readonly sideDoors: Phaser.GameObjects.Image[];
   private readonly boxes: (Phaser.GameObjects.Rectangle | Phaser.GameObjects.Ellipse)[];
   /** 인물마다의 문. 문이 없는 인물은 null이다. */
   private readonly doors: (Phaser.GameObjects.Graphics | null)[];
@@ -194,6 +196,7 @@ export class RoomView {
   private readonly naruTalk: NaruTalkView;
   private readonly naruStandIn: Phaser.GameObjects.Graphics;
   private shade = -1;
+  private shadeBehind = -1;
   /** 배경 그림을 깔아 땅과 벽을 실루엣 색으로 그렸는지. 결투장 벽과 대본 사건의 발판도 이것을 따른다. */
   readonly silhouette: boolean;
 
@@ -256,8 +259,8 @@ export class RoomView {
       drawDecor(scene, roomData.decor, look),
       drawHoles(scene, roomData),
       drawPits(scene, roomData),
-      ...drawSideDoors(scene, roomData),
     ];
+    this.sideDoors = drawSideDoors(scene, roomData);
     this.boxes = sim.objects.map(({ width, height, data }, i) => {
       const color = data.look ? LOOK_COLORS[data.look] : data.grabbable ? GRABBABLE_COLOR : BOX_COLORS[i % BOX_COLORS.length];
       const shape =
@@ -365,16 +368,23 @@ export class RoomView {
     });
   }
 
-  /** shade는 배경 그림의 밝기(설정의 view.backdropShade)다. config가 있으면 패럴랙스 배경의 먼 층을 그 설정에 맞춘다 */
-  update(shade: number, dt = 0, config?: GameConfig): void {
+  /**
+   * shade는 배경 그림의 밝기(설정의 view.backdropShade)다. config가 있으면 패럴랙스 배경의 먼 층을 그 설정에 맞춘다.
+   * still은 토리가 화면을 고정해 두고 보는 자리(보스전 결투장)에 있는지다(view/parallax.ts). 그때는 그 자리의 먼 층만 더 밝게 둔다(view.arenaShade)
+   */
+  update(shade: number, dt = 0, config?: GameConfig, still = false): void {
     this.time += dt;
+    for (const door of this.sideDoors) door.setVisible(!still);
     if (config) {
-      this.parallax?.update(config);
+      this.parallax?.update(config, still);
       this.naruStandIn.setVisible(!this.naruTalk.update(dt, config));
     }
-    if (shade !== this.shade) {
+    const behind = still && config ? config.view.arenaShade : shade;
+    if (shade !== this.shade || behind !== this.shadeBehind) {
       this.shade = shade;
+      this.shadeBehind = behind;
       for (const image of this.backdrops) image.setTint(shadeColor(shade));
+      for (const image of this.parallax?.stage ?? []) image.setTint(shadeColor(behind));
     }
     this.sim.objects.forEach(({ body }, i) => {
       const { x, y, angle } = this.sim.poseOf(body);
@@ -455,7 +465,7 @@ export class RoomView {
   }
 
   destroy(): void {
-    for (const object of [...this.still, ...this.boxes, ...this.backdrops, this.bubble, this.vanishing, ...this.keyDoors, this.keyItems, ...this.liftPlates, this.liftRopes]) {
+    for (const object of [...this.still, ...this.sideDoors, ...this.boxes, ...this.backdrops, this.bubble, this.vanishing, ...this.keyDoors, this.keyItems, ...this.liftPlates, this.liftRopes]) {
       object.destroy();
     }
     for (const door of this.doors) door?.destroy();

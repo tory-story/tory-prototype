@@ -61,6 +61,11 @@ export interface ReceptionInput {
   from: (kind: WeaponId) => Point;
   /** 카메라의 가운데 x(m) */
   viewX: number;
+  /**
+   * 토리가 결투장에 들어섰는지. 접수의 등과 어둠은 결투장 왼쪽까지 번진다. 들어선 뒤에도 그대로 두면 고정 시야(view/arenaCamera.ts)의
+   * 왼쪽이 어둡다가 싸움이 시작되는 순간 툭 밝아진다
+   */
+  inside: boolean;
 }
 
 export class ReceptionView {
@@ -100,7 +105,7 @@ export class ReceptionView {
     return this.shown.size > 0 && this.sim.bossDuel?.phase === 'waiting';
   }
 
-  update({ from, viewX }: ReceptionInput, dt: number): void {
+  update({ from, viewX, inside }: ReceptionInput, dt: number): void {
     this.hangs = 0;
     this.jolts = 0;
     this.shapes.clear();
@@ -111,7 +116,7 @@ export class ReceptionView {
     if (host && boss) {
       this.time += dt;
       this.quake.since += dt;
-      const before = boss.phase === 'waiting';
+      const before = boss.phase === 'waiting' && !inside;
       const closed = sim.talkers.some(({ data, doorClosed }) => data.role === 'host' && doorClosed);
       this.follow(before, closed, from, dt);
       if (Math.abs(viewX - host.x) < RECEPTION.near) this.draw(host, before, dt);

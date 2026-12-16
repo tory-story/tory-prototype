@@ -160,9 +160,9 @@ type WearLine = readonly (readonly [number, number])[];
 /**
  * 2페이즈의 위쪽 발판(PLAN 7.9). 결투장 그림이 올 때까지 길의 임시 발판과 같은 주황 빗금으로 그리고, 천장에서 내려온 덩굴 두 줄에 매단다.
  * 2페이즈로 넘어가면 위(rise m)에서 lowerSeconds 동안 내려온다. boss2.tauntSeconds(발판이 굳기 전에 기다리는 시간)보다 짧아야 한다.
- * top은 덩굴이 올라가는 높이(바닥 위 m)로, 화면 위 끝(6.2m)보다 높다. inset은 덩굴을 매는 자리가 발판 끝에서 들어온 거리(m)다.
+ * top은 덩굴이 올라가는 높이(바닥 위 m)로, 보스전의 고정 시야(view/arenaCamera.ts)의 위 끝(9.2m)보다 높다. rise도 그 위에서 내려오는 값이다. inset은 덩굴을 매는 자리가 발판 끝에서 들어온 거리(m)다.
  */
-const PERCH = { lowerSeconds: 0.6, rise: 3.2, top: 7.2, inset: 0.25 };
+const PERCH = { lowerSeconds: 0.6, rise: 7.8, top: 9.8, inset: 0.25 };
 /**
  * 2페이즈의 보스가 잡고 있는 천장 덩굴(줄). 맞을 때마다 가늘어지고(thin은 끊기기 직전의 굵기 비율) 맞은 자리에 올이 풀리며 shakeSeconds 동안 떤다.
  * 끊기면 남은 줄이 snapSeconds 동안 위로 딸려 올라간다. hand는 줄을 잡은 손이 머리 위로 올라간 높이(m), frayGap은 올이 풀린 자리 사이의 간격(m)이다.
@@ -230,8 +230,11 @@ export class DuelView {
     this.spirals = scene.add.graphics().setDepth(60);
   }
 
-  /** dt는 실제로 지난 시간이다. 위기나 보스를 쓰러뜨린 뒤에는 세상이 느려지므로 그만큼 적게 움직인다(sim.timeScale) */
-  update(realDt: number): void {
+  /**
+   * dt는 실제로 지난 시간이다. 위기나 보스를 쓰러뜨린 뒤에는 세상이 느려지므로 그만큼 적게 움직인다(sim.timeScale).
+   * framed면 보스전 싸움터를 배경의 철골이 막고 있어(view/arenaFrame.ts) 보스전의 쇠문 벽을 그리지 않는다
+   */
+  update(realDt: number, framed = false): void {
     const dt = realDt * this.sim.timeScale;
     this.time += dt;
     this.walls.clear();
@@ -249,7 +252,7 @@ export class DuelView {
       if (this.burnMarks.mark(duel, on, burning.health, at.x, at.y - burning.height / 2 - 0.25, dt)) this.burnFlash.add(duel);
     }
     this.burnMarks.end();
-    this.drawWalls(realDt);
+    this.drawWalls(realDt, framed);
     for (const duel of this.sim.duels) {
       this.drawPerches(duel, dt);
       this.drawRope(duel, dt);
@@ -269,12 +272,12 @@ export class DuelView {
   }
 
   /** 닫힌 벽마다 쇠문을 세운다. 그림을 불러오지 못했으면 예전 네모로 그린다 */
-  private drawWalls(dt: number): void {
+  private drawWalls(dt: number, framed: boolean): void {
     const art = this.scene.textures.exists(GATE_PICTURE.key);
     const k = toPx(1) / PICTURE_PX_PER_M;
     let used = 0;
     for (const duel of this.sim.duels) {
-      const boxes = duel.wallBoxes;
+      const boxes = framed && duel.opponent.kind === 'boss' ? [] : duel.wallBoxes;
       const seconds = boxes.length > 0 ? (this.closedFor.get(duel) ?? 0) + dt : 0;
       this.closedFor.set(duel, seconds);
       const raised = (1 - Math.min(1, seconds / GATE_WALL.dropSeconds)) ** 2;

@@ -92,6 +92,7 @@ export class WakeView {
    * 토리 몸통의 화면 자리(px)다. sight는 위기에 좁아진 시야이고, 어디까지 좁아질지는 config의 cut.sightStart와 cut.sightEnd다.
    */
   update({ darkness, eyes, iris }: Blackout, lineY: number, center: ScreenPoint, sight: Readonly<Sight>, cut: GameConfig['cut']): void {
+    this.unzoom();
     this.drawShade(sight, center, cut);
     const g = this.graphics;
     this.hole.setVisible(false);
@@ -107,6 +108,22 @@ export class WakeView {
     else if (iris < 1) this.drawIris(iris, center);
     if (eyes <= 0) this.cover(1);
     else if (eyes < 1) this.drawLids(eyes, lineY);
+  }
+
+  /**
+   * 화면에 붙은 그림(scrollFactor 0)도 카메라 배율이 1이 아니면 화면 가운데를 중심으로 커지거나 작아진다. 화면 px로 그린 것이 그 자리에 그
+   * 크기로 보이게 배율을 되돌린다. 보스전의 고정 시야(view/arenaCamera.ts)에서는 배율이 1보다 작아, 그냥 두면 화면 둘레가 덮이지 않는다.
+   */
+  private unzoom(): void {
+    const { zoom } = this.scene.cameras.main;
+    const at = { x: (this.width / 2) * (1 - 1 / zoom), y: (this.height / 2) * (1 - 1 / zoom) };
+    for (const g of [this.graphics, this.shadeEdge]) g.setScale(1 / zoom).setPosition(at.x, at.y);
+  }
+
+  /** 그림을 화면의 center(px)에 size(px)로 놓는다 */
+  private stick(image: Phaser.GameObjects.Image, { x, y }: ScreenPoint, size: number): void {
+    const { zoom } = this.scene.cameras.main;
+    image.setPosition(this.width / 2 + (x - this.width / 2) / zoom, this.height / 2 + (y - this.height / 2) / zoom).setDisplaySize(size / zoom, size / zoom);
   }
 
   destroy(): void {
@@ -132,7 +149,7 @@ export class WakeView {
     }
     const { alpha, reach } = sightEdge({ shade, narrow, shut }, (cut.sightStart * Math.hypot(this.width, this.height)) / 2, toPx(cut.sightEnd), cut.vignette);
     const size = Math.max(2, (2 * reach) / VIGNETTE_FULL);
-    this.shade.setVisible(true).setPosition(center.x, center.y).setDisplaySize(size, size).setAlpha(alpha);
+    this.stick(this.shade.setVisible(true).setAlpha(alpha), center, size);
     this.fillAround(this.shadeEdge, center, size / 2, alpha);
   }
 
@@ -164,7 +181,7 @@ export class WakeView {
    */
   private drawIris(open: number, center: ScreenPoint): void {
     const size = (2 * this.reach(center) * open) / IRIS_HOLE;
-    this.hole.setVisible(true).setPosition(center.x, center.y).setDisplaySize(size, size);
+    this.stick(this.hole.setVisible(true), center, size);
     this.fillAround(this.graphics, center, size / 2, 1);
   }
 

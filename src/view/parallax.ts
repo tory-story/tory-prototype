@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import type { GameConfig } from '../config/defaults';
 import { PARALLAX_SETS } from '../config/parallax';
-import type { ParallaxSet } from '../config/parallax';
+import type { ParallaxLayer, ParallaxSet, StillView } from '../config/parallax';
 import { toPx } from '../physics/world';
 import type { RoomData } from '../rooms/rooms';
 import { BACKDROP_DEPTH } from './backdrops';
@@ -84,11 +84,29 @@ export function overlaps(a: Area, b: Area): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
+/**
+ * 화면을 고정해 두고 보는 동안(config/parallax.ts의 still) 먼 층을 깔 네모(m). area는 세트의 네모, at은 still.picture의 왼쪽 위다.
+ * 옮기지 않는 층은 세트의 네모 그대로다.
+ */
+export function stillArea(area: Area, at: { x: number; y: number }, slot: ParallaxLayer['slot'], { slots, scale, from, to }: StillView): Area {
+  if (!slots.includes(slot)) return area;
+  return {
+    x: at.x + to.x + (area.x - at.x - from.x) * scale,
+    y: at.y + to.y + (area.y - at.y - from.y) * scale,
+    width: area.width * scale,
+    height: area.height * scale,
+  };
+}
+
+const toPxArea = ({ x, y, width, height }: Area): Area => ({ x: toPx(x), y: toPx(y), width: toPx(width), height: toPx(height) });
+
 interface Placed {
   image: Phaser.GameObjects.Image;
-  slot: 1 | 2 | 3;
+  slot: ParallaxLayer['slot'];
   /** 세트의 네모(px) */
   area: Area;
+  /** 화면을 고정해 두고 보는 동안 이 층을 깔 네모(px). 그런 자리가 없는 세트면 null이다 */
+  still: Area | null;
 }
 
 /** 방의 먼 층을 그린다. 자리와 따라가는 비율은 update가 설정을 읽어 정한다. */
@@ -146,12 +164,15 @@ export class ParallaxView {
       const top = Math.min(...pictures.map(({ y }) => y));
       const right = Math.max(...pictures.map(({ x, width }) => x + width));
       const bottom = Math.max(...pictures.map(({ y, height }) => y + height));
-      const area = { x: toPx(left), y: toPx(top), width: toPx(right - left), height: toPx(bottom - top) };
+      const whole = { x: left, y: top, width: right - left, height: bottom - top };
+      const area = toPxArea(whole);
+      const { still } = set;
+      const stage = still && pictures.find(({ file }) => file === still.picture);
       for (const { file, slot } of set.layers) {
         const key = textureKey(set, file);
         if (!scene.textures.exists(key)) continue;
         const image = scene.add.image(area.x, area.y, key).setOrigin(0, 0).setDisplaySize(area.width, area.height).setDepth(depthOf(slot));
-        this.placed.push({ image, slot, area });
+        this.placed.push({ image, slot, area, still: still && stage ? toPxArea(stillArea(whole, stage, slot, still)) : null });
       }
       if (set.front && scene.textures.exists(textureKey(set, set.front))) {
         const image = scene.add.image(0, 0, textureKey(set, set.front)).setOrigin(0, 1).setScrollFactor(0).setDepth(FRONT_DEPTH);
@@ -165,11 +186,17 @@ export class ParallaxView {
     return this.placed.map(({ image }) => image);
   }
 
+  /** 화면을 고정해 두고 보는 자리가 있는 세트의 먼 층 */
+  get stage(): Phaser.GameObjects.Image[] {
+    return this.placed.filter(({ still }) => still !== null).map(({ image }) => image);
+  }
+
   /**
    * 자리는 설정이나 화면 크기가 바뀌었을 때만 고친다. 보일지는 프레임마다 정한다. 먼 층은 카메라를 덜 따라가서 세트를 떠나도 화면을 뒤쫓아 오므로,
    * 세트의 네모가 화면에 들어올 때만 보인다. 그러지 않으면 다른 방의 그림이 없는 자리에 비친다(known-issues 154번).
+   * still이면 화면을 고정해 두고 보는 자리(config/parallax.ts의 still)에 있는 것이다. 먼 층을 맵 그림과 함께 붙박아 둔다.
    */
-  update({ parallax }: GameConfig): void {
+  update({ parallax }: GameConfig, still = false): void {
     // 카메라를 당겨도(zoom, 오프닝 뒤 첫 판) 스크롤은 당기지 않은 화면의 왼쪽 위로 잰다(centerOn). 그래서 기준 카메라도 당기지 않은 크기로 잰다
     const camera = this.scene.cameras.main;
     const [viewW, viewH] = [camera.width, camera.height];
@@ -179,10 +206,16 @@ export class ParallaxView {
     this.clipLayers(parallax.enabled);
     this.parallax = parallax;
     this.placeFronts(parallax, camera);
-    const key = `${JSON.stringify(parallax)}|${viewW}|${viewH}`;
+    const key = `${JSON.stringify(parallax)}|${viewW}|${viewH}|${still}`;
     if (key === this.shown) return;
     this.shown = key;
-    for (const { image, slot, area } of this.placed) {
+    for (const { image, slot, area, still: fixed } of this.placed) {
+      const box = still && fixed ? fixed : area;
+      image.setDisplaySize(box.width, box.height);
+      if (box !== area) {
+        image.setScrollFactor(1, 1).setPosition(box.x, box.y);
+        continue;
+      }
       const fx = parallax.enabled ? parallax[`far${slot}X`] : 1;
       const fy = parallax.enabled ? parallax[`far${slot}Y`] : 1;
       // 화면 가운데가 세트 네모의 기준 자리에 올 때의 카메라

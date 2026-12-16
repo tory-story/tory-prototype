@@ -1364,8 +1364,8 @@ export class Simulation {
     const drop = this.bossDrop;
     if (!drop) return [];
     const progress = Math.min(1, drop.elapsed / Math.max(this.config.weapon.dropSeconds, 1e-3));
-    // 처음에는 느리고 끝에서 빨라지는 떨어짐(가속)이다. 6m 위에서 떨어진다
-    const height = 6 * (1 - progress * progress);
+    // 처음에는 느리고 끝에서 빨라지는 떨어짐(가속)이다
+    const height = this.config.weapon.dropHeight * (1 - progress * progress);
     return drop.kinds.map((kind, i) => ({ kind, x: drop.xs[i], y: drop.floorY - height, progress }));
   }
 

@@ -319,8 +319,13 @@ export class EntranceView {
     this.put(name, texture, { ...spot, ...this.toScreen(frame, spot.x, spot.y), w: spot.w * frame.scale, h: spot.h * frame.scale });
   }
 
+  /**
+   * 화면 px의 자리에 놓는다. 화면에 붙은 그림(scrollFactor 0)도 카메라 배율이 1이 아니면 화면 가운데를 중심으로 커지거나 작아지므로, 그만큼
+   * 되돌려 놓는다. 빛이 걷히는 동안에는 결투장의 고정 시야(view/arenaCamera.ts)라 배율이 1보다 작다.
+   */
   private put(name: string, texture: string, { x, y, w, h, tint = 0xffffff, alpha = 1, add = false, turn = 0, crop = 0, raw = false }: Spot): void {
     const key = raw ? texture : this.texture(texture);
+    const { zoom, width, height } = this.scene.cameras.main;
     let image = this.images.get(name);
     if (!image) {
       image = this.scene.add.image(0, 0, key).setScrollFactor(0);
@@ -329,8 +334,8 @@ export class EntranceView {
     if (image.texture.key !== key) image.setTexture(key);
     this.order += 1;
     image
-      .setPosition(x, y)
-      .setDisplaySize(w, h)
+      .setPosition(width / 2 + (x - width / 2) / zoom, height / 2 + (y - height / 2) / zoom)
+      .setDisplaySize(w / zoom, h / zoom)
       .setRotation(turn)
       .setTint(tint)
       .setAlpha(alpha)

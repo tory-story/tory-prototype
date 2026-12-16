@@ -394,7 +394,7 @@ export interface SecondPhaseConfig {
 export interface RockConfig {
   /** 떨어질 자리에 표시가 뜬 뒤 떨어지기 시작할 때까지(초). 표시는 예고가 시작될 때 토리가 있던 자리에 뜬다. */
   warnSeconds: number;
-  /** 떨어지기 시작하는 높이(m, 결투장 바닥에서). 화면 위 끝(6.2m) 바로 위다. */
+  /** 떨어지기 시작하는 높이(m, 결투장 바닥에서). 보스전의 고정 시야(view/arenaCamera.ts)의 위 끝(9.2m) 바로 위다. */
   dropHeight: number;
   /** 떨어지는 가속(m/s²) */
   gravity: number;
@@ -1011,8 +1011,9 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
   },
   bossRock: {
     warnSeconds: 0.7,
-    dropHeight: 6.4,
-    gravity: 25, // 바닥까지 0.72초, 발판까지 0.59초
+    // 2026-12-17에 보스전의 시야를 결투장 전체로 고정하며 6.4에서 올렸다. 그대로 두면 조각이 화면 가운데에서 생긴다. 바닥에 닿는 때는 그대로다
+    dropHeight: 9.8,
+    gravity: 39, // 바닥까지 0.72초, 발판까지 0.64초
     size: 0.6,
     damage: 18,
     knockback: 3,

@@ -320,6 +320,9 @@ export class RecallView {
     const x = Math.max(view.left / toPx(1) + MARGIN.x, Math.min(view.right / toPx(1) - MARGIN.x, echo.at.x));
     const y = Math.max(view.top / toPx(1) + MARGIN.top, echo.at.y - KEYS.lift);
     const g = this.keys;
+    // 보스전의 고정 시야(view/arenaCamera.ts)는 다른 싸움의 위기(recall.zoom)보다 더 물러나 있다. 키 그림은 같은 크기로 보이게 그 자리에서 키운다
+    const grow = Math.max(1, values.zoom / camera.zoom);
+    g.setScale(grow).setPosition(toPx(x) * (1 - grow), toPx(y) * (1 - grow));
     const left = recall.patient ? 1 : Math.max(0, 1 - recall.elapsed / Math.max(values.chooseSeconds, 1e-3));
     const rest = (1 - left) * values.chooseSeconds;
     // 1.2초가 남으면 고리가 깜빡인다

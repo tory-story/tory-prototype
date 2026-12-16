@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { drawThorn, THORN } from '../art/thorn';
+import { ARENA_ART, MACHINE_LAMPS, onMachine } from '../config/arenaLook';
 import type { GameConfig } from '../config/defaults';
 import { toPx } from '../physics/world';
 import type { BackdropData, Point } from '../rooms/rooms';
@@ -21,14 +22,7 @@ import { drawTemporary } from './roomView';
  * 튀어나왔다"고 짚었다. 다치는 것은 가시뿐이고, 가시가 솟을 바닥에는 솟기 전에 빨간 장판이 깔린다(MARK).
  */
 const LIGHT = { core: 0xf6ffe0, body: 0xc9ff8f, deep: 0x7fe06a };
-/** 배경 그림(gi-arena)에서 등의 자리와 크기(그림 폭과 높이에 대한 비율). 앞의 둘이 바닥을 쓰는 큰 등이고 나머지는 함께 밝아진다 */
-const LAMPS: readonly { x: number; y: number; size: number }[] = [
-  { x: 0.489, y: 0.365, size: 1 },
-  { x: 0.747, y: 0.365, size: 1 },
-  { x: 0.618, y: 0.18, size: 0.62 },
-  { x: 0.618, y: 0.275, size: 0.62 },
-];
-const DEPTH = { shade: BACKDROP_DEPTH + 0.3, lamp: BACKDROP_DEPTH + 0.4, beam: -7, floor: 9, thorn: 12, spark: 22, mote: 23 };
+const DEPTH = { mist: BACKDROP_DEPTH - 5, shade: BACKDROP_DEPTH + 0.3, lamp: BACKDROP_DEPTH + 0.4, beam: -7, floor: 9, thorn: 12, spark: 22, mote: 23 };
 /** 부분마다 배경을 어둡게 덮는 정도와, 기계가 깨어난 뒤 등이 켜져 있는 정도 */
 const MOOD = { shade: [0, 0.22, 0.46], lamp: [0.26, 0.38, 0.55], asleep: 0.03, ease: 1.6, color: 0x04110f };
 const KEYS = { glow: 'arena-glow', thorn: 'arena-thorn' };
@@ -49,11 +43,22 @@ const MARK = { color: 0xff1a36, hot: 0xff8d92, up: 0.04, down: 0.1, glow: 0.42, 
 /** 빛이 지나간 길을 따라 솟는 가시. early는 닿으면 다치는 자리보다 먼저 솟기 시작하는 시간(초)이다 */
 const RUN = { every: 0.25, early: 0.07, sink: 0.24, wide: 0.5 };
 /**
- * 기계가 깨어나는 장면의 카메라와 부스러기. x와 y는 배경 그림에서 기계의 가운데(비율), zoom은 배율이다.
- * 장면이 지난 몫으로 rise까지 올라가고 fall부터 토리에게 돌아온다.
+ * 기계가 깨어나는 장면의 카메라와 부스러기. 기계의 가운데 등에서 down(m)만큼 아래를 zoom배로 비춘다. 큰 등 둘이 함께 들어오는 배율이다.
+ * 장면이 지난 몫으로 rise까지 다가가고 fall부터 싸우던 화면으로 돌아온다. dustHalf는 부스러기가 떨어지는 자리의 반너비(m)다.
  */
-const WAKE = { x: 0.618, y: 0.27, zoom: 1.3, rise: 0.2, fall: 0.72, shade: 0.66, dust: 46 };
+const WAKE = { down: 0.72, zoom: 1.35, rise: 0.2, fall: 0.72, shade: 0.66, dust: 60, dustHalf: 4.5 };
 const FALL = { seconds: 1.1, gravity: 16 };
+/**
+ * 기계의 발치에 흐르는 안개(2026-12-17). 화면을 고정하면 배경이 멈춘 그림으로 보여, 기계(먼 층)와 앞의 검은 구조물 사이로 느리게 흘려 보낸다.
+ * y는 결투장 그림의 px이고 drift는 흐르는 빠르기(m/s), wide와 tall은 한 덩이의 크기(m), reach는 흐르는 구간의 반너비(m)다. 다치는 빛(등의 연둣빛)과
+ * 헷갈리지 않게 푸르고 옅다.
+ */
+const MIST = { color: 0x8fd6d8, alpha: 0.2, reach: 11, banks: [
+  { y: 560, drift: 0.22, wide: 13, tall: 2.6 },
+  { y: 610, drift: -0.15, wide: 16, tall: 3 },
+  { y: 660, drift: 0.34, wide: 10, tall: 2.2 },
+  { y: 520, drift: -0.28, wide: 9, tall: 1.8 },
+] } as const;
 const MOTES = 26;
 
 const smooth = (t: number): number => {
@@ -142,6 +147,7 @@ const hash = (n: number): number => {
 
 export class ArenaView {
   private readonly shade: Phaser.GameObjects.Rectangle | null = null;
+  private readonly mist: Pool;
   private readonly lamps: Pool;
   private readonly beams: Phaser.GameObjects.Graphics;
   private readonly thorns: Pool;
@@ -182,6 +188,7 @@ export class ArenaView {
         .setDepth(DEPTH.shade)
         .setAlpha(0);
     }
+    this.mist = new Pool(scene, DEPTH.mist, 'ADD');
     this.lamps = new Pool(scene, DEPTH.lamp, 'ADD');
     this.beams = scene.add.graphics().setDepth(DEPTH.beam).setBlendMode('ADD');
     this.thorns = new Pool(scene, DEPTH.thorn, 'NORMAL');
@@ -194,7 +201,7 @@ export class ArenaView {
   }
 
   destroy(): void {
-    for (const object of [this.shade, this.lamps, this.beams, this.thorns, this.glows, this.perches, this.floor, this.sparks, this.slabs]) object?.destroy();
+    for (const object of [this.shade, this.mist, this.lamps, this.beams, this.thorns, this.glows, this.perches, this.floor, this.sparks, this.slabs]) object?.destroy();
   }
 
   update(realDt: number): void {
@@ -202,10 +209,11 @@ export class ArenaView {
     if (!duel?.devices) return;
     const dt = realDt * this.sim.timeScale;
     this.time += dt;
-    for (const pool of [this.lamps, this.thorns, this.glows]) pool.begin();
+    for (const pool of [this.mist, this.lamps, this.thorns, this.glows]) pool.begin();
     for (const g of [this.beams, this.floor, this.sparks, this.perches]) g.clear();
     const { beams, beds, waking } = duel.devices;
     const part = duel.phase === 'won' ? 1 : duel.opponent.part;
+    this.drawMist(duel);
     this.drawMood(part, beams, dt);
     if (waking !== null) this.drawDust(waking);
     for (const beam of beams) this.drawBeam(beam, duel.data.floorY);
@@ -213,18 +221,42 @@ export class ArenaView {
     this.drawSprouts(duel);
     this.drawFalling(duel, dt);
     if (part > 1 && duel.phase === 'fighting') this.drawMotes(duel, part);
-    for (const pool of [this.lamps, this.thorns, this.glows]) pool.end();
+    for (const pool of [this.mist, this.lamps, this.thorns, this.glows]) pool.end();
+  }
+
+  /** 기계의 발치에 흐르는 안개. 싸움터를 벗어나기 전에 옅어졌다가 반대쪽에서 다시 나타난다 */
+  private drawMist({ data: { left, right } }: Duel): void {
+    const { picture } = this;
+    if (!picture) return;
+    const middle = (left + right) / 2;
+    MIST.banks.forEach(({ y, drift, wide, tall }, i) => {
+      const span = MIST.reach * 2;
+      const at = (((hash(i + 600) * span + this.time * drift) % span) + span) % span - MIST.reach;
+      const fade = smooth((1 - Math.abs(at) / MIST.reach) * 2);
+      const breath = 0.85 + 0.15 * Math.sin(this.time * 0.4 + i * 2);
+      this.mist
+        .next(KEYS.glow)
+        .setPosition(toPx(middle + at), toPx(picture.y + (y / ARENA_ART.height) * picture.height))
+        .setDisplaySize(toPx(wide), toPx(tall))
+        .setTint(MIST.color)
+        .setAlpha(MIST.alpha * fade * breath);
+    });
+  }
+
+  /** 결투장 그림의 자리(px)를 방의 자리(m)로 바꾼다. 그림을 껐으면 null이다 */
+  private onPicture({ x, y }: Point): Point | null {
+    const { picture } = this;
+    return picture ? { x: picture.x + (x / ARENA_ART.width) * picture.width, y: picture.y + (y / ARENA_ART.height) * picture.height } : null;
   }
 
   /** 등의 자리(m) */
   private lampAt(i: number): Point | null {
-    const { picture } = this;
-    return picture ? { x: picture.x + LAMPS[i].x * picture.width, y: picture.y + LAMPS[i].y * picture.height } : null;
+    return this.onPicture(MACHINE_LAMPS[i]);
   }
 
   /**
-   * 기계가 깨어나는 동안 카메라를 기계 쪽으로 올렸다가 토리에게 돌려놓는다. RoomScene이 FollowCamera 다음에 부른다.
-   * 배율은 RoomScene이 프레임마다 FollowCamera 앞에서 1로 돌려 둔다.
+   * 기계가 깨어나는 동안 카메라를 기계 쪽으로 당겼다가 싸우던 화면으로 돌려놓는다. RoomScene이 카메라를 놓은 다음에 부르고, 그때의 자리와 배율
+   * (보스전의 고정 시야, view/arenaCamera.ts)에서 떠나 그리로 돌아온다.
    */
   moveCamera(camera: Phaser.Cameras.Scene2D.Camera): void {
     const { picture } = this;
@@ -232,10 +264,11 @@ export class ArenaView {
     if (!picture || waking === null) return;
     const pull = smooth(waking / WAKE.rise) * (1 - smooth((waking - WAKE.fall) / (1 - WAKE.fall)));
     if (pull <= 0) return;
-    const now = 1 + (WAKE.zoom - 1) * pull;
+    const now = camera.zoom + (WAKE.zoom - camera.zoom) * pull;
     const [halfX, halfY] = [camera.width / 2, camera.height / 2];
     const from = { x: camera.scrollX + halfX, y: camera.scrollY + halfY };
-    const to = { x: toPx(picture.x + WAKE.x * picture.width), y: toPx(picture.y + WAKE.y * picture.height) };
+    const machine = this.onPicture(onMachine('middle')) ?? picture;
+    const to = { x: toPx(machine.x), y: toPx(machine.y + WAKE.down) };
     // 그림 위쪽의 빈 곳이 보이지 않게 한다
     const top = toPx(picture.y) + halfY / now;
     camera.setZoom(now);
@@ -254,7 +287,7 @@ export class ArenaView {
     const goal = waking !== null ? WAKE.shade : (fighting ? MOOD.shade[part - 1] : 0) + (calling ? 0.14 : 0);
     this.dark += (goal - this.dark) * (waking !== null ? 1 - Math.exp(-dt * 6) : calling ? 1 - Math.exp(-dt * 3) : ease);
     this.shade?.setAlpha(Math.min(0.7, this.dark));
-    LAMPS.forEach(({ size }, i) => {
+    MACHINE_LAMPS.forEach(({ size }, i) => {
       const at = this.lampAt(i);
       if (!at) return;
       const on = this.light(i, { waking, idle: fighting ? (awake ? MOOD.lamp[part - 1] : MOOD.asleep) : 0, beams, bed: calling && beds.length > 0 }, dt);
@@ -283,12 +316,13 @@ export class ArenaView {
   /** 기계가 깨어나며 떨어지는 부스러기 */
   private drawDust(waking: number): void {
     const { picture } = this;
-    if (!picture) return;
+    const machine = this.onPicture(onMachine('middle'));
+    if (!picture || !machine) return;
     const seconds = waking * this.config.bossStage.wakeSeconds;
     for (let i = 0; i < WAKE.dust; i += 1) {
       const age = seconds - hash(i + 400) * 1.5 - 0.1;
       if (age <= 0) continue;
-      const x = picture.x + picture.width * (0.4 + 0.44 * hash(i + 410)) + 0.08 * Math.sin(age * 5 + i);
+      const x = machine.x + WAKE.dustHalf * (2 * hash(i + 410) - 1) + 0.08 * Math.sin(age * 5 + i);
       const y = picture.y + picture.height * 0.3 * hash(i + 420) + 0.5 * age + 2.6 * age * age;
       const alpha = 0.5 * Math.min(1, age / 0.15) * Math.max(0, 1 - age / 1.5);
       if (alpha <= 0) continue;
