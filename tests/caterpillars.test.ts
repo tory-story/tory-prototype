@@ -239,6 +239,17 @@ describe('기어와서 붙는 애벌레', () => {
     expect(worms(run).toriPace).toBe(cling.legSpeed);
   });
 
+  it('독은 맞은 것으로 치지 않아 세상이 멈추거나 토리가 젖혀지지 않는다', () => {
+    const run = fighting({ ...QUIET, ...ONLY('body') });
+    clung(run);
+    const full = run.duel.toriHealth;
+    run.seconds(cling.poisonSeconds * 2.5, () => {
+      expect(run.sim.stopped).toBe(false);
+      expect(run.sim.hurtLook).toBeNull();
+    });
+    expect(run.duel.toriHealth).toBeLessThan(full);
+  });
+
   it('독만으로는 쓰러지지 않는다', () => {
     const run = fighting({ ...QUIET, ...ONLY('body') });
     run.duel.toriHealth = 3;

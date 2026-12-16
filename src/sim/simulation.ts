@@ -769,7 +769,7 @@ export class Simulation {
     this.advanceWake();
     this.advanceFlash();
     this.ageHurt();
-    this.flinch(fought ? (healthBefore - fought.toriHealth) / fought.toriMaxHealth : 0);
+    this.flinch(fought ? (healthBefore - fought.toriHealth - fought.seeped) / fought.toriMaxHealth : 0);
     // 방을 다시 만들면 지금 월드를 지우므로 스텝의 맨 끝에서 한다
     if (this.bridgeFall.advance(FIXED_DT, config)) this.afterBridgeScene();
     else if (this.bridgeFall.active || this.fellOff) {
@@ -849,7 +849,7 @@ export class Simulation {
   /**
    * 토리가 맞았으면 세상을 잠깐 멈추고, 그리기 쪽이 쓸 맞은 순간을 남긴다(sim/hurt.ts, 2026-12-16). fightBlow는 이번 스텝에 싸움에서 깎인 체력의
    * 몫(0~1)이고, 길에서 깎인 몫은 roadBlow에 있다. 많이 깎일수록 오래 멈춘다(hurt.freezeSmall~freezeBig). 같은 스텝에 토리도 상대를
-   * 맞혔으면(hitStop) 긴 쪽만큼 멈춘다. 쓰러뜨린 타는 남아 있던 체력이 적었어도 가장 센 타로 친다. 밀려나지 않는 타(덩굴, 덫)는 보는 쪽의
+   * 맞혔으면(hitStop) 긴 쪽만큼 멈춘다. 애벌레의 독(Duel.seeped)은 0.5초마다 조금씩 깎는 것이라 넣지 않는다. 쓰러뜨린 타는 남아 있던 체력이 적었어도 가장 센 타로 친다. 밀려나지 않는 타(덩굴, 덫)는 보는 쪽의
    * 반대로 젖혀진다.
    */
   private flinch(fightBlow: number): void {

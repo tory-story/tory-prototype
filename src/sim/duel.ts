@@ -146,6 +146,8 @@ export class Duel {
   stagger = 0;
   /** 맞은 토리가 다시 맞지 않는 남은 시간 */
   invulnerable = 0;
+  /** 이번 스텝에 애벌레의 독으로 깎인 체력. 조금씩 새는 것이라 맞은 것으로 치지 않는다(Simulation의 flinch) */
+  seeped = 0;
   readonly gauge = new StruggleGauge();
   /** 이 결투에 딸린 대본 사건 */
   readonly events: ScriptedEvent[] = [];
@@ -547,7 +549,9 @@ export class Duel {
     const { caterpillars } = this;
     if (!caterpillars) return;
     const poison = caterpillars.step(this.phase === 'fighting', tori.torso.translation().x);
-    this.toriHealth = Math.max(Math.min(GUARD_HEALTH, this.toriHealth), this.toriHealth - poison);
+    const before = this.toriHealth;
+    this.toriHealth = Math.max(Math.min(GUARD_HEALTH, before), before - poison);
+    this.seeped = before - this.toriHealth;
     this.opponent.toriBlind = caterpillars.blinding && this.config.cling.blindNoDash;
     this.tellCaterpillars();
   }
