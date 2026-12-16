@@ -678,9 +678,12 @@ export interface AreaData {
  * 화면의 가로를 이 네모의 가로 범위에 맞추고, 화면의 위 끝이 이 네모의 위 끝을 넘지 않게 한다.
  * 위아래로 놓인 두 그림이 가로로 어긋나 있거나 그 사이가 비어 있을 때 쓴다. 아래 그림의 바닥에서는 구역 밖이라 빈자리가 화면에 들어오지 않고,
  * 오르는 발판에 올라서면 화면이 위 그림의 가로 범위 안에서 따라 올라간다.
+ * opens가 있으면 몸통이 fromY에서 toY로 오르는 동안 네모의 오른쪽 끝이 right까지 고르게 넓어진다. 다 오른 뒤에 갈 곳을 오르는 동안 미리 보여
+ * 주고, 다음 구역으로 건너갈 때 화면이 한꺼번에 옆으로 밀리지 않게 한다.
  */
 export interface CameraAreaData extends AreaData {
   stand?: AreaData;
+  opens?: { right: number; fromY: number; toY: number };
 }
 
 /**

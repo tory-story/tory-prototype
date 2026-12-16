@@ -27,7 +27,6 @@ export const PANEL_TOP: readonly Group[] = [
   'foeShield',
   'foeCharge',
   'foeLeap',
-  'foeSpit',
   ...(Object.keys(WEAPON_DEFAULTS) as Group[]),
   'launcher',
 ];
@@ -57,6 +56,8 @@ export const PANEL_LEGACY: readonly { label: string; params: readonly string[]; 
   { label: '꼬리로 잡기와 들기', params: ['auto.reachFactor', 'auto.behindPenalty', 'auto.switchMargin', 'auto.carryBack', 'auto.carryUp'] },
   // 2026-12-08에 기획 담당이 #7의 빠른 무기를 뺐다. 값과 동작은 다시 넣을 때를 위해 남겼다(rooms/giSection.ts)
   { label: '빠른 무기 (길에서 뺌)', params: ['weaponQuick'] },
+  // 2026-12-16에 개발 담당이 #4 고리의 침 몬스터를 뺐다. 길에서 거기에만 나왔고, 동작과 값은 남겼다(sim/guards.ts)
+  { label: '침 몬스터 (길에서 뺌)', params: ['foeSpit'] },
   // 꼬리로 친 물건(열매, 폐품)이 튕기는 값과 물건의 재질. 물건은 디버그 키 4로 가는 시험용 방 4에만 있다
   { label: '방 4의 물건', params: ['hit.power', 'hit.maxLaunch', 'hit.lift', 'hit.pushMass', 'hit.cooldownSeconds', 'props'] },
   // 위쪽 인물이 구조물을 떨어뜨리는 대본 사건은 방 4의 결투에만 있다

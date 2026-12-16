@@ -162,7 +162,7 @@ type Column = { left: number; right: number };
  * 덤불 바로 뒤의 작은 승강장(LOOP_LANDING)에서 리프트(LOOP_LIFT)를 타고 윗부분의 비계 아래쪽 가로대 높이(LOOP_TOP)까지 오른다. 리프트는 그림에서
  * 천장 트러스에서 바닥까지 늘어진 줄 두 가닥(3645~3741) 자리를 지난다. 꼭대기에서 오른쪽의 긴 판(LOOP_DECK)으로 건너는데, 판의 앞쪽은 그림의
  * 비계(4150~4300)의 가로대에 맞췄고 뒤쪽은 그림 오른쪽 바깥(검은 자리)을 지나 위층 왼쪽 방(gi-west-1) 바닥의 뚜껑(LID) 밑까지 간다.
- * 긴 판 위에 작은 경비 몬스터 셋이 서고, 뚜껑 밑의 한 줄(CHUTE)에 겹친 판 일곱을 제자리에서 뛰어 뚫고 올라 뚜껑을 밀고 #7에 선다.
+ * 긴 판 위에 작은 경비 몬스터 둘이 서고, 뚜껑 밑의 한 줄(CHUTE)에 겹친 판 일곱을 제자리에서 뛰어 뚫고 올라 뚜껑을 밀고 #7에 선다.
  * 리프트 꼭대기 왼쪽의 곁 발판(FANG_LEDGE)에 숨은 무기(독니)가 있다. 보통 점프로는 닿지 않고 대시 점프로 닿는다.
  * 승강장과 리프트의 아래 끝은 바닥에서 2.86m 위라 점프(1.33m)로 닿지 않고, 둘째 칸에서는 덤불(4.2m)을 넘지 못한다.
  * 오른쪽 문(#4의 문, 4110)은 바닥 길만 막는다. 고리의 판은 문 위를 건너지만, 고리에 오르려면 불이 있어야 하고 불은 문 너머(#5)에 있다.
@@ -664,11 +664,10 @@ const WEAPONS: readonly WeaponData[] = [
  *   적 하나를 먼저 만나게 한 뒤 다른 적과 섞는다. 들어서는 자리(1400)에서 4.5m 앞(2080)까지 다가가기 전에는 토리를 알아보지 못하고 거기서
  *   끝까지만 오간다(after). 알아본 뒤에는 잠깐 쉬었다가 예고하고, 물러나면 들어선 자리의 2.3m 앞에서 돌진이 멈춘다. 처음에는 들어서자마자 5.5m
  *   앞에서 알아보고 달려들어 당황스럽다는 지적을 받았다(2026-12-15 저녁). 오른쪽 끝은 인물에게 오르는 첫 칸(TALK_RUNGS, 2460) 앞이다. 첫 칸은 바닥에서 1.15m라 밑에 두면 칸에 올라선 토리가 치지 못한다(143번).
- * - #4 큰 방 고리의 긴 판(LOOP_DECK): 뛰어들기를 먼저 혼자 만나고, 쓰러뜨리면 안쪽의 돌진과 침을 함께 만난다(2026-12-15 개발 담당).
- *   안쪽의 둘은 뛰어들기가 쓰러지거나 토리가 자기 구역에 들어오기 전에는 토리를 알아보지 못한다(after). 아래층에서 만난 돌진에 처음 보는 침을
- *   섞은 것이다. 리프트에서 건너오는 토리(왼쪽)를 본다. 뛰어들기와 돌진의 구역은 판의 왼쪽 끝에서 1.4m 안쪽에서 끝나, 건너온 자리에 서 있으면
- *   공격이 코앞에서 멈춘다(예고와 쉬는 틈을 다치지 않고 본다). 안쪽 둘의 구역은 뚜껑 밑의 한 줄(CHUTE) 왼쪽에서 끝난다. 침이 한 줄 밑에
- *   몰려 있을 때는 침을 뛰어넘은 토리가 첫 발판(0.93m 위)에 올라서서 침 몬스터를 치지 못했다(2026-12-15 측정).
+ * - #4 큰 방 고리의 긴 판(LOOP_DECK): 뛰어들기를 먼저 혼자 만나고, 쓰러뜨리면 안쪽의 돌진을 만난다(2026-12-15 개발 담당, 침은 2026-12-16에 뺐다).
+ *   안쪽의 돌진은 뛰어들기가 쓰러지거나 토리가 자기 구역에 들어오기 전에는 토리를 알아보지 못한다(after). 리프트에서 건너오는 토리(왼쪽)를 본다. 뛰어들기와 돌진의 구역은 판의 왼쪽 끝에서 1.4m 안쪽에서 끝나, 건너온 자리에 서 있으면
+ *   공격이 코앞에서 멈춘다(예고와 쉬는 틈을 다치지 않고 본다). 돌진의 구역은 뚜껑 밑의 한 줄(CHUTE) 왼쪽에서 끝난다. 몬스터가
+ *   한 줄 밑에 있으면 뛰어넘은 토리가 첫 발판(0.93m 위)에 올라서서 치지 못한다(known-issues 143번).
  * - #5 등이 달린 방(경비 몬스터 1): 방패 몬스터 하나. 긴 발판 위 세로 통로 입구(6002)에서 리프트 앞(6520)까지를 오가고, 토리를 보면 통로 입구에
  *   선다. 몸의 벽이 통로 왼쪽 벽과 이어져 리프트를 막으므로, 쓰러뜨려야 세로 통로로 간다(8.2). 앞은 긴 발판 끝까지 2.1m라 더 나오지 않는다.
  *   불 무기(근접 강타 무기)를 막 얻은 자리라, 불이 목도리를 뚫는 것을 익힌다.
@@ -681,13 +680,11 @@ const SHIELD = { kind: 'shield' as const, width: 1.18, height: 1.8 };
 const CHARGER = { kind: 'charger' as const, width: 0.95, height: 0.5, health: 2 };
 /** 뛰어들기 몬스터. 맨꼬리 두 번에 쓰러진다. */
 const LEAPER = { kind: 'leaper' as const, width: 0.62, height: 0.6, health: 2 };
-/** 침 몬스터. 맨꼬리 두 번에 쓰러진다. 체력 1일 때는 다른 작은 몬스터의 절반이라 혼자 너무 쉬웠다(2026-12-15). */
-const SPITTER = { kind: 'spitter' as const, width: 0.5, height: 0.78, health: 2 };
 /** 경비 몬스터 2의 처음 자리. 뚜껑(LID)의 오른쪽이다. 뚜껑으로 들어오면 몬스터의 왼쪽(등 뒤)에 선다. */
 const GUARD_7_X = 5330;
 /** 피그마 x 둘로 적은 구역을 미터로 */
 const zone = (left: number, right: number): readonly [number, number] => [m(left), m(right)];
-/** 고리의 긴 판에서 돌진과 침이 뛰어들기가 쓰러질 때까지 오가는 구역(판의 오른쪽 절반, 2.3m) */
+/** 고리의 긴 판에서 돌진이 뛰어들기가 쓰러질 때까지 오가는 구역(판의 오른쪽 절반, 2.3m) */
 const DECK_WAIT = { id: 'scene-4-guard-2', zone: zone(4560, CHUTE.left - 5) };
 /*
  * #1에는 허수아비만 세우고 몬스터를 놓지 않는다. 적은 다리를 건너 나루를 다시 만나는 #4에서 처음 나온다(2026-12-15 개발 담당
@@ -697,10 +694,10 @@ const DECK_WAIT = { id: 'scene-4-guard-2', zone: zone(4560, CHUTE.left - 5) };
 const GUARDS: readonly GuardData[] = [
   // 큰 방의 아래층. 길에서 처음 만나는 적이다
   { id: 'scene-4-guard-first', ...onGround(2250, HALL_FLOOR), ...CHARGER, facing: -1, zone: zone(1750, 2440), after: { zone: zone(2080, 2440) } },
-  // 고리의 긴 판(3940~5080). 왼쪽에 뛰어들기, 오른쪽에 돌진과 침
+  // 고리의 긴 판(3940~5080). 왼쪽에 뛰어들기, 오른쪽에 돌진. 침 몬스터(scene-4-guard-3)도 돌진 옆에 있었는데 2026-12-16에 개발 담당이 뺐다.
+  // 길에서 여기에만 나왔다. 동작과 값은 남겼다(sim/guards.ts의 spitter)
   { id: 'scene-4-guard-1', ...at(4660, LOOP_DECK[2]), ...CHARGER, facing: -1, zone: zone(4150, CHUTE.left - 5), after: DECK_WAIT },
   { id: 'scene-4-guard-2', ...at(4480, LOOP_DECK[2]), ...LEAPER, facing: -1, zone: zone(4150, 4560) },
-  { id: 'scene-4-guard-3', ...at(4820, LOOP_DECK[2]), ...SPITTER, facing: -1, zone: zone(4560, CHUTE.left - 5), after: DECK_WAIT },
   // 위층 왼쪽 방의 지붕에 묶음 레-5에서 세웠던 작은 경비 몬스터(scene-8-guard-roof)는 밀도 규칙을 채우려고 놓은 것이라
   // 새 계획 3.2와 10절 1단계에서 뺐다(known-issues 119번)
   {
@@ -991,18 +988,32 @@ const FOREGROUNDS: readonly ForegroundData[] = [
  * 비추지 않으려고 이 구역을 만들었다. 디자인 담당이 큰 방을 한 장으로 그려 주면 지운다.
  */
 const GIANT_ROOM = { left: 1426, right: 4482, top: FAR_WEST_BOTTOM, bottom: 973 };
+/** 고리의 긴 판 위에서 화면이 갈 수 있는 오른쪽 끝(피그마 x) */
+const DECK_VIEW_RIGHT = LID.right + 600;
 const CAMERA_AREAS: readonly CameraAreaData[] = [
   { x: m(4138), y: m(-268), width: m(5076 - 4138), height: m(973 + 268) },
   // 큰 방 고리의 긴 판이 윗부분의 오른쪽 바깥(검은 자리)을 지나 뚜껑 밑의 겹친 판으로 오르는 곳(10절 6단계). 위는 위층 왼쪽 방 그림의 아래 끝이고,
   // 아래는 긴 판(LOOP_TOP)보다 1.13m 아래다
-  { x: m(4482), y: m(WEST_BOTTOM), width: m(LID.right + 600 - 4482), height: m(LOOP_TOP + 170 - WEST_BOTTOM) },
+  { x: m(4482), y: m(WEST_BOTTOM), width: m(DECK_VIEW_RIGHT - 4482), height: m(LOOP_TOP + 170 - WEST_BOTTOM) },
   {
     x: m(GIANT_ROOM.left),
     y: m(GIANT_ROOM.top),
     width: m(GIANT_ROOM.right - GIANT_ROOM.left),
     height: m(GIANT_ROOM.bottom - GIANT_ROOM.top),
-    // 오른쪽 끝은 그림 끝보다 1.2m 안쪽이다. 고리의 긴 판이 그림 끝을 지나 검은 자리로 이어져, 그림 끝 가까이에서도 화면을 그림 안에 가두면 토리가 화면 끝에 붙는다
-    stand: { x: m(GIANT_ROOM.left), y: m(GIANT_ROOM.top), width: m(GIANT_ROOM.right - 180 - GIANT_ROOM.left), height: m(719 - GIANT_ROOM.top) - 1 },
+    // 오른쪽 끝은 긴 판의 왼쪽 끝이다. 긴 판은 바로 아래의 구역이 맡는다
+    stand: { x: m(GIANT_ROOM.left), y: m(GIANT_ROOM.top), width: m(LOOP_DECK[0] - GIANT_ROOM.left), height: m(719 - GIANT_ROOM.top) - 1 },
+    // 리프트가 꼭대기에 닿기 전 4m(약 1.3초) 동안 화면의 오른쪽이 긴 판 끝까지 열린다
+    opens: { right: m(DECK_VIEW_RIGHT), fromY: m(LOOP_TOP) + 3.7, toY: m(LOOP_TOP) - 0.3 },
+  },
+  // 고리의 긴 판. 2026-12-16까지는 판의 왼쪽 2.4m에 선 동안 화면이 그림 끝(4482)에서 멈춰, 그 오른쪽(4560~4905)의 몬스터가 화면 밖에서
+  // 공격했다("적이 안 보여서 너무 불편하고 불쾌하다"). 판 위에서는 검은 자리가 비치더라도 판 전체와 몬스터를 보여 준다. 위 끝은 큰 방과 같아
+  // 리프트에서 건너올 때 화면 높이가 바뀌지 않는다. 뚜껑 밑의 첫 칸(0.93m 위)에 올라서면 구역 밖이라 위로 따라 올라간다
+  {
+    x: m(GIANT_ROOM.left),
+    y: m(GIANT_ROOM.top),
+    width: m(DECK_VIEW_RIGHT - GIANT_ROOM.left),
+    height: m(GIANT_ROOM.bottom - GIANT_ROOM.top),
+    stand: { x: m(LOOP_DECK[0]), y: m(LOOP_TOP) - 0.9, width: m(LOOP_DECK[1] - LOOP_DECK[0]) + 0.5, height: 0.9 },
   },
 ];
 
