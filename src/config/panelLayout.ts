@@ -23,6 +23,7 @@ export const PANEL_TOP: readonly Group[] = [
   'fang',
   'duel',
   'hurt',
+  'recall',
   ...(Object.keys(OPPONENT_DEFAULTS) as Group[]),
   ...(Object.keys(CATERPILLAR_DEFAULTS) as Group[]),
   'guard',

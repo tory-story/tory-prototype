@@ -221,6 +221,21 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     wakeAfterOpening: boolean;
     needGauge: boolean;
   };
+  recall: {
+    enabled: boolean;
+    nearSeconds: number;
+    middleSeconds: number;
+    farSeconds: number;
+    oncePerGhost: boolean;
+    chooseSeconds: number;
+    firstWaits: boolean;
+    slow: number;
+    lockSeconds: number;
+    returnSeconds: number;
+    safeSeconds: number;
+    easeSeconds: number;
+    downSeconds: number;
+  };
   talk: {
     talkRange: number;
     talkHeight: number;
@@ -1000,6 +1015,26 @@ export const DEFAULTS: GameConfig = {
     // 오프닝이 되감기로 끝나면 깜깜한 데서 위 시간대로 눈을 뜨며 첫 장면이 열린다(2026-12-15, 회귀 뒤 눈 뜨기와 같은 모습). 자리값이다
     wakeAfterOpening: true,
     needGauge: false, // 켜면 꼬리 게이지가 가득 차야 자를 수 있다. 연출 담당이 회귀 셋을 늘 다 쓸 수 있게 해 달라고 해서 껐다(2026-12-16)
+  },
+  // 잔상을 골라 돌아가는 회귀(2026-12-16 개발 담당, PLAN 6절, sim/recall.ts). 교수님이 지금 회귀에서는 시간을 되돌린다는 느낌이 잘 들지 않는다고 해서
+  // 만들었다. 싸움에서 맞으면 쓰러질 공격이 닿기 직전에 세상이 거의 멈추고, 지난 토리의 잔상 셋 가운데 하나를 고르면 토리만 그때의 자리와 체력으로
+  // 돌아간다. 거리는 사람처럼 늦고 틀리는 봇으로 쟀다. 10초 전에는 첫 전투에서 체력이 68%, 보스전에서 20% 남아 있었고, 30초 전에는 100%와 54%였다.
+  // 트레이서처럼 3초로 줄이면 보스전에서는 10%라 돌아가도 바로 다시 쓰러진다. 나머지는 모두 자리값이다
+  recall: {
+    enabled: false, // 끄면 예전 회귀(쓰러진 뒤 E를 꾹 눌러 자르고 저장한 자리에서 눈을 뜬다) 그대로다
+    nearSeconds: 10,
+    middleSeconds: 20,
+    farSeconds: 30,
+    // 잔상의 거리마다 한 판에 한 번씩만 쓴다. 끄면 언제나 셋 다 고를 수 있는데, 싸우는 동안 체력은 줄기만 하므로 거의 늘 가장 먼 잔상이 정답이 된다
+    oncePerGhost: true,
+    chooseSeconds: 5, // 고를 시간(실제 시간). 지나면 세상이 다시 흐르고 공격이 그대로 들어온다
+    firstWaits: true, // 맨 처음 위기에서는 시간을 재지 않고 고를 때까지 기다린다
+    slow: 0.01, // 고르는 동안 세상이 흐르는 빠르기. 5초 동안 0.05초만큼만 나아가, 코앞까지 온 공격이 남은 시간을 보여 준다
+    lockSeconds: 0.4, // 위기가 열리고 이만큼은 키를 받지 않는다. 싸우며 누르고 있던 키로 고르지 않게 한다
+    returnSeconds: 0.7, // 10초 전까지 되감는 시간. 30초 전이면 이것의 1.7배다
+    safeSeconds: 1, // 돌아온 뒤 다치지도 덫에 걸리지도 않는 시간
+    easeSeconds: 0.4, // 돌아온 뒤 세상이 느리게 흐르다 제 빠르기로 돌아오는 시간
+    downSeconds: 2, // 고르지 않았거나 불빛이 없어 쓰러졌을 때 탈락할 때까지. 예전 회귀는 duel.downSeconds를 쓴다
   },
   talk: {
     talkRange: 1.4, // 인물의 발밑에서 토리 몸통 중심까지 가로로 이 안이면 말을 걸 수 있다
@@ -1925,6 +1960,19 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'cut.blinks': { label: '눈 꿈뻑이는 횟수', min: 0, max: 4, step: 1 },
   'cut.peek': { label: '꿈뻑일 때 눈 뜨는 정도', min: 0.05, max: 0.8, step: 0.01 },
   'cut.wakeAfterOpening': { label: '오프닝 뒤 눈 뜨며 시작' },
+  'recall.enabled': { label: '잔상 골라 돌아가기 사용' },
+  'recall.nearSeconds': { label: '가까운 잔상은 몇 초 전', min: 1, max: 60, step: 1 },
+  'recall.middleSeconds': { label: '가운데 잔상은 몇 초 전', min: 1, max: 90, step: 1 },
+  'recall.farSeconds': { label: '먼 잔상은 몇 초 전', min: 1, max: 120, step: 1 },
+  'recall.oncePerGhost': { label: '잔상마다 한 번씩만 쓰기' },
+  'recall.chooseSeconds': { label: '잔상을 고르는 시간 (초)', min: 1, max: 15, step: 0.5 },
+  'recall.firstWaits': { label: '처음에는 고를 때까지 기다리기' },
+  'recall.slow': { label: '고르는 동안 세상 빠르기', min: 0, max: 0.1, step: 0.005 },
+  'recall.lockSeconds': { label: '위기 직후 키 안 받기 (초)', min: 0, max: 2, step: 0.05 },
+  'recall.returnSeconds': { label: '10초를 되감는 시간 (초)', min: 0.1, max: 3, step: 0.05 },
+  'recall.safeSeconds': { label: '돌아온 뒤 안 다치는 시간 (초)', min: 0, max: 5, step: 0.1 },
+  'recall.easeSeconds': { label: '돌아온 뒤 느린 시간 (초)', min: 0, max: 2, step: 0.05 },
+  'recall.downSeconds': { label: '쓰러진 뒤 탈락까지 (초)', min: 0.5, max: 10, step: 0.5 },
   'talk.talkRange': { label: '말 거는 가로 거리 (m)', min: 0.3, max: 4, step: 0.05 },
   'talk.talkHeight': { label: '말 거는 위쪽 거리 (m)', min: 0.3, max: 4, step: 0.05 },
   'talk.talkBelow': { label: '말 거는 아래쪽 거리 (m)', min: 0, max: 2, step: 0.05 },
@@ -2371,6 +2419,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   hit: '꼬리 타격 판정',
   fang: '독니 공격 (숨은 무기)',
   cut: '꼬리 자르기와 회귀',
+  recall: '회귀 (잔상 고르기)',
   talk: '말 걸기',
   duel: '결투 공통',
   hurt: '토리가 맞을 때',

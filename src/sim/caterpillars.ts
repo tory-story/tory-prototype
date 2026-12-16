@@ -271,6 +271,12 @@ export class Caterpillars {
     this.signals.push('caterpillar-cling');
   }
 
+  /** 토리가 지난 자리로 돌아간다(sim/recall.ts). 붙어 있던 애벌레는 떨어져 지금 자리에 남는다 */
+  letGo(tori: Tori): void {
+    const held = this.clinging;
+    if (held) this.shakeOff(held, tori);
+  }
+
   /** 첫 전투 상대가 내려앉았다. 덤불이 모두 세 번 흔들리고, 얼굴을 내밀고 있던 애벌레는 다 흔들린 뒤 떨어진다 */
   quake(): void {
     const { quakeSeconds } = this.config.caterpillar;

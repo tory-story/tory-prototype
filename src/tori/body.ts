@@ -44,6 +44,8 @@ const SKIN = 0.01;
 const ROUND = 0.05;
 /** 턱 윗면의 높이를 잴 때 판정 상자를 앞으로 옮겨 보는 거리(m). 둥근 모서리가 아니라 평평한 바닥이 턱 위에 오게 한다. */
 const STEP_PROBE = ROUND + 0.03;
+/** 돌아갈 자리 아래의 바닥을 찾는 거리(m) */
+const LANDING_REACH = 12;
 /** 머리 앞이 벽이나 상대에 닿아 몸을 물리는 빠르기의 상한(m/s). 한 스텝에 튀지 않게 한다. */
 const HEAD_BACKOFF_SPEED = 2;
 
@@ -59,8 +61,8 @@ export class Tori {
   /** 몸의 키네마틱 바디. 자리는 몸통 가운데이고 돌지 않는다. */
   readonly torso: RAPIER.RigidBody;
   readonly grab = new TailGrab();
-  readonly motion: Locomotion;
-  readonly rig: PoseRig;
+  motion: Locomotion;
+  rig: PoseRig;
   /** 능력표의 balance. 1보다 작으면 기울기를 늦게 따라가 휘청인다. */
   balance = 1;
   /** 능력표의 canGrab */
@@ -84,6 +86,8 @@ export class Tori {
   ghost = false;
 
   private readonly config: GameConfig;
+  /** 꼬리에 붙인 구간 수 */
+  private readonly sections: number;
   private readonly world: RAPIER.World;
   private readonly surroundings: Surroundings;
   private readonly controller: RAPIER.KinematicCharacterController;
@@ -118,6 +122,7 @@ export class Tori {
     facing: 1 | -1 = 1,
   ) {
     this.config = config;
+    this.sections = sections;
     this.world = physics.raw;
     this.surroundings = surroundings;
     this.motion = new Locomotion(config);
@@ -281,6 +286,44 @@ export class Tori {
     this.looks.current = this.rig.look();
   }
 
+  /**
+   * at(몸통 가운데)에 섰을 때의 몸통 가운데. 아래 바닥까지 떨어진 자리다. 디딜 바닥이 없으면 그대로 준다.
+   * 돌아갈 자리의 발판이 그사이 사라졌을 수 있어서(보스의 위쪽 발판) 회귀가 먼저 묻는다(sim/recall.ts).
+   */
+  landing(at: Point): Point {
+    const under = this.castDown(at.x, at.y, LANDING_REACH, true);
+    const floor = under === null ? null : restOnOneWay(this.world, at.x, under, this.footReach);
+    return floor === null ? { ...at } : { x: at.x, y: floor - this.standDistance };
+  }
+
+  /**
+   * at(몸통 가운데)에 바로 다시 선다(회귀, sim/recall.ts). 몸과 감지 영역은 그대로 쓰고 자리, 보는 쪽, 속도, 자세, 꼬리만 막 선 것으로 맞춘다.
+   * 몸을 새로 만들지 않는 것은 물리 세계가 옛 몸을 계속 좇다가 멈추기 때문이다. 상대와 겹친 자리면 빠져나올 때까지 지나가게 둔다(updateGhost).
+   * 콜라이더는 다음 물리 스텝에야 따라오므로, 방을 만든 직후처럼 첫 스텝은 움직이지 않는다(primed).
+   */
+  warp(at: Point, facing: 1 | -1): void {
+    this.downed = false;
+    this.pinned = false;
+    this.flail = 0;
+    this.slope = 0;
+    this.motion = new Locomotion(this.config);
+    this.motion.facing = facing;
+    const under = this.castDown(at.x, at.y, this.standDistance + this.config.torso.probeReach, true);
+    const floor = under === null ? null : restOnOneWay(this.world, at.x, under, this.footReach);
+    this.at = floor === null ? { ...at } : { x: at.x, y: floor - this.standDistance };
+    this.motion.grounded = floor !== null;
+    this.groundY = floor;
+    this.torso.setTranslation(this.at, true);
+    this.torso.setNextKinematicTranslation(this.at);
+    this.primed = false;
+    this.ghost = this.config.dash.passFoes;
+    this.moveCollider.setCollisionGroups(this.ghost ? ghostGroups() : collisionGroups('Body'));
+    this.rig = new PoseRig(this.config, this.at, facing, this.sections, floor);
+    this.placeSensors();
+    const look = this.rig.look();
+    this.looks = { previous: look, current: look };
+  }
+
   /** 맞아서 밀려난다. 몸 전체를 적어도 speed로 direction 쪽으로, lift로 위로 움직이게 한다. */
   knockback(direction: number, speed: number, lift: number): void {
     this.pushedTo = direction >= 0 ? 1 : -1;
@@ -377,7 +420,8 @@ export class Tori {
    * 판정 상자의 충돌 그룹에서 상대를 빼야 상대(물리 상자)도 토리에 막히지 않고 제 길을 간다.
    */
   private updateGhost(): void {
-    const ghost = this.config.dash.passFoes && (this.motion.dashing || (this.ghost && this.insideFoe()));
+    // 막 옮긴 스텝에는 판정 상자가 아직 예전 자리에 있다(warp). 다음 스텝에 잰다
+    const ghost = this.config.dash.passFoes && (this.motion.dashing || (this.ghost && (!this.primed || this.insideFoe())));
     if (ghost === this.ghost) return;
     this.ghost = ghost;
     this.moveCollider.setCollisionGroups(ghost ? ghostGroups() : collisionGroups('Body'));

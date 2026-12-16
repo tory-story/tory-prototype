@@ -48,7 +48,9 @@ import { MoveCues } from './moveCues';
 import type { MoveEvent } from './moveCues';
 import { cycleWeapon, handOver, hostOf, ownsBite, picksDone, reachableWeapon, received, STORE, storedWeapons, storeSlots, swappable, takeWeapon } from './weapons';
 import { ArenaEntrance } from './arenaEntrance';
-import { HEARD, LEARNED, SEEN_ENTRANCE, SEEN_MACHINE } from '../state/memory';
+import { HEARD, LEARNED, RECALLED, SEEN_ENTRANCE, SEEN_MACHINE } from '../state/memory';
+import { Recall } from './recall';
+import type { RecallEvent } from './recall';
 import type { GroundWeapon } from './weapons';
 import { BITE_WEAPON, weaponStats } from '../config/weapons';
 import type { WeaponStats } from '../config/weapons';
@@ -67,6 +69,8 @@ import type { StarHits } from './shuriken';
 
 /** 엔딩이 갈리는 결투를 이긴 뒤 이긴 뒤 대사를 띄울 때까지(초). 상대가 쓰러지는 것을 보여 준다. 자리값이다. */
 const OUTRO_DELAY_SECONDS = 1;
+/** 지난 자리로 막 돌아온 순간 세상이 흐르는 빠르기. 여기서 recall.easeSeconds에 걸쳐 제 빠르기로 돌아온다 */
+const ARRIVAL_PACE = 0.2;
 /** 결투장 문이 열린 뒤 관중 소리가 새어 나와 다 커지기까지(초) */
 const GATE_SOUND_SECONDS = 1.8;
 
@@ -91,6 +95,8 @@ export type SimEvent =
   | 'arena-entrance'
   | 'heavy-hit'
   | 'road-hurt'
+  | 'recall-open'
+  | `recall-${RecallEvent}`
   | DuelEvent
   | HazardEvent
   | KeyEvent
@@ -172,6 +178,10 @@ export class Simulation {
   private frozen = 0;
   /** 마지막으로 돌린 스텝이 멈춘 스텝이었는지 */
   private halted = false;
+  /** 잔상을 골라 돌아가는 회귀(sim/recall.ts). 위기 동안에는 step이 세상 대신 이것을 진행한다 */
+  readonly recall = new Recall();
+  /** 지난 자리로 돌아온 뒤 실제로 지난 시간(초). 세상이 제 빠르기로 돌아왔으면 null이다 */
+  private arrivedFor: number | null = null;
   /** 토리가 맞은 순간(sim/hurt.ts). 젖혀진 몸이 돌아오고 깜빡임이 끝나면 null이다 */
   private hurting: HurtMoment | null = null;
   /** 이번 스텝에 길에서 맞아 깎인 체력의 몫(0~1). 구덩이에 빠진 것은 맞은 것이 아니라 넣지 않는다 */
@@ -552,6 +562,10 @@ export class Simulation {
     this.perilLevel += Math.max(-change, Math.min(change, target - this.perilLevel));
     this.stepSight(change);
     if (this.finishing !== null) this.finishing += Math.max(0, frameSeconds);
+    if (this.arrivedFor !== null) {
+      this.arrivedFor += Math.max(0, frameSeconds);
+      if (this.arrivedFor >= this.config.recall.easeSeconds) this.arrivedFor = null;
+    }
     this.stepper.advance(frameSeconds * this.timeScale, this.config.physics.maxStepsPerFrame, () => this.step(input));
   }
 
@@ -575,7 +589,22 @@ export class Simulation {
   /** 세상이 흐르는 빠르기(1이면 그대로). 위기에 들어선 정도만큼 cut.crisisSlow에 다가간다. 보스를 쓰러뜨린 직후에는 멈췄다가 느리게 흐른다. */
   get timeScale(): number {
     const slow = Math.min(1, Math.max(0.05, this.config.cut.crisisSlow));
-    return (1 + (slow - 1) * this.perilLevel) * this.finishPace;
+    return (1 + (slow - 1) * this.perilLevel) * this.finishPace * this.arrivalPace;
+  }
+
+  /** 지난 자리로 막 돌아왔을 때의 빠르기. 느리게 시작해 recall.easeSeconds에 걸쳐 제 빠르기가 된다. 옮겨진 자리와 상대를 알아볼 틈이다 */
+  private get arrivalPace(): number {
+    if (this.arrivedFor === null) return 1;
+    return ARRIVAL_PACE + (1 - ARRIVAL_PACE) * Math.min(1, this.arrivedFor / Math.max(this.config.recall.easeSeconds, 1e-3));
+  }
+
+  /**
+   * 위기와 되감기 동안 세상이 흐르는 빠르기(1이면 그대로). 시뮬레이션은 스스로 세상을 띄엄띄엄 보내므로(stepRecall) timeScale에는 넣지 않고,
+   * 시뮬레이션 밖에서 움직이는 그림(불티, 나뭇잎, 장치의 빛)이 이만큼만 나아가게 그리기 쪽이 쓴다.
+   */
+  get worldPace(): number {
+    const { phase } = this.recall;
+    return phase === 'idle' ? 1 : phase === 'choosing' ? this.config.recall.slow : 0;
   }
 
   /** 보스를 쓰러뜨린 마지막 타 뒤의 빠르기. 멈춤(0), 느림(duel.finishSlow), 제 빠르기(1) 차례다 */
@@ -639,8 +668,96 @@ export class Simulation {
     }
   }
 
-  /** 고정 스텝 한 번 */
+  /** 고정 스텝 한 번. 위기에는 세상 대신 잔상 고르기가 진행된다 */
   step(input: InputState): void {
+    if (this.recall.active) this.stepRecall(input);
+    else this.worldStep(input);
+  }
+
+  // ---- 잔상을 골라 돌아가는 회귀 ----
+
+  /** 위기나 되감기의 한 스텝(실제 시간, sim/recall.ts). 세상은 recall.slow만큼만 흘러서, 그 몫이 한 스텝 쌓일 때마다 세상을 한 스텝 보낸다 */
+  private stepRecall(input: InputState): void {
+    const event = this.recall.step(input, this.config);
+    // 위기에 누른 키가 세상이 다시 흐른 뒤의 동작으로 새지 않게 한다
+    clearMomentary(input);
+    if (event) this.events.push(`recall-${event}`);
+    if (event === 'go') this.spendEcho();
+    else if (event === 'arrive') this.arriveAtEcho();
+    else if (this.recall.takeWorldStep()) this.worldStep(input);
+  }
+
+  /**
+   * 위기를 연다. 세상이 거의 멈추고 지난 토리의 잔상이 켜진다. 설정이 꺼져 있거나, 켜진 꼬리 불빛이 없거나, 고를 잔상이 없으면 열지 않고
+   * false를 준다. 그때는 맞은 대로 쓰러진다.
+   */
+  private openRecall(): boolean {
+    const { recall, state, config } = this;
+    const busy = this.sequence.active || this.waking || this.entrance.active;
+    if (!config.recall.enabled || busy || !recall.ready || !canCut(state)) return false;
+    const patient = config.recall.firstWaits && !state.memory[RECALLED];
+    if (!recall.open(state.echoesUsed, patient, config, (at) => this.tori.landing(at))) return false;
+    this.events.push('recall-open');
+    return true;
+  }
+
+  /** 토리가 싸움에서 맞기 직전이다(Duel.holdBlow). 쓰러질 타면 위기를 열고, 위기 동안에는 어떤 타도 들어오지 못하게 붙잡는다 */
+  private holdBlow(fatal: boolean): boolean {
+    return this.recall.active || (fatal && this.openRecall());
+  }
+
+  /** 잔상을 골랐다. 꼬리 불빛 하나가 꺼지고 그 거리는 다시 쓰지 못한다 */
+  private spendEcho(): void {
+    const { echo } = this.recall;
+    if (!echo) return;
+    spendLight(this.state, !this.config.cut.needGauge);
+    if (this.state.gauge <= 0) this.soulMotes.clear();
+    this.state.echoesUsed = [...this.state.echoesUsed, echo.slot];
+    this.state.memory[RECALLED] = true;
+  }
+
+  /**
+   * 지난 자리에 닿았다. 토리만 그때의 자리, 쪽, 체력이 되고 방은 다시 만들지 않는다. 상대와 날아가는 것, 장치, 문, 무기는 지금 그대로다.
+   * 스텝 안이므로 stepper는 비우지 않는다(known-issues 17번).
+   */
+  private arriveAtEcho(): void {
+    const { recall, tori, config } = this;
+    const { echo } = recall;
+    if (echo) {
+      this.duel?.comeBack(tori, echo.health, config.recall.safeSeconds);
+      tori.warp(echo.at, echo.facing);
+      // 보간이 옛 자리에서 새 자리까지 한 프레임에 그어지지 않게 한다
+      this.physics.track(tori.torso);
+      this.controller = createController(this.scheme);
+      this.moveCues.reset();
+      this.spray = null;
+      this.hurting = null;
+      this.roadBlow = 0;
+      this.frozen = 0;
+      this.flashing = 0;
+      this.arrivedFor = 0;
+      this.state.rewinds += 1;
+    }
+    recall.arrive();
+  }
+
+  /**
+   * 이번 스텝의 토리를 회귀의 기록에 적는다. 싸움이 시작된 때부터 적고, 싸움이 끝나면 지운다. 대사를 읽거나 기계가 깨어나는 동안은 잃을 것이
+   * 없어 넣지 않는다. 넣으면 10초 전이 대사를 읽던 때가 된다.
+   */
+  private recordMoment(): void {
+    const { recall, tori } = this;
+    const duel = this.room.duels.find(({ phase }) => phase === 'starting' || phase === 'fighting');
+    if (!duel) {
+      if (recall.now >= 0) recall.forget();
+      return;
+    }
+    if (recall.active || this.dialogue || duel.waking !== null) return;
+    recall.record({ at: tori.position, facing: tori.facing, health: duel.toriHealth, grounded: tori.grounded });
+  }
+
+  /** 세상의 고정 스텝 한 번 */
+  private worldStep(input: InputState): void {
     // 히트스톱(사쿠라이 마사히로가 설명한 손맛의 무게): 맞히거나 맞은 순간 토리와 상대가 함께 멈춘다. 그동안 누른 키는 지우지 않고 다음 스텝에 쓴다.
     this.halted = this.frozen > 0;
     if (this.halted) {
@@ -660,7 +777,7 @@ export class Simulation {
     this.room.hazards.spare = spare;
     for (const duel of this.room.duels) {
       duel.pace = pace;
-      duel.spare = spare;
+      duel.spare = spare && !this.config.recall.enabled;
     }
     this.stepEntrance(input);
     this.handleTalk(input);
@@ -780,6 +897,7 @@ export class Simulation {
     this.advanceFlash();
     this.ageHurt();
     this.flinch(fought ? (healthBefore - fought.toriHealth - fought.seeped) / fought.toriMaxHealth : 0);
+    this.recordMoment();
     // 방을 다시 만들면 지금 월드를 지우므로 스텝의 맨 끝에서 한다
     if (this.bridgeFall.advance(FIXED_DT, config)) this.afterBridgeScene();
     else if (this.bridgeFall.active || this.fellOff) {
@@ -897,17 +1015,21 @@ export class Simulation {
     return this.hurting?.strength ?? 0;
   }
 
-  /** 히트스톱으로 세상이 멈춰 있는지. 그동안 토리의 걷기 그림도 넘기지 않는다(view/toriView.ts) */
+  /** 히트스톱이나 위기로 세상이 멈춰 있는지. 그동안 토리의 걷기 그림도 넘기지 않는다(view/toriView.ts) */
   get stopped(): boolean {
-    return this.halted;
+    return this.halted || this.recall.active;
   }
 
   /**
    * 직전 스텝(0)과 이번 스텝(1) 사이에서 지금 그릴 자리. 멈춘 스텝에서는 움직인 것이 없으므로 이번 스텝의 자리에 세워 둔다. 스텝보다 자주
    * 그리는 모니터(120Hz, 144Hz)에서는 멈춘 동안에도 이 값이 오르내려, 빠르게 달려들던 상대가 두 자리를 오가며 떨린다.
+   * 위기에는 세상의 한 스텝이 실제로는 1초가 넘으므로, 그동안 쌓인 몫(recall.creep)만큼 아주 천천히 나아간 자리다.
    */
   private get blend(): number {
-    return this.config.view.interpolate && !this.halted ? this.stepper.alpha : 1;
+    if (!this.config.view.interpolate || this.halted) return 1;
+    const { recall } = this;
+    if (!recall.active) return this.stepper.alpha;
+    return Math.min(1, recall.creep + (recall.phase === 'choosing' ? this.config.recall.slow * this.stepper.alpha : 0));
   }
 
   /** 지금 그릴 토리의 자세. 직전 스텝과 이번 스텝 사이를 보간한다. */
@@ -1450,7 +1572,9 @@ export class Simulation {
         duel.rallyShown = true;
         if (this.fresh(rally)) this.say(rally, duel, input);
       }
-      if (duel.beforeStep(this.tori, input, canCut(this.state), this.dialogue !== null)) this.cutTail();
+      // 잔상을 골라 돌아가는 회귀를 쓰면 쓰러진 뒤에 꼬리를 자르지 않는다. 쓰러지기 전에 고른다
+      const cuttable = canCut(this.state) && !this.config.recall.enabled;
+      if (duel.beforeStep(this.tori, input, cuttable, this.dialogue !== null)) this.cutTail();
       // 기계가 깨어나는 장면은 한 번만 보여 준다. 회귀해서 다시 싸울 때는 건너뛴다
       if (duel.waking !== null) this.state.memory[SEEN_MACHINE] = true;
     }
@@ -1479,7 +1603,8 @@ export class Simulation {
    */
   private control(): 'free' | 'bound' | 'blocked' {
     const held = this.room.duels.some((duel) => duel.holdsTori) || this.room.hazards.holdsTori;
-    if (this.dialogue || this.sequence.active || this.waking || this.entrance.blocking || held || this.bridgeFall.active || this.fellOff) return 'blocked';
+    const scene = this.sequence.active || this.waking || this.entrance.blocking || this.bridgeFall.active || this.recall.active;
+    if (this.dialogue || scene || held || this.fellOff) return 'blocked';
     return this.room.hazards.bound || this.room.duels.some((duel) => duel.bound) ? 'bound' : 'free';
   }
 
@@ -1573,7 +1698,8 @@ export class Simulation {
     if (this.cutHold + 1e-9 < this.config.cut.holdSeconds) return;
     this.cutHold = 0;
     this.cutLatched = true;
-    this.cutTail();
+    // 싸우는 중이면 위기를 바로 연다. 쓰러질 때까지 맞지 않고도 해 볼 수 있다
+    if (!this.openRecall()) this.cutTail();
   }
 
   /** 꿈틀거림이 끝나면 meta를 고치고 timeline을 되돌린 뒤 방을 다시 만들어 마지막 저장 지점에 선다(PLAN 7.4) */
@@ -1759,6 +1885,9 @@ export class Simulation {
     this.abilities = abilitiesFor(state.lights);
     this.room = new Room(this.physics, this.roomData, config, state, this.abilities, (event) => this.events.push(event));
     this.hints = new Hints(this.roomData, config);
+    for (const duel of this.room.duels) duel.holdBlow = (fatal) => this.holdBlow(fatal);
+    this.recall.forget();
+    this.arrivedFor = null;
     const surroundings = { surfaceOf: (c: RAPIER.Collider) => this.room.surfaceOf(c), grabbables: this.room.grabbables };
     // 꼬리는 잘려 짧아지지 않는다(PLAN 6.2). 켜진 불빛 수와 상관없이 늘 가시 셋이 다 붙은 꼬리다
     this.tori = new Tori(this.physics, config, spawn, surroundings, config.tail.sections, facing);

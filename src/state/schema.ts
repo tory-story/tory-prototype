@@ -77,6 +77,8 @@ export const SCHEMA = {
   gauge: meta<number>(1),
   /** 회귀한 횟수 */
   rewinds: meta<number>(0),
+  /** 돌아가는 데 이미 쓴 잔상의 거리(0이 10초 전, sim/recall.ts). 한 번 쓴 거리는 그 판에서 다시 나오지 않는다(recall.oncePerGhost) */
+  echoesUsed: meta<number[]>([]),
   /**
    * 플레이어 지도(M, PLAN 2.10)에 그릴 것. pictures는 토리가 들어선 맵 그림의 파일 이름, marks는 화면에 들어온 적 있는 잠긴 문과
    * 가시덤불의 id다(sim/simulation.ts의 noteMap). 회귀해도 지도는 남는다.

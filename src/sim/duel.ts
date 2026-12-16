@@ -147,6 +147,13 @@ export class Duel {
   stagger = 0;
   /** 맞은 토리가 다시 맞지 않는 남은 시간 */
   invulnerable = 0;
+  /** 지난 자리로 돌아온 뒤 덫에도 걸리지 않는 남은 시간(sim/recall.ts). 덫은 invulnerable을 보지 않는다 */
+  private sheltered = 0;
+  /**
+   * 토리가 맞기 직전에 Simulation에 묻는다(sim/recall.ts). fatal은 맞으면 쓰러지는지다. 참을 주면 그 타는 붙잡혀 아직 맞지 않은 것이다.
+   * 넣지 않으면 모든 타가 그대로 들어온다.
+   */
+  holdBlow: ((fatal: boolean) => boolean) | null = null;
   /** 이번 스텝에 애벌레의 독으로 깎인 체력. 조금씩 새는 것이라 맞은 것으로 치지 않는다(Simulation의 flinch) */
   seeped = 0;
   readonly gauge = new StruggleGauge();
@@ -264,7 +271,13 @@ export class Duel {
   /** 쓰러진 뒤 탈락까지 지난 정도(0~1). 시야가 이만큼 좁아진다. 쓰러져 있고 시간이 흐르는 동안만 있다. */
   get fading(): number | null {
     if (!this.counting) return null;
-    return Math.min(1, this.elapsed / Math.max(this.config.duel.downSeconds, FIXED_DT));
+    return Math.min(1, this.elapsed / Math.max(this.downSeconds, FIXED_DT));
+  }
+
+  /** 쓰러진 뒤 탈락할 때까지(초). 잔상을 골라 돌아가는 회귀를 쓰면 쓰러진 뒤에 할 일이 없으므로 짧다 */
+  private get downSeconds(): number {
+    const { duel, recall } = this.config;
+    return recall.enabled ? recall.downSeconds : duel.downSeconds;
   }
 
   /** 대본 사건을 붙인다. 방을 만들 때 Room이 부른다. */
@@ -381,6 +394,7 @@ export class Duel {
     this.elapsed += this.phase === 'downed' ? FIXED_DT / this.pace : FIXED_DT;
     this.stagger = Math.max(0, this.stagger - FIXED_DT);
     this.invulnerable = Math.max(0, this.invulnerable - FIXED_DT);
+    this.sheltered = Math.max(0, this.sheltered - FIXED_DT);
     let full = false;
 
     switch (this.phase) {
@@ -525,6 +539,17 @@ export class Duel {
   }
 
   /**
+   * 토리의 체력을 damage만큼 깎는다. 맞으면 쓰러질 타에 위기가 열리거나 이미 위기 중이면(holdBlow) 깎지 않고 false를 준다. 그때는 아직 맞지 않은
+   * 것이라 부르는 쪽도 아무것도 바꾸지 않고 물러나야 한다. guarded를 끄면 처음 한 번의 대본 사건 전에도 체력의 하한을 두지 않는다.
+   */
+  private wound(damage: number, guarded = true): boolean {
+    const left = Math.max(guarded && this.guarding ? GUARD_HEALTH : 0, this.toriHealth - damage);
+    if (this.holdBlow?.(left <= 0)) return false;
+    this.toriHealth = left;
+    return true;
+  }
+
+  /**
    * 충격파가 토리의 몸통이나 머리에 닿으면 피해를 받고 충격파가 가는 쪽으로 밀려 떠오른다. 대시로는 지나가지 못하고(돌진과 대응을 나눈다)
    * 뛰어넘어야 한다. 맞은 뒤 다시 맞지 않는 동안에는 지나간다.
    */
@@ -534,7 +559,7 @@ export class Duel {
     for (const flying of this.waves) {
       if (this.invulnerable > 0) return;
       if (!tori.colliders.some((collider) => boxOverlaps(collider, flying.box(wave)))) continue;
-      this.toriHealth = Math.max(this.guarding ? GUARD_HEALTH : 0, this.toriHealth - wave.damage * (this.opponent.rage?.damageScale ?? 1));
+      if (!this.wound(wave.damage * (this.opponent.rage?.damageScale ?? 1))) return;
       this.stagger = duel.hurtStaggerSeconds;
       this.invulnerable = duel.hurtInvulnSeconds;
       tori.motion.stopDash();
@@ -606,9 +631,8 @@ export class Duel {
 
   /** 토리가 장치에 다친다. 다시 맞지 않는 동안이면 아무 일도 없다 */
   private hurtTori(tori: Tori, damage: number, direction: 1 | -1, knockback: number, lift: number): void {
-    if (this.invulnerable > 0) return;
+    if (this.invulnerable > 0 || !this.wound(damage)) return;
     const { duel } = this.config;
-    this.toriHealth = Math.max(this.guarding ? GUARD_HEALTH : 0, this.toriHealth - damage);
     this.stagger = duel.hurtStaggerSeconds;
     this.invulnerable = duel.hurtInvulnSeconds;
     tori.motion.stopDash();
@@ -658,11 +682,11 @@ export class Duel {
       snare.age += FIXED_DT;
       if (trap.phase === 'armed') {
         // #2의 덫처럼 땅에 디딘 채 덫 위에 오면 걸린다(sim/hazards.ts). 걸리면 피해를 받는다.
-        if (tori.grounded && !tori.downed && snare.covers(x) && Math.abs(foot - trap.data.y) <= hazard.trapReach) {
+        const stepped = tori.grounded && !tori.downed && this.sheltered <= 0 && snare.covers(x) && Math.abs(foot - trap.data.y) <= hazard.trapReach;
+        if (stepped && this.wound(bossSnare.damage, false)) {
           trap.phase = 'holding';
           trap.remaining = bossSnare.bindSeconds;
           tori.motion.stopDash();
-          this.toriHealth = Math.max(0, this.toriHealth - bossSnare.damage);
           this.opponent.mend();
           this.emit('tori-hurt');
         } else if (snare.age >= bossSnare.lifeSeconds) snare.gone = true;
@@ -705,7 +729,7 @@ export class Duel {
     if (!box || tori.dashing || tori.ghost || this.invulnerable > 0) return;
     if (!tori.colliders.some((collider) => boxOverlaps(collider, box))) return;
     const { bossMatch, duel } = this.config;
-    this.toriHealth = Math.max(this.guarding ? GUARD_HEALTH : 0, this.toriHealth - bossMatch.thornDamage);
+    if (!this.wound(bossMatch.thornDamage)) return;
     this.stagger = duel.hurtStaggerSeconds;
     this.invulnerable = duel.hurtInvulnSeconds;
     const away = Math.sign(tori.torso.translation().x - this.opponent.x) || -this.opponent.facing;
@@ -719,8 +743,8 @@ export class Duel {
       const box = rock.box(bossRock);
       if (!box || tori.dashing || tori.ghost || this.invulnerable > 0) continue;
       if (!tori.colliders.some((collider) => boxOverlaps(collider, box))) continue;
+      if (!this.wound(bossRock.damage, false)) return;
       rock.shatter();
-      this.toriHealth = Math.max(0, this.toriHealth - bossRock.damage);
       this.stagger = duel.hurtStaggerSeconds;
       this.invulnerable = duel.hurtInvulnSeconds;
       tori.motion.stopDash();
@@ -741,8 +765,8 @@ export class Duel {
       if (vine.gone || tori.dashing || tori.ghost || this.invulnerable > 0) continue;
       const box = vine.box(bossVine);
       if (!tori.colliders.some((collider) => boxOverlaps(collider, box))) continue;
+      if (!this.wound(bossVine.damage, false)) break;
       vine.gone = true;
-      this.toriHealth = Math.max(0, this.toriHealth - bossVine.damage);
       this.vineBind = Math.max(this.vineBind, bossVine.bindSeconds);
       this.invulnerable = duel.hurtInvulnSeconds;
       tori.motion.stopDash();
@@ -781,7 +805,7 @@ export class Duel {
     }
     if (this.retrying && this.elapsed + 1e-9 >= scripted.retrySeconds) this.retryDue = true;
     // 처음 쓰러졌을 때는 시간이 다 되어도 탈락하지 않고 자르기를 기다린다(spare, PLAN 6.4)
-    if (!full && this.counting && !this.spare && this.elapsed + 1e-9 >= duel.downSeconds) {
+    if (!full && this.counting && !this.spare && this.elapsed + 1e-9 >= this.downSeconds) {
       this.enter('lost');
       this.emit('lost');
     }
@@ -872,6 +896,27 @@ export class Duel {
     this.emit('down');
   }
 
+  /**
+   * 토리가 지난 자리로 돌아간다(sim/recall.ts). 그때의 체력을 돌려받고, 묶고 있던 덩굴과 덫이 풀리고, 붙은 애벌레가 떨어진다.
+   * safeSeconds 동안은 다치지도 덫에 걸리지도 않는다. 상대와 날아가는 것, 깔린 것은 지금 그대로다. 토리를 옮기기 전에 부른다.
+   */
+  comeBack(tori: Tori, health: number, safeSeconds: number): void {
+    this.toriHealth = Math.min(this.toriMaxHealth, health);
+    this.stagger = 0;
+    this.invulnerable = safeSeconds;
+    this.sheltered = safeSeconds;
+    this.vineBind = 0;
+    this.slipFor = 0;
+    for (const snare of this.snares) {
+      if (snare.trap.phase !== 'holding') continue;
+      snare.trap.phase = 'spent';
+      snare.gone = true;
+    }
+    this.snares = this.snares.filter(({ gone }) => !gone);
+    this.caterpillars?.letGo(tori);
+    this.tellCaterpillars();
+  }
+
   /** 꼬리가 잘렸다. 회귀 연출이 끝나면 방을 다시 만들므로 결투도 그때 처음으로 돌아간다. */
   markCut(): void {
     if (this.active) this.enter('cut');
@@ -931,10 +976,10 @@ export class Duel {
     const slipping = tori.ghost && (slipSeconds <= 0 || this.slipFor < slipSeconds);
     if (!box || !attack || opponent.landed || this.invulnerable > 0 || slipping) return;
     if (!tori.colliders.some((collider) => boxOverlaps(collider, box))) return;
+    if (!this.wound(attack.damage * (opponent.rage?.damageScale ?? 1))) return;
     const { duel } = this.config;
     opponent.landed = true;
     opponent.landedAny = true;
-    this.toriHealth = Math.max(this.guarding ? GUARD_HEALTH : 0, this.toriHealth - attack.damage * (opponent.rage?.damageScale ?? 1));
     this.stagger = duel.hurtStaggerSeconds;
     this.invulnerable = duel.hurtInvulnSeconds;
     const away = Math.sign(tori.torso.translation().x - opponent.x) || opponent.facing;
