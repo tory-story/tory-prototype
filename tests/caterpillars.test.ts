@@ -11,7 +11,7 @@ import { Caterpillar } from '../src/sim/caterpillars';
 import type { Bush, Caterpillars } from '../src/sim/caterpillars';
 import { LEARNED } from '../src/state/memory';
 import type { GameState } from '../src/state/gameState';
-import { Duelist, PASSIVE } from './duelist';
+import { Duelist, mashE, PASSIVE } from './duelist';
 
 beforeAll(() => initPhysics());
 
@@ -273,6 +273,30 @@ describe('기어와서 붙는 애벌레', () => {
     run.seconds(4);
     expect(run.duel.toriHealth).toBe(1);
     expect(run.duel.phase).toBe('fighting');
+  });
+
+  it('눈이 가려진 채 쓰러져도 앞이 바로 보이고, 회귀하면 덤불과 걸음이 처음으로 돌아온다', () => {
+    const run = fighting({ 'duel.toriHealth': 1, 'caterpillar.dropChance': 0, 'cling.blindSeconds': 0, ...ONLY('eyes') });
+    const before = worms(run);
+    torch(before, 0);
+    clung(run);
+    let blind = false;
+    run.until(() => {
+      if (run.duel.phase === 'fighting') blind = before.blinding;
+      return run.duel.phase === 'downed';
+    }, 30);
+    expect(run.duel.phase).toBe('downed');
+    expect(blind).toBe(true);
+    // 맞은 순간 세상이 멈추는 동안(hurt.freezeBig)만 남는다
+    run.seconds(DEFAULTS.hurt.freezeBig + FIXED_DT * 2);
+    expect(before.blinding).toBe(false);
+    run.seconds(2.5, mashE(run));
+    run.until(() => !run.sim.rewinding && !run.sim.waking, 10);
+    expect(run.sim.state.rewinds).toBe(2);
+    expect(worms(run)).not.toBe(before);
+    expect(worms(run).list).toHaveLength(0);
+    expect(worms(run).toriPace).toBe(1);
+    expect(worms(run).bushes.map(({ grown, burning }) => ({ grown, burning }))).toEqual(worms(run).bushes.map(() => ({ grown: 0, burning: null })));
   });
 
   it('눈이 가려진 동안에는 상대가 몸통 박치기를 새로 시작하지 않는다', () => {

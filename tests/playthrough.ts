@@ -532,13 +532,14 @@ const GOALS: readonly Goal[] = [
     *go(play) {
       const left = TRAP_2.x - TRAP_2.width / 2;
       if (play.center.x < left) yield* play.hop(left - 0.7, 8);
-      const [boulder] = play.sim.hazards.boulders;
-      yield* play.until(() => boulder.phase === 'rolling' || boulder.phase === 'gone', 4);
-      if (boulder.phase === 'rolling' && play.options.human?.fumbles('boulder', 0.6, 0.15)) {
+      // 이지 모드에는 바위가 없다
+      const boulder = play.sim.hazards.boulders.at(0);
+      if (boulder) yield* play.until(() => boulder.phase === 'rolling' || boulder.phase === 'gone', 4);
+      if (boulder?.phase === 'rolling' && play.options.human?.fumbles('boulder', 0.6, 0.15)) {
         // 바위를 보고도 넘지 못하고 맞는다
         yield* play.until(() => boulder.phase !== 'rolling' || boulder.x < play.center.x - 1, 4);
         yield* play.rest(0.6);
-      } else if (boulder.phase === 'rolling') {
+      } else if (boulder?.phase === 'rolling') {
         // 서서 기다리다가 바위가 1.9m 앞에 오면 뛰어넘는다
         yield* play.until(() => boulder.x - play.center.x < 1.9, 5, () => (play.out.moveX = 0));
         yield* play.hop(-Infinity, null);
