@@ -117,8 +117,11 @@ const HEAVY_HIT_SHAKE = { ms: 100, intensity: 0.004 };
 const DOWN_SHAKE = { ms: 300, intensity: 0.012 };
 /** 보스를 쓰러뜨린 마지막 타. 세상이 멈춰 있는 동안 흔들린다(duel.finishFreezeSeconds) */
 const FINISH_SHAKE = { ms: 360, intensity: 0.012 };
-/** 왼쪽 아래의 무기 칸을 가리는지 볼 때 토리로 치는 자리(m). 몸통 가운데에서 양옆(꼬리와 머리까지), 위, 아래다 */
-const TORI_AREA = { across: 1.2, above: 0.55, below: 0.45 };
+/**
+ * 왼쪽 아래의 무기 칸과 겹치는지 볼 때 토리로 치는 자리(m). 몸통 가운데에서 양옆(꼬리와 머리까지), 위, 아래다.
+ * 아래는 서 있는 높이(0.255m)보다 조금 작게 두어, 바닥 선에 서 있거나 내려서며 눌릴 때는 겹친 것으로 치지 않는다
+ */
+const TORI_AREA = { across: 1.1, above: 0.5, below: 0.2 };
 /** 엔딩이 정해진 뒤(이긴 뒤 대사를 닫거나, 쓰러진 채 시간이 다 된 뒤) 엔딩의 선택지를 띄울 때까지(ms) */
 const FINALE_DELAY_MS = 1200;
 /** 대본 사건의 구조물이 바닥이나 토리에 떨어질 때 흔들린다(ms, 세기) */

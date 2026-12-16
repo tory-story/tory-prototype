@@ -11,6 +11,11 @@ body {
   font-family: system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
 }
 
+/* 왼쪽 아래 무기 칸의 폭(아래의 .weapon-hud). 빌드 번호가 그 옆에 서고 칸 안의 글자도 이 폭을 따른다. --hud-scale은 main.ts가 적는다 */
+:root {
+  --weapon-hud-width: calc(var(--hud-scale, 1) * 228px);
+}
+
 /* Phaser가 이 상자 크기에 맞춰 캔버스를 키운다. 안쪽 여백을 주면 크기를 잘못 잰다.
    자리와 크기는 main.ts가 창에 맞춰 적는다(계산은 ui/viewFit.ts). 보통은 창 전체다. */
 #game {
@@ -130,7 +135,7 @@ kbd {
   display: none !important;
 }
 
-/* 빌드 번호. 첫 화면(title-build)과 게임 안(hud-status)이 같은 자리에 같은 크기로 띄운다 */
+/* 빌드 번호. 첫 화면(title-build)과 게임 안(hud-status)이 같은 크기로 왼쪽 아래에 띄운다. 게임 안에서는 무기 칸의 오른쪽이다 */
 .hud-status,
 .title-build {
   position: fixed;
@@ -139,6 +144,10 @@ kbd {
   font-size: 12px;
   opacity: 0.75;
   pointer-events: none;
+}
+
+.hud-status {
+  left: calc(var(--game-left, 0px) + var(--weapon-hud-width) + 14px);
 }
 
 .hud-toast {
@@ -437,11 +446,14 @@ kbd {
 }
 
 /* 왼쪽 아래의 무기 칸(개발 담당이 준 그림, 2026-12-16 플레이테스트). 꼬리에 든 무기(X), 바꾸기 키로 들 무기(V), 독니(C)를 보인다.
-   자리와 크기는 ui/weaponHud.ts가 정한다. 빌드 번호(hud-status)보다 위에 둔다 */
+   카메라는 토리를 화면 왼쪽에서 30% 자리, 바닥 선을 화면 아래에서 1.0m(게임 100px)에 둔다(config/defaults.ts의 camera).
+   그래서 바닥 선 아래의 띠에 들어가는 크기(폭 228, 높이 97)로 둔다. 폭 300으로 띄웠더니 오른쪽으로 걷는 내내 토리의 꼬리를 가렸다 */
 .weapon-hud {
   position: fixed;
-  bottom: calc(var(--game-top, 0px) + 25px);
-  left: calc(var(--game-left, 0px) + 6px);
+  bottom: calc(var(--game-top, 0px) + var(--hud-scale, 1) * 2px);
+  left: calc(var(--game-left, 0px) + var(--hud-scale, 1) * 4px);
+  width: var(--weapon-hud-width);
+  aspect-ratio: 1421 / 602;
   pointer-events: none;
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 60%));
   transition: opacity 0.25s;
@@ -449,7 +461,7 @@ kbd {
 
 /* 토리가 칸 뒤로 들어가면 옅게 한다 */
 .weapon-hud.faint {
-  opacity: 0.25;
+  opacity: 0.3;
 }
 
 /* 쓰러져 회귀하는 동안과 탈락한 뒤, 대사와 장면을 보여 주는 동안에는 감춘다 */

@@ -68,15 +68,6 @@ const CAPS: readonly { action: GameAction; drawn: string; box: { x: number; y: n
 /** 칸에 들어가는 폭에 글자가 안 들어가는 키의 짧은 표시 */
 const SHORT: Record<string, string> = { Space: '␣', Shift: '⇧' };
 
-/**
- * 화면에 띄우는 폭과 높이(게임 px, 높이 720인 화면에서 잰 크기). 왼쪽 위의 꼬리 그림처럼 --hud-scale을 곱해 창과 함께 커진다(ui/tailHud.ts).
- * 1440×810 창에서 338×143px이다.
- */
-const WIDTH = 300;
-const HEIGHT = Math.round((WIDTH * SOURCE.height) / SOURCE.width);
-
-/** 토리가 이만큼(화면 px) 안으로 다가오면 칸을 옅게 한다 */
-const NEAR = 8;
 /** 새로 얻은 무기가 칸에 튀어나오는 시간(ms) */
 const POP_MS = 520;
 
@@ -84,7 +75,8 @@ const pct = (value: number, whole: number): string => `${((value / whole) * 100)
 
 /**
  * 왼쪽 아래의 무기 칸(2026-12-16 플레이테스트). 꼬리에 든 무기, 바꾸기 키로 들 무기, 독니를 그것을 쓰는 키와 함께 보인다. 비어 있는 칸은 그림의 + 그대로다.
- * 글과 숫자는 그림에 있는 것뿐이다. 토리가 뒤로 들어가면 옅어지고, 대사와 장면을 보여 주는 동안과 쓰러져 회귀하는 동안에는 감춘다(show의 quiet, style.css).
+ * 글과 숫자는 그림에 있는 것뿐이다. 크기와 자리는 style.css가 정하고(--weapon-hud-width), 여기서는 그 안의 비율만 안다.
+ * 토리가 뒤로 들어가면(떨어질 때) 옅어지고, 대사와 장면을 보여 주는 동안과 쓰러져 회귀하는 동안에는 감춘다(show의 quiet, style.css).
  */
 export class WeaponHud {
   readonly root = element('div', 'weapon-hud');
@@ -97,7 +89,6 @@ export class WeaponHud {
   /** 창 크기가 바뀌면 자리를 다시 잰다. signal은 화면을 닫을 때 듣기를 그친다 */
   constructor(signal: AbortSignal) {
     this.root.setAttribute('aria-hidden', 'true');
-    Object.assign(this.root.style, { width: `calc(var(--hud-scale, 1) * ${WIDTH}px)`, height: `calc(var(--hud-scale, 1) * ${HEIGHT}px)` });
     this.root.append(this.panel());
     for (const { kind, url } of PICTURES) {
       const badge = element('img', 'weapon-hud-badge gone');
@@ -119,7 +110,7 @@ export class WeaponHud {
         top: pct(box.y, SOURCE.height),
         width: pct(box.w, SOURCE.width),
         height: pct(box.h, SOURCE.height),
-        fontSize: `calc(var(--hud-scale, 1) * ${((box.h * 0.72 * WIDTH) / SOURCE.width).toFixed(2)}px)`,
+        fontSize: `calc(var(--weapon-hud-width) * ${((box.h * 0.72) / SOURCE.width).toFixed(4)})`,
       });
       this.labels.set(action, label);
       this.root.append(label);
@@ -173,10 +164,10 @@ export class WeaponHud {
     this.rects ??= { panel: this.root.getBoundingClientRect(), game: box.getBoundingClientRect() };
     const { panel, game } = this.rects;
     return (
-      game.left + right * game.width > panel.left - NEAR &&
-      game.left + left * game.width < panel.right + NEAR &&
-      game.top + bottom * game.height > panel.top - NEAR &&
-      game.top + top * game.height < panel.bottom + NEAR
+      game.left + right * game.width > panel.left &&
+      game.left + left * game.width < panel.right &&
+      game.top + bottom * game.height > panel.top &&
+      game.top + top * game.height < panel.bottom
     );
   }
 }
