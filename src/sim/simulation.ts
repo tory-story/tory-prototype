@@ -764,7 +764,9 @@ export class Simulation {
       const struck = this.room.hazards.takeStruck();
       if (struck) this.hurtOnRoad(struck.damage, struck.side);
     }
-    if (!this.sequence.active) this.room.keys.step(tori.position, this.state, config);
+    if (!this.sequence.active) {
+      this.room.keys.step(tori.position, this.state, config, (id) => this.room.duels.find(({ data }) => data.id === id)?.opponent.body.translation() ?? null);
+    }
     if (!this.sequence.active && !this.room.hazards.collapsed && !this.bridgeFall.active && !this.fellOff) this.watchPits();
     this.passSavePoints();
     this.noteMap();

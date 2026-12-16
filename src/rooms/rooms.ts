@@ -241,7 +241,8 @@ export interface DuelData extends Appearance {
 
 /**
  * 결투를 이기면 나오는 열쇠(PLAN 2.4, 10절 묶음 파). 결투(duel)를 이기기 전에는 없고, 이긴 뒤 토리의 몸통이 닿으면 얻는다.
- * 얻은 열쇠는 상태의 keys에 id로 적힌다(timeline). 그림이 올 때까지 코드로 그린 열쇠다. (x, y)는 발밑 가운데(땅 윗면)다.
+ * 얻은 열쇠는 상태의 keys에 id로 적힌다(timeline). (x, y)는 발밑 가운데(땅 윗면)다. 이긴 순간에는 쓰러진 상대의 몸에서 튀어나와 그 앞의
+ * 바닥(y)에 떨어지므로(sim/keys.ts), x는 이긴 뒤에 다시 만든 방에서 열쇠가 놓여 있을 자리다.
  */
 export interface KeyData {
   id: string;

@@ -373,6 +373,10 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     pickupRange: number;
     pickupHeight: number;
     openRange: number;
+    dropUp: number;
+    dropGravity: number;
+    dropBounce: number;
+    dropSide: number;
   };
   lift: {
     speed: number;
@@ -1223,6 +1227,11 @@ export const DEFAULTS: GameConfig = {
     pickupRange: 0.7, // m. 토리의 몸통 중심이 열쇠에서 가로로 이 안에 오면 얻는다
     pickupHeight: 1.2, // m. 몸통 중심과 열쇠의 발밑 사이의 높이가 이 안이어야 얻는다
     openRange: 1.5, // m. 열쇠를 지닌 토리의 몸통 중심이 문에서 가로로 이 안에 오면 문이 열린다
+    // 결투를 이기면 열쇠가 쓰러진 상대의 몸에서 튀어나와 바닥에 떨어진다(2026-12-16 개발 담당). 공중에 떠 있지 않는다
+    dropUp: 2.6, // m/s. 튀어 오르는 빠르기
+    dropGravity: 18, // m/s². 떨어지며 빨라지는 정도
+    dropBounce: 0.3, // 바닥에 닿은 빠르기의 이만큼으로 한 번 되튄다. 0이면 닿은 자리에 그대로 놓인다
+    dropSide: 0.5, // m. 놓일 때까지 토리 쪽으로 가는 거리
   },
   // 리프트(새 계획 7.4). 자리와 두 멈추는 높이는 방 데이터(rooms.ts의 lifts)에 있다. 모두 자리값이다.
   // 토리가 올라서면 departSeconds 뒤에 반대쪽 끝으로 가서 멈추고, 리프트가 없는 쪽 끝의 승강장에 토리가 서면 그쪽으로 온다.
@@ -1981,6 +1990,10 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'key.pickupRange': { label: '열쇠 얻는 가로 거리 (m)', min: 0.2, max: 3, step: 0.05 },
   'key.pickupHeight': { label: '열쇠 얻는 높이 (m)', min: 0.2, max: 3, step: 0.05 },
   'key.openRange': { label: '문이 열리는 거리 (m)', min: 0.3, max: 5, step: 0.1 },
+  'key.dropUp': { label: '열쇠가 튀어 오르는 빠르기 (m/s)', min: 0, max: 8, step: 0.1 },
+  'key.dropGravity': { label: '열쇠가 떨어지는 빠르기 (m/s²)', min: 4, max: 60, step: 1 },
+  'key.dropBounce': { label: '열쇠가 바닥에서 되튀는 정도', min: 0, max: 0.8, step: 0.05 },
+  'key.dropSide': { label: '열쇠가 토리 쪽으로 가는 거리 (m)', min: 0, max: 3, step: 0.1 },
   'lift.speed': { label: '리프트 빠르기 (m/s)', min: 0.5, max: 10, step: 0.1 },
   'lift.easeSeconds': { label: '리프트 출발과 멈춤의 부드러움 (초)', min: 0, max: 1.5, step: 0.05 },
   'lift.departSeconds': { label: '올라선 뒤 리프트가 떠나는 때 (초)', min: 0, max: 3, step: 0.1 },

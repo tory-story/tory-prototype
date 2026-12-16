@@ -417,7 +417,7 @@ export class GuardView {
 }
 
 /** 가운데가 밝고 둘레로 갈수록 옅어지는 흰 빛의 그림. 처음 쓸 때 한 번 만든다 */
-function glowTexture(scene: Phaser.Scene): string {
+export function glowTexture(scene: Phaser.Scene): string {
   if (scene.textures.exists(HELD.key)) return HELD.key;
   const texture = scene.textures.createCanvas(HELD.key, HELD.px, HELD.px);
   const context = texture?.getContext();
