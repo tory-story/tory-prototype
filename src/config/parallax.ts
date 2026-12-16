@@ -44,4 +44,32 @@ export const PARALLAX_SETS: readonly ParallaxSet[] = [
     // 2026-12-16 연출 담당이 준 화면 아래의 풀숲 실루엣
     front: 'gi-village-front',
   },
+  // 연출 담당이 2026-12-16에 준 층 그림(먼 것부터 셋, 마지막이 땅). 땅은 예전 맵 그림과 구도가 같아 땅 선을 그대로 쓴다. AI 로고를 지운 판이다
+  {
+    id: 'gi-hall-1',
+    pictures: ['gi-hall-1'],
+    layers: [
+      { file: 'gi-hall-1-far-1', slot: 1 },
+      { file: 'gi-hall-1-far-2', slot: 2 },
+      { file: 'gi-hall-1-far-3', slot: 3 },
+    ],
+  },
+  {
+    id: 'gi-west-1',
+    pictures: ['gi-west-1'],
+    layers: [
+      { file: 'gi-west-1-far-1', slot: 1 },
+      { file: 'gi-west-1-far-2', slot: 2 },
+      { file: 'gi-west-1-far-3', slot: 3 },
+    ],
+  },
+  {
+    id: 'gi-west-2',
+    pictures: ['gi-west-2'],
+    layers: [
+      { file: 'gi-west-2-far-1', slot: 1 },
+      { file: 'gi-west-2-far-2', slot: 2 },
+      { file: 'gi-west-2-far-3', slot: 3 },
+    ],
+  },
 ];
