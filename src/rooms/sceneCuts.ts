@@ -57,9 +57,13 @@ export class SceneChange {
   private phase: 'idle' | 'out' | 'in' = 'idle';
   private cuts: readonly SceneCutData[] = [];
 
-  /** 전환이 끝나 화면이 토리가 있는 쪽을 밝게 보여 주는지(2026-12-16, 장면에 들어선 뒤의 연출이 기다린다) */
-  get settled(): boolean {
-    return this.phase === 'idle' && this.shown.every((side, i) => side === this.sides[i]);
+  /**
+   * 전환이 끝나 화면이 토리(torso)가 있는 쪽을 밝게 보여 주는지(2026-12-16, 장면에 들어선 뒤의 연출이 기다린다).
+   * sides는 선을 margin만큼 넘어야 바뀌므로 보지 않고 토리의 자리로 본다. sides를 보면 선을 막 넘어 전환이 아직 시작하지 않은 때도
+   * 끝난 것으로 쳐서, 연출이 걷힌 뒤 화면이 앞 맵을 비춘다(known-issues 205번).
+   */
+  settledAt(torso: Point): boolean {
+    return this.phase === 'idle' && this.cuts.every((cut, i) => this.shown[i] === sideOf(cut, torso.x));
   }
 
   /** 방에 들어오거나 토리가 다른 자리로 옮겨졌을 때. 전환 없이 토리가 있는 쪽을 보여 준다. */

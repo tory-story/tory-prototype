@@ -1080,7 +1080,7 @@ export class RoomScene extends Phaser.Scene {
     if (factoryShown || gate.closed || this.factoryTitle || this.rewindScene || this.rewindCaption || this.sim.rewinding || this.sim.waking) return;
     // 폐품공장(#4)으로 넘어가는 화면 전환이 다 끝난 뒤에 이름을 띄운다. 순간이동하지 않는다(2026-12-16 연출 담당)
     if (this.sim.tori.position.x < gate.data.x + 1) return;
-    if (sceneAt(this.sim.roomData, this.sim.tori.position)?.number !== FACTORY_SCENES.from || !this.sceneChange.settled) return;
+    if (sceneAt(this.sim.roomData, this.sim.tori.position)?.number !== FACTORY_SCENES.from || !this.sceneChange.settledAt(this.sim.toriLook().torso)) return;
     factoryShown = true;
     this.factoryTitle = new RewindCaption([FACTORY_TITLE], FACTORY_TITLE_FADE);
   }
@@ -1092,7 +1092,7 @@ export class RoomScene extends Phaser.Scene {
     if (!this.sim.roomData.brokenSpans?.length || !this.sim.tori.grounded || this.sim.waking || this.sim.rewinding) return;
     if (sceneAt(this.sim.roomData, this.sim.tori.position)?.number !== 3) return;
     // 다리 맵으로 넘어가는 화면 전환이 다 끝난 뒤에 비춘다. 전환 중에 비추면 앞 맵이 보인다(2026-12-16 연출 담당)
-    if (!this.sceneChange.settled) return;
+    if (!this.sceneChange.settledAt(this.sim.toriLook().torso)) return;
     bridgeLooked = true;
     this.bridgeLook = { time: 0, caption: new LineCaption(document.body, BRIDGE_MONOLOGUE) };
   }

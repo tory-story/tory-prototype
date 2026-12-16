@@ -46,6 +46,24 @@ const straddles = (cut: SceneCutData, center: number, half: number): boolean =>
   center - half < cut.x - 1e-9 && center + half > cut.x + 1e-9;
 
 describe('맵 사이의 장면 전환', () => {
+  it('선을 막 넘어 전환이 시작하기 전에는 끝난 것으로 보지 않고, 넘어간 맵이 밝아진 뒤에야 끝난 것으로 본다', () => {
+    for (const cut of CUTS) {
+      const change = new SceneChange();
+      change.reset(CUTS, { x: cut.x - 1, y: FLOOR_Y });
+      const i = CUTS.indexOf(cut);
+      let first: number | null = null;
+      for (const x of path(cut.x - 1, cut.x + 6)) {
+        change.update(1 / 60, { x, y: FLOOR_Y }, SETTINGS);
+        if (x < cut.x || !change.settledAt({ x, y: FLOOR_Y })) continue;
+        first ??= x;
+        expect(change.shown[i]).toBe(1);
+        expect(change.darkness).toBe(0);
+      }
+      expect(first).not.toBeNull();
+      expect(first!).toBeGreaterThan(cut.x + SETTINGS.margin);
+    }
+  });
+
   it('기 구간의 끊기는 선은 다리 그림의 양쪽 끝과 위층 왼쪽 두 방의 경계이고, 높이 범위는 맞닿은 두 그림의 위와 아래 끝이다', () => {
     expect(ALL_CUTS).toHaveLength(3);
     const picture = (name: string) => GI_SECTION.backdrops!.find(({ file }) => file === name)!;
