@@ -9,7 +9,7 @@ import type { EventPhase } from '../src/sim/scripted';
 import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
 import { wakeTotal } from '../src/state/rewind';
-import { Duelist, duelRoom, mashE, NO_FREEZE, PASSIVE, START } from './duelist';
+import { Duelist, duelRoom, mashE, NO_FREEZE, OLD_REWIND, PASSIVE, START } from './duelist';
 import { linkCount } from '../src/tori/sections';
 
 beforeAll(() => initPhysics());
@@ -38,7 +38,8 @@ interface FightOptions {
 
 /** 인물에게 말을 건 뒤 결투장에 들어가 싸움이 시작될 때까지 */
 function fight(scheme: Scheme, { config = PASSIVE, initial = {}, event = DROP, opponentX }: FightOptions = {}): Duelist {
-  const run = new Duelist(scheme, duelRoom({ events: [event], opponentX }), config, initial);
+  // 대본 사건은 지금 게임에 없고(방 5에서 지웠다), 깔려 쓰러진 토리가 꼬리를 자르는 예전 회귀에 맞춰 만든 것이다
+  const run = new Duelist(scheme, duelRoom({ events: [event], opponentX }), { ...OLD_REWIND, ...config }, initial);
   run.pressE().closeLines();
   return walkIn(run);
 }

@@ -21,8 +21,8 @@ function sturdy(): GameConfig {
 }
 
 /**
- * 봇이 엔딩에 닿거나 막힐 때까지 돌린다(막히면 Stuck을 던진다). downAt이 참을 주는 첫 순간에 길의 체력이나 싸움의 체력을 다 깎아
- * 한 번 쓰러뜨린다. 꼬리 게이지는 채워 두어 회귀하게 한다.
+ * 봇이 엔딩에 닿거나 막힐 때까지 돌린다(막히면 Stuck을 던진다). downAt이 참을 주는 첫 순간에 한 번 회귀하게 만든다. 길에서는 체력을 다 깎아
+ * 쓰러뜨리고, 싸움에서는 체력을 1만 남겨 다음에 맞을 때 위기가 열리게 한다(sim/recall.ts). 꼬리 게이지는 채워 두어 회귀하게 한다.
  */
 function playAll(options: PlayOptions = {}, downAt?: (play: Playthrough) => boolean): { sim: Simulation; play: Playthrough } {
   const sim = new Simulation(sturdy(), GI_SECTION, 'B');
@@ -35,7 +35,7 @@ function playAll(options: PlayOptions = {}, downAt?: (play: Playthrough) => bool
       if (!duel || duel.phase === 'fighting') {
         downed = true;
         sim.state.gauge = 1;
-        if (duel) duel.toriHealth = 0;
+        if (duel) duel.toriHealth = 1;
         else (sim as unknown as { hurtOnRoad(amount: number, side: number): void }).hurtOnRoad(Infinity, 1);
       }
     }

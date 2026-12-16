@@ -10,7 +10,7 @@ import { createInputState } from '../src/sim/inputState';
 import { Simulation } from '../src/sim/simulation';
 import type { SimEvent } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
-import { Duelist, duelRoom } from './duelist';
+import { Duelist, duelRoom, OLD_REWIND } from './duelist';
 import { ground, room } from './testRooms';
 
 const { hurt } = DEFAULTS;
@@ -123,7 +123,7 @@ describe('맞으면 세상이 잠깐 멈춘다', () => {
   });
 
   it('쓰러뜨린 타는 남은 체력이 적었어도 가장 센 타다', () => {
-    const run = new Duelist('B', duelRoom({ spawnX: 12 }), { 'duel.toriHealth': 100 });
+    const run = new Duelist('B', duelRoom({ spawnX: 12 }), { ...OLD_REWIND, 'duel.toriHealth': 100 });
     run.until(() => run.duel.phase === 'fighting', 6);
     run.duel.toriHealth = 1;
     run.until(() => run.events.includes('down'), 20);

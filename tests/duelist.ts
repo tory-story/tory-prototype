@@ -52,6 +52,12 @@ export function faceToFace(face: number): RoomData {
 /** 상대가 거리를 재기만 하고 공격하지 않게 하는 설정. 튜닝 패널의 범위(3초)를 넘지만 테스트에서는 그대로 쓴다. */
 export const PASSIVE = { 'foe1.measureMinSeconds': 20, 'foe1.measureMaxSeconds': 20 };
 
+/**
+ * 싸움에서도 예전 회귀(쓰러진 뒤 E를 꾹 눌러 꼬리를 자르고 저장한 자리에서 눈을 뜬다)를 하게 하는 설정. 2026-12-16부터 싸움에서는 잔상을 골라
+ * 돌아가므로(sim/recall.ts, tests/recall.test.ts), 싸우다 쓰러져 자르는 것을 보는 테스트는 이것을 넣는다. 길에서는 지금도 이 규칙이다
+ */
+export const OLD_REWIND = { 'recall.enabled': false };
+
 /** 토리가 맞아도 세상이 멈추지 않게 하는 설정(config의 hurt). 맞은 뒤의 시간을 스텝으로 세는 테스트에서 쓴다 */
 export const NO_FREEZE = { 'hurt.freezeSmall': 0, 'hurt.freezeBig': 0 };
 

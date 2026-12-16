@@ -10,7 +10,7 @@ import { findScene } from '../src/rooms/scenes';
 import { boxOverlaps } from '../src/sim/opponent';
 import type { GameState } from '../src/state/gameState';
 import { scoreboardFor } from '../src/ui/hud';
-import { Duelist, mashE } from './duelist';
+import { Duelist, mashE, OLD_REWIND } from './duelist';
 import { skilled } from './firstFightBot';
 
 beforeAll(() => initPhysics());
@@ -493,8 +493,8 @@ describe('#8의 첫 전투', () => {
     expect(run.events).not.toContain('tori-hurt');
   });
 
-  it('쓰러진 뒤 E를 연타해 자르면 #7의 입구로 회귀하고, 열쇠도 이긴 기록도 없다', () => {
-    const run = fighting(new Duelist('B', AT_8, { 'duel.toriHealth': 1 }, ARRIVED));
+  it('예전 회귀: 쓰러진 뒤 E를 연타해 자르면 #7의 입구로 회귀하고, 열쇠도 이긴 기록도 없다', () => {
+    const run = fighting(new Duelist('B', AT_8, { ...OLD_REWIND, 'duel.toriHealth': 1 }, ARRIVED));
     run.until(() => run.duel.phase === 'downed', 30);
     expect(run.duel.phase).toBe('downed');
     run.seconds(2.5, mashE(run));
@@ -508,7 +508,7 @@ describe('#8의 첫 전투', () => {
   });
 
   it('쓰러진 채 시간이 다 되면 탈락해 배드엔딩 화면이 뜬다', () => {
-    const run = fighting(new Duelist('B', AT_8, { 'duel.toriHealth': 1 }, ARRIVED));
+    const run = fighting(new Duelist('B', AT_8, { ...OLD_REWIND, 'duel.toriHealth': 1 }, ARRIVED));
     run.until(() => run.duel.phase === 'downed', 30);
     expect(run.sim.eliminated).toBe(false);
     run.seconds(DEFAULTS.duel.downSeconds + 0.5);

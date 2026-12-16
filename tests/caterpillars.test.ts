@@ -11,7 +11,7 @@ import { Caterpillar } from '../src/sim/caterpillars';
 import type { Bush, Caterpillars } from '../src/sim/caterpillars';
 import { LEARNED } from '../src/state/memory';
 import type { GameState } from '../src/state/gameState';
-import { Duelist, mashE, PASSIVE } from './duelist';
+import { Duelist, mashE, OLD_REWIND, PASSIVE } from './duelist';
 
 beforeAll(() => initPhysics());
 
@@ -275,8 +275,8 @@ describe('기어와서 붙는 애벌레', () => {
     expect(run.duel.phase).toBe('fighting');
   });
 
-  it('눈이 가려진 채 쓰러져도 앞이 바로 보이고, 회귀하면 덤불과 걸음이 처음으로 돌아온다', () => {
-    const run = fighting({ 'duel.toriHealth': 1, 'caterpillar.dropChance': 0, 'cling.blindSeconds': 0, ...ONLY('eyes') });
+  it('예전 회귀: 눈이 가려진 채 쓰러져도 앞이 바로 보이고, 회귀하면 덤불과 걸음이 처음으로 돌아온다', () => {
+    const run = fighting({ ...OLD_REWIND, 'duel.toriHealth': 1, 'caterpillar.dropChance': 0, 'cling.blindSeconds': 0, ...ONLY('eyes') });
     const before = worms(run);
     torch(before, 0);
     clung(run);
@@ -297,6 +297,32 @@ describe('기어와서 붙는 애벌레', () => {
     expect(worms(run).list).toHaveLength(0);
     expect(worms(run).toriPace).toBe(1);
     expect(worms(run).bushes.map(({ grown, burning }) => ({ grown, burning }))).toEqual(worms(run).bushes.map(() => ({ grown: 0, burning: null })));
+  });
+
+  it('눈이 가려진 채 위기를 맞아 잔상을 고르면 애벌레가 떨어져 나가고, 덤불과 상대는 지금 그대로다', () => {
+    const run = fighting({ 'caterpillar.dropChance': 0, 'cling.blindSeconds': 0, 'duel.toriHealth': 9999, ...ONLY('eyes') });
+    const before = worms(run);
+    clung(run);
+    expect(before.blinding).toBe(true);
+    run.duel.toriHealth = 1;
+    run.until(() => run.sim.recall.active, 30);
+    expect(run.sim.recall.phase).toBe('choosing');
+    expect(before.blinding).toBe(true);
+    const foe = run.foe.health;
+    run.seconds(DEFAULTS.recall.lockSeconds + FIXED_DT);
+    run.pressE();
+    run.until(() => !run.sim.recall.active, 5);
+    expect(run.events).toContain('recall-arrive');
+    expect(worms(run)).toBe(before);
+    expect(before.blinding).toBe(false);
+    expect(before.toriPace).toBe(1);
+    expect(run.foe.health).toBe(foe);
+    // 돌아온 자리에 기어가는 애벌레가 있어도 보호받는 동안에는 붙지 않는다
+    before.list.length = 0;
+    before.list.push(new Caterpillar(901, run.center.x, DUEL.floorY, 1));
+    before.list[0].enter('crawling');
+    run.seconds(DEFAULTS.recall.safeSeconds - 0.1);
+    expect(before.clinging).toBeNull();
   });
 
   it('눈이 가려진 동안에는 상대가 몸통 박치기를 새로 시작하지 않는다', () => {

@@ -8,7 +8,7 @@ import { findScene } from '../src/rooms/scenes';
 import type { GameState } from '../src/state/gameState';
 import type { Vine } from '../src/sim/vines';
 import { FAR_ONLY, KEEP_AWAY } from './bossRun';
-import { Duelist, mashE } from './duelist';
+import { Duelist, mashE, OLD_REWIND } from './duelist';
 
 beforeAll(() => initPhysics());
 
@@ -292,7 +292,8 @@ describe('#10의 보스전', () => {
   // 막는지 본다. 2026-12-16에 뛰어 빠져나오기(KEEP_AWAY)를 가까이에서 쓰는 공격으로 바꿨다(개발 담당: 맞으면서 해도 안 죽고 금방 깬다)
   it('2페이즈를 꺼도 보스 쪽으로 걸으며 J만 연타하면 보스의 체력을 절반도 깎지 못하고 쓰러진다', () => {
     for (const period of [0.1, 0.3, 0.5]) {
-      const run = fighting(new Duelist('B', AT_10, { 'boss2.enabled': false }, ARRIVED));
+      // 처음 쓰러질 때까지만 본다. 잔상을 골라 돌아가면 싸움이 이어진다
+      const run = fighting(new Duelist('B', AT_10, { ...OLD_REWIND, 'boss2.enabled': false }, ARRIVED));
       let last = -1;
       let time = 0;
       run.until(() => {
@@ -334,7 +335,7 @@ describe('#10의 보스전', () => {
   });
 
   it('쓰러진 채 시간이 다 되면 진 쪽 엔딩의 선택지가 뜬다(배드엔딩 화면이 아니다)', () => {
-    const run = fighting(new Duelist('B', AT_10, { 'duel.toriHealth': 1 }, ARRIVED));
+    const run = fighting(new Duelist('B', AT_10, { ...OLD_REWIND, 'duel.toriHealth': 1 }, ARRIVED));
     run.until(() => run.duel.phase === 'downed', 30);
     expect(run.duel.phase).toBe('downed');
     expect(run.sim.ending).toBeNull();
@@ -352,8 +353,8 @@ describe('#10의 보스전', () => {
     expect(run.sim.ending).toBe('lost');
   });
 
-  it('쓰러진 뒤 E를 연타해 자르면 #9의 입구로 회귀한다', () => {
-    const run = fighting(new Duelist('B', AT_10, { 'duel.toriHealth': 1 }, ARRIVED));
+  it('예전 회귀: 쓰러진 뒤 E를 연타해 자르면 #9의 입구로 회귀한다', () => {
+    const run = fighting(new Duelist('B', AT_10, { ...OLD_REWIND, 'duel.toriHealth': 1 }, ARRIVED));
     run.until(() => run.duel.phase === 'downed', 30);
     run.seconds(2.5, mashE(run));
     expect(run.events).toContain('cut');

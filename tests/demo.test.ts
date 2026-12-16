@@ -25,7 +25,10 @@ class Walker {
   readonly input: InputState = createInputState();
 
   constructor(scheme: Scheme, roomData: RoomData = GI, initial: Partial<GameState> = {}) {
-    this.sim = new Simulation(cloneConfig(DEFAULTS), roomData, scheme, initial);
+    const config = cloneConfig(DEFAULTS);
+    // 방 4의 결투는 쓰러져 꼬리를 자르던 때의 것이라, 잔상을 고르는 회귀(sim/recall.ts)를 끈다
+    config.recall.enabled = false;
+    this.sim = new Simulation(config, roomData, scheme, initial);
   }
 
   seconds(seconds: number, each?: (time: number) => void): this {

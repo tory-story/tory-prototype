@@ -5,7 +5,7 @@ import { weaponStats } from '../src/config/weapons';
 import type { WeaponId } from '../src/config/weapons';
 import { initPhysics } from '../src/physics/world';
 import type { SimEvent } from '../src/sim/simulation';
-import { Duelist, mashE } from './duelist';
+import { Duelist, mashE, OLD_REWIND } from './duelist';
 import { above, ARRIVED, AT_10, BOSS, cutRope, FAR_ONLY, fighting, hanging, KEEP_AWAY, mount, NO_ROCKS, QUIET, rallied, walkTo } from './bossRun';
 import { Flawless, humanBoss } from './humanPlayer';
 
@@ -429,7 +429,7 @@ describe('#10의 보스전 2페이즈', () => {
   });
 
   it('2페이즈에서 바위 조각에 쓰러지면 보스는 매달린 채 기다리고, 시간이 다 되면 진 쪽 엔딩의 선택지가 뜬다', () => {
-    const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, 'duel.toriHealth': 1 }, ARRIVED)));
+    const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, ...OLD_REWIND, 'duel.toriHealth': 1 }, ARRIVED)));
     // 시작 자리는 왼쪽 발판 밑이라 조각이 닿지 않는다. 가운데 바닥으로 나가 선다
     walkTo(run, MIDDLE, 1.5);
     run.until(() => run.duel.phase === 'downed', 10);
@@ -446,8 +446,8 @@ describe('#10의 보스전 2페이즈', () => {
     expect(run.sim.ending).toBe('lost');
   });
 
-  it('2페이즈에서 쓰러진 뒤 E를 연타해 자르면 #9의 입구로 회귀하고, 보스전은 발판 없이 1페이즈부터 다시 시작한다', () => {
-    const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, 'duel.toriHealth': 1 }, ARRIVED)));
+  it('예전 회귀: 2페이즈에서 쓰러진 뒤 E를 연타해 자르면 #9의 입구로 회귀하고, 보스전은 발판 없이 1페이즈부터 다시 시작한다', () => {
+    const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, ...OLD_REWIND, 'duel.toriHealth': 1 }, ARRIVED)));
     walkTo(run, MIDDLE, 1.5);
     run.until(() => run.duel.phase === 'downed', 10);
     run.seconds(2.5, mashE(run));

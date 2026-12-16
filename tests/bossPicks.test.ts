@@ -1,13 +1,14 @@
 import { ArenaEntrance } from '../src/sim/arenaEntrance';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULTS, FIXED_DT } from '../src/config/defaults';
+import type { ParamValue } from '../src/config/defaults';
 import { DIALOGUES } from '../src/config/dialogue';
 import { BITE_WEAPON, tailWeapons } from '../src/config/weapons';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
 import { findScene } from '../src/rooms/scenes';
 import { hostOf, rackSlots, storeSlots } from '../src/sim/weapons';
-import { Duelist, mashE } from './duelist';
+import { Duelist, mashE, OLD_REWIND } from './duelist';
 import { ARRIVED, AT_10, BOSS, collect, fighting, wantWeapon } from './bossRun';
 import { Flawless, humanBoss } from './humanPlayer';
 
@@ -27,8 +28,8 @@ const { entrance } = DEFAULTS;
 /** #10 입구에 온 상태에서 진행자에게 아직 말을 걸지 않았다 */
 const BEFORE_HOST = { ...ARRIVED, talkedTo: ['scene-4-boss'], weaponsHeld: ALL, weapon: 'cutter' };
 
-function atHost(held = ALL): Duelist {
-  const run = new Duelist('B', { ...GI_SECTION, spawn: { x: HOST.x - 0.6, y: HOST.y - 0.5 } }, {}, { ...BEFORE_HOST, weaponsHeld: held, weapon: tailWeapons(held).at(-1) ?? null });
+function atHost(held = ALL, config: Record<string, ParamValue> = {}): Duelist {
+  const run = new Duelist('B', { ...GI_SECTION, spawn: { x: HOST.x - 0.6, y: HOST.y - 0.5 } }, config, { ...BEFORE_HOST, weaponsHeld: held, weapon: tailWeapons(held).at(-1) ?? null });
   run.seconds(0.3);
   return run;
 }
@@ -123,8 +124,8 @@ describe('보스전 접수: 진행자에게 무기 맡기기', () => {
 });
 
 /** 다 맡기고 문 너머 윗단에 선다 */
-function pastDoor(): Duelist {
-  const run = greet(atHost());
+function pastDoor(config: Record<string, ParamValue> = {}): Duelist {
+  const run = greet(atHost(ALL, config));
   run.pressE();
   run.seconds(DEFAULTS.weapon.stowSeconds);
   run.closeLines().seconds(FIXED_DT);
@@ -234,8 +235,8 @@ describe('보스전 들어서기', () => {
     expect(rush.foe.phase).not.toBe('idle');
   });
 
-  it('보스전에서 쓰러져 회귀하면 #9의 입구에서 맡긴 것과 보관한 것을 모두 지니고, 진행자에게 다시 맡긴다', () => {
-    const run = pastDoor();
+  it('예전 회귀: 보스전에서 쓰러져 회귀하면 #9의 입구에서 맡긴 것과 보관한 것을 모두 지니고, 진행자에게 다시 맡긴다', () => {
+    const run = pastDoor(OLD_REWIND);
     run.until(() => run.sim.dialogue !== null, 10);
     run.closeLines();
     run.until(() => run.duel.phase === 'fighting', DEFAULTS.duel.startSeconds + 1);

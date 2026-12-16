@@ -8,7 +8,7 @@ import { Simulation } from '../src/sim/simulation';
 import { tailOverlaps } from '../src/sim/strike';
 import type { GameState } from '../src/state/gameState';
 import { wakeTotal } from '../src/state/rewind';
-import { alternateKeys, Duelist, duelRoom, faceToFace, mashE, PASSIVE, START } from './duelist';
+import { alternateKeys, Duelist, duelRoom, faceToFace, mashE, OLD_REWIND, PASSIVE, START } from './duelist';
 import { ground, room } from './testRooms';
 import { linkCount } from '../src/tori/sections';
 
@@ -80,10 +80,10 @@ describe('꼬리 타격 피해', () => {
   });
 });
 
-describe('쓰러짐, 탈락까지의 시간, 버둥거림', () => {
+describe('예전 회귀: 쓰러짐, 탈락까지의 시간, 버둥거림', () => {
   /** 인물에게 말을 건 뒤 결투장으로 걸어가 한 번 맞고 쓰러진다(토리 체력 1) */
   function knockedDown(scheme: Scheme, initial: Partial<GameState> = {}, config: Record<string, boolean | number> = {}): Duelist {
-    const run = new Duelist(scheme, duelRoom(), { 'duel.toriHealth': 1, ...config }, initial);
+    const run = new Duelist(scheme, duelRoom(), { ...OLD_REWIND, 'duel.toriHealth': 1, ...config }, initial);
     run.pressE().closeLines();
     run.input.moveX = 1;
     run.until(() => run.duel.phase !== 'waiting', 6);
