@@ -194,6 +194,11 @@
 
 /* 낮은 창에서는 덩굴이 창 아래로 나가 스크롤 막대를 만들지 않게 안쪽으로 들이고, 들인 만큼 줄여 안내 줄을 가리지 않게 한다 */
 @media (max-height: 800px) {
+  /* 줄이 열한 개라 높이 650px에서 다 보이려면 줄을 조금 더 낮춘다(2026-12-16 깨물기 줄을 더함) */
+  .settings {
+    --settings-row: clamp(28px, 4.6vh, 40px);
+  }
+
   .settings .menu-vine {
     width: 140px;
   }

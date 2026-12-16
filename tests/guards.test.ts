@@ -13,6 +13,7 @@ import { NO_RULES } from '../src/config/weapons';
 import { clearGroup } from './foeBot';
 import { SPITTER } from './spitter';
 import { arrivalState } from '../src/rooms/scenes';
+import { LEARNED } from '../src/state/memory';
 import { createInputState } from '../src/sim/inputState';
 import type { InputState } from '../src/sim/inputState';
 import { hitSegments } from '../src/sim/strike';
@@ -737,9 +738,11 @@ describe('무기(묶음 거)', () => {
     const scenes = kinds.map((kind) => {
       const { x, y } = weaponAt(kind);
       expect(sim.groundBelow(x, y - 0.05, 0.2)).not.toBeNull();
-      return [4, 5, 6, 7, 8, 9, 10].find((scene) => arrivalState(GI_SECTION, scene + 1, FULL)?.weapon === kind);
+      return [4, 5, 6, 7, 8, 9, 10].find((scene) => arrivalState(GI_SECTION, scene + 1, FULL)?.weaponsHeld.includes(kind));
     });
     expect(scenes).toEqual([4, 5, 9]);
+    // #5에 오면 독니를 집었지만 꼬리에는 아무것도 달지 않았다. 독니는 꼬리에 들지 않고 깨물기 키로 쓴다(2026-12-16)
+    expect(arrivalState(GI_SECTION, 5, FULL)).toMatchObject({ weapon: null, weaponsHeld: ['hidden'] });
     // #8의 첫 전투에는 근접 강타 무기를 달고 간다
     expect(arrivalState(GI_SECTION, 8, FULL)?.weapon).toBe('heavy');
     // #6에 오면 근접 강타 무기를 들고, 숨은 무기도 함께 지닌다(2026-12-15 무기 여럿 지니기)
@@ -759,23 +762,24 @@ describe('무기(묶음 거)', () => {
 
   it('무기 앞에서 E를 누르면 지닌 무기에 더해 들고, 바꾸기 키로 지닌 무기를 차례로 든다', () => {
     const heavy = weaponAt('heavy');
-    const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', { ...AFTER_CUT, weapon: 'hidden', weaponsHeld: ['hidden'] });
+    const before = ['hidden', 'cutter'];
+    const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', { ...AFTER_CUT, weapon: 'cutter', weaponsHeld: before, memory: { [LEARNED.bite]: true } });
     sim.enterRoom(GI_SECTION, { x: heavy.x - 0.3, y: heavy.y - 0.5 });
     hold(sim, 30, () => undefined);
     expect(sim.nearWeapon?.kind).toBe('heavy');
+    // 독니는 바꿔 드는 무기에 들지 않아, 꼬리에 달 무기가 하나뿐이면 바꿀 것이 없다(2026-12-16)
     expect(sim.canSwap).toBe(false);
     hold(sim, 2, (input, i) => (input.pressed.interact = i === 0));
-    expect(sim.state).toMatchObject({ weapon: 'heavy', weaponsHeld: ['hidden', 'heavy'] });
+    expect(sim.state).toMatchObject({ weapon: 'heavy', weaponsHeld: [...before, 'heavy'] });
     expect(sim.tori.weapon.id).toBe('heavy');
     // 집은 무기는 땅에서 사라지고, 들고 있던 것은 내려놓지 않는다
-    expect(groundWeapons(GI_SECTION, sim.state).map(({ kind }) => kind)).not.toContain('heavy');
-    expect(groundWeapons(GI_SECTION, sim.state).map(({ kind }) => kind)).not.toContain('hidden');
+    for (const kind of ['heavy', ...before]) expect(groundWeapons(GI_SECTION, sim.state).map((each) => each.kind)).not.toContain(kind);
     expect(sim.canSwap).toBe(true);
     // 한 번도 바꾸지 않았으면 토리 위에 바꾸기 키를 띄운다
     expect(sim.hintMarks.some(({ keys }) => keys.includes('swap'))).toBe(true);
     hold(sim, 2, (input, i) => (input.pressed.swap = i === 0));
-    expect(sim.state.weapon).toBe('hidden');
-    expect(sim.tori.weapon.id).toBe('hidden');
+    expect(sim.state.weapon).toBe('cutter');
+    expect(sim.tori.weapon.id).toBe('cutter');
     expect(sim.hintMarks.some(({ keys }) => keys.includes('swap'))).toBe(false);
     hold(sim, 2, (input, i) => (input.pressed.swap = i === 0));
     expect(sim.state.weapon).toBe('heavy');
