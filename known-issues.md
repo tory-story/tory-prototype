@@ -1254,3 +1254,9 @@
 - 규칙: 게임이 흐르는 동안 그림 전체를 훑거나 소리 장치를 열지 않는다. 피할 수 없으면 화면이 가만히 있을 때 미리 해 둔다. 첫 회귀의 검은 화면에 글이 떠 있는 동안
   `RewindCaption.resting`을 보고 `ToriView.prepareCuts`와 `RecallSound.prepare`를 부른다. 대화하는 동안에는 글이 움직여서 끊기는 것이 보이므로 하지 않는다.
   움직이는 화면을 확인할 때는 그림만 찍지 말고 프레임마다 걸린 시간도 잰다.
+
+## 203. 몬스터를 그림으로 바꾸자 상관없는 테스트 파일 둘이 열리지도 않았다 (Phaser를 실행 때 불러오는 파일을 이어 붙였다)
+
+- 증상: 2026-12-16에 `view/guardView.ts`에서 그림을 놓는 파일(`view/walkerFigure.ts`)을 불러오자 `critterArt`와 `guardArt` 테스트가 `window is not defined`로 시작도 못 했다. 타입 검사와 빌드는 통과했다.
+- 원인: `import type Phaser`는 실행 때 사라지지만, `Phaser.TintModes`처럼 값을 쓰면 Phaser를 정말 불러와 Node에서 멈춘다. 테스트가 `guardView.ts`에서 쓰던 것은 숫자 계산뿐이었다.
+- 규칙: 테스트와 `tools/`가 쓰는 계산은 Phaser의 값을 쓰는 파일과 나눈다(`view/guardCanvas.ts`, `view/walkerPose.ts`). 그리는 파일에 새 import를 더하면 그 파일을 읽는 테스트를 `grep`으로 찾아 돌린다.
