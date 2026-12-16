@@ -47,6 +47,8 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   'crate-break': 'crate',
   'wall-hit': 'chop',
   'wall-open': 'rustle',
+  'gate-hit': 'clang',
+  'gate-break': 'gate-crash',
   'thorn-blocked': 'chop',
   'weapon-taken': 'equip',
   'weapon-swapped': 'equip',
@@ -162,7 +164,7 @@ export function soundsFor(events: readonly SimEvent[]): SoundName[] {
 }
 
 /** 사건이 아니라 화면의 장면에 맞춰 RoomScene이 바로 내는 소리. 결투장에 들어서는 장면의 발소리와 등이 켜지는 소리, 잔상이 하나씩 켜지는 소리다 */
-export const VIEW_SOUNDS: readonly SoundName[] = ['step-echo', 'lamp-on', 'rack-hang', 'gate-lift', 'unlock', 'steam', 'blast', 'echo-on'];
+export const VIEW_SOUNDS: readonly SoundName[] = ['step-echo', 'lamp-on', 'rack-hang', 'gate-lift', 'steam', 'blast', 'echo-on'];
 
 /**
  * 되풀이하는 소리의 지금 크기(0~1). rumble은 땅이 울리는 크기이고(바위가 구르는 동안 1, 구르기 전에 흔들리는 동안 0.4에서 1로,

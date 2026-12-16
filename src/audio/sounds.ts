@@ -634,16 +634,37 @@ const SOUND_DEFS = {
       ],
     },
   },
-  /** 폐품공장 입구 철문(#3)의 자물쇠가 풀리는 철컥(2026-12-16 연출 담당). 녹음 파일 unlock-1.ogg도 합성해 만든 소리다 */
-  unlock: {
+  /** 꼬리가 폐품공장 입구의 철문(#3)을 침(2026-12-16). 두꺼운 쇠판이 울리고 헐거워진 빗장이 달그락거린다 */
+  clang: {
     group: 'world',
-    volume: 0.7,
+    volume: 0.38,
+    jitter: true,
+    synth: {
+      layers: [
+        { wave: 'noise', attack: 0.001, decay: 0.03, gain: 0.8, filter: { type: 'band', freq: 1900, q: 1.2 } },
+        { wave: 'sine', freq: 150, to: 95, attack: 0.001, decay: 0.12, gain: 0.9 },
+        { wave: 'sine', freq: 331, attack: 0.001, decay: 0.3, gain: 0.5 },
+        { wave: 'sine', freq: 587, attack: 0.001, decay: 0.24, gain: 0.32 },
+        { wave: 'sine', freq: 1013, attack: 0.001, decay: 0.15, gain: 0.2 },
+        { wave: 'noise', attack: 0.001, decay: 0.014, gain: 0.35, delay: 0.07, filter: { type: 'band', freq: 2600, q: 3 }, grains: { count: 4, spread: 0.16 } },
+      ],
+    },
+  },
+  /** 폐품공장 입구의 철문(#3)이 부서짐(2026-12-16). 빗장이 터지고, 0.45초 뒤 두 문짝이 바닥에 쓰러진다(config/factoryGateLook.ts의 fall) */
+  'gate-crash': {
+    group: 'world',
+    volume: 0.64,
     jitter: false,
     synth: {
       layers: [
-        { wave: 'noise', attack: 0.001, decay: 0.015, gain: 0.5, filter: { type: 'band', freq: 4000, q: 2 } },
-        { wave: 'sine', freq: 210, attack: 0.002, decay: 0.25, gain: 0.8, delay: 0.085 },
-        { wave: 'noise', attack: 0.001, decay: 0.05, gain: 0.6, filter: { type: 'band', freq: 1200, q: 1.5 }, delay: 0.085 },
+        { wave: 'noise', attack: 0.001, decay: 0.08, gain: 0.9, filter: { type: 'band', freq: 1500, q: 0.9 } },
+        { wave: 'sine', freq: 170, to: 70, attack: 0.001, decay: 0.2, gain: 1 },
+        { wave: 'sine', freq: 311, attack: 0.001, decay: 0.4, gain: 0.4 },
+        { wave: 'sine', freq: 547, attack: 0.001, decay: 0.3, gain: 0.25 },
+        { wave: 'noise', attack: 0.002, decay: 0.28, gain: 1, delay: 0.44, filter: { type: 'low', freq: 900, q: 0.8 } },
+        { wave: 'sine', freq: 95, to: 48, attack: 0.002, decay: 0.4, gain: 1, delay: 0.44 },
+        { wave: 'sine', freq: 263, attack: 0.002, decay: 0.45, gain: 0.35, delay: 0.5 },
+        { wave: 'noise', attack: 0.001, decay: 0.016, gain: 0.35, delay: 0.5, filter: { type: 'band', freq: 2300, q: 2.5 }, grains: { count: 9, spread: 0.6 } },
       ],
     },
   },

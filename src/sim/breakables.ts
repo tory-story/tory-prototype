@@ -14,7 +14,7 @@ import type { Box } from './opponent';
  */
 
 /** 그리기 쪽이 연출을 붙일 일. 상자가 부서졌다, 덩굴 벽이 맞았다, 덩굴 벽이 열렸다. */
-export type BreakableEvent = 'crate-break' | 'wall-hit' | 'wall-open' | 'thorn-blocked';
+export type BreakableEvent = 'crate-break' | 'wall-hit' | 'wall-open' | 'gate-hit' | 'gate-break' | 'thorn-blocked';
 
 /**
  * 한 번 휘두를 때 한 번만 맞게 하는 문. 꼬리를 쉬면(칠 수 있는 구간이 끝나면) 다시 열린다. A 방식처럼 칠 수 있는 구간이 길어도
@@ -220,10 +220,12 @@ export class Breakables {
       hit(at);
       // 나무상자 더미(#3)는 칠 때마다 나무상자를 친 것과 같이 영혼 빛을 낸다(PLAN 6.2)
       if (wall.data.look === 'crates') this.broken.push(at);
-      this.emit('wall-hit');
+      // 폐품공장 입구의 철문은 쇳소리를 내고 화면이 더 크게 흔들리게 따로 알린다
+      const metal = wall.data.look === 'gate';
+      this.emit(metal ? 'gate-hit' : 'wall-hit');
       if (wall.closed) continue;
       if (!state.wallsOpened.includes(wall.data.id)) state.wallsOpened.push(wall.data.id);
-      this.emit('wall-open');
+      this.emit(metal ? 'gate-break' : 'wall-open');
     }
     this.strikeCrates(touches, swinging, config, hit);
   }

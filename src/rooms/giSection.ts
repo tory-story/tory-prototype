@@ -917,7 +917,7 @@ const ROCK_DROPS: readonly RockDropData[] = [7636 + 0.68 * 3386, 11022 + 0.29 * 
  * 판정의 폭은 0.6m이고, 상자 더미는 왼쪽 면을 판정의 왼쪽 끝에 맞춰 오른쪽(열기 전에는 가지 못하는 쪽)으로 넓게 쌓는다(art/crate.ts).
  */
 const VINE_WALLS: readonly VineWallData[] = [
-  // 2026-12-16 연출 담당: 나무상자 더미 대신 폐품공장 입구의 철문 그림(view/breakableView.ts의 drawGate)으로 그린다. 치는 횟수는 그대로다
+  // 2026-12-16 연출 담당: 나무상자 더미 대신 폐품공장 입구의 철문 그림(view/factoryGateView.ts)으로 그린다. 치는 횟수는 그대로다
   { id: 'scene-3-wall', ...onGround(850, 669), width: 0.6, height: DOOR.height, health: 4, look: 'gate' },
   // 큰 방의 고리 입구의 갈색 가시덤불(묶음 레-3). 둘째 칸의 오른쪽 끝에 서서 칸과 고리 첫 칸 사이를 막는다. 불 무기의 불길이 닿아야만 탄다(PLAN 2.10)
   { id: THORN_4, ...onGround(TALK_RUNGS[1][1] - 45, TALK_RUNGS[1][2]), width: 0.6, height: DOOR.height, health: 1, burnOnly: true },

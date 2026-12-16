@@ -11,8 +11,8 @@ const FIGMA_PX_PER_M = 150;
 
 const FILES = import.meta.glob<string>('../assets/props/*.png', { eager: true, query: '?url&no-inline', import: 'default' });
 export const keyOf = (file: string): string => `edge-${file}`;
-/** 같은 방법으로 불러 두는 그림. 폐품공장 입구의 철문 틀과 문짝(view/breakableView.ts) */
-const EXTRA_PROPS = ['factory-gate', 'factory-gate-door', 'factory-fog-left', 'factory-fog-right', 'factory-front', 'key-door-closed', 'key-door-open', 'keycard'];
+/** 같은 방법으로 불러 두는 그림. 폐품공장 입구의 철문 틀과 조각(view/factoryGateView.ts) */
+const EXTRA_PROPS = ['factory-gate', 'factory-gate-leaf-left', 'factory-gate-leaf-right', 'factory-gate-bar', 'factory-gate-lock-off', 'factory-fog-left', 'factory-fog-right', 'factory-front', 'key-door-closed', 'key-door-open', 'keycard'];
 
 /** 그림을 불러오기 목록에 넣는다. 게임을 열 때 한 번 부른다(scenes/BootScene.ts) */
 export function queueEdgeProps(scene: Phaser.Scene): void {

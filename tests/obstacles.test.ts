@@ -479,10 +479,10 @@ describe('#3의 덩굴 벽', () => {
     for (let i = 0; i < Math.round(10 / FIXED_DT) && target.closed; i += 1) {
       run.input.pressed.attack = i % 15 === 0;
       run.step();
-      if (run.count('wall-hit') === 3) expect(target.closed).toBe(true);
+      if (run.count('gate-hit') === 3) expect(target.closed).toBe(true);
     }
-    expect(run.count('wall-hit')).toBe(4);
-    expect(run.count('wall-open')).toBe(1);
+    expect(run.count('gate-hit')).toBe(4);
+    expect(run.count('gate-break')).toBe(1);
     expect(run.sim.state.wallsOpened).toEqual([wall.id]);
     run.input.moveX = 1;
     expect(run.until(3, () => run.x > wall.x + 1)).toBe(true);

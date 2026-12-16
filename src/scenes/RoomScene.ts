@@ -16,6 +16,7 @@ import { snapshotOf } from '../records/snapshot';
 import type { AreaData, LidLightData, Point } from '../rooms/rooms';
 import { toPx } from '../physics/world';
 import { clampViewX, SceneChange } from '../rooms/sceneCuts';
+import { FACTORY_GATE } from '../config/factoryGateLook';
 import { confineView, viewAreas, viewFloorAt } from '../rooms/viewAreas';
 import { WALL_WIDTH } from '../sim/duel';
 import { byStrength } from '../sim/hurt';
@@ -228,8 +229,6 @@ export class RoomScene extends Phaser.Scene {
   private factoryLine: LineCaption | null = null;
   /** 차례로 띄울 남은 속말(독니로 여는 문 앞) */
   private lineQueue: string[] = [];
-  /** 폐품공장 철문이 닫혀 있었는지. 열리는 순간 철컥 소리를 낸다 */
-  private gateWasClosed: boolean | null = null;
   private wasRewinding = false;
   private tailTip: Phaser.GameObjects.Image | null = null;
   /** 잘린 꼬리 끝이 토리의 꼬리 끝(from, px)에서 떨어져 바닥(to, px)에 눕는 길. spin은 떨어지며 도는 각(라디안)이다 */
@@ -763,6 +762,9 @@ export class RoomScene extends Phaser.Scene {
       else if (event === 'won' && this.sim.duels.some((duel) => duel.opponent.kind === 'boss' && duel.phase === 'won')) camera.shake(FINISH_SHAKE.ms, FINISH_SHAKE.intensity);
       else if (event === 'pinned' || event === 'event-land' || event === 'guard-down' || event === 'wall-open' || event === 'boss-crash')
         camera.shake(DROP_SHAKE.ms, DROP_SHAKE.intensity);
+      else if (event === 'gate-hit') camera.shake(FACTORY_GATE.shakeHit.ms, FACTORY_GATE.shakeHit.intensity);
+      // 마지막 타의 흔들림(gate-hit)이 남아 있어도 큰 흔들림으로 바꾼다
+      else if (event === 'gate-break') camera.shake(FACTORY_GATE.shakeBreak.ms, FACTORY_GATE.shakeBreak.intensity, true);
       else if (event === 'rope-cut') camera.shake(HEAVY_HIT_SHAKE.ms, HEAVY_HIT_SHAKE.intensity);
       else if (event === 'machine-wake') camera.shake(WAKE_SHAKE.ms, WAKE_SHAKE.intensity);
       else if (event === 'machine-lamp') camera.shake(LAMP_SHAKE.ms, LAMP_SHAKE.intensity);
@@ -1076,14 +1078,12 @@ export class RoomScene extends Phaser.Scene {
   }
 
   /**
-   * 폐품공장 입구 철문(look 'gate')을 본다(2026-12-16 연출 담당). 열리는 순간 철컥 소리를 내고, 열린 문을 지나 1m 들어서면 판마다 한 번
+   * 폐품공장 입구 철문(look 'gate')을 본다(2026-12-16 연출 담당). 부서진 문을 지나 1m 들어서면 판마다 한 번
    * 검은 화면 가운데에 이름(FACTORY_TITLE)을 띄웠다가 걷히고, 대사창에 토리의 속말(FACTORY_MONOLOGUE)을 띄운다. 검은 동안 게임은 멈춘다
    */
   private watchFactoryGate(): void {
     const gate = this.sim.breakables.walls.find(({ data }) => data.look === 'gate');
     if (!gate) return;
-    if (this.gateWasClosed === true && !gate.closed) this.soundPlayer.play('unlock');
-    this.gateWasClosed = gate.closed;
     if (factoryShown || gate.closed || this.factoryTitle || this.rewindScene || this.rewindCaption || this.sim.rewinding || this.sim.waking) return;
     // 폐품공장(#4)으로 넘어가는 화면 전환이 다 끝난 뒤에 이름을 띄운다. 순간이동하지 않는다(2026-12-16 연출 담당)
     if (this.sim.tori.position.x < gate.data.x + 1) return;
