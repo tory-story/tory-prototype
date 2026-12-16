@@ -75,6 +75,7 @@ import { RewindScene } from '../ui/rewindScene';
 import { TAIL_TIP_KEY, TAIL_TIP_WIDTH } from '../view/tailTip';
 import { ArenaRevealView } from '../view/arenaRevealView';
 import { EntranceView } from '../view/entranceView';
+import { VillageLeaves } from '../view/villageLeaves';
 import { ReceptionView } from '../view/receptionView';
 import { RECEPTION } from '../config/receptionLook';
 import { cutLine } from '../view/toriFrames';
@@ -226,6 +227,8 @@ export class RoomScene extends Phaser.Scene {
   /** 다음 연기 소리까지 남은 시간(초) */
   private steamIn = 5;
   private factoryFog: FactoryFog | null = null;
+  /** 마을 바깥길에 날리는 나뭇잎(view/villageLeaves.ts) */
+  private villageLeaves: VillageLeaves | null = null;
   private factoryLine: LineCaption | null = null;
   /** 차례로 띄울 남은 속말(독니로 여는 문 앞) */
   private lineQueue: string[] = [];
@@ -537,6 +540,11 @@ export class RoomScene extends Phaser.Scene {
     // 위기에는 세상이 거의 멈추므로 시뮬레이션 밖에서 움직이는 그림(불티, 나뭇잎, 장치의 빛)도 그만큼만 나아간다
     const viewDt = this.paused ? 0 : dt * this.sim.worldPace;
     this.roomView?.update(view.backdropShade, viewDt, this.session.config);
+    if (this.villageLeaves?.room !== this.sim.roomData) {
+      this.villageLeaves?.destroy();
+      this.villageLeaves = new VillageLeaves(this, this.sim.roomData);
+    }
+    this.villageLeaves.update(viewDt, this.session.config);
     // 승강기가 바닥의 뚜껑을 밀어 열거나, 내려간 뒤 뚜껑이 닫히는 "철컥"(view/hoistArt.ts)
     if (this.roomView?.hatchKnocked) {
       this.soundPlayer.play('rack-hang');
@@ -1655,6 +1663,8 @@ export class RoomScene extends Phaser.Scene {
     // 그리기 직전에 자리를 고치는 것들의 듣기를 거둔다
     this.factoryFog?.destroy();
     this.factoryFog = null;
+    this.villageLeaves?.destroy();
+    this.villageLeaves = null;
     this.game.events.off('postrender', this.recordFrame);
     this.pastFrames = [];
     this.roomView?.destroy();

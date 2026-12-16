@@ -654,6 +654,16 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     /** 첫 전투가 벌어지는 동안 맨 앞의 고철과 풀숲 그림이 보이는 정도(0~1) */
     fightFront: number;
   };
+  /** 마을 바깥길(#1, #2)에 날리는 나뭇잎(art/leafDrift.ts, view/villageLeaves.ts) */
+  villageLeaves: {
+    enabled: boolean;
+    count: number;
+    size: number;
+    wind: number;
+    alpha: number;
+    front: boolean;
+    frontGap: number;
+  };
   /** 패럴랙스 배경의 먼 층(config/parallax.ts, view/parallax.ts). far1이 가장 멀다. X는 가로, Y는 세로로 카메라를 따라가는 비율이다. */
   parallax: {
     enabled: boolean;
@@ -1647,6 +1657,16 @@ export const DEFAULTS: GameConfig = {
     // 무엇을 하는지도 보이지 않았다(known-issues 178번). 싸움이 끝나면 돌아온다. 1이면 길에서와 똑같이 보인다
     fightFront: 0,
   },
+  // 마을 바깥길(#1, #2)에 날리는 나뭇잎(2026-12-17 개발 담당). 타이틀의 잎과 같은 그림이다. 자리값이다
+  villageLeaves: {
+    enabled: true, // 끄면 잎이 날리지 않는다
+    count: 18, // 토리 뒤로 날리는 잎. 절반은 큰 나무와 땅 그림 뒤로 지나간다
+    size: 0.4, // m. 보통 잎의 긴 변. 먼 잎은 이것의 0.6~0.9배, 토리 앞의 잎은 1.9~2.4배다
+    wind: 1.1, // m/s. 보통 잎이 오른쪽으로 실려 가는 빠르기
+    alpha: 0.85,
+    front: true, // 끄면 토리 앞으로 지나가는 큰 잎을 뺀다
+    frontGap: 3, // 토리 앞의 잎이 다시 올 때까지의 거리(화면 폭의 배수). 클수록 드물게 지나간다
+  },
   // 패럴랙스 배경(2026-12-15 연출 담당). 먼 층이 카메라를 따라가는 비율이다. 1이면 땅과 똑같이 움직이고 0이면 화면에 붙어 움직이지 않는다.
   // 2D 횡스크롤에서 흔히 쓰는 값(하늘 0~0.2, 먼 건물 0.3~0.5, 가까운 건물 0.6~0.8)에서 고른 자리값이다. 세로는 가로보다 약하게 둔다.
   parallax: {
@@ -2359,6 +2379,13 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'factoryMood.fogSink': { label: '안개를 땅 아래로 묻는 깊이 (m)', min: -1, max: 2, step: 0.05 },
   'factoryMood.fogWidth': { label: '안개 반쪽의 폭 (비율)', min: 0.2, max: 1.2, step: 0.02 },
   'factoryMood.fightFront': { label: '싸울 때 맨 앞 층 짙기', min: 0, max: 1, step: 0.05 },
+  'villageLeaves.enabled': { label: '마을에 나뭇잎 날리기' },
+  'villageLeaves.count': { label: '토리 뒤의 잎 수 (장)', min: 0, max: 40, step: 1 },
+  'villageLeaves.size': { label: '잎의 크기 (m)', min: 0.05, max: 1, step: 0.05 },
+  'villageLeaves.wind': { label: '잎을 날리는 바람 (m/s)', min: 0, max: 6, step: 0.1 },
+  'villageLeaves.alpha': { label: '잎의 짙기', min: 0, max: 1, step: 0.05 },
+  'villageLeaves.front': { label: '토리 앞의 큰 잎 보이기' },
+  'villageLeaves.frontGap': { label: '앞 잎의 간격 (화면 폭)', min: 1.2, max: 10, step: 0.2 },
   'parallax.enabled': { label: '먼 배경 층 보이기' },
   'parallax.far1X': { label: '가장 먼 층 가로 따라감', min: 0, max: 1, step: 0.05 },
   'parallax.far1Y': { label: '가장 먼 층 세로 따라감', min: 0, max: 1, step: 0.05 },
@@ -2525,6 +2552,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   trapScene: '#2 첫 덩굴 연출',
   naruBomb: '#4 나루 폭탄 연출',
   factoryMood: '폐품공장 분위기',
+  villageLeaves: '마을 나뭇잎',
   parallax: '패럴랙스 배경',
   sound: '소리',
   look: '코드로 그린 겉모습',

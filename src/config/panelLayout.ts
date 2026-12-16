@@ -40,7 +40,7 @@ export const PANEL_SECTIONS: readonly { label: string; groups: readonly Group[] 
   { label: '길의 장치와 진행', groups: ['scarecrow', 'hazard', 'road', 'bridge', 'tailGauge', 'soul', 'crisis', 'breakable', 'key', 'lift', 'hint', 'talk', 'entrance'] },
   { label: '토리의 움직임', groups: ['move', 'jump', 'dash', 'cut', 'tail', 'pose'] },
   { label: '토리의 몸과 그림', groups: ['frames', 'look', 'torso', 'head', 'legs'] },
-  { label: '화면과 물리', groups: ['camera', 'sceneChange', 'view', 'intro', 'rewindScene', 'bridgeLook', 'fangLook', 'trapScene', 'naruBomb', 'factoryMood', 'parallax', 'physics', 'ground'] },
+  { label: '화면과 물리', groups: ['camera', 'sceneChange', 'view', 'intro', 'rewindScene', 'bridgeLook', 'fangLook', 'trapScene', 'naruBomb', 'factoryMood', 'villageLeaves', 'parallax', 'physics', 'ground'] },
 ];
 
 /** 맨 아래 칸의 이름. 패널은 꼬리 조작 방식(A, B)을 고르는 칸도 여기에 둔다. */
