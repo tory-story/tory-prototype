@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { boulderPaints, dustPaints } from '../art/boulder';
 import { clamp01, INK } from '../art/ink';
-import { creeperPaints, dartPaints, plantPaints, podPaints, wrapPaints } from '../art/plant';
+import { creeperPaints, plantPaints, podPaints, wrapPaints } from '../art/plant';
+import { vineShotPaints } from '../art/vineShot';
 import type { GameConfig } from '../config/defaults';
 import { toPx } from '../physics/world';
 import type { Point } from '../rooms/rooms';
@@ -312,7 +313,7 @@ export class HazardView {
     }
   }
 
-  /** 날아가는 덩굴. 꼬리가 물결치고 머리가 뾰족하다. 토리 앞에 그린다. 보스와 길의 장치가 같은 덩굴을 쏜다. */
+  /** 날아가는 덩굴(art/vineShot.ts). 토리 앞에 그린다. 보스와 길의 장치가 같은 덩굴을 쏜다. */
   private drawVine(flying: Vine): void {
     const size = this.config.bossVine;
     const box = flying.box(size);
@@ -323,7 +324,7 @@ export class HazardView {
     this.dartCount += 1;
     const center = { x: (box.left + box.right) / 2, y: flying.y };
     const light = flying.weakness ? matchColor(this.config, flying.weakness) : undefined;
-    surface.show(center, () => dartPaints({ x: tail, y: flying.y }, { x: head, y: flying.y }, size.thickness, this.time, light), this.config.look.detail);
+    surface.show(center, () => vineShotPaints({ x: tail, y: flying.y }, { x: head, y: flying.y }, size.thickness, this.time, light), this.config.look.detail);
   }
 
   /**

@@ -10,7 +10,8 @@ import { critterPaints, spitPaints } from '../src/art/critter';
 import type { CritterKind, CritterPose } from '../src/art/critter';
 import { BUSH_WALL, bushWallLayout, SHOOTER_HEIGHT } from '../src/view/bushWall';
 import { ART_PX_PER_M, BUSH_ART } from '../src/view/weaponArt';
-import { creeperPaints, dartPaints, plantPaints, podPaints, wrapPaints } from '../src/art/plant';
+import { creeperPaints, plantPaints, podPaints, wrapPaints } from '../src/art/plant';
+import { vineShotPaints } from '../src/art/vineShot';
 import { PICTURE_PX_PER_M, ropeBandHeight, ropeCurtainPlaces, scarecrowPlace, stemWallPlace } from '../src/art/propPictures';
 import type { PicturePlace } from '../src/art/propPictures';
 import type { PlantPose } from '../src/art/plant';
@@ -296,7 +297,7 @@ function plantSheet(): Sheet {
       center: { x, y: y - 0.6 },
       size: [4.2, 3],
       zoom: 2,
-      front: dartPaints({ x: x - 0.6, y: y - 0.45 }, { x: x + 0.5, y: y - 0.45 }, 0.14, 0.2),
+      front: vineShotPaints({ x: x - 0.6, y: y - 0.45 }, { x: x + 0.5, y: y - 0.45 }, 0.14, 0.2),
     });
     for (const [title, warning] of [['덩굴을 쏘는 꼬투리: 기다림 (2배)', 0], ['덩굴을 쏘는 꼬투리: 예고 (2배)', 0.8]] as const) {
       cells.push({
@@ -671,7 +672,7 @@ function hallSheet(): Sheet {
   const traps = (GI_SECTION.traps ?? []).filter(({ id }) => id.startsWith('scene-9'));
   const bushes = [...shooters.flatMap(({ id, x, y }) => bushSprites(id, { x, y }, SHOOTER_HEIGHT)), ...traps.flatMap(({ id, x, y, height }) => bushSprites(id, { x, y }, (height ?? 0.6) + 0.1))];
   const { bossVine, bossRock } = DEFAULTS;
-  const dart = (tip: Point): Paint[] => dartPaints({ x: tip.x + bossVine.length, y: tip.y }, tip, bossVine.thickness, 0.2);
+  const dart = (tip: Point): Paint[] => vineShotPaints({ x: tip.x + bossVine.length, y: tip.y }, tip, bossVine.thickness, 0.2);
   const chips = (GI_SECTION.rockDrops ?? []).flatMap(({ x, y }, i) => boulderPaints({ x, y: y - 1.6, radius: bossRock.size / 2, angle: 0.4, seed: i + 1 }));
   for (const { x, y } of shooters) {
     cells.push({
@@ -690,6 +691,19 @@ function hallSheet(): Sheet {
   for (const x of [shooters[0].x, shooters[1].x - 1.5, (GI_SECTION.rockDrops ?? [])[1].x]) {
     const { y } = shooters[0];
     cells.push({ title: '게임 화면 크기', center: { x, y: y - 2.6 }, size: [12.8, 7.2], zoom: 1, frame: { foot: { x: x - 3, y }, facing: 1 }, sprites: bushes, front: chips });
+  }
+  // 날아가는 덩굴을 때를 바꿔 가며. 앞의 셋은 길의 장치, 뒤의 둘은 보스의 연사(분홍)와 막 나온 순간이다
+  const { x: flyX, y: flyY } = shooters[1];
+  const flights: [string, number, number | undefined, number][] = [['0초', 0, undefined, 1], ['0.1초', 0.1, undefined, 1], ['0.2초', 0.2, undefined, 1], ['보스의 색', 0.1, DEFAULTS.weaponHidden.color, 1], ['막 나온 순간', 0.1, undefined, 0.3]];
+  for (const [title, time, light, part] of flights) {
+    const tip = { x: flyX - 1.6, y: flyY - bossVine.height };
+    cells.push({
+      title: `날아가는 덩굴 ${title} (4배)`,
+      center: { x: tip.x + 0.5, y: tip.y },
+      size: [2.1, 1.1],
+      zoom: 4,
+      front: vineShotPaints({ x: tip.x + bossVine.length * part, y: tip.y }, tip, bossVine.thickness, time, light),
+    });
   }
   return { name: 'hall', cells, columns: 3 };
 }
