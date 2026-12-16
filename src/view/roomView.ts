@@ -113,6 +113,10 @@ const HOST_ASIDE = { seconds: 0.6, x: 0.25, up: 0.18, fade: 0.35 };
  * 판정은 예전 문(위층 복도 꼭대기까지 막는 벽)을 그대로 쓴다. 카드키는 width(m) 폭으로 바닥 위에 떠서 오르내린다
  */
 const KEY_DOOR_ART = { closed: 'key-door-closed', open: 'key-door-open', doorway: 0.502, floor: 0.967, height: 3.3, openDepth: 30 };
+/** 새 층 그림을 예전 자리에 늘려 맞춰 예전 그림의 발판이 사라진 맵 그림(2026-12-16) */
+const REDRAWN_PICTURES: readonly string[] = ['gi-shaft'];
+/** 나루가 폭탄으로 부수는 문과 함께 사라지는 맵 끝 구조물 */
+const BOMB_DOOR = { talker: 'scene-4-boss', prop: 'edge-pillar' };
 const KEYCARD_ART = { file: 'keycard', width: 0.7, tilt: -0.1 };
 const DEPTH = { grid: -20, decor: -15, terrain: -10, grate: -8.5, lift: -9, talker: -8, door: -6, branch: -5, box: 5, bubble: 45 };
 
@@ -192,6 +196,26 @@ export class RoomView {
             return { image, vanishing: vanishWith !== undefined };
           })
       : [];
+    // 2026-12-16 연출 담당: 새 층 그림을 늘려 맞춘 맵(세로 통로)은 예전 그림에 그려져 있던 발판이 없어 몬스터와 토리가 허공에 선다.
+    // 그 그림 안에 든 '그려진 땅'의 윗변을 쇠 발판 그림으로 덮는다
+    if (slab) {
+      for (const picture of roomData.backdrops ?? []) {
+        if (!REDRAWN_PICTURES.includes(picture.file)) continue;
+        const [left, right, top, bottom] = [picture.x, picture.x + picture.width, picture.y, picture.y + picture.height];
+        for (const terrain of roomData.terrain) {
+          if (terrain.look !== 'picture') continue;
+          const xs = terrain.points.map(({ x }) => x);
+          const ys = terrain.points.map(({ y }) => y);
+          const surface = Math.min(...ys);
+          if (surface < top || surface > bottom - 0.3) continue;
+          const from = Math.max(left, Math.min(...xs));
+          const to = Math.min(right, Math.max(...xs));
+          if (to - from < 0.3) continue;
+          const image = placePlatform(scene.add.image(0, 0, PLATFORM_PICTURE.key).setDepth(DEPTH.terrain + 0.1), { x: (from + to) / 2, y: surface }, to - from, config);
+          this.platforms.push({ image, vanishing: false });
+        }
+      }
+    }
     this.still = [
       // 배경 그림이 있으면 눈금 대신 그림이 움직임을 가늠하게 한다
       ...(look ? [] : [drawGrid(scene, roomData)]),
@@ -301,6 +325,9 @@ export class RoomView {
     });
     // 진행자의 문은 view/receptionView.ts가 들어 올리며 그린다
     this.sim.talkers.forEach(({ data, doorClosed }, i) => this.doors[i]?.setVisible((doorClosed || this.heldDoors.has(data.id)) && data.role !== 'host'));
+    // #4 나루의 문 옆 맵 끝 기둥은 나루가 폭탄으로 문을 부술 때 함께 터져 사라진다(2026-12-16 연출 담당)
+    const bombed = this.sim.talkers.find(({ data }) => data.id === BOMB_DOOR.talker);
+    if (bombed) for (const image of this.edgeProps) if (image.name === BOMB_DOOR.prop) image.setVisible(bombed.doorClosed || this.heldDoors.has(BOMB_DOOR.talker));
     // 진행자는 문이 열리면 HOST_ASIDE.seconds 동안 뒤로 물러서듯 조금 올라가며 어두워진다(2026-12-15, 그림이 오면 바꾼다)
     if (this.host && this.hostFigure) {
       const goal = this.host.doorClosed ? 0 : 1;

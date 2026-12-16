@@ -32,7 +32,8 @@ export function drawEdgeProps(scene: Phaser.Scene, room: RoomData): Phaser.GameO
       .setOrigin(flip ? 1 - anchorX : anchorX, 1)
       .setFlipX(flip === true)
       .setScale(scale)
-      .setDepth(EDGE_DEPTH);
+      .setDepth(EDGE_DEPTH)
+      .setName(file);
   });
 }
 

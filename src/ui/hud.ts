@@ -1,4 +1,5 @@
-import { EARLY_ENDINGS, endingsFor, TALKER_NAMES } from '../config/dialogue';
+import { EARLY_ENDINGS, endingsFor } from '../config/dialogue';
+import { EndingScene } from './endingScene';
 import type { EarlyEndingKind, EndingData, EndingSide } from '../config/dialogue';
 import type { Scheme } from '../config/presets';
 import type { VolumeName } from '../config/userSettings';
@@ -80,6 +81,8 @@ export class Hud {
   private readonly commands: SystemCommands;
   /** 띄운 엔딩 화면의 쪽. 고른 뒤에도 같은 쪽이면 다시 그리지 않는다. */
   private shownFinale: EndingSide | null = null;
+  /** 엔딩을 고른 뒤의 장면 */
+  private endingScene: EndingScene | null = null;
   private shownEnding: EarlyEndingKind | null = null;
   private shownDanger: CrisisStage = 0;
   private shownDialogue: Dialogue | null = null;
@@ -244,6 +247,8 @@ export class Hud {
     this.shownFinale = side;
     this.finale.hidden = side === null;
     if (!side) {
+      this.endingScene?.destroy();
+      this.endingScene = null;
       this.finale.replaceChildren();
       return;
     }
@@ -263,21 +268,21 @@ export class Hud {
    */
   private showEndingText(ending: EndingData): void {
     this.onEndingChosen?.(ending.id);
-    const reply = element('div', 'ending-reply');
-    reply.append(element('p', 'ending-speaker', TALKER_NAMES.boss), element('p', '', ending.reply));
-    const toStart = makeButton('첫 화면으로', 'hud-button', () => this.commands.toStart());
-    const scene = ending.scene.map((line) => {
-      const paragraph = element('p', 'ending-scene');
-      paragraph.append(...sentences([phrasesOf(line)]));
-      return paragraph;
+    // 2026-12-16 연출 담당: 제목과 대답, 그 뒤의 일을 적은 글 대신 엔딩 장면을 튼다(ui/endingScene.ts). 끝나면 첫 화면으로 버튼을 띄운다
+    // 선택지 화면의 어두운 막은 장면을 가리므로 감춘다
+    this.finale.replaceChildren();
+    this.finale.hidden = true;
+    this.endingScene?.destroy();
+    this.endingScene = new EndingScene(() => {
+      const toStart = makeButton('첫 화면으로', 'hud-button', () => {
+        this.endingScene?.destroy();
+        this.endingScene = null;
+        this.commands.toStart();
+      });
+      Object.assign(toStart.style, { position: 'absolute', left: '50%', bottom: '12vh', transform: 'translateX(-50%)' });
+      this.endingScene?.add(toStart);
+      toStart.focus();
     });
-    const parts: HTMLElement[] = [element('h2', 'ending-title', ending.title), reply, ...scene, toStart];
-    // 몇째로 나타나는지
-    parts.forEach((part, i) => {
-      part.classList.add('ending-line');
-      part.style.setProperty('--line', String(i));
-    });
-    this.finale.replaceChildren(...parts);
   }
 
   /**

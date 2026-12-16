@@ -93,7 +93,7 @@ const MIDBOSS_SCENE = 8;
 /** #4에서 기폭 장치로 문을 부수는 나루 */
 const BOMB_TALKER = 'scene-4-boss';
 /** 부서진 문 조각과 연기. 조각 수, 조각 크기(m), 튀는 빠르기(m/s), 떨어지는 가속(m/s²), 연기 덩이 수 */
-const BLAST = { pieces: 22, size: [0.12, 0.38], speed: [3, 9], gravity: 16, puffs: 9, color: 0x1b1f1d, smoke: 0x9a9890 };
+const BLAST = { pieces: 40, size: [0.12, 0.38], speed: [3, 9], gravity: 16, puffs: 16, color: 0x1b1f1d, smoke: 0x9a9890 };
 /** 안개를 깔 땅을 맵 그림의 아래 끝에서 이만큼(m) 위부터 찾는다 */
 const FOG_FLOOR_PROBE = 4;
 /** 안개 반쪽을 깔 간격(반쪽 폭에 대한 비율). 1보다 작아 이웃끼리 겹친다 */
@@ -819,7 +819,8 @@ export class RoomScene extends Phaser.Scene {
       const speed = between(BLAST.speed);
       bomb.pieces.push({
         x: x + (Math.random() - 0.5) * width,
-        y: y - Math.random() * Math.min(height, 2.4),
+        // 문과 함께 옆의 높은 기둥도 터지므로 위로 넓게 흩뿌린다
+        y: y - Math.random() * Math.min(height, 5),
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
         size: between(BLAST.size),
@@ -828,7 +829,7 @@ export class RoomScene extends Phaser.Scene {
       });
     }
     for (let i = 0; i < BLAST.puffs; i += 1) {
-      bomb.puffs.push({ x: x + (Math.random() - 0.5) * 1.4, y: y - Math.random() * 1.6, r: 0.15 + Math.random() * 0.2, grow: 0.18 + Math.random() * 0.22, rise: 0.25 + Math.random() * 0.3 });
+      bomb.puffs.push({ x: x + (Math.random() - 0.5) * 1.8, y: y - Math.random() * 4, r: 0.15 + Math.random() * 0.2, grow: 0.18 + Math.random() * 0.22, rise: 0.25 + Math.random() * 0.3 });
     }
     bomb.graphics = this.add.graphics().setDepth(35);
   }

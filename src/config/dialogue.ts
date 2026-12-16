@@ -184,6 +184,12 @@ export const ENDINGS: readonly EndingData[] = [
   },
 ];
 
+/**
+ * 엔딩을 고른 뒤의 장면에 차례로 뜨는 글(2026-12-16 연출 담당이 준 글 그대로, ui/endingScene.ts). 첫 글 뒤에 언덕 그림, 둘째 글 뒤에
+ * 하늘을 나는 도마뱀 그림과 셋째 글이 나온다. 예전의 엔딩 글(제목, 나루의 대답, 그 뒤의 일)은 이 장면으로 바꿨다
+ */
+export const ENDING_SCENE_LINES = ['토리야, 그거 알아?', '우리도', '하늘을 나는 도마뱀이 될 수 있어!'] as const;
+
 /** 그 쪽의 엔딩 둘 */
 export function endingsFor(side: EndingSide): readonly EndingData[] {
   return ENDINGS.filter((ending) => ending.side === side);
