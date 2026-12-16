@@ -1,5 +1,4 @@
 import RAPIER from '@dimforge/rapier2d-compat';
-import { Caterpillars } from './caterpillars';
 import type { Abilities } from '../config/abilities';
 import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
@@ -62,8 +61,6 @@ export class Room {
   readonly guards: Guards;
   /** 꼬리로 쳐서 부수는 나무상자와 여는 덩굴 벽(PLAN 2.7). 연 벽(state.wallsOpened)은 만들지 않는다. */
   readonly breakables: Breakables;
-  /** 덩굴에서 나오는 애벌레(sim/caterpillars.ts) */
-  readonly caterpillars: Caterpillars;
   /** 치면 휘청이는 허수아비(#1) */
   readonly scarecrows: readonly Scarecrow[];
   /** 매달린 물건과, 떨어질 때까지 남은 시간. 토리가 지나가기 전에는 null이다. */
@@ -116,7 +113,6 @@ export class Room {
     this.lifts = new Lifts(physics, data.lifts ?? [], this.duels);
     this.guards = new Guards(physics, data.guards ?? [], state, emit, config.foeShield.armorPoints);
     this.hazards = new Hazards(data, config, state.rewinds, emit);
-    this.caterpillars = new Caterpillars(this.hazards.traps);
     this.breakables = new Breakables(physics, data, state, emit);
     this.scarecrows = (data.scarecrows ?? []).map((scarecrow) => new Scarecrow(scarecrow));
     this.applyMaterials(config);

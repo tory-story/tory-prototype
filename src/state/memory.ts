@@ -9,5 +9,3 @@ export const SEEN_ENTRANCE = 'seen-arena-entrance';
 export const HEARD = 'heard-';
 /** 보스전에서 결투장의 기계가 깨어나는 모습을 봤다(sim/arenaDevices.ts) */
 export const SEEN_MACHINE = 'seen-arena-machine';
-/** 애벌레가 처음 붙어 대시로 떨치라는 안내를 봤다(sim/caterpillars.ts, 2026-12-16) */
-export const SEEN_CATERPILLAR = 'seen-caterpillar';
