@@ -16,6 +16,17 @@ export interface ViewFit {
   view: { width: number; height: number };
 }
 
+/** 왼쪽 위의 꼬리와 체력 그림을 이 배율보다 작게 그리지 않는다. 작은 창에서도 2026-12-16 전의 고정 크기(폭 247px)를 지킨다 */
+const HUD_MIN_SCALE = 0.72;
+
+/**
+ * 왼쪽 위의 꼬리와 체력 그림을 키우는 배율(CSS px / 게임 px). 게임 화면과 같은 배율이라 창이 커지면 같이 커진다(2026-12-16 사용자 결정).
+ * 예전에는 크기가 고정이라 1920×1080에서 체력 막대가 화면 폭의 8%뿐이었다.
+ */
+export function hudScale({ frame, view }: ViewFit): number {
+  return Math.max(HUD_MIN_SCALE, frame.height / view.height);
+}
+
 /**
  * 게임 화면이 창을 꽉 채우게 한다(2026-12-15 사용자 지시). 예전에는 16:9로 묶어서(Phaser의 Scale.FIT) 브라우저 창에서는 좌우에 띠가 생겼고,
  * 창의 왼쪽 위에 붙인 꼬리와 체력 그림이 그 띠 위로 나가 게임 화면과 어긋났다(known-issues 153번).

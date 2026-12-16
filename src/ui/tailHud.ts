@@ -42,15 +42,12 @@ const SPINES: readonly { url: string; x: number; y: number; w: number; h: number
 ];
 
 /**
- * 틀을 화면에 띄우는 폭과 높이(CSS px). 2026-12-15 연출 담당의 말대로 처음(340px)보다 40% 줄인 204px에서
- * 가로로만 10% 늘리고, 다시 전체를 10% 키웠다
+ * 틀을 화면에 띄우는 폭과 높이(게임 px, 높이 720인 화면에서 잰 크기). 화면에는 --hud-scale을 곱해 놓아 창과 함께 커진다(ui/viewFit.ts의 hudScale).
+ * 2026-12-15에 연출 담당이 가로를 10% 늘린 비율은 그대로다. 크기는 고정 247×89px이던 것을 2026-12-16에 키웠다(사용자 결정).
+ * 1440×675 창에서 321×115px(예전의 1.3배), 1920×1080에서 513×185px이다
  */
-const FRAME_WIDTH = 204 * 1.1 * 1.1;
-const FRAME_HEIGHT = ((204 * SOURCE.height) / SOURCE.width) * 1.1;
-/**
- * 틀, 바탕, 빛나는 가시에만 거는 색 보정. 게임의 그림(흐린 초록빛, 낮은 채도)에 맞춘다. 게이지(흰 꼬리 칸, 와인색 체력)에는 걸지 않는다
- */
-const ART_GRADE = 'saturate(0.72) sepia(0.2) hue-rotate(20deg) brightness(0.9)';
+export const FRAME_WIDTH = 342;
+export const FRAME_HEIGHT = Math.round((FRAME_WIDTH / 1.1) * (SOURCE.height / SOURCE.width));
 
 /** 꼬리 칸의 네모(원본 px, tail-window.png의 불투명한 범위). 꼬리 게이지 그림을 여기에 맞춰 늘린다 */
 const GAUGE_BOX = { left: 152, top: 241, right: 1839, bottom: 499 };
@@ -62,14 +59,16 @@ const GAUGE_BOX = { left: 152, top: 241, right: 1839, bottom: 499 };
 const VINE = { x: 680, y: 640, width: 1000, rotate: 0 };
 
 /**
- * 색. 꼬리 칸은 영혼 빛으로 흰색이 차오르고(색은 style.css의 .tail-soul), 차오른 끝에는 밝은 띠가 있다. 체력은 채도가 낮은 와인색이다(연출 담당).
- * 빈 칸의 바탕은 연출 담당이 그린 바탕 그림(tail-back.png, 틀과 같은 크기)이다.
+ * 색. 꼬리 칸은 영혼 빛으로 흰색이 차오르고(색은 style.css의 .tail-soul), 차오른 끝에는 밝은 띠가 있다. 빈 꼬리 칸의 바탕은 연출 담당이 그린
+ * 바탕 그림(tail-back.png, 틀과 같은 크기)이다. 체력은 밝은 빨강이고 빈 체력 칸은 검정에 가깝다(2026-12-16). 채도가 낮은 와인색(#8f4753, #733440)에
+ * 바탕 그림의 갈색이던 때는 찬 곳과 빈 곳의 명암비가 1.5:1과 1.1:1이라 얼마나 남았는지 읽히지 않았다. 지금은 6.8:1과 4.1:1이다.
  * 영혼 빛은 맞은 자리에서 나와 토리에 닿고(view/soulView.ts), 닿을 때 게이지가 오른다(sim/souls.ts).
  */
 const COLORS = {
   front: 'linear-gradient(90deg, rgb(234 250 255 / 0%) 0%, #eafaff 45%, rgb(127 214 255 / 0%) 100%)',
-  hp: 'linear-gradient(#8f4753 0 35%, #733440 35% 100%)',
-  hpLost: '#e9cfc4',
+  hp: 'linear-gradient(#ec7482 0 35%, #cc4154 35% 100%)',
+  hpEmpty: '#120e0c',
+  hpLost: '#fff3e2',
 };
 
 /** 게이지가 보이는 값을 따라가는 빠르기(1/초)와, 빛을 흡수했을 때 차오른 끝이 밝게 번쩍이는 시간(초) */
@@ -96,7 +95,7 @@ const pct = (value: number, whole: number): string => `${(value / whole) * 100}%
 
 /**
  * 왼쪽 위의 꼬리 칸과 체력 칸(PLAN 6.2, 6.3). 2026-12-15에 연출 담당이 그린 틀로 바꿨다.
- * 겹의 순서는 아래부터 바탕 그림, 영혼(꼬리, 흰색)과 체력(와인색), 칸이 뚫린 틀 그림, 빛나는 가시다. 틀의 칸 자리만 뚫려 있어서 그 안에만 보인다.
+ * 겹의 순서는 아래부터 바탕 그림, 영혼(꼬리, 흰색)과 체력(빨강), 칸이 뚫린 틀 그림, 빛나는 가시다. 틀의 칸 자리만 뚫려 있어서 그 안에만 보인다.
  * 불빛(빛나는 가시)은 남은 목숨이고 다시 켜지지 않는다. 꼬리 칸은 하나의 그릇이라, 회귀하면 비고 영혼 빛을 모으면 왼쪽 고리부터 끝 쪽으로 차오른다.
  * 가득 차고 켜진 불빛이 있으면 꼬리 칸이 맥박처럼 빛나 다음 회귀를 쓸 수 있다는 것을 보인다(CSS의 .ready). 차는 규칙은 개발 담당이 정한 그대로다(PLAN 6.2).
  */
@@ -119,7 +118,7 @@ export class TailHud {
 
   constructor() {
     this.root.setAttribute('aria-hidden', 'true');
-    Object.assign(this.frame.style, { width: `${FRAME_WIDTH.toFixed(1)}px`, height: `${FRAME_HEIGHT.toFixed(1)}px` });
+    Object.assign(this.frame.style, { width: `calc(var(--hud-scale, 1) * ${FRAME_WIDTH}px)`, height: `calc(var(--hud-scale, 1) * ${FRAME_HEIGHT}px)` });
     const layer = (node: HTMLElement, mask: string | null): HTMLElement => {
       Object.assign(node.style, { position: 'absolute', inset: '0' });
       if (mask) {
@@ -135,7 +134,7 @@ export class TailHud {
     back.src = backUrl;
     back.alt = '';
     layer(back, null);
-    Object.assign(back.style, { width: '100%', height: '100%', filter: ART_GRADE });
+    Object.assign(back.style, { width: '100%', height: '100%' });
     // 2. 영혼으로 차는 꼬리 칸. 연출 담당의 꼬리 게이지 그림(2026-12-15 밤)을 꼬리 칸의 네모(GAUGE_BOX)에 맞춰 깔고,
     // 왼쪽 고리부터 오른쪽으로 자른 만큼만 보인다
     layer(this.soulFill, tailWindowUrl);
@@ -155,6 +154,7 @@ export class TailHud {
       top: pct(HP_WINDOW.top - 4, SOURCE.height),
       width: pct(HP_WINDOW.right - HP_WINDOW.left + 8, SOURCE.width),
       height: pct(HP_WINDOW.bottom - HP_WINDOW.top + 8, SOURCE.height),
+      background: COLORS.hpEmpty,
     });
     this.barFill.style.background = COLORS.hp;
     this.barLost.style.background = COLORS.hpLost;
@@ -164,7 +164,7 @@ export class TailHud {
     picture.src = frameUrl;
     picture.alt = '';
     layer(picture, null);
-    Object.assign(picture.style, { width: '100%', height: '100%', filter: ART_GRADE });
+    Object.assign(picture.style, { width: '100%', height: '100%' });
     // 4. 빛나는 가시. 불빛이 켜진 가시만 보인다
     for (const spine of SPINES) {
       const lit = element('img', 'tail-lit');
@@ -189,7 +189,6 @@ export class TailHud {
       left: pct(VINE.x, SOURCE.width),
       top: pct(VINE.y, SOURCE.height),
       width: pct(VINE.width, SOURCE.width),
-      filter: ART_GRADE,
       transformOrigin: '0% 50%',
       transform: `rotate(${VINE.rotate}deg) scaleY(-1)`,
     });
@@ -271,7 +270,7 @@ export class TailHud {
   }
 
   /**
-   * 체력 막대. 가득 찬 상태에서 남은 비율만큼 와인색으로 찬다. 길과 싸움 모두 같은 막대다. 방금 깎인 만큼은 밝게 잠깐 남았다가 줄어든다(CSS의 transition).
+   * 체력 막대. 가득 찬 상태에서 남은 비율만큼 빨강으로 찬다. 길과 싸움 모두 같은 막대다. 방금 깎인 만큼은 밝게 0.8초 남았다가 줄어든다(CSS의 transition).
    */
   private showBar({ health, cells }: TailStatus): void {
     this.bar.hidden = health === null || cells <= 0;
