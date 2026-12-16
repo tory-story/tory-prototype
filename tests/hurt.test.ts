@@ -122,6 +122,16 @@ describe('맞으면 세상이 잠깐 멈춘다', () => {
     expect(steps).toBeGreaterThan(stepsFor(DEFAULTS.road.guardDamage / DEFAULTS.road.health));
   });
 
+  it('쓰러뜨린 타는 남은 체력이 적었어도 가장 센 타다', () => {
+    const run = new Duelist('B', duelRoom({ spawnX: 12 }), { 'duel.toriHealth': 100 });
+    run.until(() => run.duel.phase === 'fighting', 6);
+    run.duel.toriHealth = 1;
+    run.until(() => run.events.includes('down'), 20);
+    expect(run.sim.tori.downed).toBe(true);
+    expect(run.sim.hurtStrength).toBe(1);
+    expect(stillSteps(run.sim).steps).toBe(Math.round(hurt.freezeBig / FIXED_DT));
+  });
+
   it('구르는 바위에 맞아도 멈추고 젖혀진다', () => {
     const entry = findScene(GI_SECTION, 2)!.entry;
     const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', AFTER_CUT);

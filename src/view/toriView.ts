@@ -218,6 +218,7 @@ export class ToriView {
       sprite.whiten(white, Phaser.TintModes.FILL, Phaser.TintModes.MULTIPLY);
       sprite.setAlpha(look?.alpha ?? 1);
     }
+    this.lights.fade(look?.alpha ?? 1);
   }
 
   /**

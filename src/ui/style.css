@@ -25,8 +25,8 @@ kbd {
 /* 디버그, 패널, 도움말 단추는 왼쪽 위의 꼬리 그림과 체력 칸(PLAN 6.2, 6.3) 아래에 둔다. 오른쪽 위는 튜닝 패널(F2)이 열리는 자리다 */
 .hud-bar {
   position: fixed;
-  /* 왼쪽 위 꼬리, 체력 틀(높이 123px에 --hud-scale을 곱한 만큼, ui/tailHud.ts의 FRAME_HEIGHT) 아래 */
-  top: calc(var(--game-top, 0px) + var(--hud-scale, 1) * 123px + 7px);
+  /* 왼쪽 위 꼬리와 체력 그림 아래. 그림은 틀 밑에 늘어진 덩굴까지 높이 161px이고 --hud-scale만큼 커진다(ui/tailHud.ts) */
+  top: calc(var(--game-top, 0px) + var(--hud-scale, 1) * 161px + 4px);
   left: calc(var(--game-left, 0px) + 12px);
   display: flex;
   gap: 6px;
@@ -56,9 +56,14 @@ kbd {
 }
 
 .hud-help {
+  --help-top: calc(var(--game-top, 0px) + var(--hud-scale, 1) * 161px + 37px);
   position: fixed;
-  top: calc(var(--game-top, 0px) + var(--hud-scale, 1) * 123px + 35px);
+  top: var(--help-top);
   left: calc(var(--game-left, 0px) + 12px);
+  box-sizing: border-box;
+  /* 낮은 창에서는 아래가 잘리지 않게 안에서 굴린다 */
+  max-height: calc(100vh - var(--help-top) - 8px);
+  overflow-y: auto;
   min-width: 180px;
   padding: 12px 16px;
   border: 1px solid #4a535e;

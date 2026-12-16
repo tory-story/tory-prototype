@@ -838,14 +838,15 @@ export class Simulation {
   /**
    * 토리가 맞았으면 세상을 잠깐 멈추고, 그리기 쪽이 쓸 맞은 순간을 남긴다(sim/hurt.ts, 2026-12-16). fightBlow는 이번 스텝에 싸움에서 깎인 체력의
    * 몫(0~1)이고, 길에서 깎인 몫은 roadBlow에 있다. 많이 깎일수록 오래 멈춘다(hurt.freezeSmall~freezeBig). 같은 스텝에 토리도 상대를
-   * 맞혔으면(hitStop) 긴 쪽만큼 멈춘다. 밀려나지 않는 타(덩굴, 덫)는 보는 쪽의 반대로 젖혀진다.
+   * 맞혔으면(hitStop) 긴 쪽만큼 멈춘다. 쓰러뜨린 타는 남아 있던 체력이 적었어도 가장 센 타로 친다. 밀려나지 않는 타(덩굴, 덫)는 보는 쪽의
+   * 반대로 젖혀진다.
    */
   private flinch(fightBlow: number): void {
     const { hurt } = this.config;
     const share = Math.max(fightBlow, this.roadBlow);
     this.roadBlow = 0;
     if (share <= 1e-6) return;
-    const strength = hurtStrengthOf(share, hurt);
+    const strength = this.tori.downed ? 1 : hurtStrengthOf(share, hurt);
     const freeze = byStrength(hurt.freezeSmall, hurt.freezeBig, strength);
     this.hurting = { strength, side: this.tori.pushedTo ?? (this.tori.facing === 1 ? -1 : 1), seconds: 0, freeze };
     this.frozen = Math.max(this.frozen, Math.round(freeze / FIXED_DT));
