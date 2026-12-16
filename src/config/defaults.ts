@@ -739,6 +739,10 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     naruWalkIn: number;
     naruWalkInSpeed: number;
     naruRunJump: number;
+    walkerArt: boolean;
+    chargerHeight: number;
+    leaperHeight: number;
+    walkerCycle: number;
     weaponArt: boolean;
     bushArt: boolean;
     wallBushArt: boolean;
@@ -1727,6 +1731,12 @@ export const DEFAULTS: GameConfig = {
     cutX3: 320,
     fold: false, // 끄면 방향 키를 누른 순간 한 번에 뒤집힌다. 켜면 코드로 그린 토리처럼 move.turnSeconds 동안 가로로 접히며 넘어가는데, 그동안 그림이 찌그러져 보인다
     fps: 6, // 걷기를 1초에 몇 장 넘기는지. 디자인 담당 지정(2026-12-02). 걷는 빠르기와 상관없이 시간으로 넘긴다
+    // 길의 작은 몬스터(돌진과 뛰어들기)를 팀원이 새로 그린 두 발로 걷는 몬스터(src/assets/walker, 2026-12-16)로 그린다. 끄면 예전처럼 코드로 그린다(art/critter.ts).
+    // 키는 보이는 그림만 정하고, 맞는 범위는 방 데이터(rooms/giSection.ts)의 폭과 높이 그대로다. 모두 자리값이다
+    walkerArt: true,
+    chargerHeight: 0.85, // m. 돌진 몬스터 그림의 키
+    leaperHeight: 0.7, // m. 뛰어들기 몬스터 그림의 키
+    walkerCycle: 0.45, // m. 걷기 여덟 장이 한 바퀴 도는 동안 걷는 거리. 발이 미끄러져 보이면 줄인다
     // 첫 전투 상대를 연출 담당이 고른 보라 도마뱀 그림(src/assets/midboss, 2026-12-16)으로 그린다. 끄고 열면 같은 날 드라이브로 받은 분홍 L(src/assets/foe1)이다.
     // 고른 쪽의 그림만 불러온다(scenes/BootScene.ts). 분홍으로 바꾸면 foe1.tailSwipe를 켜고 tailLength를 0.9, tailTop을 0.8로 함께 바꾼다
     midBoss: true,
@@ -2417,6 +2427,10 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'frames.naruWalkInSpeed': { label: '#2 나루 걸어오는 빠르기 (m/s)', min: 0.2, max: 5, step: 0.1 },
   'frames.naruRunSpeed': { label: '#2 나루 달려가는 빠르기 (m/s)', min: 1, max: 20, step: 0.5 },
   'frames.naruRunJump': { label: '#2 나루 덩굴 넘는 높이 (m)', min: 0, max: 3, step: 0.1 },
+  'frames.walkerArt': { label: '작은 몬스터 새 그림 사용' },
+  'frames.chargerHeight': { label: '돌진 몬스터 그림 키 (m)', min: 0.4, max: 1.6, step: 0.05 },
+  'frames.leaperHeight': { label: '뛰어들기 몬스터 그림 키 (m)', min: 0.4, max: 1.6, step: 0.05 },
+  'frames.walkerCycle': { label: '작은 몬스터 걸음 한 바퀴 (m)', min: 0.1, max: 1.5, step: 0.05 },
   'frames.weaponArt': { label: '무기 그림 사용' },
   'frames.bushArt': { label: '보스 덫 덤불 그림 사용' },
   'frames.wallBushArt': { label: '가시덤불 덤불 그림 사용' },

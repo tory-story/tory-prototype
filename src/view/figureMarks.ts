@@ -20,10 +20,10 @@ export class FigureMarks {
   private readonly cover: Phaser.GameObjects.Image;
   private readonly rims: Phaser.GameObjects.Image[];
 
-  /** depth는 몸 그림의 깊이다. 테는 바로 뒤, 덮는 색은 바로 앞에 둔다 */
-  constructor(scene: Phaser.Scene, key: string, depth: number) {
+  /** depth는 몸 그림의 깊이다. 테는 바로 뒤, 덮는 색은 바로 앞에 둔다. rim은 테의 색이다(길의 몬스터는 예고의 빛으로 쓴다) */
+  constructor(scene: Phaser.Scene, key: string, depth: number, rim: number = OPEN_COLOR) {
     const make = (at: number): Phaser.GameObjects.Image => scene.add.image(0, 0, key).setDepth(at).setTintMode(Phaser.TintModes.FILL).setVisible(false);
-    this.rims = Array.from({ length: RIM.copies }, () => make(depth - 0.1).setTint(OPEN_COLOR));
+    this.rims = Array.from({ length: RIM.copies }, () => make(depth - 0.1).setTint(rim));
     this.cover = make(depth + 0.1);
   }
 

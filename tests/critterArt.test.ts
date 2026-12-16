@@ -5,7 +5,7 @@ import { DEFAULTS } from '../src/config/defaults';
 import { GI_SECTION } from '../src/rooms/giSection';
 import type { GuardData } from '../src/rooms/rooms';
 import type { Paint } from '../src/tori/paint';
-import { GUARD_FALL, critterCanvasCenter } from '../src/view/guardView';
+import { GUARD_FALL, critterCanvasCenter } from '../src/view/guardCanvas';
 import { bounds, gap } from './paintMeasure';
 import { SPITTER } from './spitter';
 

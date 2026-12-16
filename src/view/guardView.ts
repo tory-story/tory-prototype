@@ -1,5 +1,4 @@
 import type Phaser from 'phaser';
-import { ease } from '../art/ink';
 import { guardPaints } from '../art/guard';
 import { CRITTER_CANVAS, critterPaints, spitPaints } from '../art/critter';
 import type { GameConfig } from '../config/defaults';
@@ -7,52 +6,31 @@ import { MOVES } from '../config/moves';
 import { isWeaponId } from '../config/weapons';
 import type { WeaponId } from '../config/weapons';
 import { toPx } from '../physics/world';
-import type { GuardData, Point } from '../rooms/rooms';
+import type { Point } from '../rooms/rooms';
 import type { Guard } from '../sim/guards';
 import type { Box } from '../sim/opponent';
 import type { Simulation } from '../sim/simulation';
 import { groundWeapons } from '../sim/weapons';
 import { AutoTail } from '../tori/controllers/autoTail';
+import { critterCanvasCenter, GUARD_CANVAS, GUARD_FALL, guardCanvasCenter } from './guardCanvas';
 import { HealthBars } from './healthBar';
 import { PropSurface } from './propSurface';
 import { ShurikenView } from './shurikenView';
 import { ART_PX_PER_M, type ArtPiece, FLAME_ART, FLAME_STEP_SECONDS, matchColor, NOZZLE, WEAPON_ART } from './weaponArt';
 import { BURN_TINT, BurnMarks } from './burnMarks';
+import { WalkerFigure, walkerReady } from './walkerFigure';
 
 /**
  * 경비 몬스터와 무기를 그린다(PLAN 10절 묶음 거). 디자인 담당의 그림이 올 때까지의 자리표시다.
  * 몬스터의 그림은 src/art/guard.ts가 도형 목록으로 만든다. 뒷다리로 선 큰 도마뱀이고, 예고하는 동안에는 입과 목도리를 벌려
  * 주황으로 깜빡이다가 달려들고, 밀친 뒤 쉬는 동안(꼬리가 들어가는 때)에는 머리를 떨구고 몸의 색이 바랜다. 목도리 방패(2026-12-15)도 같은 그림이다.
- * 돌진, 뛰어들기, 침 몬스터(2026-12-15)는 src/art/critter.ts가 그리고, 침 방울도 거기서 그린다. 몬스터는 걸어 다니므로
+ * 돌진과 뛰어들기 몬스터는 팀원의 그림(view/walkerFigure.ts, 2026-12-16)으로 그린다. 그 그림을 껐을 때와 침 몬스터(2026-12-15)는 src/art/critter.ts가 그리고, 침 방울도 거기서 그린다. 몬스터는 걸어 다니므로
  * 시뮬레이션이 옮긴 자리(Guard.x, lift, facing)에 그린다.
  * 무기는 땅에 놓인 모습과 꼬리 끝에 단 모습을 같은 도형으로 그린다. 종류마다 모양과 색이 달라 글 없이 구분된다(무기의 이름은 화면에 띄우지 않는다).
  * 기획 담당의 그림이 있는 무기(스프레이 통, 표창, 2026-12-12)는 도형 대신 그 그림을 쓴다(view/weaponArt.ts).
  * 방을 다시 만들면 새로 만든다.
  */
 
-/** 쓰러져 넘어가는 시간과 그 뒤 흐려져 사라지는 시간(초) */
-export const GUARD_FALL = { topple: 0.5, fade: 1 };
-/**
- * 몬스터의 캔버스 한 변(m)과 그 가운데의 자리. 몸 가운데에서 앞으로 ahead만큼, 발밑에서 위로 키의 up배만큼 옮긴 곳이 가운데이고,
- * 뒤로 넘어가면 가운데도 뒤로 back만큼 따라간다. 그림은 뒤로 꼬리 끝까지 1.5m, 앞으로 달려든 주둥이와 그 앞의 결까지 1.9m,
- * 위로 펼친 목도리의 빛까지 2.7m를 쓰고(키 1.8m일 때), 누우면 머리가 뒤로 1.8m까지 간다. 모든 단계를 잘게 훑어 재면
- * 어느 쪽이든 캔버스의 가장자리까지 0.2m 넘게 남는다(2026-12-07). 자세나 목도리의 크기를 고쳐 그림이 캔버스를 벗어나면 테스트가 잡는다.
- */
-export const GUARD_CANVAS = { size: 3.8, ahead: 0.2, up: 0.58, back: 0.3 };
-
-/** 몬스터의 캔버스가 놓이는 가운데(m). fall은 뒤로 넘어간 정도(0~1)다. 그림이 캔버스를 벗어나지 않는지도 이 자리로 잰다(tests/guardArt.test.ts). */
-export function guardCanvasCenter(data: Pick<GuardData, 'x' | 'y' | 'height' | 'facing'>, fall: number): Point {
-  return { x: data.x + data.facing * (GUARD_CANVAS.ahead - GUARD_CANVAS.back * ease(fall)), y: data.y - data.height * GUARD_CANVAS.up };
-}
-
-/**
- * 작은 몬스터의 캔버스 가운데(m). 그림은 몸 가운데에서 뒤로 꼬리 끝과 달릴 때의 흙먼지 결까지 1.1m, 앞으로 뿔 끝까지 0.7m,
- * 발밑에서 위로 1m 안쪽을 쓴다(설계 키일 때). 몸 가운데에서 뒤로 back, 발밑에서 위로 up만큼 옮긴 곳을 가운데로 둔다.
- * 그림이 캔버스 안에 드는지는 tests/critterArt.test.ts가 잰다.
- */
-export function critterCanvasCenter(at: { x: number; y: number; facing: number }): Point {
-  return { x: at.x - at.facing * CRITTER_CANVAS.back, y: at.y - CRITTER_CANVAS.up };
-}
 /** 침 방울 캔버스의 한 변(m). 끌리는 꼬리와 둘레의 빛까지 들어간다. */
 const SPIT_CANVAS = 1.2;
 
@@ -81,6 +59,10 @@ export class GuardView {
   private readonly config: GameConfig;
   private readonly scene: Phaser.Scene;
   private readonly bodies = new Map<Guard, PropSurface>();
+  /** 그림으로 그리는 작은 몬스터(돌진과 뛰어들기) */
+  private readonly walkers = new Map<Guard, WalkerFigure>();
+  /** 지금 불빛이 붉게 번쩍이는 몬스터 */
+  private readonly burning = new Set<Guard>();
   /** 몬스터마다 쓰러지기 전에 마지막으로 본 단계와 그 단계가 지나간 정도. 쓰러지는 그림이 그 자세에서 이어진다. */
   private readonly before = new Map<Guard, { phase: 'idle' | 'windup' | 'recover'; progress: number }>();
   private readonly ground: Phaser.GameObjects.Graphics;
@@ -123,13 +105,16 @@ export class GuardView {
     this.time += dt;
     for (const g of [this.ground, this.tip]) g.clear();
     for (const image of [...this.groundArt.values(), this.tipArt, this.flameArt, this.heldGlow, this.biteGlow]) image?.setVisible(false);
-    this.sim.guards.list.forEach((guard, index) => this.drawGuard(guard, index));
+    this.sim.guards.list.forEach((guard, index) => this.drawGuard(guard, index, dt));
     this.drawSpits();
     this.burns.begin(dt);
     for (const guard of this.sim.guards.list) {
-      const { left, right, top } = guard.box;
+      const { left, right } = guard.box;
+      const top = this.headTop(guard);
       const on = this.burns.mark(guard, guard.burning > 0 && guard.phase !== 'down', guard.health, (left + right) / 2, top - 0.2, dt);
       this.bodies.get(guard)?.tint(on ? BURN_TINT : null);
+      if (on) this.burning.add(guard);
+      else this.burning.delete(guard);
     }
     this.burns.end();
     // 처음 맞은 뒤부터 머리 위에 체력바가 뜬다. 한 번에 쓰러지는 몬스터(체력 1)에는 띄우지 않는다(PLAN 6.3).
@@ -137,7 +122,8 @@ export class GuardView {
     this.bars.begin();
     for (const guard of this.sim.guards.list) {
       if (guard.data.health <= 1 || guard.phase === 'down') continue;
-      const { left, right, top } = guard.box;
+      const { left, right } = guard.box;
+      const top = this.headTop(guard);
       const small = guard.kind !== 'post' && guard.kind !== 'shield';
       this.bars.draw(guard.data.id, (left + right) / 2, top, guard.health / guard.data.health, dt, small ? 0.6 : undefined);
     }
@@ -157,6 +143,9 @@ export class GuardView {
     this.groundArt.clear();
     for (const surface of this.bodies.values()) surface.destroy();
     this.bodies.clear();
+    for (const walker of this.walkers.values()) walker.destroy();
+    this.walkers.clear();
+    this.burning.clear();
     for (const surface of this.spits) surface.destroy();
     this.spits.length = 0;
     this.before.clear();
@@ -164,13 +153,26 @@ export class GuardView {
 
   // ---- 경비 몬스터 ----
 
+  /** 그림으로 그리는 몬스터면 그림의 키(m), 아니면 null */
+  private walkerHeight({ kind }: Guard): number | null {
+    const { frames } = this.config;
+    if (!frames.walkerArt || (kind !== 'charger' && kind !== 'leaper') || !walkerReady(this.scene)) return null;
+    return kind === 'charger' ? frames.chargerHeight : frames.leaperHeight;
+  }
+
+  /** 머리 꼭대기의 높이(방 좌표, m). 새 그림은 맞는 범위보다 키가 커서, 체력바와 불의 숫자를 그림의 키 위에 띄운다 */
+  private headTop(guard: Guard): number {
+    return Math.min(guard.box.top, guard.data.y - guard.lift - (this.walkerHeight(guard) ?? 0));
+  }
+
   /** 몬스터 하나. 단계가 지나간 정도와 번쩍임을 0~1로 바꿔 그림에 넘긴다. 쓰러지면 뒤로 넘어간 뒤 흐려져 사라진다. */
-  private drawGuard(guard: Guard, index: number): void {
+  private drawGuard(guard: Guard, index: number, dt: number): void {
     const { data, elapsed, kind } = guard;
     const { guard: values, look } = this.config;
     const critter = kind === 'charger' || kind === 'leaper' || kind === 'spitter';
+    const walkerHeight = this.walkerHeight(guard);
     let surface = this.bodies.get(guard);
-    if (!surface) {
+    if (!surface && walkerHeight === null) {
       surface = new PropSurface(this.scene, critter ? CRITTER_CANVAS.size : GUARD_CANVAS.size, DEPTH.guard);
       this.bodies.set(guard, surface);
     }
@@ -185,6 +187,25 @@ export class GuardView {
     // 가만히 서서 숨만 쉬는 동안만 그림을 덜 자주 칠한다. 걷거나 밀려나는 동안에는 자리가 바뀌므로 프레임마다 칠한다
     const still = guard.phase === 'idle' && guard.pace === 0 && guard.flash <= 0 && guard.blocked <= 0;
     const stamp = (extra: string | number): string | null => (still ? `${guard.x}:${guard.facing}:${extra}:${Math.floor(this.time * IDLE_HZ)}` : down && fall >= 1 ? 'laid' : null);
+    if (walkerHeight !== null && (kind === 'charger' || kind === 'leaper')) {
+      surface?.hide();
+      let walker = this.walkers.get(guard);
+      if (!walker) {
+        walker = new WalkerFigure(this.scene, DEPTH.guard);
+        this.walkers.set(guard, walker);
+      }
+      walker.update(
+        { kind, phase: guard.phase, progress, elapsed, stride: guard.stride, pace: guard.pace, time, fall },
+        { x: guard.x, y, facing: guard.facing, height: walkerHeight, hurt, alpha, burn: this.burning.has(guard) ? BURN_TINT : null },
+        this.config.frames.walkerCycle,
+        dt,
+      );
+      return;
+    }
+    // 튜닝 패널에서 그림을 끄면 코드로 그린 몬스터로 돌아간다
+    this.walkers.get(guard)?.destroy();
+    this.walkers.delete(guard);
+    if (!surface) return;
     if (critter) {
       surface.show(
         critterCanvasCenter({ x: guard.x, y, facing: guard.facing }),

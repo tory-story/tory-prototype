@@ -13,6 +13,7 @@ import { queueNaruArt } from '../view/naruArt';
 import { queuePropPictures } from '../view/propPictures';
 import { queueSounds } from '../view/soundPlayer';
 import { queueToriFrames } from '../view/toriFrames';
+import { queueWalkerArt } from '../view/walkerFigure';
 import { queueWeaponArt } from '../view/weaponArt';
 
 /**
@@ -39,6 +40,7 @@ export class BootScene extends Phaser.Scene {
     queueLiftArt(this);
     queueCaterpillarArt(this);
     queueWeaponArt(this);
+    queueWalkerArt(this);
     queuePropPictures(this);
     queuePassageArt(this);
     queueSounds(this);
