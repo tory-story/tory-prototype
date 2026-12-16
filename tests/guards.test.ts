@@ -730,7 +730,7 @@ describe('무기(묶음 거)', () => {
     return weapon;
   };
 
-  it('무기 셋이 정리의 장면(#4, #5, #9)에 하나씩 있고 땅 위에 놓인다. #7의 빠른 무기는 2026-12-08에 뺐다', () => {
+  it('무기 셋이 #5, #7, #9에 하나씩 있고 땅 위에 놓인다. 독니는 2026-12-16에 #4에서 #7의 쇠 다리로 옮겼다', () => {
     const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', AFTER_CUT);
     hold(sim, 1, () => undefined);
     const kinds = (GI_SECTION.weapons ?? []).map(({ kind }) => kind);
@@ -740,14 +740,13 @@ describe('무기(묶음 거)', () => {
       expect(sim.groundBelow(x, y - 0.05, 0.2)).not.toBeNull();
       return [4, 5, 6, 7, 8, 9, 10].find((scene) => arrivalState(GI_SECTION, scene + 1, FULL)?.weaponsHeld.includes(kind));
     });
-    expect(scenes).toEqual([4, 5, 9]);
-    // #5에 오면 독니를 집었지만 꼬리에는 아무것도 달지 않았다. 독니는 꼬리에 들지 않고 깨물기 키로 쓴다(2026-12-16)
-    expect(arrivalState(GI_SECTION, 5, FULL)).toMatchObject({ weapon: null, weaponsHeld: ['hidden'] });
-    // #8의 첫 전투에는 근접 강타 무기를 달고 간다
-    expect(arrivalState(GI_SECTION, 8, FULL)?.weapon).toBe('heavy');
-    // #6에 오면 근접 강타 무기를 들고, 숨은 무기도 함께 지닌다(2026-12-15 무기 여럿 지니기)
-    expect(arrivalState(GI_SECTION, 6, FULL)).toMatchObject({ weapon: 'heavy', weaponsHeld: ['hidden', 'heavy'] });
-    expect(arrivalState(GI_SECTION, 10, FULL)).toMatchObject({ weapon: 'cutter', weaponsHeld: ['hidden', 'heavy', 'cutter'] });
+    expect(scenes).toEqual([7, 5, 9]);
+    expect(arrivalState(GI_SECTION, 5, FULL)).toMatchObject({ weapon: null, weaponsHeld: [] });
+    // #7에 오면 근접 강타 무기만 지녔다. 독니는 그 방의 쇠 다리에서 얻는다
+    expect(arrivalState(GI_SECTION, 7, FULL)).toMatchObject({ weapon: 'heavy', weaponsHeld: ['heavy'] });
+    // #8의 첫 전투에는 근접 강타 무기를 달고 간다. 나중에 집은 독니는 꼬리에 들지 않고 깨물기 키로 쓴다(2026-12-16)
+    expect(arrivalState(GI_SECTION, 8, FULL)).toMatchObject({ weapon: 'heavy', weaponsHeld: ['heavy', 'hidden'] });
+    expect(arrivalState(GI_SECTION, 10, FULL)).toMatchObject({ weapon: 'cutter', weaponsHeld: ['heavy', 'hidden', 'cutter'] });
   });
 
   it('#5의 근접 강타 무기는 긴 발판으로 오르는 둘째 임시 계단 위에 있어, 왼쪽에서 오는 토리가 경비 몬스터 1보다 먼저 닿는다(2026-12-12)', () => {
