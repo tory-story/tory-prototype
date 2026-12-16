@@ -189,6 +189,8 @@ export const ENDINGS: readonly EndingData[] = [
  * 하늘을 나는 도마뱀 그림과 셋째 글이 나온다. 예전의 엔딩 글(제목, 나루의 대답, 그 뒤의 일)은 이 장면으로 바꿨다
  */
 export const ENDING_SCENE_LINES = ['토리야, 그거 알아?', '우리도', '하늘을 나는 도마뱀이 될 수 있어!'] as const;
+/** 엔딩 장면의 끝에 하얀 화면에 검은 글씨로 차례로 뜨는 글(2026-12-16 연출 담당이 준 글 그대로) */
+export const ENDING_SCENE_LAST_LINES = ['저 공장과 감시구역을 넘어서', '드라코가 주최하는 경기장까지 도착하면..!'] as const;
 
 /** 그 쪽의 엔딩 둘 */
 export function endingsFor(side: EndingSide): readonly EndingData[] {
