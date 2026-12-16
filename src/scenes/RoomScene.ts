@@ -1399,8 +1399,8 @@ export class RoomScene extends Phaser.Scene {
     this.tailTip?.destroy();
     this.tailTip = null;
     this.tailTipFall = null;
+    // 이때는 Phaser가 카메라를 이미 치워 this.cameras.main이 없다. 당긴 화면은 create()가 되돌린다(known-issues 189번)
     this.introZoom = null;
-    this.cameras.main.setZoom(1);
     if (this.mapOpen) this.scene.stop('Map');
     this.mapOpen = false;
     window.removeEventListener('pagehide', this.onPageHide);

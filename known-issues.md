@@ -1150,3 +1150,9 @@
 - 원인: 일시정지는 시뮬레이션과 Phaser의 소리만 멈춘다. DOM 위의 영상, CSS 움직임, 따로 연 `AudioContext`, `setTimeout`은 제 시간으로 돈다.
 - 규칙: 화면 위에 DOM으로 올리는 연출은 시간을 `update(dt)`로 받고, 멈춘 동안에는 0을 넘긴다. 소리 장치는 `new AudioContext()` 대신 `src/ui/freeze.ts`의 `openAudio()`로 연다.
   영상과 CSS 움직임은 `freeze()`가 찾아서 멈춘다. 창의 포커스는 `src/ui/away.ts`가 본다.
+
+## 189. 일시정지 창의 "첫 화면으로"를 눌러도 아무 일이 없었다 (방을 치우는 코드가 이미 사라진 카메라를 불러 멈췄다)
+
+- 증상: 2026-12-16 배포된 게임에서 버튼이 안 눌리는 것처럼 보였다. 콘솔에는 `Cannot read properties of undefined (reading 'setZoom')`이 떴다. 엔딩의 "첫 화면으로"와 전시용 주소의 자동 복귀도 같은 길이라 함께 막혔다.
+- 원인: `RoomScene.cleanUp()`은 장면의 SHUTDOWN에서 불리는데, Phaser의 카메라 관리자가 같은 신호를 먼저 받아 `this.cameras.main`을 없앤다. 거기서 `setZoom(1)`을 부르다 오류가 나면 뒤의 정리와 다음 장면의 시작이 모두 멈춘다.
+- 규칙: `cleanUp()`과 그 안에서 부르는 `destroy()`에서는 `this.cameras.main`을 쓰지 않는다. 카메라를 처음으로 되돌리는 일은 `create()`에서 한다. `cleanUp()`을 고치면 일시정지 창에서 "첫 화면으로"를 눌러 첫 화면이 뜨는지, 다시 시작되는지 본다.
