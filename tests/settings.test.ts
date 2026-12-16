@@ -1,37 +1,54 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULTS } from '../src/config/defaults';
-import { actionOf, assignable, DEFAULT_KEYS, GAME_ACTIONS, keyNames, parseKeys, rebind } from '../src/config/keys';
-import { DEFAULT_SETTINGS, parseSettings, withUserVolume } from '../src/config/userSettings';
+import { actionOf, assignable, clearKey, DEFAULT_KEYS, GAME_ACTIONS, keyNames, keysOf, parseKeys, rebind } from '../src/config/keys';
+import { DEFAULT_SETTINGS, parseSettings, serializeSettings, withUserVolume } from '../src/config/userSettings';
 import { idleSeconds, secondsLeft } from '../src/ui/idleReset';
 import { actionsOf } from '../src/view/inputReader';
 import { capLabel, drawable } from '../src/view/keyCap';
 
 describe('키 바꾸기', () => {
-  it('바꾼 동작은 그 키 하나로 하고, 다른 동작은 그대로다', () => {
-    const { keys, moved } = rebind(DEFAULT_KEYS, 'attack', 'KeyF');
-    expect(keys).toEqual({ ...DEFAULT_KEYS, attack: ['KeyF'] });
-    expect(moved).toBeNull();
+  it('고른 칸만 바뀌고, 옆 칸과 다른 동작은 그대로다', () => {
+    expect(rebind(DEFAULT_KEYS, 'attack', 0, 'KeyF')).toEqual({ keys: { ...DEFAULT_KEYS, attack: ['KeyF', 'KeyJ'] }, from: null, changed: true });
+    expect(rebind(DEFAULT_KEYS, 'interact', 1, 'KeyF').keys.interact).toEqual(['KeyE', 'KeyF']);
   });
 
-  it('다른 동작이 쓰던 키를 고르면 그 동작에서 떼고, 남은 키가 없으면 쓰던 키를 넘겨준다', () => {
-    const first = rebind(DEFAULT_KEYS, 'attack', 'KeyK');
-    expect(first.keys.swap).toEqual(['KeyV']);
-    expect(first.moved).toBeNull();
-    const second = rebind(DEFAULT_KEYS, 'attack', 'KeyE');
-    expect(second.keys).toMatchObject({ attack: ['KeyE'], interact: ['KeyJ', 'KeyX'] });
-    expect(second.moved).toBe('interact');
-    // Shift는 왼쪽과 오른쪽을 함께 묶는다
-    expect(rebind(DEFAULT_KEYS, 'jump', 'ShiftLeft').keys).toMatchObject({ jump: ['ShiftLeft', 'ShiftRight'], dash: ['KeyZ'] });
+  it('다른 칸이 쓰던 키를 고르면 두 칸의 키를 맞바꾼다', () => {
+    const other = rebind(DEFAULT_KEYS, 'attack', 0, 'KeyK');
+    expect(other.keys).toEqual({ ...DEFAULT_KEYS, attack: ['KeyK', 'KeyJ'], swap: ['KeyV', 'KeyX'] });
+    expect(other.from).toBe('swap');
+    expect(rebind(DEFAULT_KEYS, 'attack', 0, 'KeyJ').keys.attack).toEqual(['KeyJ', 'KeyX']);
+    expect(rebind(DEFAULT_KEYS, 'attack', 0, 'KeyX').keys).toEqual(DEFAULT_KEYS);
+    // Shift는 왼쪽과 오른쪽이 한 키다
+    expect(rebind(DEFAULT_KEYS, 'jump', 0, 'ShiftRight').keys).toMatchObject({ jump: ['ShiftLeft', 'Space'], dash: ['KeyZ', 'KeyC'] });
+    expect(actionOf(DEFAULT_KEYS, 'ShiftRight')).toBe('dash');
+  });
+
+  it('빈 칸에 다른 동작의 키를 넣으면 그 키가 옮겨 오고, 하나뿐인 키면 바꾸지 않는다', () => {
+    const { keys } = rebind(DEFAULT_KEYS, 'interact', 1, 'KeyK');
+    expect(keys).toMatchObject({ interact: ['KeyE', 'KeyK'], swap: ['KeyV', null] });
+    const refused = rebind(keys, 'swap', 1, 'KeyV');
+    expect(refused.keys.swap).toEqual([null, 'KeyV']);
+    const single = clearKey(DEFAULT_KEYS, 'attack', 1) ?? DEFAULT_KEYS;
+    expect(single.attack).toEqual(['KeyX', null]);
+    expect(rebind(single, 'attack', 1, 'KeyE')).toEqual({ keys: single, from: 'interact', changed: false });
+  });
+
+  it('칸을 비울 수 있고, 하나뿐인 키는 비우지 않는다', () => {
+    expect(clearKey(DEFAULT_KEYS, 'jump', 0)?.jump).toEqual([null, 'Space']);
+    expect(clearKey(DEFAULT_KEYS, 'interact', 0)).toBeNull();
+    expect(clearKey(DEFAULT_KEYS, 'interact', 1)).toEqual(DEFAULT_KEYS);
   });
 
   it('아무렇게나 여러 번 바꿔도 키가 없는 동작이나 두 동작에 묶인 키가 생기지 않는다', () => {
-    const pool = ['KeyA', 'KeyJ', 'KeyE', 'Space', 'ShiftLeft', 'ArrowLeft', 'KeyF', 'Digit1'];
+    const pool = ['KeyA', 'KeyJ', 'KeyE', 'Space', 'ShiftRight', 'ArrowLeft', 'KeyF', 'Digit1'];
     let keys = DEFAULT_KEYS;
     for (let i = 0; i < 400; i += 1) {
-      keys = rebind(keys, GAME_ACTIONS[(i * 5) % GAME_ACTIONS.length].action, pool[(i * 3 + (i >> 3)) % pool.length]).keys;
-      const all = GAME_ACTIONS.flatMap(({ action }) => [...keys[action]]);
+      const { action } = GAME_ACTIONS[(i * 5) % GAME_ACTIONS.length];
+      const slot = (i >> 2) % 2 === 0 ? 0 : 1;
+      keys = i % 7 === 0 ? (clearKey(keys, action, slot) ?? keys) : rebind(keys, action, slot, pool[(i * 3 + (i >> 3)) % pool.length]).keys;
+      const all = GAME_ACTIONS.flatMap((each) => keysOf(keys, each.action));
       expect(new Set(all).size).toBe(all.length);
-      for (const { action } of GAME_ACTIONS) expect(keys[action].length, action).toBeGreaterThan(0);
+      for (const each of GAME_ACTIONS) expect(keysOf(keys, each.action).length, each.action).toBeGreaterThan(0);
       expect(parseKeys(JSON.parse(JSON.stringify(keys)))).toEqual(keys);
     }
   });
@@ -54,12 +71,12 @@ describe('키 바꾸기', () => {
 
   it('Space는 점프와 대사 넘기기를 함께 누르고, 다른 동작에 묶으면 대사는 Enter로만 넘긴다', () => {
     expect(actionsOf('Space', DEFAULT_KEYS)).toEqual(['jump', 'nextLine']);
-    const { keys } = rebind(DEFAULT_KEYS, 'attack', 'Space');
+    const { keys } = rebind(DEFAULT_KEYS, 'attack', 0, 'Space');
     expect(actionsOf('Space', keys)).toEqual(['attack']);
     expect(actionsOf('Enter', keys)).toEqual(['nextLine']);
     expect(actionsOf('KeyA', DEFAULT_KEYS)).toEqual([]);
     expect(actionOf(DEFAULT_KEYS, 'KeyA')).toBe('left');
-    expect(keyNames(DEFAULT_KEYS, 'dash')).toEqual(['Shift', 'Z']);
+    expect(keyNames(DEFAULT_KEYS, 'dash')).toEqual(['Z', 'Shift']);
   });
 });
 
@@ -68,6 +85,26 @@ describe('저장된 설정', () => {
     for (const text of [null, '', '{', '3', 'null']) expect(parseSettings(text)).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings('{"master":250,"music":-4,"effects":"x"}')).toEqual({ master: 100, music: 0, effects: 100, keys: DEFAULT_KEYS });
     expect(parseSettings(JSON.stringify({ ...DEFAULT_SETTINGS, keys: { ...DEFAULT_KEYS, jump: ['Escape'] } })).keys).toEqual(DEFAULT_KEYS);
+  });
+
+  it('바꾼 키는 저장했다 읽어도 그대로다', () => {
+    const { keys } = rebind(DEFAULT_KEYS, 'left', 0, 'KeyA');
+    expect(parseSettings(serializeSettings({ ...DEFAULT_SETTINGS, keys })).keys).toEqual(keys);
+  });
+
+  it('2026-12-16 낮까지 저장된 키는 두 칸으로 옮긴다. 바꾸지 않은 동작은 새 처음 키이고, 바꾼 동작은 그 키를 지킨다', () => {
+    const old = {
+      left: ['KeyA', 'ArrowLeft'],
+      right: ['KeyD', 'ArrowRight'],
+      jump: ['Space', 'KeyC'],
+      attack: ['KeyJ', 'KeyX'],
+      dash: ['ShiftLeft', 'ShiftRight', 'KeyZ'],
+      swap: ['KeyK', 'KeyV'],
+      interact: ['KeyE'],
+    };
+    expect(parseSettings(JSON.stringify({ master: 40, music: 100, effects: 100, keys: old }))).toEqual({ ...DEFAULT_SETTINGS, master: 40 });
+    const changed = parseSettings(JSON.stringify({ keys: { ...old, attack: ['KeyF'] } })).keys;
+    expect(changed).toEqual({ ...DEFAULT_KEYS, attack: ['KeyF', null] });
   });
 
   it('처음 값이면 튜닝 값 그대로이고, 0%면 그 묶음이 나지 않는다', () => {

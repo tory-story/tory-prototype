@@ -713,7 +713,7 @@ export class RoomScene extends Phaser.Scene {
     // 배경 그림이 없는 자리는 검게 둔다(PLAN 9.1). 그림이 없는 방은 게임의 기본 배경색 그대로다.
     this.cameras.main.setBackgroundColor(this.roomView.silhouette ? '#000000' : 'rgba(0,0,0,0)');
     this.toriView = new ToriView(this, this.sim, this.session.config);
-    this.hintView = new HintView(this, this.sim, () => this.reader.moveKeys);
+    this.hintView = new HintView(this, this.sim, () => this.reader.moveSlot);
     this.soulView = new SoulView(this, this.sim, this.session.config);
     this.bridgeView = backdrop ? new BridgeView(this, this.sim, this.session.config) : undefined;
     this.overlay = new TailOverlay(this, this.sim);

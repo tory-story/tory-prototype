@@ -28,8 +28,8 @@ import type { GroundWeapon } from './weapons';
  */
 
 /**
- * 안내하는 조작. 그리는 쪽이 키 그림으로 바꾼다(interact는 E, attack은 J나 X(view/hintView.ts의 hintLabel), dash는 SHIFT, jump는 SPACE,
- * move는 오른쪽으로 걷는 D나 →).
+ * 안내하는 조작. 그리는 쪽이 움직이는 손에 맞는 키 그림으로 바꾼다(view/hintView.ts의 hintRows). 화살표면 X, Z, C, →이고
+ * A/D면 J, SHIFT, SPACE, D다. interact는 E다.
  */
 export type HintKey = 'interact' | 'attack' | 'dash' | 'jump' | 'swap' | 'move';
 

@@ -1,46 +1,85 @@
-/* 설정 화면(settingsPanel.ts). 타이틀과 게임에서 같은 모양으로 화면 전체를 덮는다 */
+/* 설정 화면(settingsPanel.ts). 타이틀과 게임에서 같은 모양으로 화면 전체를 덮는다.
+   크기는 창 높이에 맞춘다. 높이 650px쯤의 노트북 브라우저에서도 굴리지 않고 다 보인다. */
 .settings {
+  /* 타이틀 그림의 창문 불빛. 고른 칸에만 쓴다 */
+  --settings-glow: #f0a35e;
+  --settings-text: #ece4d0;
+  --settings-row: clamp(32px, 5vh, 46px);
+  --settings-cap: 88px;
+
   position: fixed;
   inset: 0;
   z-index: 40;
   display: flex;
-  overflow-y: auto;
-  background: rgb(5 8 6 / 93%);
-  color: #f4f1e6;
-  font-size: 16px;
+  overflow: hidden auto;
+  scrollbar-color: #6b6358 transparent;
+  scrollbar-width: thin;
+  background: rgb(5 8 6 / 66%);
+  color: var(--settings-text);
+  font-size: 17px;
   cursor: default;
 }
 
-/* margin: auto는 창이 낮을 때 위가 잘리지 않고 굴러가게 한다 */
+/* margin: auto는 창이 낮을 때 위가 잘리지 않고 굴러가게 한다. 창틀 그림은 안쪽까지 어둡게 칠해져 있다(tools/settings-frame.py) */
 .settings-box {
+  position: relative;
   box-sizing: border-box;
-  width: min(480px, 100%);
+  width: min(540px, 100%);
   margin: auto;
-  padding: 20px;
+  padding-block: clamp(6px, 2vh, 20px);
+  padding-inline: 22px;
+  border: 26px solid transparent;
+  border-image: url('../assets/hud/settings-frame.webp') 44 fill / 26px stretch;
+}
+
+/* 창틀 모서리에 걸친 덩굴. 왼쪽 위 꼬리 게이지의 장식과 같은 그림이다 */
+.settings-vine {
+  position: absolute;
+  width: 190px;
+  pointer-events: none;
+}
+
+.settings-vine.top {
+  top: -44px;
+  left: -40px;
+}
+
+.settings-vine.bottom {
+  right: -40px;
+  bottom: -44px;
+  transform: rotate(180deg);
+}
+
+.settings :is(h2, h3, .settings-name, .settings-button) {
+  font-family: ToryStory, serif;
+  font-weight: normal;
 }
 
 .settings h2 {
-  margin: 0 0 12px;
-  font-size: 24px;
-  font-weight: normal;
-  letter-spacing: 0.14em;
+  margin: 0 0 clamp(2px, 1vh, 12px);
+  font-size: 30px;
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
   text-align: center;
 }
 
 .settings h3 {
-  margin: 16px 0 6px;
+  margin: clamp(4px, 1.4vh, 16px) 0 4px;
   padding-bottom: 4px;
-  border-bottom: 1px solid rgb(244 241 230 / 20%);
-  font-size: 14px;
-  font-weight: normal;
-  opacity: 0.7;
+  border-bottom: 1px solid rgb(138 62 54 / 80%);
+  color: #b9ab90;
+  font-size: 16px;
+}
+
+.settings-row,
+.settings .settings-key-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 
 .settings-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 36px;
+  min-height: var(--settings-row);
 }
 
 .settings-name {
@@ -48,50 +87,235 @@
   white-space: nowrap;
 }
 
+.settings-row .settings-name {
+  opacity: 0.75;
+}
+
+.settings-row:focus-within .settings-name {
+  color: var(--settings-glow);
+  opacity: 1;
+}
+
+.settings-slot {
+  width: var(--settings-cap);
+  font-family: system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* 소리 크기. 손잡이는 키 버튼과 같은 색이다 */
 .settings input[type='range'] {
-  width: min(200px, 40vw);
-  accent-color: #f4f1e6;
+  width: min(210px, 38vw);
+  height: 22px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.settings input[type='range']::-webkit-slider-runnable-track {
+  height: 8px;
+  border: 1px solid #1b1916;
+  border-radius: 4px;
+  background: linear-gradient(to right, #8a3e36 var(--value), #2a2622 var(--value));
+}
+
+.settings input[type='range']::-moz-range-track {
+  height: 8px;
+  border: 1px solid #1b1916;
+  border-radius: 4px;
+  background: linear-gradient(to right, #8a3e36 var(--value), #2a2622 var(--value));
+}
+
+.settings input[type='range']::-webkit-slider-thumb {
+  width: 12px;
+  height: 20px;
+  margin-top: -7px;
+  border: 1px solid #1b1916;
+  border-radius: 3px;
+  background: #e9e3d6;
+  box-shadow: 0 2px 0 #6b6358;
+  appearance: none;
+}
+
+.settings input[type='range']::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 12px;
+  height: 20px;
+  border: 1px solid #1b1916;
+  border-radius: 3px;
+  background: #e9e3d6;
+  box-shadow: 0 2px 0 #6b6358;
 }
 
 .settings-value {
-  width: 44px;
-  text-align: right;
+  width: 46px;
   font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
-.settings .hud-button {
-  justify-content: center;
+/* 키 버튼. 게임 안의 키 그림(view/keyCap.ts의 KEY)과 같은 색으로, 윗면 아래에 옆면이 보이게 그린다. 빈 칸도 글자만 없고 똑같다 */
+.settings-key {
+  box-sizing: border-box;
+  width: var(--settings-cap);
+  height: calc(var(--settings-row) - 8px);
+  margin: 0 0 4px;
+  padding: 0;
+  border: 1px solid #1b1916;
+  border-radius: 6px;
+  background: linear-gradient(to bottom, #f5f1e8 0 12%, #e9e3d6 22%);
+  box-shadow: 0 4px 0 #6b6358;
+  color: #2a2622;
+  font-family: system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.settings .settings-key {
-  min-width: 120px;
+.settings-key:hover {
+  background: #fffaf0;
+}
+
+/* 화살표는 글꼴에서 글자보다 작게 그려진다 */
+.settings-key.arrow {
+  font-size: 22px;
+}
+
+/* 누를 키를 기다리는 동안 눌린 채로 있는다 */
+.settings-key.waiting {
+  background: var(--settings-glow);
+  box-shadow: 0 1px 0 #6b6358;
+  font-size: 13px;
+  transform: translateY(3px);
+}
+
+.settings-button {
+  padding: 7px 20px;
+  border: 1px solid #8a3e36;
+  border-radius: 3px;
+  background: #241513;
+  color: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.settings-button:hover {
+  background: #3a1f1c;
 }
 
 .settings :is(button, input):focus {
-  outline: 2px solid #f4f1e6;
+  outline: 2px solid var(--settings-glow);
   outline-offset: 2px;
 }
 
-.settings-key.waiting {
-  border-color: #f2c14e;
-  color: #f2c14e;
+/* 키 버튼은 아래의 옆면까지 테두리에 들어가게 한다 */
+.settings .settings-key:focus {
+  outline: 0;
+  box-shadow:
+    0 4px 0 #6b6358,
+    0 2px 0 4px var(--settings-glow);
+}
+
+.settings .settings-key.waiting:focus {
+  box-shadow: 0 1px 0 #6b6358;
+}
+
+/* 바꿀 수 없는 키 */
+.settings-fixed {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 20px;
+  margin: clamp(6px, 1.4vh, 14px) 0 0;
+  color: #b9ab90;
+  font-size: 13px;
+}
+
+.settings-fixed span {
+  white-space: nowrap;
+}
+
+.settings-fixed kbd {
+  margin-right: 6px;
+  padding: 1px 6px;
+  border: 1px solid #6b6358;
+  border-radius: 3px;
+  font-size: 12px;
+  opacity: 1;
 }
 
 .settings-buttons {
   display: flex;
   justify-content: center;
-  gap: 12px;
-  margin-top: 20px;
+  gap: 14px;
+  margin-top: clamp(8px, 1.8vh, 18px);
 }
 
 .settings-hint {
   min-height: 1.5em;
-  margin: 14px 0 0;
+  margin: clamp(6px, 1.4vh, 12px) 0 0;
+  color: #b9ab90;
   font-size: 14px;
+  line-height: 1.5;
   text-align: center;
   white-space: pre-wrap;
-  opacity: 0.75;
+  word-break: keep-all;
+}
+
+/* 낮은 창에서는 덩굴이 창 아래로 나가 스크롤 막대를 만들지 않게 안쪽으로 들인다 */
+@media (max-height: 800px) {
+  .settings-vine.top {
+    top: -26px;
+  }
+
+  .settings-vine.bottom {
+    bottom: -26px;
+  }
+}
+
+@media (max-width: 560px) {
+  .settings {
+    --settings-cap: 58px;
+
+    font-size: 15px;
+  }
+
+  .settings-box {
+    padding-inline: 0;
+  }
+
+  .settings-row,
+  .settings .settings-key-head {
+    gap: 8px;
+  }
+
+  .settings-key {
+    font-size: 14px;
+  }
+
+  .settings-key.waiting {
+    font-size: 11px;
+  }
+
+  .settings-slot {
+    font-size: 12px;
+  }
+
+  .settings-vine {
+    width: 110px;
+  }
+
+  .settings-vine.top {
+    top: -26px;
+    left: -24px;
+  }
+
+  .settings-vine.bottom {
+    right: -24px;
+    bottom: -26px;
+  }
 }
 
 /* 전시용 주소에서 입력이 없을 때 첫 화면으로 돌아가기 전의 안내(idleReset.ts) */
