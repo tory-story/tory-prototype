@@ -14,6 +14,9 @@ const KEYS = { base: 'lift-base', cab: 'lift-cab', rail: 'lift-rail', top: 'lift
 const CAB = { width: 327, deck: 193 };
 /** 기초 구조물: 폭, 판이 맨 아래에 섰을 때 칸 바닥 윗면의 y, 칸 가운데의 x */
 const BASE = { width: 599, deck: 492.5, centerX: 301 };
+/** 기초 구조물 밑에 까는 쇠 발판(art/propPictures.ts의 PLATFORM_PICTURE). 바닥보다 높이 떠 있는 리프트에만 깐다. widen은 기초보다 넓힌 비율, overlap은 겹치는 깊이(m) */
+const SLAB = { key: 'props/platform-slab.png', widen: 1.08, overlap: 0.04 };
+const SLAB_UNDER: readonly string[] = ['scene-4-lift'];
 /** 철골 지지대: 높이와, 기초 구조물의 왼쪽 끝에서 잰 지지대 그림의 왼쪽 끝(기둥 자리를 맞춘다) */
 const RAIL = { height: 766, offsetX: 16.6 };
 /** 지지대 맨 위에 얹는 윗단(그림 px). 기둥 자리가 기초 구조물과 같다(왼쪽 끝이 기초 구조물의 왼쪽 끝에서 TOP.offsetX) */
@@ -54,7 +57,14 @@ export class LiftArt {
     const scale = toPx(k);
     const baseLeft = this.centerX - BASE.centerX * k;
     const baseTop = data.low - BASE.deck * k;
-    this.frame.push(scene.add.image(toPx(baseLeft), toPx(baseTop), KEYS.base).setOrigin(0, 0).setScale(scale).setDepth(DEPTH.frame).setTint(LIFT_TINT));
+    const base = scene.add.image(toPx(baseLeft), toPx(baseTop), KEYS.base).setOrigin(0, 0).setScale(scale).setDepth(DEPTH.frame).setTint(LIFT_TINT);
+    this.frame.push(base);
+    // 바닥 위에 떠 있는 기초 구조물은 쇠 발판 그림 위에 얹는다(2026-12-16 연출 담당)
+    if (SLAB_UNDER.includes(data.id) && scene.textures.exists(SLAB.key)) {
+      const slab = scene.add.image(toPx(this.centerX), toPx(baseTop) + base.displayHeight - toPx(SLAB.overlap), SLAB.key).setOrigin(0.5, 0).setDepth(DEPTH.frame - 0.02);
+      slab.setScale((base.displayWidth * SLAB.widen) / slab.width);
+      this.frame.push(slab);
+    }
     // 기초 구조물 위로, 판이 위 끝에 섰을 때 칸의 지붕과 줄을 매단 높이를 넘을 때까지 지지대를 쌓는다
     const top = Math.min(data.ropeTop, data.high - CAB_ROOF * k);
     let bottom = baseTop;
