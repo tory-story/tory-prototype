@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { boulderPaints, dustPaints } from '../art/boulder';
 import { clamp01, INK } from '../art/ink';
 import { creeperPaints, plantPaints, wrapPaints } from '../art/plant';
-import { vineCoilPaints } from '../art/vineCoil';
 import { vineShotPaints } from '../art/vineShot';
 import type { GameConfig } from '../config/defaults';
 import { toPx } from '../physics/world';
@@ -15,8 +14,9 @@ import type { Simulation } from '../sim/simulation';
 import type { Paint } from '../tori/paint';
 import { drawMashMark, PULSE_SECONDS } from './mashMark';
 import { PropSurface } from './propSurface';
+import { LauncherLook } from './launcherView';
 import { swayInArtPx, VINE_MESH_INDICES, vineMeshVertices, windAt } from './vineSway';
-import { artReady, BUSH_ART, matchColor, VINE_MOVE, VINE_MOVE_SECONDS, VINE_TOP } from './weaponArt';
+import { artReady, BUSH_ART, LAUNCHER_ART, LAUNCHER_BUD, matchColor, VINE_MOVE, VINE_MOVE_SECONDS, VINE_TOP } from './weaponArt';
 
 /**
  * 길의 위험을 그린다(PLAN 10절 묶음 타, 너). 덩굴 덫, 구르는 바위, #9의 덩굴을 쏘는 장치, 길에서 쓰러졌을 때 꼬리 위에 뜨는 연타 표시다.
@@ -45,9 +45,9 @@ const VINE_WIDTH = { edge: 0.11, body: 0.07, light: 0.022 };
  */
 const PLANT = { grow: 0.3, wrap: 0.3, droop: 0.35, rise: 0.7, glow: 0.8, above: 0.1 };
 /** 캔버스 한 변(m). 식물, 감긴 줄기, 보스가 깐 덫, 날아가는 덩굴, 장치의 꼬투리 */
-const SURFACE = { plant: 2.6, wrap: 2.6, creeper: 3.2, dart: 2.4, pod: 2.4, chip: 2.4 };
+const SURFACE = { plant: 2.6, wrap: 2.6, creeper: 3.2, dart: 2.4, chip: 2.4 };
 /**
- * 가만히 기다리는 식물과 장치를 1초에 다시 칠하는 번수. 흔들림이 느려(2~4초에 한 번) 이만큼이면 끊겨 보이지 않는다.
+ * 가만히 기다리는 식물을 1초에 다시 칠하는 번수. 흔들림이 느려(2~4초에 한 번) 이만큼이면 끊겨 보이지 않는다.
  * 예고가 시작되면 프레임마다 칠한다.
  */
 const IDLE_HZ = 15;
@@ -91,22 +91,6 @@ const STIR = { peek: 0.22, jitter: 0.025, hz: 22, grains: 7, spread: 0.32, hop: 
  * 밑동 양옆에 먼지가 dust만큼 인다. 끝으로 갈수록 세진다.
  */
 const ROCK_SHIVER = { amplitude: 0.035, hz: 16, dust: 0.55 };
-/**
- * 덩굴을 쏘는 장치(새 계획 8.2의 #9, 그림은 art/vineCoil.ts). ease초에 걸쳐 예고에서 제 모습으로 돌아오고, 맞으면 burst초 동안 한 층이 풀려 날아가며
- * shake(m) 폭으로 떤다. 다 풀리면 wilt초에 걸쳐 땅에 늘어진다.
- */
-const SHOOTER = { ease: 0.2, burst: 0.45, shake: 0.03, shakeHz: 22, wilt: 0.7 };
-/** 덩굴을 쏘는 장치 하나의 그림 상태 */
-interface ShooterLook {
-  surface: PropSurface;
-  /** 예고가 오른 정도(0~1). 쏜 뒤에는 조금씩 가라앉는다 */
-  charge: number;
-  /** 지난 프레임의 남은 층 수, 마지막 층이 풀린 뒤 지난 시간(초), 시든 정도(0~1) */
-  layers: number;
-  since: number;
-  wilt: number;
-}
-
 /** 덫 하나의 그림 상태 */
 interface PlantLook {
   stand: PropSurface;
@@ -150,7 +134,7 @@ export class HazardView {
   private pulses = 0;
   private readonly plants = new Map<Trap, PlantLook>();
   private readonly rocks = new Map<Boulder, RockLook>();
-  private readonly shooters = new Map<Launcher, ShooterLook>();
+  private readonly shooters = new Map<Launcher, LauncherLook>();
   /** 날아가는 덩굴의 캔버스. 덩굴 수만큼 늘린다. */
   private readonly darts: PropSurface[] = [];
   private dartCount = 0;
@@ -363,7 +347,7 @@ export class HazardView {
     }
     for (const look of this.rocks.values()) look.surface.destroy();
     for (const surface of [...this.darts, ...this.chips, this.bound.back, this.bound.front]) surface.destroy();
-    for (const look of this.shooters.values()) look.surface.destroy();
+    for (const look of this.shooters.values()) look.destroy();
     this.shooters.clear();
     this.plants.clear();
     this.rocks.clear();
@@ -371,40 +355,17 @@ export class HazardView {
 
   // ---- #9의 덩굴을 쏘는 장치(묶음 너) ----
 
-  /**
-   * 덩굴을 쏘는 장치. 예고하는 동안 순을 뒤로 당기며 주황으로 달아오르고, 덩굴이 날아갈 줄에 점선을 띄운다(보스의 덩굴 쏘기와 같은 표시).
-   * 남은 체력만큼 똬리의 층이 남고, 시들면 땅에 늘어진 채 남는다.
-   */
+  /** 덩굴을 쏘는 장치(view/launcherView.ts). 예고하는 동안 덩굴이 날아갈 줄에 점선을 띄운다(보스의 덩굴 쏘기와 같은 표시). */
   private drawLauncher(launcher: Launcher, dt: number): void {
-    const { x, y, direction, range } = launcher.data;
     const { config } = this;
+    if (!artReady(this.scene, LAUNCHER_ART) || !artReady(this.scene, [LAUNCHER_BUD])) return;
+    const { direction, range } = launcher.data;
     const warning = launcher.warning(config);
-    const mouth = y - launcher.muzzle(config).y;
-    const layers = Math.ceil(launcher.health - 1e-6);
+    const muzzle = launcher.muzzle(config);
+    if (warning !== null) this.drawShotWarning({ x: muzzle.x + direction * 0.4, y: muzzle.y }, direction, range - 0.4, warning);
     let look = this.shooters.get(launcher);
-    if (!look) {
-      look = { surface: new PropSurface(this.scene, SURFACE.pod, DEPTH.plant), charge: 0, layers, since: SHOOTER.burst, wilt: launcher.dead ? 1 : 0 };
-      this.shooters.set(launcher, look);
-    }
-    look.since = layers < look.layers ? 0 : look.since + dt;
-    look.layers = layers;
-    look.charge = warning ?? approach(look.charge, 0, dt / SHOOTER.ease);
-    look.wilt = launcher.dead ? approach(look.wilt, 1, dt / SHOOTER.wilt) : 0;
-    if (warning !== null) this.drawShotWarning({ x: x + direction * 0.4, y: y - mouth }, direction, range - 0.4, warning);
-    const { charge, since, wilt } = look;
-    const hurt = launcher.flash / Math.max(config.breakable.flashSeconds, 1e-3);
-    const burst = Math.min(1, since / SHOOTER.burst);
-    const wind = config.hazard.vineSway * windAt(this.time, x, config.hazard.vineSwayHz) * (1 - wilt);
-    const shake = SHOOTER.shake * hurt * Math.sin(this.time * SHOOTER.shakeHz * Math.PI * 2);
-    const idle = charge <= 0 && hurt <= 0 && burst >= 1;
-    look.surface.show(
-      { x, y: y - 0.5 },
-      () => vineCoilPaints({ x: x + shake, y, direction, mouth, layers, charge, hurt, burst, wilt, sway: wind, time: this.time }),
-      config.look.detail,
-      1,
-      // 시든 것은 다시 칠하지 않는다
-      !idle ? null : wilt >= 1 ? 'wilted' : wilt > 0 ? null : Math.floor(this.time * IDLE_HZ),
-    );
+    if (!look) this.shooters.set(launcher, (look = new LauncherLook(this.scene, launcher, config, DEPTH.plant)));
+    look.update(launcher, config, this.time, dt, this.wrap, WARN.color, Math.floor(this.time * WARN.hz * 2) % 2 === 0);
   }
 
   // ---- 덫 ----

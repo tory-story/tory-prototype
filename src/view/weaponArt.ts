@@ -111,8 +111,23 @@ export const ROCK_SINK = 0.03;
 /** 바위 그림에 곱하는 색. 배경의 안개 낀 어두운 초록에 섞이게 조금 어둡고 푸르게 누른다(2026-12-16) */
 export const ROCK_TINT = 0x8a9484;
 
+/** 덩굴을 쏘는 장치(#9)의 층 수. 멀쩡하면 3이다 */
+export const LAUNCHER_LAYERS = 3;
+
+/**
+ * 덩굴을 쏘는 장치의 그림. 개발 담당이 제미나이로 한 장에 네 상태를 그린 것을 나눴다(2026-12-16, tools/launcher-art.py). 번호가 남은 층 수이고 0은 시든 모습이다.
+ * 꽃봉오리는 따로 움츠리고 부풀리려고 떼어 냈다. hold는 더미 가운데의 땅이다. 이 그림들만 1m가 300px이다(view/launcherView.ts)
+ */
+export const LAUNCHER_ART: readonly ArtPiece[] = Array.from({ length: LAUNCHER_LAYERS + 1 }, (_, i) => ({
+  key: `traps/launcher-${i}.png`,
+  width: 205,
+  height: 260,
+  hold: { x: 110.6, y: 254.4 },
+}));
+export const LAUNCHER_BUD: ArtPiece = { key: 'traps/launcher-bud.png', width: 54, height: 57, hold: { x: 54, y: 28.5 } };
+
 /** 게임에서 쓰는 그림 전부 */
-export const ART_PIECES: readonly ArtPiece[] = [...Object.values(WEAPON_ART), ...FLAME_ART, ...BUSH_ART, ...VINE_MOVE, ROCK_ART, ROCK_FRONT_ART];
+export const ART_PIECES: readonly ArtPiece[] = [...Object.values(WEAPON_ART), ...FLAME_ART, ...BUSH_ART, ...VINE_MOVE, ROCK_ART, ROCK_FRONT_ART, ...LAUNCHER_ART, LAUNCHER_BUD];
 
 /** 그림의 파일 주소. 없으면 null이다. */
 export function artUrl(piece: ArtPiece): string | null {

@@ -9,10 +9,9 @@ import type { GuardPose } from '../src/art/guard';
 import { critterPaints, spitPaints } from '../src/art/critter';
 import type { CritterKind, CritterPose } from '../src/art/critter';
 import { BUSH_WALL, bushWallLayout } from '../src/view/bushWall';
-import { ART_PX_PER_M, BUSH_ART } from '../src/view/weaponArt';
+import { ART_PX_PER_M, BUSH_ART, LAUNCHER_ART, LAUNCHER_BUD } from '../src/view/weaponArt';
+import type { ArtPiece } from '../src/view/weaponArt';
 import { creeperPaints, plantPaints, wrapPaints } from '../src/art/plant';
-import { vineCoilPaints } from '../src/art/vineCoil';
-import type { CoilPose } from '../src/art/vineCoil';
 import { vineShotPaints } from '../src/art/vineShot';
 import { PICTURE_PX_PER_M, ropeBandHeight, ropeCurtainPlaces, scarecrowPlace, stemWallPlace } from '../src/art/propPictures';
 import type { PicturePlace } from '../src/art/propPictures';
@@ -664,9 +663,18 @@ function hallSheet(): Sheet {
   const shooters = GI_SECTION.launchers ?? [];
   const traps = (GI_SECTION.traps ?? []).filter(({ id }) => id.startsWith('scene-9'));
   const bushes = traps.flatMap(({ id, x, y, height }) => bushSprites(id, { x, y }, (height ?? 0.6) + 0.1));
-  const { bossVine, bossRock, launcher } = DEFAULTS;
-  const coil = ({ x, y, direction }: { x: number; y: number; direction: 1 | -1 }, pose: Partial<CoilPose> = {}): Paint[] =>
-    vineCoilPaints({ x, y, direction, mouth: bossVine.height, layers: launcher.health, charge: 0, hurt: 0, burst: 1, wilt: 0, sway: 0, time: 0.3, ...pose });
+  const { bossVine, bossRock } = DEFAULTS;
+  /** 장치의 그림 한 장(1m가 300px)과 꽃봉오리. 게임의 움직임은 붙이지 않는다 */
+  const shooter = ({ x, y }: Point, layers: number): Sprite[] => {
+    const place = (piece: ArtPiece, px: number, py: number): Sprite => ({
+      href: piece.key,
+      center: { x: px + (piece.width / 2 - piece.hold.x) / 300, y: py + (piece.height / 2 - piece.hold.y) / 300 },
+      width: piece.width / 300,
+      height: piece.height / 300,
+    });
+    return [place(LAUNCHER_ART[layers], x, y), ...(layers > 0 ? [place(LAUNCHER_BUD, x - 0.187, y - 0.436)] : [])];
+  };
+  const standing = shooters.flatMap((each) => shooter(each, 3));
   const dart = (tip: Point): Paint[] => vineShotPaints({ x: tip.x + bossVine.length, y: tip.y }, tip, bossVine.thickness, 0.2);
   const chips = (GI_SECTION.rockDrops ?? []).flatMap(({ x, y }, i) => boulderPaints({ x, y: y - 1.6, radius: bossRock.size / 2, angle: 0.4, seed: i + 1 }));
   for (const { x, y } of shooters) {
@@ -676,26 +684,20 @@ function hallSheet(): Sheet {
       size: [4.2, 2.6],
       zoom: 2,
       frame: { foot: { x: x - 1.9, y }, facing: 1 },
-      sprites: bushes,
-      front: [...coil(shooters.find((each) => each.x === x)!), ...dart({ x: x - 0.9, y: y - bossVine.height })],
+      sprites: [...bushes, ...standing],
+      front: dart({ x: x - 0.9, y: y - bossVine.height }),
     });
   }
-  // 장치의 때. 기다림, 예고, 맞은 순간, 한 층과 두 층이 풀린 뒤, 시드는 중과 시든 뒤
-  const states: [string, Partial<CoilPose>][] = [
-    ['기다림', {}], ['예고 절반', { charge: 0.5 }], ['예고 끝', { charge: 1 }],
-    ['맞은 순간', { layers: 2, hurt: 0.8, burst: 0.25 }], ['두 층 남음', { layers: 2 }], ['한 층 남음', { layers: 1 }],
-    ['시드는 중', { layers: 0, hurt: 0.3, burst: 0.4, wilt: 0.4 }], ['시든 뒤', { layers: 0, wilt: 1 }],
-  ];
-  for (const [title, pose] of states) {
+  for (const layers of [3, 2, 1, 0]) {
     const { x, y } = shooters[0];
-    cells.push({ title: `장치 ${title} (4배)`, center: { x, y: y - 0.55 }, size: [2.1, 1.5], zoom: 4, front: coil(shooters[0], pose) });
+    cells.push({ title: `장치 ${layers}층 (4배)`, center: { x, y: y - 0.55 }, size: [2.1, 1.5], zoom: 4, sprites: shooter(shooters[0], layers) });
   }
   for (const { x, y } of traps) {
     cells.push({ title: '둘째 장치 앞의 덫 (2배)', center: { x: x + 0.6, y: y - 0.8 }, size: [4.2, 2.6], zoom: 2, frame: { foot: { x: x - 1, y }, facing: 1 }, sprites: bushes });
   }
   for (const x of [shooters[0].x, shooters[1].x - 1.5, (GI_SECTION.rockDrops ?? [])[1].x]) {
     const { y } = shooters[0];
-    cells.push({ title: '게임 화면 크기', center: { x, y: y - 2.6 }, size: [12.8, 7.2], zoom: 1, frame: { foot: { x: x - 3, y }, facing: 1 }, sprites: bushes, front: [...shooters.flatMap((each) => coil(each)), ...chips] });
+    cells.push({ title: '게임 화면 크기', center: { x, y: y - 2.6 }, size: [12.8, 7.2], zoom: 1, frame: { foot: { x: x - 3, y }, facing: 1 }, sprites: [...bushes, ...standing], front: chips });
   }
   // 날아가는 덩굴을 때를 바꿔 가며. 앞의 셋은 길의 장치, 뒤의 둘은 보스의 연사(분홍)와 막 나온 순간이다
   const { x: flyX, y: flyY } = shooters[1];
