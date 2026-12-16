@@ -131,7 +131,8 @@ const KEYCARD_ART = { file: 'keycard', width: 0.7, level: 0.127, size: { x: 0.69
  * 지나치기 쉬웠다(안개가 깔린 왼쪽 끝에서는 거의 보이지 않았다). 크기는 m이고, 놓인 뒤 inSeconds 동안 켜져 1초에 hz번 alpha의 두 값 사이를 오간다.
  */
 const KEYCARD_GLOW = { color: 0xa8ff5a, width: 1.5, height: 0.62, alpha: { low: 0.22, high: 0.5 }, hz: 0.6, inSeconds: 0.5 };
-const DEPTH = { grid: -20, decor: -15, terrain: -10, grate: -8.5, lift: -9, talker: -8, door: -6, branch: -5, box: 5, bubble: 45 };
+/** keycard는 폐품공장의 안개(view/factoryFog.ts의 880)보다 앞이다. 이긴 뒤 바닥에 깔리는 안개가 바닥에 놓인 카드키를 흐리게 덮었다(2026-12-16) */
+const DEPTH = { grid: -20, decor: -15, terrain: -10, grate: -8.5, lift: -9, talker: -8, door: -6, branch: -5, box: 5, bubble: 45, keycard: 881 };
 
 interface Keycard {
   readonly card: Phaser.GameObjects.Container;
@@ -280,9 +281,9 @@ export class RoomView {
       if (!scene.textures.exists(keyOf(KEYCARD_ART.file))) break;
       const image = scene.add.image(0, 0, keyOf(KEYCARD_ART.file)).setRotation(KEYCARD_ART.level);
       image.setScale(toPx(KEYCARD_ART.width) / image.width);
-      const glow = scene.add.image(0, 0, glowTexture(scene)).setDepth(DEPTH.box - 0.1).setTint(KEYCARD_GLOW.color).setBlendMode('ADD').setVisible(false);
+      const glow = scene.add.image(0, 0, glowTexture(scene)).setDepth(DEPTH.keycard - 0.1).setTint(KEYCARD_GLOW.color).setBlendMode('ADD').setVisible(false);
       glow.setDisplaySize(toPx(KEYCARD_GLOW.width), toPx(KEYCARD_GLOW.height));
-      this.keycards.set(item.id, { card: scene.add.container(0, 0, [image]).setDepth(DEPTH.box).setVisible(false), glow, lit: 0 });
+      this.keycards.set(item.id, { card: scene.add.container(0, 0, [image]).setDepth(DEPTH.keycard).setVisible(false), glow, lit: 0 });
     }
     this.keyItems = scene.add.graphics().setDepth(DEPTH.box);
     this.liftRopes = scene.add.graphics().setDepth(DEPTH.lift);
