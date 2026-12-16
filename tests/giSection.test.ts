@@ -235,7 +235,8 @@ describe('기 구간(방 5)', () => {
     let lowest = -Infinity;
     const reached = run.walk(1, 40, () => {
       if (run.center.x > m(7100)) lowest = Math.max(lowest, run.center.y);
-      return run.center.x >= m(8350);
+      // 오른쪽 끝의 바위(8352)에 코가 닿으면 몸통 중심은 8245다
+      return run.center.x >= m(8240);
     });
     expect(reached).toBe(true);
     expect(run.center.y).toBeLessThan(m(738));
@@ -512,7 +513,7 @@ describe('기 구간(방 5)', () => {
     expect(run.center.y).toBeLessThan(m(-2215));
     expect(run.center.y).toBeGreaterThan(m(-2215) - 1);
     // 방 왼쪽 끝까지 걷는다
-    expect(walkJumping(run, -1, 20, () => run.center.x < m(-600))).toBe(true);
+    expect(walkJumping(run, -1, 20, () => run.center.x < m(-590))).toBe(true);
     // 돌아오기: 바닥에 멈춘 리프트에 서서 받침대로 오르고, 오른쪽으로 걸어 비탈로 지붕에 오른다
     expect(walkTo(run, middle, 12)).toBe(true);
     expect(waitForLift(run, 10, lift.id)).toBe(true);

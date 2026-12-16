@@ -564,7 +564,7 @@ export class RoomScene extends Phaser.Scene {
     // 중간보스가 있는 #8에서는 싸움 전후에도 맨 앞 장식을 늘 감춘다(2026-12-16 연출 담당)
     const facing = here === MIDBOSS_SCENE || this.sim.duels.some(({ active, introShown, phase }) => active || (introShown && phase === 'waiting'));
     this.factoryFog ??= new FactoryFog(this, this.fogTiles());
-    this.factoryFog.update(this.paused ? 0 : dt, this.inFactory && !this.factoryTitle, facing, config);
+    this.factoryFog.update(this.paused ? 0 : dt, this.inFactory && !this.factoryTitle, facing, tori.position, config);
     // 회귀 연출에서 섬광이 걷히는 동안 바닥에 남은 꼬리 끝을 당겨 비춘다
     if (this.rewindScene && this.tailTip && this.rewindScene.revealed > 0) {
       const t = this.rewindScene.revealed;

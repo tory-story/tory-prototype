@@ -8,7 +8,7 @@ import type { BoxData, DecorData, DoorData, LiftData, NpcData, Point, RoomData, 
 import type { LooseKey } from '../sim/keys';
 import type { Simulation } from '../sim/simulation';
 import { grateLidPaints } from '../art/grate';
-import { DOORWAY_PICTURE, PICTURE_PX_PER_M } from '../art/propPictures';
+import { DOORWAY_PICTURE, GATE_PICTURE, PICTURE_PX_PER_M } from '../art/propPictures';
 import { stoneWallPaints } from '../art/stoneWall';
 import type { Paint } from '../tori/paint';
 import { drawBackdrops, hasBackdrops, shadeColor, SILHOUETTE } from './backdrops';
@@ -112,9 +112,15 @@ const HOST_ASIDE = { seconds: 0.6, x: 0.25, up: 0.18, fade: 0.35 };
 /**
  * #9 입구의 잠긴 문과 카드키 그림(2026-12-16 연출 담당, assets/props/key-door-*.png, keycard.png). 문은 닫힌 그림(붉은 불)과 열린 그림(초록 불, 문짝 없음)을
  * 같은 판에 맞춰 잘랐다. doorway는 그림의 문 구멍 가운데의 가로 비율, floor는 바닥 판 윗면의 세로 비율, height는 그림 전체의 키(m)다.
- * 판정은 예전 문(위층 복도 꼭대기까지 막는 벽)을 그대로 쓴다
+ * 판정은 예전 문(위층 복도 꼭대기까지 막는 벽)을 그대로 쓴다. 그래서 문틀 위에는 잠긴 동안 쇠문을 천장까지 이어 세운다(KEY_DOOR_GATE)
  */
 const KEY_DOOR_ART = { closed: 'key-door-closed', open: 'key-door-open', doorway: 0.502, floor: 0.967, height: 3.3, openDepth: 30 };
+/**
+ * 잠긴 문의 문틀 위를 천장까지 막는 쇠문(2026-12-16 플레이테스트). 문은 천장까지 막는데 그림은 문틀에서 끝나서, 문 꼭대기 높이의 왼쪽 발판에서 문 위로
+ * 넘어갈 수 있을 것처럼 보였다. 결투장 문(GATE_PICTURE)을 위로 이어 붙이고, 열쇠로 문이 열리면 위로 걷힌다. 그 뒤에는 발판에서 문 위로 넘어
+ * 복도에 내려설 수 있다. bottom은 바닥에서 쇠문 아래 끝까지(m, 문틀 뒤에 가린다), step은 이어 붙이는 간격(그림 px), openSeconds는 걷히는 시간이다
+ */
+const KEY_DOOR_GATE = { bottom: 2.85, count: 2, step: 789, openSeconds: 0.6, tint: 0xc4ccc9 };
 /** 새 층 그림을 예전 자리에 늘려 맞춰 예전 그림의 발판이 사라진 맵 그림(2026-12-16) */
 const REDRAWN_PICTURES: readonly string[] = ['gi-shaft'];
 /** 나루가 폭탄으로 부수는 문과 함께 사라지는 맵 끝 구조물 */
@@ -160,6 +166,8 @@ export class RoomView {
   private readonly keyDoors: Phaser.GameObjects.Graphics[];
   /** 열쇠 문마다의 연출 담당 그림(닫힘, 열림). 그림이 없으면 null이고 예전 그림을 쓴다 */
   private readonly keyDoorArts: ({ closed: Phaser.GameObjects.Image; open: Phaser.GameObjects.Image } | null)[];
+  /** 열쇠 문마다 문틀 위의 쇠문과 걷힌 정도(0~1). 처음 그릴 때 이미 열려 있으면 걷힌 채다 */
+  private readonly keyDoorGates: { images: Phaser.GameObjects.Image[]; opened: number | null }[];
   /** 문이 열렸어도 아직 그려 둘 인물의 문(폭탄으로 부수기 전, 2026-12-16 연출 담당) */
   readonly heldDoors = new Set<string>();
   /** 나온 카드키의 그림과 그 밑에 번지는 빛. 카드는 수평으로 맞춘 그림을 담은 채로 돌리고 누른다. lit은 빛이 켜진 정도(0~1)다 */
@@ -277,6 +285,18 @@ export class RoomView {
       // 열린 문틀은 토리보다 앞에 그려 토리가 문 안으로 지나가 보이게 한다(2026-12-16 연출 담당)
       return { closed: make(KEY_DOOR_ART.closed), open: make(KEY_DOOR_ART.open).setDepth(KEY_DOOR_ART.openDepth) };
     });
+    this.keyDoorGates = sim.keys.doors.map(({ data }) => {
+      if (!scene.textures.exists(GATE_PICTURE.key)) return { images: [], opened: null };
+      const images = Array.from({ length: KEY_DOOR_GATE.count }, (_, i) =>
+        scene.add
+          .image(toPx(data.x), toPx(data.y - KEY_DOOR_GATE.bottom - (i * KEY_DOOR_GATE.step) / PICTURE_PX_PER_M), GATE_PICTURE.key)
+          .setOrigin(GATE_PICTURE.foot.x / GATE_PICTURE.width, 1)
+          .setScale(toPx(1) / PICTURE_PX_PER_M)
+          .setTint(KEY_DOOR_GATE.tint)
+          .setDepth(DEPTH.door - 0.1 - i * 0.01),
+      );
+      return { images, opened: null };
+    });
     for (const item of sim.keys.items) {
       if (!scene.textures.exists(keyOf(KEYCARD_ART.file))) break;
       const image = scene.add.image(0, 0, keyOf(KEYCARD_ART.file)).setRotation(KEYCARD_ART.level);
@@ -366,6 +386,16 @@ export class RoomView {
       this.keyDoors[i].setVisible(closed && !art);
       art?.closed.setVisible(closed);
       art?.open.setVisible(!closed);
+      const gate = this.keyDoorGates[i];
+      gate.opened = closed ? 0 : gate.opened === null ? 1 : Math.min(1, gate.opened + dt / KEY_DOOR_GATE.openSeconds);
+      const lift = gate.opened * gate.opened * toPx(GATE_PICTURE.height / PICTURE_PX_PER_M);
+      const { y } = this.sim.keys.doors[i].data;
+      gate.images.forEach((image, k) =>
+        image
+          .setY(toPx(y - KEY_DOOR_GATE.bottom - (k * KEY_DOOR_GATE.step) / PICTURE_PX_PER_M) - lift)
+          .setAlpha(1 - (gate.opened ?? 0))
+          .setVisible((gate.opened ?? 0) < 1),
+      );
     });
     this.keyItems.clear();
     for (const { card, glow } of this.keycards.values()) {
@@ -416,6 +446,7 @@ export class RoomView {
     for (const { surface } of this.grates) surface.destroy();
     for (const image of this.rocks) image.destroy();
     for (const image of this.edgeProps) image.destroy();
+    for (const { images } of this.keyDoorGates) for (const image of images) image.destroy();
     for (const art of this.keyDoorArts) {
       art?.closed.destroy();
       art?.open.destroy();

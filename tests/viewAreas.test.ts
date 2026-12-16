@@ -113,10 +113,10 @@ describe('카메라를 가두는 자리', () => {
 describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다', () => {
   it('막힌 끝 두 곳에서 화면 끝이 그림 끝을 넘지 않는다', () => {
     for (const facing of [1, -1] as const) {
-      // 등이 달린 방(gi-hall-3)의 오른쪽 끝. x 8459에서 막힌다
-      expect(right(restView(standing(8400, 738), facing))).toBeLessThanOrEqual(px(8459) + 1e-9);
-      // 위층 왼쪽 끝 방(gi-west-2)의 왼쪽 끝. x -808에서 막힌다
-      expect(left(restView(standing(-754, -2215), facing))).toBeGreaterThanOrEqual(px(-808) - 1e-9);
+      // 등이 달린 방(gi-hall-3)의 오른쪽 끝. x 8352의 바위에서 막힌다
+      expect(right(restView(standing(8245, 738), facing))).toBeLessThanOrEqual(px(8459) + 1e-9);
+      // 위층 왼쪽 끝 방(gi-west-2)의 왼쪽 끝. x -702의 바위에서 막힌다
+      expect(left(restView(standing(-595, -2215), facing))).toBeGreaterThanOrEqual(px(-808) - 1e-9);
     }
   });
 
@@ -268,7 +268,7 @@ describe('따라가는 카메라', () => {
       centerOn: (x: number, y: number) => placed.push({ x: x / PPM, y: y / PPM }),
     };
     const follow = new FollowCamera(camera as never);
-    const torso = standing(8400, 738);
+    const torso = standing(8245, 738);
     const confine = (goal: Point, half: Point): Point => confineView(AREAS, torso, goal, half, DEFAULTS.camera.confineMinWidth);
     for (let i = 0; i < 180; i += 1) follow.update(1 / 60, torso, 1, DEFAULTS, { confine });
     expect(right(placed[0])).toBeLessThanOrEqual(px(8459) + 1e-9);
