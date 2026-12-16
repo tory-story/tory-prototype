@@ -101,7 +101,7 @@ export class Room {
       .filter((duel) => appears(duel, state.rewinds) && !state.duelsWon.includes(duel.id))
       .map((duel) => new Duel(physics, duel, config, abilities, emit, state.rewinds));
     this.thickets = data.duels.flatMap((duel) =>
-      duel.bushes && appears(duel, state.rewinds) && state.duelsWon.includes(duel.id) ? [new Caterpillars(config, duel.bushes, duel.floorY, duel.left, duel.right, 0)] : [],
+      duel.bushes && appears(duel, state.rewinds) && state.duelsWon.includes(duel.id) ? [new Caterpillars(config, duel.bushes, duel.floorY, duel.left, duel.right, 0, true)] : [],
     );
     // 싸우는 동안 사라지는 땅을 그 결투에 넘긴다. 이긴 결투의 땅은 늘 있다.
     for (const duel of this.duels) {

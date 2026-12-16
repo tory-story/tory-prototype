@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
-import { BLIND_SKIPS, readOpponent, TAIL_ATTACKS } from '../config/opponents';
+import { BLIND_SKIPS, CLOSE_ATTACKS, readOpponent } from '../config/opponents';
 import type { Attack, AttackGroup, OpponentData, OpponentKind, RageConfig, SecondPhaseConfig } from '../config/opponents';
 import { NO_RULES } from '../config/weapons';
 import type { HitRules } from '../config/weapons';
@@ -533,8 +533,8 @@ export class Opponent {
     }
     if (this.attack.kind !== 'body') return null;
     const front = x + (this.facing * this.width) / 2;
-    // 꼬리로 치는 공격은 등을 돌린 몸 가운데부터 꼬리까지 쓴다. 긴 몸 옆에 붙어 선 토리도 맞는다
-    const inner = this.tailFirst ? x : front - this.facing * HIT_INSET;
+    // 긴 몸 안에 남아 선 토리도 맞게, 몸 가운데부터 치는 공격이 있다(CLOSE_ATTACKS)
+    const inner = CLOSE_ATTACKS.includes(this.attack.group) ? x : front - this.facing * HIT_INSET;
     const outer = front + this.facing * this.attack.reach;
     const feet = y + this.height / 2;
     return {
@@ -546,11 +546,12 @@ export class Opponent {
   }
 
   /**
-   * 등을 돌려 꼬리로 치는 중인지(TAIL_ATTACKS). facing은 그대로 토리 쪽이고, 그리기 쪽이 이때만 그림을 반대로 돌려 꼬리가 토리를 향하게 한다.
+   * 등을 돌려 꼬리로 치는 중인지(CLOSE_ATTACKS, FoeConfig.tailSwipe). facing은 그대로 토리 쪽이고, 그리기 쪽이 이때만 그림을 반대로 돌려 꼬리가 토리를 향하게 한다.
    * 연출 담당의 그림에서 꼬리는 몸 뒤에서 위로 휘둘러져, 토리를 보고 선 채로는 꼬리가 토리에게 닿지 않는다(2026-12-16).
    */
   get tailFirst(): boolean {
-    return (this.phase === 'windup' || this.phase === 'attack') && this.attack !== null && TAIL_ATTACKS.includes(this.attack.group);
+    if (!this.data.body.tailSwipe) return false;
+    return (this.phase === 'windup' || this.phase === 'attack') && this.attack !== null && CLOSE_ATTACKS.includes(this.attack.group);
   }
 
   /** 몸 뒤로 뻗은 꼬리에서 토리의 공격이 맞는 네모(FoeConfig.tailLength). 꼬리로 치는 동안에는 꼬리가 토리 쪽에 있어 없다 */

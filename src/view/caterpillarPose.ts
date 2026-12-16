@@ -1,4 +1,4 @@
-import type { BushArt, BushShape } from '../config/caterpillars';
+import type { BushShape } from '../config/caterpillars';
 import type { Point } from '../rooms/rooms';
 import { FACE_DROP, SQUASH_SECONDS } from '../sim/caterpillars';
 import type { Bush, Caterpillar } from '../sim/caterpillars';
@@ -186,11 +186,11 @@ const SHAKE = { rustle: { x: 0.07, y: 0.025, hz: 9 }, quake: { x: 0.16, y: 0.09,
 const WIND = { reach: 0.035, hz: 0.22 };
 
 /**
- * 덤불 그림의 한 점이 제자리에서 밀린 거리(m). u는 가로(0~1), v는 세로(0~1, 위가 0)다. 천장에 매달린 덤불은 위가 붙어 있고 아래가 흔들리며,
- * 바닥의 덤불은 반대다. 옆의 줄기끼리 조금씩 어긋나게 흔들려 판자처럼 통째로 밀리지 않는다
+ * 덤불 그림의 한 점이 제자리에서 밀린 거리(m). u는 가로(0~1), v는 세로(0~1, 위가 0)다. 천장에 붙은 위는 그대로이고 아래가 흔들린다.
+ * 옆의 줄기끼리 조금씩 어긋나게 흔들려 판자처럼 통째로 밀리지 않는다
  */
-export function bushShift(art: BushArt, shake: Bush['shake'], u: number, v: number, time: number, x: number): Point {
-  const free = (art === 'floor' ? 1 - v : v) ** 1.3;
+export function bushShift(shake: Bush['shake'], u: number, v: number, time: number, x: number): Point {
+  const free = v ** 1.3;
   const wind = WIND.reach * free * windAt(time - 0.4 * free, x + u * 3, WIND.hz);
   if (!shake) return { x: wind, y: 0 };
   const t = Math.min(1, shake.elapsed / Math.max(shake.seconds, 1e-3));
@@ -211,14 +211,18 @@ export function bushShift(art: BushArt, shake: Bush['shake'], u: number, v: numb
   };
 }
 
-/** 덤불 그물의 꼭짓점(x, y, u, v). 덤불의 왼쪽 위에서 잰 화면 px이고, ppm은 1m의 px다. v는 위가 0이라 Mesh2D를 만들 때 flipV를 켠다 */
+/**
+ * 덤불 그물의 꼭짓점(x, y, u, v). 덤불의 왼쪽 위에서 잰 화면 px이고, ppm은 1m의 px다. v는 위가 0이라 Mesh2D를 만들 때 flipV를 켠다.
+ * 자라는 동안(Bush.grown)에는 위가 붙은 채 아래로 늘어난다. 처음에 빠르고 끝에서 느려진다
+ */
 export function bushVertices(bush: Bush, time: number, ppm: number): number[] {
-  const { width, height } = bush.shape;
+  const { width } = bush.shape;
+  const height = bush.shape.height * (1 - (1 - bush.grown) ** 3);
   const out: number[] = [];
   for (let row = 0; row <= BUSH_GRID.rows; row += 1) {
     for (let column = 0; column <= BUSH_GRID.columns; column += 1) {
       const [u, v] = [column / BUSH_GRID.columns, row / BUSH_GRID.rows];
-      const shift = bushShift(bush.data.art, bush.shake, u, v, time, bush.data.left);
+      const shift = bushShift(bush.shake, u, v, time, bush.data.left);
       out.push((u * width + shift.x) * ppm, (v * height + shift.y) * ppm, u, v);
     }
   }

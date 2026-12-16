@@ -207,7 +207,7 @@ export interface DuelData extends Appearance {
   opponent: OpponentKind;
   /** 상대가 처음 서는 자리(발밑 가운데의 x). 토리 쪽(왼쪽)을 보고 선다. */
   opponentX: number;
-  /** 결투장의 덤불. 애벌레가 살면 싸우는 동안 얼굴을 내밀고 떨어진다(2026-12-16) */
+  /** 결투장 천장의 덤불. 싸움이 시작되면 자라 내려오고, 싸우는 동안 애벌레가 얼굴을 내밀고 떨어진다(2026-12-16) */
   bushes?: readonly BushData[];
   /** 전광판에 나오는 번호. 자리표시다. 앞이 토리, 뒤가 상대다. */
   numbers: readonly [string, string];

@@ -31,11 +31,12 @@ export class BootScene extends Phaser.Scene {
     queueBackdrops(this, roomByNumber(this.session.room));
     queueToriFrames(this);
     queueNaruArt(this);
-    queueMidBossArt(this);
+    // 첫 전투 상대는 고른 그림만 불러온다(설정의 frames.midBoss)
+    if (this.session.config.frames.midBoss) queueMidBossArt(this);
+    else queueFoe1Art(this);
     queueTailTip(this);
     queueEdgeProps(this);
     queueLiftArt(this);
-    queueFoe1Art(this);
     queueCaterpillarArt(this);
     queueWeaponArt(this);
     queuePropPictures(this);

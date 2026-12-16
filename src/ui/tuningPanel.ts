@@ -52,8 +52,8 @@ export class TuningPanel {
       restart: () => hooks.onRestart(),
       copyLink: () => copy(buildShareUrl(location.href, session), '링크를 복사했습니다.', hooks),
       copyJson: () => {
-        const { scheme, room, config } = session;
-        return copy(JSON.stringify({ scheme, room, config }, null, 2), '설정 JSON을 복사했습니다.', hooks);
+        const { scheme, room, easy, config } = session;
+        return copy(JSON.stringify({ scheme, room, easy, config }, null, 2), '설정 JSON을 복사했습니다.', hooks);
       },
     };
     this.gui.add(actions, 'restart').name(session.debug ? '처음부터 (R)' : '처음부터');
@@ -140,7 +140,7 @@ export class TuningPanel {
       .add(model, 'scheme', [...SCHEMES])
       .name('꼬리 조작 방식')
       .onChange((next: Scheme) => {
-        switchScheme(session.config, session.scheme, next);
+        switchScheme(session.config, session.scheme, next, session.easy);
         session.scheme = next;
         this.scheme = next;
         this.gui.controllersRecursive().forEach((controller) => controller.updateDisplay());

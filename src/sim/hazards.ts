@@ -394,7 +394,8 @@ export class Hazards {
     this.emit = emit;
     this.sceneOf = (point) => sceneAt(room, point)?.number ?? null;
     this.traps = (room.traps ?? []).filter((trap) => appears(trap, rewinds)).map((trap) => new Trap(trap, rewinds, room.terrain));
-    this.boulders = (room.boulders ?? []).filter((boulder) => appears(boulder, rewinds)).map((boulder) => new Boulder(boulder, room.terrain));
+    const boulders = config.hazard.boulders ? (room.boulders ?? []) : [];
+    this.boulders = boulders.filter((boulder) => appears(boulder, rewinds)).map((boulder) => new Boulder(boulder, room.terrain));
     for (const boulder of this.boulders) {
       const { trap } = boulder.data.trigger;
       if (trap && !(room.traps ?? []).some(({ id }) => id === trap)) throw new Error(`바위 ${boulder.data.id}의 계기 덫 ${trap}가 방에 없다`);

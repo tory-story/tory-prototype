@@ -5,6 +5,8 @@ import type { ParamMeta } from './defaults';
  * 문서에 없는 값(떨어지는 빠르기, 크기 같은 것)은 자리값이다. 규칙은 sim/caterpillars.ts에 있다.
  */
 export interface CaterpillarConfig {
+  /** 싸움이 시작되면 덤불이 천장에서 자라 내려오는 시간(초) */
+  growSeconds: number;
   /** 덤불마다 숨었다가 다시 얼굴을 내밀기까지의 시간(초). 이 사이에서 고른다 */
   hideMinSeconds: number;
   hideMaxSeconds: number;
@@ -69,6 +71,7 @@ export interface CaterpillarGroups {
 
 export const CATERPILLAR_DEFAULTS: CaterpillarGroups = {
   caterpillar: {
+    growSeconds: 0.8, // 연출 담당이 아침에 같은 자리에 놓은 덩굴의 값이다(2026-12-16)
     hideMinSeconds: 2,
     hideMaxSeconds: 5,
     peekMinSeconds: 0.8,
@@ -111,6 +114,7 @@ const prefixed = (group: string, meta: Record<string, ParamMeta>): Record<string
 /** 튜닝 패널 항목. config/defaults.ts의 PARAM_META에 합친다. */
 export const CATERPILLAR_META: Record<string, ParamMeta> = {
   ...prefixed('caterpillar', {
+    growSeconds: { label: '덤불이 자라 내려오는 시간 (초)', min: 0, max: 5, step: 0.1 },
     hideMinSeconds: { label: '덤불에 숨어 있는 시간 최소 (초)', min: 0.1, max: 20, step: 0.1 },
     hideMaxSeconds: { label: '덤불에 숨어 있는 시간 최대 (초)', min: 0.1, max: 20, step: 0.1 },
     peekMinSeconds: { label: '얼굴 내미는 시간 최소 (초)', min: 0.1, max: 10, step: 0.1 },
@@ -155,14 +159,14 @@ export const CATERPILLAR_LABELS: Record<keyof CaterpillarGroups, string> = {
 
 // ---- 그림마다 정해진 자리 ----
 
-/** 덤불 그림(src/assets/caterpillar의 bush-<이름>.png). wide와 hang은 천장에 매달리고, floor는 바닥에 깔린다 */
-export type BushArt = 'wide' | 'hang' | 'floor';
+/** 천장에 매달리는 덤불 그림(src/assets/caterpillar의 bush-<이름>.png) */
+export type BushArt = 'wide' | 'hang';
 
 export interface BushShape {
   /** 그림의 폭과 높이(m). 그림의 1m는 200px이다 */
   width: number;
   height: number;
-  /** 애벌레가 얼굴을 내미는 자리(그림의 왼쪽 위에서 잰 m). 잎이 두꺼운 곳의 아래 끝이다. 없으면 애벌레가 살지 않는다 */
+  /** 애벌레가 얼굴을 내미는 자리(그림의 왼쪽 위에서 잰 m). 잎이 두꺼운 곳의 아래 끝이다 */
   faces: readonly (readonly [x: number, y: number])[];
   /** 불이 붙는 자리의 네모들(왼쪽, 위, 오른쪽, 아래). 그림의 덩어리와 늘어진 줄기를 따른다 */
   tinder: readonly (readonly [left: number, top: number, right: number, bottom: number])[];
@@ -182,5 +186,4 @@ export const BUSH_SHAPES: Record<BushArt, BushShape> = {
     faces: [[1.0, 1.5], [2.72, 2.05], [3.2, 1.6]],
     tinder: [[0.15, 0.2, 4.0, 1.6], [1.3, 1.6, 2.8, 2.7], [1.7, 2.7, 2.4, 4.1]],
   },
-  floor: { width: 7.27, height: 1.425, faces: [], tinder: [[0.2, 0.8, 7.0, 1.42], [2.3, 0.4, 5.4, 0.8]] },
 };

@@ -306,6 +306,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     trapStirShake: number;
     vineSway: number;
     vineSwayHz: number;
+    boulders: boolean;
     boulderWarnSeconds: number;
     boulderWarnShake: number;
     boulderRollShake: number;
@@ -605,6 +606,8 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     fogShift: number;
     fogWidth: number;
     fogSink: number;
+    /** 첫 전투가 벌어지는 동안 맨 앞의 고철과 풀숲 그림이 보이는 정도(0~1) */
+    fightFront: number;
   };
   /** 패럴랙스 배경의 먼 층(config/parallax.ts, view/parallax.ts). far1이 가장 멀다. X는 가로, Y는 세로로 카메라를 따라가는 비율이다. */
   parallax: {
@@ -673,6 +676,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     cutX3: number;
     fold: boolean;
     fps: number;
+    midBoss: boolean;
     naruIdle: boolean;
     naruCenterX: number;
     naruTalk: boolean;
@@ -1098,6 +1102,7 @@ export const DEFAULTS: GameConfig = {
     // 덩굴이 바람에 흔들리는 폭과 빠르기(2026-12-16 사용자 지시). 모든 덩굴이 같은 바람을 따르고 토리에게 반응하지 않는다(view/vineSway.ts)
     vineSway: 0.03, // m. 덩굴의 꼭대기가 한쪽으로 흔들리는 폭. 0이면 멈춰 있다
     vineSwayHz: 0.35, // 1초에 흔들리는 번수
+    boulders: true, // 끄면 #2의 구르는 바위가 없다. 이지 모드가 끈다(config/easyMode.ts)
     // 바위가 계기를 받고 구르기 전에 제자리에서 흔들리는 시간(초). 그동안 땅이 울리고 화면이 점점 세게 흔들린다. Spelunky의 우상 바위,
     // 슈퍼 마리오의 도넛 블록처럼 무너지기 전에 떨어 알린다. 0이면 바로 구른다
     boulderWarnSeconds: 0.8,
@@ -1530,6 +1535,9 @@ export const DEFAULTS: GameConfig = {
     fogShift: 0.08, // 안개 반쪽이 가운데로 다가오는 거리(화면 폭에 대한 비율)
     fogWidth: 0.62, // 안개 반쪽 한 장의 폭(화면 폭에 대한 비율)
     fogSink: 0.5, // m. 안개 아래 끝을 땅보다 이만큼 아래에 둔다
+    // 첫 전투 동안 맨 앞 층(고철과 풀숲)을 감춘다(2026-12-16). 화면 양쪽 아래의 통과 상자가 벽 가까이의 토리와 상대를 다 가려서, 어디에 있는지도
+    // 무엇을 하는지도 보이지 않았다(known-issues 178번). 싸움이 끝나면 돌아온다. 1이면 길에서와 똑같이 보인다
+    fightFront: 0,
   },
   // 패럴랙스 배경(2026-12-15 연출 담당). 먼 층이 카메라를 따라가는 비율이다. 1이면 땅과 똑같이 움직이고 0이면 화면에 붙어 움직이지 않는다.
   // 2D 횡스크롤에서 흔히 쓰는 값(하늘 0~0.2, 먼 건물 0.3~0.5, 가까운 건물 0.6~0.8)에서 고른 자리값이다. 세로는 가로보다 약하게 둔다.
@@ -1621,6 +1629,9 @@ export const DEFAULTS: GameConfig = {
     cutX3: 320,
     fold: false, // 끄면 방향 키를 누른 순간 한 번에 뒤집힌다. 켜면 코드로 그린 토리처럼 move.turnSeconds 동안 가로로 접히며 넘어가는데, 그동안 그림이 찌그러져 보인다
     fps: 6, // 걷기를 1초에 몇 장 넘기는지. 디자인 담당 지정(2026-12-02). 걷는 빠르기와 상관없이 시간으로 넘긴다
+    // 첫 전투 상대를 연출 담당이 고른 보라 도마뱀 그림(src/assets/midboss, 2026-12-16)으로 그린다. 끄고 열면 같은 날 드라이브로 받은 분홍 L(src/assets/foe1)이다.
+    // 고른 쪽의 그림만 불러온다(scenes/BootScene.ts). 분홍으로 바꾸면 foe1.tailSwipe를 켜고 tailLength를 0.9, tailTop을 0.8로 함께 바꾼다
+    midBoss: true,
     // 나루(보스)를 디자인 담당의 그림(src/assets/naru/idle.png, 2026-12-09) 한 장을 휘어 움직여 그린다(view/naruView.ts). 끄면 예전처럼 네모로 그린다
     naruIdle: true,
     // 그림에서 몸 가운데(뒷다리와 앞다리 사이)의 x(px, 오른쪽을 보는 그림). 이 자리가 보스의 판정 상자 가운데에 온다. 그림 높이는 판정 상자의 키와 같게 맞춘다. 눈으로 맞춘 임시값이다
@@ -2053,6 +2064,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'hazard.trapStirShake': { label: '덫이 들썩일 때 화면 흔들림', min: 0, max: 0.02, step: 0.0005 },
   'hazard.vineSway': { label: '덩굴이 바람에 흔들리는 폭 (m)', min: 0, max: 0.15, step: 0.005 },
   'hazard.vineSwayHz': { label: '덩굴이 흔들리는 빠르기 (Hz)', min: 0, max: 2, step: 0.05 },
+  'hazard.boulders': { label: '구르는 바위 놓기', rebuild: true },
   'hazard.boulderWarnSeconds': { label: '바위가 구르기 전 흔들림 (초)', min: 0, max: 3, step: 0.05 },
   'hazard.boulderWarnShake': { label: '바위 구르기 직전 화면 흔들림', min: 0, max: 0.03, step: 0.0005 },
   'hazard.boulderRollShake': { label: '바위 구르는 동안 화면 흔들림', min: 0, max: 0.02, step: 0.0005 },
@@ -2195,6 +2207,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'factoryMood.fogShift': { label: '안개가 다가오는 거리 (비율)', min: 0, max: 0.4, step: 0.01 },
   'factoryMood.fogSink': { label: '안개를 땅 아래로 묻는 깊이 (m)', min: -1, max: 2, step: 0.05 },
   'factoryMood.fogWidth': { label: '안개 반쪽의 폭 (비율)', min: 0.2, max: 1.2, step: 0.02 },
+  'factoryMood.fightFront': { label: '싸울 때 맨 앞 층 짙기', min: 0, max: 1, step: 0.05 },
   'parallax.enabled': { label: '먼 배경 층 보이기' },
   'parallax.far1X': { label: '가장 먼 층 가로 따라감', min: 0, max: 1, step: 0.05 },
   'parallax.far1Y': { label: '가장 먼 층 세로 따라감', min: 0, max: 1, step: 0.05 },
@@ -2251,6 +2264,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'frames.cutTail': { label: '자른 꼬리도 프레임 사용' },
   'frames.fold': { label: '돌아설 때 가로로 접기' },
   'frames.fps': { label: '걷기 1초에 몇 장', min: 1, max: 30, step: 1 },
+  'frames.midBoss': { label: '보라 상대 그림 (끄면 분홍)' },
   'frames.naruIdle': { label: '나루 그림 사용 (끄면 네모)' },
   'frames.naruCenterX': { label: '나루 몸 가운데 (그림 px)', min: 0, max: 537, step: 1 },
   'frames.naruTalk': { label: '말 거는 나루 그림 사용' },

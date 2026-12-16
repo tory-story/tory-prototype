@@ -17,6 +17,8 @@
 
 - `ledge-rock.png`: #1의 뛰어넘는 턱에 쓰는 이끼 낀 바위(2026-12-16 연출 담당). 바위의 키가 0.8m(160px)가 되게 줄였음. 충돌 선은 바위 윗변을 따름(rooms/giSection.ts의 VILLAGE_ROCK_TOP)
 - `ledge-rock-front.png`: 마을 그림(gi-village-1)의 바위 뒤 큰 바위를 오려 낸 조각(2026-12-16 연출 담당). 그림의 제자리에 바위보다 앞에 얹음(view/weaponArt.ts의 ROCK_FRONT_AT)
+- `vine-ground-wide.png`: #8 방 왼쪽 바닥의 넓은 덩굴(2026-12-16 연출 담당). 닿으면 묶임
+- `vine-hang-wide.png`, `vine-hang-corner.png`: #8 방의 늘어진 덩굴 두 장. 같은 날 첫 전투의 애벌레가 사는 덤불(`src/assets/caterpillar`의 `bush-wide.png`, `bush-hang.png`)과 하나로 합쳐서 지금은 불러오지 않음
 - `vine-column.png`: 세로 덩굴(2026-12-16 연출 담당). 길을 막는 덩굴 벽(#4의 가시덤불)을 덤불을 쌓는 대신 이 한 장으로 벽의 키에 맞춰 세움(view/breakableView.ts)
 
 ## 덩굴을 쏘는 장치 (2026-12-16)

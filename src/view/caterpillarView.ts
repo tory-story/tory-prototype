@@ -141,7 +141,7 @@ export class CaterpillarView {
             .setDepth(DEPTH.bush) as TintedMesh)
         : null;
       if (mesh) mesh.useOrderedIndices = true;
-      const peek = this.ready && bush.shape.faces.length > 0 ? this.scene.add.image(0, 0, crawlKey(1)).setDepth(DEPTH.peek).setVisible(false) : null;
+      const peek = this.ready ? this.scene.add.image(0, 0, crawlKey(1)).setDepth(DEPTH.peek).setVisible(false) : null;
       look = { mesh, peek, out: 0, drops: bush.drops, shake: null, embers: null, fires: [], smokes: [] };
       this.bushes.set(bush, look);
     }
@@ -160,8 +160,11 @@ export class CaterpillarView {
     look.out += (goal - look.out) * (1 - Math.exp(-dt * (goal ? PEEK_RATE.out : PEEK_RATE.in)));
 
     if (mesh) {
-      mesh.setVisible(!bush.burnt);
-      if (!bush.burnt) mesh.vertices = bushVertices(bush, this.time, toPx(1));
+      const shown = bush.grown > 0 && !bush.burnt;
+      mesh.setVisible(shown);
+      if (shown) mesh.vertices = bushVertices(bush, this.time, toPx(1));
+      if (bush.grown < 1) mesh.setAlpha(Math.min(1, bush.grown * 1.5));
+      else if (!bush.burning) mesh.setAlpha(1);
     }
     if (peek) {
       const shown = look.out > 0.02 && !bush.burnt;
@@ -169,7 +172,7 @@ export class CaterpillarView {
       if (shown) {
         const { spot, data, shape } = bush;
         const at = { x: (spot.x - data.left) / shape.width, y: (spot.y - data.top) / shape.height };
-        const shift = bushShift(data.art, bush.shake, at.x, at.y, this.time, data.left);
+        const shift = bushShift(bush.shake, at.x, at.y, this.time, data.left);
         this.place(peek, peekPose(bush, { x: spot.x + shift.x, y: spot.y + shift.y }, look.out, this.time));
       }
     }

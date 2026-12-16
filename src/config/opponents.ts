@@ -93,6 +93,8 @@ export interface FoeConfig {
    */
   tailLength: number;
   tailTop: number;
+  /** CLOSE_ATTACKS의 공격을 등을 돌려 꼬리로 치는지. 끄면 토리를 보며 앞으로 친다 */
+  tailSwipe: boolean;
   /** 토리가 몸 가운데에서 이 안(m)에 있으면 돌아서지 않는다. 긴 몸 속을 지나가는 토리를 보느라 좌우로 떨지 않게 한다. 0이면 늘 토리를 본다(보스) */
   turnGap: number;
   /**
@@ -102,8 +104,11 @@ export interface FoeConfig {
   slipSeconds: number;
 }
 
-/** 등을 돌려 꼬리로 치는 공격. 그림은 꼬리를 토리 쪽으로 돌리고, 몸 가운데부터 꼬리 쪽 전부가 맞는 자리다(첫 전투 상대의 꼬리 후려치기) */
-export const TAIL_ATTACKS: readonly AttackGroup[] = ['foe1Shove'];
+/**
+ * 맞는 자리가 몸 가운데부터인 공격. 첫 전투 상대는 몸이 1.8m라, 몸 앞 끝부터 치면 대시로 파고들어 몸 안에 선 토리가 한 번도 맞지 않는다.
+ * FoeConfig.tailSwipe를 켜면 이 공격을 등을 돌려 꼬리로 친다(분홍 L). 지금 나오는 보라 도마뱀은 토리를 보며 입으로 에너지파를 쏘므로 꺼 둔다
+ */
+export const CLOSE_ATTACKS: readonly AttackGroup[] = ['foe1Shove'];
 
 /** 토리의 눈이 가려진 동안 새로 시작하지 않는 공격(cling.blindNoDash, sim/caterpillars.ts). 앞이 안 보이는데 가장 빠른 공격이 오면 피할 수가 없다 */
 export const BLIND_SKIPS: readonly AttackGroup[] = ['foe1Dash'];
@@ -508,8 +513,9 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     // 가장 많은 사람이 두 번쯤 회귀하는 것을 목표로, 체력을 85에서, 피해를 돌진 22, 베기 9, 내려찍기 18, 충격파 12에서 올렸다.
     // 여기서 지면 처음부터 다시 해야 하므로 보스보다 쉽게 둔다. 사람처럼 늦고 틀리는 플레이어가 처음에 이기는 비율은 npm run balance로 잰다
     maxHealth: 140,
-    // 2026-12-16에 네모에서 연출 담당의 도마뱀 그림(assets/foe1)으로 바꾸며 다시 쟀다. 그림은 키에 맞춰 커지므로, 키를 1.6m 그대로 두면 코끝에서
+    // 2026-12-16에 네모에서 연출 담당의 분홍 도마뱀 그림(assets/foe1)으로 바꾸며 다시 쟀다. 그림은 키에 맞춰 커지므로, 키를 1.6m 그대로 두면 코끝에서
     // 꼬리 끝까지 3.5m가 된다. 조금 줄여 달라는 사용자의 말대로 1.4m(몸길이 3m, 토리의 두 배)로 하고, 폭은 코끝에서 뒷다리까지다. 예전 네모는 0.9 x 1.6
+    // 같은 날 오후부터 나오는 보라 도마뱀(assets/midboss)은 앞뒤로 1m씩, 높이 1~1.3m라 폭과 키는 그대로 맞는다
     width: 1.8,
     height: 1.4,
     mass: 12, // kg. 토리(약 4.2kg)가 밀어도 밀리지 않는다
@@ -543,8 +549,11 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     prowlSpeed: 0,
     prowlGap: 0,
     hopChains: false,
-    tailLength: 0.9, // 그림의 꼬리는 몸 뒤로 1.2m쯤이다. 가는 끝은 뺐다
-    tailTop: 0.8,
+    // 2026-12-16 오후에 그림이 보라 도마뱀으로 바뀌어 다시 쟀다. 서 있는 그림의 꼬리는 몸 가운데에서 1.32m 뒤까지, 높이 1.3m까지 말려 올라간다.
+    // 움직이는 그림의 꼬리는 1m 뒤까지라 거의 몸의 폭 안에 든다. 분홍 L의 값은 길이 0.9, 높이 0.8이다(꼬리가 낮고 길다)
+    tailLength: 0.35,
+    tailTop: 1.3,
+    tailSwipe: false,
     turnGap: 0.4,
     slipSeconds: 0.3, // 대시 하나(2.1m)로 몸을 다 지나지 못하면 0.2초쯤 더 걸어 나온다
   },
@@ -714,6 +723,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     hopChains: true, // 물러난 자리에서 곧바로 멀리서 쓰는 공격을 한다
     tailLength: 0,
     tailTop: 0,
+    tailSwipe: false,
     turnGap: 0,
     slipSeconds: 0,
   },
@@ -1054,7 +1064,7 @@ const ATTACK_META: Record<keyof AttackConfig, ParamMeta> = {
   minRange: { label: '이 공격을 쓰는 거리 최소 (m)', min: 0, max: 25, step: 0.05 },
   maxRange: { label: '이 공격을 쓰는 거리 최대 (m)', min: 0, max: 25, step: 0.05 },
   windupSeconds: { label: '예고 시간 (초)', min: 0.1, max: 2, step: 0.01 },
-  activeSeconds: { label: '공격 동작 시간 (초)', min: 0.02, max: 2, step: 0.01 },
+  activeSeconds: { label: '공격 동작 시간 (초)', min: 0.02, max: 3, step: 0.01 },
   lungeSpeed: { label: '공격하며 나가는 속도 (m/s)', min: 0, max: 15, step: 0.1 },
   reach: { label: '맞는 범위 앞으로 (m)', min: -0.8, max: 2, step: 0.01 },
   hitBottom: { label: '맞는 범위 아래 끝 높이 (m)', min: 0, max: 3, step: 0.01 },
@@ -1160,6 +1170,7 @@ const FOE_META: Record<keyof FoeConfig, ParamMeta> = {
   hopChains: { label: '뒤로 뛴 뒤 곧바로 공격' },
   tailLength: { label: '맞는 꼬리의 길이 (m)', min: 0, max: 2, step: 0.05 },
   tailTop: { label: '맞는 꼬리의 높이 (m)', min: 0, max: 2, step: 0.05 },
+  tailSwipe: { label: '베기를 등 돌려 꼬리로 (분홍)' },
   turnGap: { label: '몸 가운데의 토리를 안 쫓는 거리 (m)', min: 0, max: 1, step: 0.05 },
   slipSeconds: { label: '대시 뒤 몸 안에서 안 맞는 시간 (초)', min: 0, max: 2, step: 0.05 },
   stunDamage: { label: '굳은 동안 받는 피해 배율', min: 1, max: 5, step: 0.1 },

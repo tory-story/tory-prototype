@@ -614,11 +614,11 @@ const DUELS: readonly DuelData[] = [
     numbers: ['번호 1', '번호 2'],
     // 시작 자리를 넘으면 싸움 전에 첫 전투 상대의 한 줄이 뜬다(2026-12-15, config/dialogue.ts). 이름 칸은 줄에서 비운다
     intro: 'scene-8-opponent-before',
-    // 디자인 담당이 피그마에 놓은 자리다(2026-12-16). 천장의 둘에는 애벌레가 살고, 왼쪽 벽 밖 바닥의 것은 배경이다
+    // 피그마에 놓인 자리다(2026-12-16). 연출 담당이 같은 날 아침 같은 그림을 같은 자리에 덫으로 놓은 것(scene-8-vine-hang-1, 2)과 두 겹이
+    // 되어 하나로 합쳤다. 싸움이 시작될 때 자라 내려오는 연출은 그 덫의 것이다
     bushes: [
       { id: 'bush-8-ceiling', art: 'wide', left: m(1525), top: m(FAR_WEST_FLOOR) - 5.8 },
       { id: 'bush-8-hanging', art: 'hang', left: m(2299), top: m(FAR_WEST_FLOOR) - 5.9 },
-      { id: 'bush-8-floor', art: 'floor', left: m(-91), top: m(FAR_WEST_FLOOR) - 1.4 },
     ],
   },
   {
@@ -807,12 +807,9 @@ const TRAPS: readonly TrapData[] = [
   { id: 'scene-9-trap', ...onGround(TRAP_9_X, UPPER_FLOOR), ...TRAP_PLANT },
   // 묶음 레-5에서 세로 통로 왼쪽의 아래층 바닥, 위층 왼쪽 방의 지붕, 위층 왼쪽 끝 방의 받침대에 더 놓았던 덫 셋은 밀도 규칙을 채우려고
   // 놓은 것이라 새 계획 3.2와 10절 1단계에서 뺐다(known-issues 119번)
-  // 2026-12-16 연출 담당의 배치도: #8 방의 왼쪽 바닥에 가로로 넓은 덩굴, 중간보스가 나타나면 받침대 아래로 늘어지는 덩굴 둘.
-  // 늘어진 덩굴은 받침대 밑(위 끝)에서 그림이 늘어지고, 바닥에서 2.2m(330) 위까지 걸린다. 그 아래 가닥은 그림뿐이다. 보통 점프로는 닿지 않는다.
-  // 자리와 폭은 배치도에서 잰 자리값이다
+  // 2026-12-16 연출 담당의 배치도: #8 방의 왼쪽 바닥에 가로로 넓은 덩굴. 자리와 폭은 배치도에서 잰 자리값이다.
+  // 배치도의 나머지 둘(중간보스가 나타나면 받침대 아래로 늘어지는 덩굴)은 첫 전투의 덤불(DUELS의 bushes)이 되었다. 애벌레가 그 덤불에 산다
   { id: 'scene-8-vine-ground', ...onGround(137, FAR_WEST_FLOOR), width: m(1050), artWidth: m(1160), art: 'ground-wide' },
-  { id: 'scene-8-vine-hang-1', ...at(1918, FAR_WEST_FLOOR - 330), width: m(1050), hangTop: m(FAR_WEST_DECK.bottom), duel: DUEL_8, art: 'hang-wide', artWidth: m(1177) },
-  { id: 'scene-8-vine-hang-2', ...at(2540, FAR_WEST_FLOOR - 330), width: m(450), hangTop: m(-3170), duel: DUEL_8, art: 'hang-corner', artWidth: m(597) },
 ];
 
 /**
