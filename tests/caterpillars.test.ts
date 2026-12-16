@@ -208,6 +208,16 @@ describe('기어와서 붙는 애벌레', () => {
     expect(worms(run).blinding).toBe(false);
   });
 
+  it('눈을 가린 애벌레는 털지 않아도 정해 둔 시간이 지나면 떨어지고, 터는 법을 배운 것으로 치지 않는다', () => {
+    const run = fighting({ ...QUIET, ...ONLY('eyes') });
+    clung(run);
+    run.seconds(cling.blindSeconds - 0.1);
+    expect(worms(run).blinding).toBe(true);
+    run.seconds(0.2);
+    expect(worms(run).blinding).toBe(false);
+    expect(run.sim.state.memory[LEARNED.shakeOff]).toBeFalsy();
+  });
+
   it('다리에 붙으면 걷는 속도가 절반이 되고, 털면 원래대로 돌아온다', () => {
     const run = fighting({ ...QUIET, ...ONLY('legs') });
     clung(run);

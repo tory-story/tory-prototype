@@ -548,6 +548,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     turnGap: 0.4,
     slipSeconds: 0.3, // 대시 하나(2.1m)로 몸을 다 지나지 못하면 0.2초쯤 더 걸어 나온다
   },
+  // 아래 세 공격의 빈틈은 2026-12-16에 1, 0.9, 1.1초(벽에 굳기 1.5초)에서 늘렸다. 애벌레가 들어온 뒤 칠 시간이 모자라다는 개발 담당의 말에 따랐다.
   // 돌진. 예고(몸을 뒤로 젖히며 주황 깜빡임) 뒤 빠르게 곧장 달려 토리를 맞히거나 벽에 닿을 때까지 간다. 토리를 맞히지 못한 채 벽에 닿으면
   // 길게 굳는다. 대시로 상대를 지나가면(dash.passFoes) 상대가 토리 뒤의 벽까지 간다. 결투장 폭 14.4m를 1.6초 안에 건넌다.
   foe1Dash: {
@@ -562,11 +563,11 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     damage: 36,
     knockback: 7,
     lift: 3,
-    recoverSeconds: 1,
+    recoverSeconds: 1.3,
     stopOnHit: true,
     strikes: 1,
     strikeWindupSeconds: 0.35, // 2페이즈에서 벽에 닿고 돌아서 다시 달리기 전의 예고
-    wallStunSeconds: 1.5,
+    wallStunSeconds: 2,
     weight: 2,
   },
   // 세 번 연달아 베기. 베기마다 예고(주황 깜빡임)가 다시 보인다. 닿는 거리(0.7m) 밖으로 물러서면 셋 다 빗나가고, 그 뒤의 빈틈에 친다.
@@ -584,7 +585,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     damage: 14,
     knockback: 3.5,
     lift: 1.5,
-    recoverSeconds: 0.9,
+    recoverSeconds: 1.2,
     stopOnHit: false,
     strikes: 3,
     strikeWindupSeconds: 0.4,
@@ -605,7 +606,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     damage: 34,
     knockback: 6,
     lift: 3,
-    recoverSeconds: 1.1,
+    recoverSeconds: 1.4,
     stopOnHit: false,
     strikes: 1,
     strikeWindupSeconds: 0.35, // 2페이즈에서 이어 뛰기 전의 예고

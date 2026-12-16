@@ -50,6 +50,8 @@ export interface ClingConfig {
   legSpeed: number;
   /** 털어 낸 뒤 다시 붙지 않는 시간(초) */
   againSeconds: number;
+  /** 눈에 붙은 애벌레가 대시하지 않아도 저절로 떨어질 때까지(초). 0이면 털 때까지 붙어 있다 */
+  blindSeconds: number;
   /** 눈이 가려진 동안 첫 전투 상대가 몸통 박치기를 새로 시작하지 않을지 */
   blindNoDash: boolean;
   /** 눈을 가리는 큰 그림의 폭(화면 폭의 몫)과 진하기, 털었을 때 걷히는 시간(초) */
@@ -94,6 +96,7 @@ export const CATERPILLAR_DEFAULTS: CaterpillarGroups = {
     poisonMax: 8,
     legSpeed: 0.5,
     againSeconds: 1,
+    blindSeconds: 1.5, // 자리값. 털 때까지 가리던 때는 상대의 예고가 안 보여 첫 전투가 너무 어려웠다(2026-12-16 개발 담당)
     blindNoDash: true, // 앞이 안 보이는데 가장 빠른 공격이 오면 피할 수가 없다
     coverWidth: 0.6,
     coverAlpha: 0.94,
@@ -135,6 +138,7 @@ export const CATERPILLAR_META: Record<string, ParamMeta> = {
     poisonMax: { label: '한 마리가 깎는 체력 상한', min: 0, max: 100, step: 1 },
     legSpeed: { label: '다리에 붙었을 때 이동 속도 (배)', min: 0.1, max: 1, step: 0.05 },
     againSeconds: { label: '턴 뒤 다시 안 붙는 시간 (초)', min: 0, max: 10, step: 0.1 },
+    blindSeconds: { label: '눈을 가리는 시간 (초, 0은 털 때까지)', min: 0, max: 10, step: 0.1 },
     blindNoDash: { label: '눈이 가려지면 몸통 박치기 안 하기' },
     coverWidth: { label: '눈 가리는 그림의 폭 (화면 몫)', min: 0.1, max: 1.5, step: 0.05 },
     coverAlpha: { label: '눈 가리는 그림의 진하기', min: 0, max: 1, step: 0.02 },

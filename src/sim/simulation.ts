@@ -753,7 +753,8 @@ export class Simulation {
       duel.afterStep(tori, this.state);
       if (fighting && duel.phase === 'won' && duel.opponent.kind === 'boss') this.finishing = 0;
     }
-    if (this.events.includes('caterpillar-off')) this.state.memory[LEARNED.shakeOff] = true;
+    // 저절로 떨어진 것은 터는 법을 배운 것이 아니다
+    if (this.events.includes('caterpillar-off') && this.tori.dashing) this.state.memory[LEARNED.shakeOff] = true;
     this.nudgeSwap();
     this.chargeGauge();
     this.duelLines();
