@@ -57,6 +57,11 @@ export class SceneChange {
   private phase: 'idle' | 'out' | 'in' = 'idle';
   private cuts: readonly SceneCutData[] = [];
 
+  /** 전환이 끝나 화면이 토리가 있는 쪽을 밝게 보여 주는지(2026-12-16, 장면에 들어선 뒤의 연출이 기다린다) */
+  get settled(): boolean {
+    return this.phase === 'idle' && this.shown.every((side, i) => side === this.sides[i]);
+  }
+
   /** 방에 들어오거나 토리가 다른 자리로 옮겨졌을 때. 전환 없이 토리가 있는 쪽을 보여 준다. */
   reset(cuts: readonly SceneCutData[], torso: Point): void {
     this.cuts = cuts;

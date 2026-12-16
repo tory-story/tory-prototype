@@ -230,7 +230,7 @@ export class Hud {
    * 탈락했을 때의 빠른 엔딩 화면(PLAN 2.2, 7.6). 제목이 큰 글씨로 깜빡인 뒤 화면이 어두워지고, 글과 "처음부터" 단추가 차례로 뜬다.
    * 차례는 style.css의 .early 아래에 있다. kind가 null이면 닫는다. 프레임마다 불러도 바뀔 때만 다시 그린다.
    */
-  showEnding(kind: EarlyEndingKind | null): void {
+  showEnding(kind: EarlyEndingKind | null, rewindsSpent = false): void {
     if (kind === this.shownEnding) return;
     this.shownEnding = kind;
     this.ending.hidden = kind === null;
@@ -240,9 +240,9 @@ export class Hud {
       this.ending.replaceChildren();
       return;
     }
-    // 2026-12-16 연출 담당: 꼬리를 다 써서 탈락하면 game over 글 대신 엔딩 장면을 처음부터 튼다(ui/endingScene.ts).
+    // 2026-12-16 연출 담당: 회귀 셋을 다 쓴 뒤 다시 쓰러지면(다리에 빠지거나 체력을 다 잃어도) game over 글 대신 엔딩 장면을 처음부터 튼다(ui/endingScene.ts).
     // 장면이 끝나 검은 화면이 되면 처음부터 버튼을 얹는다. 예전 글은 장면을 끄면(ENDING_SCENE.enabled) 다시 쓴다
-    if (ENDING_SCENE.enabled) {
+    if (ENDING_SCENE.enabled && rewindsSpent) {
       this.ending.replaceChildren();
       this.ending.hidden = true;
       this.endingScene?.destroy();

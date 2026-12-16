@@ -1517,7 +1517,7 @@ export const DEFAULTS: GameConfig = {
     enabled: true,
     moveSeconds: 1,
     holdSeconds: 1.8,
-    carryOver: true, // 비춘 뒤 끊긴 다리 너머로 바로 넘어간다(2026-12-16 연출 담당). 끄면 그 자리에서 이어 간다
+    carryOver: false, // 켜면 비춘 뒤 끊긴 다리 너머로 바로 옮긴다. 연출 담당이 순간이동은 원하지 않아 껐다(2026-12-16)
   },
   // #2의 첫 덩굴 연출(2026-12-16 연출 담당). 시간과 배율은 자리값이다
   trapScene: {

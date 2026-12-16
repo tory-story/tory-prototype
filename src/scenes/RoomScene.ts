@@ -59,7 +59,7 @@ import { WakeView } from '../view/wakeView';
 import { IntroWake, IntroZoom, introBounds } from '../view/introView';
 import { resetNaruActs } from '../view/naruTalk';
 import { IntroCaption, LineCaption } from '../ui/introCaption';
-import { findScene, sceneAt } from '../rooms/scenes';
+import { sceneAt } from '../rooms/scenes';
 import { BRIDGE_MONOLOGUE, FACTORY_MONOLOGUE, FACTORY_TITLE, FANG_GATE_LINES, LAST_CHANCE_LINES, LOCKED_DOOR_LINES, REWIND_LINES, TRAP_LINES } from '../config/dialogue';
 import { OPENING } from '../config/opening';
 import { TrapScene } from '../ui/trapScene';
@@ -152,7 +152,6 @@ export class RoomScene extends Phaser.Scene {
   private bridgeLook: { time: number; caption: LineCaption } | null = null;
   /** 폐품공장 입구를 지날 때의 검은 화면과 이름, 그 뒤의 속말 */
   private factoryTitle: RewindCaption | null = null;
-  private factoryTitleSeconds = 0;
   /** #4 나루의 폭탄 연출(2026-12-16 연출 담당). press는 기폭 장치를 누르는 때, pan은 문으로 옮겨 가는 때, hold는 터진 뒤 비추는 때, back은 돌아오는 때다 */
   private naruBomb: {
     stage: 'talk' | 'press' | 'pan' | 'hold' | 'back';
@@ -164,7 +163,6 @@ export class RoomScene extends Phaser.Scene {
   } | null = null;
   /** 지난 프레임에 그 나루의 문이 닫혀 있었는지 */
   private bombDoorWasClosed: boolean | null = null;
-  private factoryMoved = false;
   /** 세 번째 회귀에 거꾸로 감을, 지나온 게임 화면을 작게 찍어 둔 것(오래된 것부터). 오프닝의 되감기와 같은 간격과 크기다 */
   private pastFrames: HTMLCanvasElement[] = [];
   private frameClock = 0;
@@ -431,13 +429,6 @@ export class RoomScene extends Phaser.Scene {
     this.watchFactoryGate();
     if (this.factoryTitle) {
       this.factoryTitle.update(sceneSeconds);
-      // 화면이 검어지면 폐품공장 안(#4의 입구)으로 바로 옮긴다(2026-12-16 연출 담당)
-      this.factoryTitleSeconds += sceneSeconds;
-      if (!this.factoryMoved && this.factoryTitleSeconds >= FACTORY_TITLE_FADE.in) {
-        this.factoryMoved = true;
-        const entry = findScene(this.sim.roomData, FACTORY_SCENES.from)?.entry;
-        if (entry) this.moveToriTo(entry);
-      }
       if (this.factoryTitle.finished) {
         this.factoryTitle = null;
         this.factoryLine = new LineCaption(document.body, FACTORY_MONOLOGUE);
@@ -940,11 +931,11 @@ export class RoomScene extends Phaser.Scene {
     if (this.gateWasClosed === true && !gate.closed) this.soundPlayer.play('unlock');
     this.gateWasClosed = gate.closed;
     if (factoryShown || gate.closed || this.factoryTitle || this.rewindScene || this.rewindCaption || this.sim.rewinding || this.sim.waking) return;
+    // 폐품공장(#4)으로 넘어가는 화면 전환이 다 끝난 뒤에 이름을 띄운다. 순간이동하지 않는다(2026-12-16 연출 담당)
     if (this.sim.tori.position.x < gate.data.x + 1) return;
+    if (sceneAt(this.sim.roomData, this.sim.tori.position)?.number !== FACTORY_SCENES.from || !this.sceneChange.settled) return;
     factoryShown = true;
     this.factoryTitle = new RewindCaption([FACTORY_TITLE], FACTORY_TITLE_FADE);
-    this.factoryTitleSeconds = 0;
-    this.factoryMoved = false;
   }
 
   /** 토리가 #3(다리)에 처음 땅을 딛고 들어서면 속말을 띄우고 부서진 다리를 비춘다(2026-12-16 연출 담당). 판마다 한 번이다 */
@@ -953,6 +944,8 @@ export class RoomScene extends Phaser.Scene {
     if (bridgeLooked || this.bridgeLook || !config.bridgeLook.enabled || this.rewindScene || this.rewindCaption) return;
     if (!this.sim.roomData.brokenSpans?.length || !this.sim.tori.grounded || this.sim.waking || this.sim.rewinding) return;
     if (sceneAt(this.sim.roomData, this.sim.tori.position)?.number !== 3) return;
+    // 다리 맵으로 넘어가는 화면 전환이 다 끝난 뒤에 비춘다. 전환 중에 비추면 앞 맵이 보인다(2026-12-16 연출 담당)
+    if (!this.sceneChange.settled) return;
     bridgeLooked = true;
     this.bridgeLook = { time: 0, caption: new LineCaption(document.body, BRIDGE_MONOLOGUE) };
   }
@@ -1029,7 +1022,8 @@ export class RoomScene extends Phaser.Scene {
         )
       : null;
     this.hud.showScoreboard(board);
-    this.hud.showEnding(this.sim.eliminatedOn);
+    // 회귀 셋을 다 쓴 뒤(꼬리 불빛이 하나도 없을 때) 쓰러지면 엔딩 장면, 그 전의 탈락은 예전 글이다(2026-12-16 연출 담당)
+    this.hud.showEnding(this.sim.eliminatedOn, this.sim.state.lights === 0);
     // 쓰러져 시야가 좁아지는 동안에는 검은 테두리 위에 붉은 빛이 겹치지 않게 걷는다
     this.hud.showDanger(this.sim.sight.shade > 0 ? 0 : this.sim.danger);
     const { state } = this.sim;
