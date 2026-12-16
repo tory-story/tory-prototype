@@ -302,6 +302,8 @@ describe('돌아가기', () => {
     // 30초 때로 돌아왔다. 기록도 거기서 이어진다
     expect(run.sim.recall.now * FIXED_DT).toBeCloseTo(30, 0);
     run.seconds(5);
+    // 돌아오며 빈 꼬리 게이지를 쳐서 다시 채운 셈이다
+    run.sim.state.gauge = 1;
     strike(run);
     expect(run.sim.recall.echoes.map(({ slot }) => slot)).toEqual([1, 2]);
     expect(run.sim.recall.echoes[0].index * FIXED_DT).toBeCloseTo(15, 0);
@@ -314,7 +316,19 @@ describe('돌아가기', () => {
     expect(run.sim.recall.echoes.map(({ slot }) => slot)).toEqual([0, 1, 2]);
   });
 
-  it('세 번까지 돌아갈 수 있고, 네 번째 위기는 열리지 않는다', () => {
+  it('돌아오면 꼬리 게이지가 비고, 다시 채우기 전의 위기는 열리지 않는다', () => {
+    const run = quietFight();
+    wander(run, 40);
+    strike(run);
+    settle(run);
+    goBack(run);
+    expect(run.sim.state).toMatchObject({ lights: SECTIONS - 1, gauge: 0 });
+    run.seconds(recall.safeSeconds + 1);
+    strike(run);
+    expect(run.sim.recall.active).toBe(false);
+  });
+
+  it('게이지를 채우면 세 번까지 돌아갈 수 있고, 네 번째 위기는 열리지 않는다', () => {
     const run = quietFight();
     wander(run, 60);
     for (let i = 0; i < SECTIONS; i += 1) {
@@ -323,6 +337,7 @@ describe('돌아가기', () => {
       settle(run);
       goBack(run);
       run.seconds(recall.safeSeconds + 1);
+      run.sim.state.gauge = 1;
     }
     expect(run.sim.state).toMatchObject({ lights: 0, rewinds: SECTIONS });
     strike(run);

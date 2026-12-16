@@ -24,7 +24,7 @@ const PIT = (GI_SECTION.pits ?? []).find(({ id }) => id === 'scene-3-bridge-gap'
 /** 다리 앞에서 오른쪽으로 걸어 끊긴 자리에 이른다. 경비 몬스터와 덫은 없다 */
 const BRIDGE: RoomData = { ...GI_SECTION, guards: [], traps: [], boulders: [], spawn: { x: LEFT - 6, y: DECK - 0.6 } };
 
-/** bridge.keepGauge를 켠 설정(2026-12-15 밤 연출 담당이 기본값을 껐다) */
+/** bridge.keepGauge를 켠 설정. 기본값이 바뀌어도 이 규칙을 보게 따로 켠다 */
 const keeping = (): GameConfig => {
   const config = cloneConfig(DEFAULTS);
   config.bridge.keepGauge = true;

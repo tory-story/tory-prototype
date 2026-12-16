@@ -535,7 +535,7 @@ export class Simulation {
    */
   cutTail(keepGauge = false): boolean {
     if (this.sequence.active || this.waking || !canCut(this.state)) return false;
-    // 꼬리 게이지 없이도 회귀 셋을 다 쓸 수 있으면(cut.needGauge 끔, 2026-12-16 연출 담당) 게이지를 비우지 않는다
+    // 꼬리 게이지 없이도 회귀 셋을 다 쓸 수 있게 하면(cut.needGauge 끔) 게이지를 비우지 않는다
     spendLight(this.state, keepGauge || !this.config.cut.needGauge);
     // 꼬리 게이지가 비었으니 날아가던 빛도 함께 사라진다
     this.soulMotes.clear();
