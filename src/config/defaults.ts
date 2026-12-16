@@ -258,6 +258,26 @@ export interface GameConfig extends OpponentGroups, WeaponGroups {
     downRollDeg: number;
     scoreboard: boolean;
   };
+  /** 토리가 맞는 순간 보이는 것(sim/hurt.ts) */
+  hurt: {
+    smallShare: number;
+    bigShare: number;
+    freezeSmall: number;
+    freezeBig: number;
+    whiteSeconds: number;
+    tiltDeg: number;
+    tremble: number;
+    smallLook: number;
+    recoverSeconds: number;
+    blinkSeconds: number;
+    blinkAlpha: number;
+    shakeSeconds: number;
+    shakeSmall: number;
+    shakeBig: number;
+    edgeSeconds: number;
+    edgeSmall: number;
+    edgeBig: number;
+  };
   scripted: {
     warnSeconds: number;
     aimSpeed: number;
@@ -952,6 +972,30 @@ export const DEFAULTS: GameConfig = {
     // 있을 이유가 없다고 2026-12-09에 사용자가 정해 껐다. 켜면 팀 회의에서 정한 번호만의 전광판(PLAN 7.6)이 돌아온다
     scoreboard: false,
   },
+  // 토리가 맞는 순간(2026-12-16 사용자 지시 "피격감이 너무 없어"). 맞으면 세상이 잠깐 멈추고, 토리가 하얗게 번쩍이며 밀려나는 쪽으로 젖혀져 떨고,
+  // 화면이 흔들리며 가장자리가 한 번 붉어진다. 그 뒤 다시 맞지 않는 동안(duel.hurtInvulnSeconds, guard.mercySeconds) 깜빡인다.
+  // 한 번에 깎인 체력의 몫이 smallShare 이하면 작은 값(Small), bigShare 이상이면 큰 값(Big)이고 그 사이는 비례한다.
+  // 피해, 다시 맞지 않는 시간, 밀려나는 거리는 여기서 바꾸지 않는다. 모두 눈으로 맞춘 자리값이다.
+  hurt: {
+    smallShare: 0.125, // 길의 여덟 칸 가운데 한 칸
+    bigShare: 0.36, // 첫 전투 상대의 돌진
+    // 세상이 멈추는 시간(초). 때린 쪽의 멈춤(auto.hitStopSeconds)보다 길어 맞은 것이 더 무겁다. 0이면 멈추지 않는다
+    freezeSmall: 0.1,
+    freezeBig: 0.17,
+    whiteSeconds: 0.07, // 하얗게 칠하는 시간
+    tiltDeg: 16, // 밀려나는 쪽으로 젖혀지는 각
+    tremble: 0.06, // m. 멈춘 동안 좌우로 떠는 폭. 멈춤이 끝날 때까지 잦아든다
+    smallLook: 0.6, // 작은 타에 젖혀지고 떠는 정도(큰 타가 1)
+    recoverSeconds: 0.4, // 멈춤이 끝난 뒤 젖혀진 몸이 돌아오는 시간
+    blinkSeconds: 0.08, // 다시 맞지 않는 동안 옅은 때와 짙은 때의 길이. 0이면 깜빡이지 않는다
+    blinkAlpha: 0.4, // 옅은 때의 투명도
+    shakeSeconds: 0.22, // 화면이 흔들리는 시간
+    shakeSmall: 0.009, // 화면이 흔들리는 폭(화면 크기에 대한 비율). 2026-12-16 전에는 어떤 타든 0.006이었다
+    shakeBig: 0.012,
+    edgeSeconds: 0.3, // 화면 가장자리가 붉어졌다 걷히는 시간
+    edgeSmall: 0.45, // 붉은 가장자리의 짙기. 체력이 거의 없을 때 계속 떠 있는 붉은 빛(crisis)의 1단계가 0.5다
+    edgeBig: 0.75,
+  },
   // 결투 상대의 묶음. 튜닝 패널의 자리는 config/panelLayout.ts가 정한다
   ...OPPONENT_DEFAULTS,
   // 대본 사건(PLAN 7.8). 사건마다의 계기와 배치는 방 데이터(rooms.ts의 events)에 있다
@@ -981,7 +1025,7 @@ export const DEFAULTS: GameConfig = {
     // 조짐(2026-12-14 팀 회의 "덩굴이 너무 갑자기 나온다, 화면이 흔들린다거나 해서 조짐이 보이게"). 모두 자리값이다.
     // 숨은 덫에 이만큼(m) 다가오면 묶기 전에 땅이 들썩이며 덤불 끝이 떨고 흙이 튄다. 걷는 빠르기(3.6m/s)로 0.7초 앞이다. 0이면 끈다
     trapStirAhead: 2.5,
-    trapStirShake: 0.002, // 덫이 들썩이는 동안 화면이 흔들리는 폭(화면 크기에 대한 비율). 맞았을 때(0.006)의 3분의 1이다
+    trapStirShake: 0.002, // 덫이 들썩이는 동안 화면이 흔들리는 폭(화면 크기에 대한 비율). 작은 타에 맞았을 때(hurt.shakeSmall)보다 훨씬 약하다
     // 덩굴이 바람에 흔들리는 폭과 빠르기(2026-12-16 사용자 지시). 모든 덩굴이 같은 바람을 따르고 토리에게 반응하지 않는다(view/vineSway.ts)
     vineSway: 0.03, // m. 덩굴의 꼭대기가 한쪽으로 흔들리는 폭. 0이면 멈춰 있다
     vineSwayHz: 0.35, // 1초에 흔들리는 번수
@@ -1736,6 +1780,23 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'duel.struggleWiggleSeconds': { label: '버둥거릴 때 꼬리 흔드는 시간 (초)', min: 0.05, max: 1, step: 0.01 },
   'duel.downRollDeg': { label: '쓰러질 때 몸이 도는 각 (도)', min: 0, max: 180, step: 5 },
   'duel.scoreboard': { label: '전광판에 번호 띄우기' },
+  'hurt.smallShare': { label: '작은 타로 치는 체력 몫', min: 0.01, max: 1, step: 0.005 },
+  'hurt.bigShare': { label: '큰 타로 치는 체력 몫', min: 0.01, max: 1, step: 0.01 },
+  'hurt.freezeSmall': { label: '작은 타에 멈추는 시간 (초)', min: 0, max: 0.5, step: 0.01 },
+  'hurt.freezeBig': { label: '큰 타에 멈추는 시간 (초)', min: 0, max: 0.5, step: 0.01 },
+  'hurt.whiteSeconds': { label: '하얗게 번쩍이는 시간 (초)', min: 0, max: 0.5, step: 0.01 },
+  'hurt.tiltDeg': { label: '뒤로 젖혀지는 각 (도)', min: 0, max: 60, step: 1 },
+  'hurt.tremble': { label: '맞고 떠는 폭 (m)', min: 0, max: 0.3, step: 0.01 },
+  'hurt.smallLook': { label: '작은 타의 젖혀짐과 떨림', min: 0, max: 1, step: 0.05 },
+  'hurt.recoverSeconds': { label: '젖혀진 몸이 돌아오기 (초)', min: 0.02, max: 2, step: 0.02 },
+  'hurt.blinkSeconds': { label: '무적 동안 깜빡이는 간격 (초)', min: 0, max: 0.5, step: 0.01 },
+  'hurt.blinkAlpha': { label: '깜빡일 때 옅은 정도', min: 0, max: 1, step: 0.05 },
+  'hurt.shakeSeconds': { label: '맞을 때 화면 흔들림 (초)', min: 0, max: 1, step: 0.01 },
+  'hurt.shakeSmall': { label: '작은 타의 화면 흔들림', min: 0, max: 0.05, step: 0.001 },
+  'hurt.shakeBig': { label: '큰 타의 화면 흔들림', min: 0, max: 0.05, step: 0.001 },
+  'hurt.edgeSeconds': { label: '가장자리 붉은 시간 (초)', min: 0, max: 2, step: 0.05 },
+  'hurt.edgeSmall': { label: '작은 타의 가장자리 붉기', min: 0, max: 1, step: 0.05 },
+  'hurt.edgeBig': { label: '큰 타의 가장자리 붉기', min: 0, max: 1, step: 0.05 },
   ...OPPONENT_META,
   'scripted.warnSeconds': { label: '떨어뜨리기 전 예고 (초)', min: 0.2, max: 5, step: 0.1 },
   'scripted.aimSpeed': { label: '예고 전 토리 따라오기 (m/s)', min: 0, max: 10, step: 0.1 },
@@ -2067,6 +2128,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   cut: '꼬리 자르기와 회귀',
   talk: '말 걸기',
   duel: '결투 공통',
+  hurt: '토리가 맞을 때',
   ...OPPONENT_LABELS,
   scripted: '대본 사건',
   hazard: '덫과 바위',

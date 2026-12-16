@@ -177,10 +177,10 @@ describe('#2의 눕은 덩굴', () => {
     // 바위는 길의 체력의 30%를 깎는다. 왼쪽 위의 체력 막대가 읽는 비율도 그만큼 줄어든다
     expect(run.sim.roadHealth).toBeCloseTo(health - DEFAULTS.road.health * DEFAULTS.road.boulderDamageShare);
     expect(run.sim.healthRatio).toBeCloseTo(0.7);
-    // 맞은 뒤 다시 설 때까지 화면은 어두워지지 않는다
+    // 맞은 뒤 다시 설 때까지 화면은 어두워지지 않는다. 다시 서기까지의 시간은 맞은 순간의 멈춤(hurt)이 끝난 뒤부터 센다
     let darkest = 0;
     expect(
-      run.until(DEFAULTS.hazard.returnSeconds + 0.1, () => {
+      run.until(DEFAULTS.hazard.returnSeconds + DEFAULTS.hurt.freezeBig + 0.1, () => {
         darkest = Math.max(darkest, run.sim.blackout.darkness);
         return run.events.includes('respawn');
       }),

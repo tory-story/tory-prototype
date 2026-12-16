@@ -170,16 +170,20 @@ const SOUND_DEFS = {
       ],
     },
   },
-  /** 토리가 맞음(상대의 공격, 밀치기, 바위) */
+  /**
+   * 토리가 맞음(상대의 공격, 밀치기, 바위). 맞히는 소리(hit)보다 낮고 둔하되 조금 크다. 예전 소리는 맞히는 소리보다 작았고, 힘이 대부분 낮은 음에
+   * 있어 노트북 스피커에서는 5dB 더 작게 들렸다. 300~600Hz의 겹을 더해 그 스피커에서도 들리게 했다(2026-12-16, 파형으로 잰 값이다)
+   */
   hurt: {
     group: 'hit',
-    volume: 0.75,
+    volume: 0.95,
     jitter: true,
     synth: {
       layers: [
         { wave: 'sine', freq: 135, to: 48, attack: 0.001, decay: 0.17, gain: 1 },
-        { wave: 'noise', attack: 0.001, decay: 0.09, gain: 0.75, filter: { type: 'low', freq: 1100 } },
-        { wave: 'noise', attack: 0.001, decay: 0.05, gain: 0.3, filter: { type: 'band', freq: 600, q: 1 } },
+        { wave: 'triangle', freq: 320, to: 120, attack: 0.001, decay: 0.14, gain: 0.8 },
+        { wave: 'noise', attack: 0.001, decay: 0.1, gain: 0.9, filter: { type: 'low', freq: 900 } },
+        { wave: 'noise', attack: 0.001, decay: 0.09, gain: 0.8, filter: { type: 'band', freq: 600, q: 1.2 } },
       ],
     },
   },

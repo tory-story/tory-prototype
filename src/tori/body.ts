@@ -99,6 +99,8 @@ export class Tori {
   private flailSide = 1;
   /** 쓰러질 때 몸이 도는 쪽 */
   private downSide = 1;
+  /** 이번 스텝에 밀려난 쪽(knockback). 밀려나지 않았으면 null이다. Simulation이 스텝마다 비우고, 맞은 토리가 젖혀질 쪽을 정할 때 본다 */
+  pushedTo: 1 | -1 | null = null;
   /** 깔린 몸을 붙잡아 두는 x */
   private pinX = 0;
   private time = 0;
@@ -275,6 +277,7 @@ export class Tori {
 
   /** 맞아서 밀려난다. 몸 전체를 적어도 speed로 direction 쪽으로, lift로 위로 움직이게 한다. */
   knockback(direction: number, speed: number, lift: number): void {
+    this.pushedTo = direction >= 0 ? 1 : -1;
     this.motion.push(direction, speed, lift);
   }
 

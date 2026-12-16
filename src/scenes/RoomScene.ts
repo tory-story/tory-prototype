@@ -19,6 +19,7 @@ import { toPx } from '../physics/world';
 import { clampViewX, SceneChange } from '../rooms/sceneCuts';
 import { confineView, viewAreas } from '../rooms/viewAreas';
 import { WALL_WIDTH } from '../sim/duel';
+import { byStrength } from '../sim/hurt';
 import { groundRumble } from '../sim/rumble';
 import { Simulation } from '../sim/simulation';
 import type { SimEvent } from '../sim/simulation';
@@ -65,11 +66,10 @@ import type { MapSceneData } from './MapScene';
 const MAX_VIEW_SECONDS = 0.1;
 /** 꼬리가 끊길 때 화면이 흔들린다(ms, 세기). 그 뒤 어두워졌다가 눈을 뜨는 회귀 연출은 WakeView가 그린다(PLAN 7.4). */
 const CUT_SHAKE = { ms: 150, intensity: 0.004 };
-/** 결투 연출의 자리표시: 토리가 맞으면 짧게, 쓰러지면 길게 흔들린다(ms, 세기) */
-const HURT_SHAKE = { ms: 120, intensity: 0.006 };
-/** 센 타(세기가 config의 auto.heavyHitFrom 이상: 굳은 상대를 친 타, 센 무기)를 맞혔을 때. 맞는 쪽보다 약하게 흔든다. */
+/** 센 타(세기가 config의 auto.heavyHitFrom 이상: 굳은 상대를 친 타, 센 무기)를 맞혔을 때. 맞는 쪽(config의 hurt)보다 약하게 흔든다. */
 const HEAVY_HIT_SHAKE = { ms: 100, intensity: 0.004 };
-const DOWN_SHAKE = { ms: 300, intensity: 0.01 };
+/** 토리가 쓰러질 때. 가장 세게 맞았을 때(hurt.shakeBig)와 같은 세기로 더 길게 흔들린다 */
+const DOWN_SHAKE = { ms: 300, intensity: 0.012 };
 /** 보스를 쓰러뜨린 마지막 타. 세상이 멈춰 있는 동안 흔들린다(duel.finishFreezeSeconds) */
 const FINISH_SHAKE = { ms: 360, intensity: 0.012 };
 /** 엔딩이 정해진 뒤(이긴 뒤 대사를 닫거나, 쓰러진 채 시간이 다 된 뒤) 엔딩의 선택지를 띄울 때까지(ms) */
@@ -435,9 +435,9 @@ export class RoomScene extends Phaser.Scene {
     if (video) this.playBridgeScene();
     for (const event of events) {
       if (event === 'cut') camera.shake(CUT_SHAKE.ms, CUT_SHAKE.intensity);
-      else if (event === 'tori-hurt' || event === 'boulder-hit' || event === 'rock-hit' || event === 'road-hurt') camera.shake(HURT_SHAKE.ms, HURT_SHAKE.intensity);
+      else if (event === 'tori-hurt' || event === 'road-hurt') this.playHurt();
       else if (event === 'heavy-hit') camera.shake(HEAVY_HIT_SHAKE.ms, HEAVY_HIT_SHAKE.intensity);
-      else if (event === 'down') camera.shake(DOWN_SHAKE.ms, DOWN_SHAKE.intensity);
+      else if (event === 'down') camera.shake(DOWN_SHAKE.ms, DOWN_SHAKE.intensity, true);
       else if (event === 'won' && this.sim.duels.some((duel) => duel.opponent.kind === 'boss' && duel.phase === 'won')) camera.shake(FINISH_SHAKE.ms, FINISH_SHAKE.intensity);
       else if (event === 'pinned' || event === 'event-land' || event === 'guard-down' || event === 'wall-open' || event === 'boss-crash')
         camera.shake(DROP_SHAKE.ms, DROP_SHAKE.intensity);
@@ -449,6 +449,17 @@ export class RoomScene extends Phaser.Scene {
       else if (event === 'no-room' && this.sim.missingRoom !== null) this.notifyMissing(this.sim.missingRoom);
     }
     return events;
+  }
+
+  /**
+   * 토리가 맞은 순간 화면이 흔들리고 가장자리가 한 번 붉어졌다 걷힌다(2026-12-16). 정도는 깎인 체력에 따른다(config의 hurt, sim/hurt.ts).
+   * Phaser는 화면이 이미 흔들리는 중이면 새 흔들림을 버린다. 바위가 구르는 동안에는 늘 흔들리고 있으므로 덮어쓴다(known-issues 175번).
+   */
+  private playHurt(): void {
+    const { hurt } = this.session.config;
+    const strength = this.sim.hurtStrength;
+    this.cameras.main.shake(hurt.shakeSeconds * 1000, byStrength(hurt.shakeSmall, hurt.shakeBig, strength), true);
+    this.hud.flashHurt(byStrength(hurt.edgeSmall, hurt.edgeBig, strength), hurt.edgeSeconds);
   }
 
   /** 끊긴 다리가 무너지는 연출 담당의 영상을 틀고, 끝날 때까지 시뮬레이션이 장면을 끝내지 않게 한다(sim/bridgeFall.ts) */

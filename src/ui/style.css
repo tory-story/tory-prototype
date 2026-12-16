@@ -25,8 +25,8 @@ kbd {
 /* 디버그, 패널, 도움말 단추는 왼쪽 위의 꼬리 그림과 체력 칸(PLAN 6.2, 6.3) 아래에 둔다. 오른쪽 위는 튜닝 패널(F2)이 열리는 자리다 */
 .hud-bar {
   position: fixed;
-  /* 왼쪽 위 꼬리, 체력 틀(높이 약 89px) 아래 */
-  top: calc(var(--game-top, 0px) + 96px);
+  /* 왼쪽 위 꼬리, 체력 틀(높이 123px에 --hud-scale을 곱한 만큼, ui/tailHud.ts의 FRAME_HEIGHT) 아래 */
+  top: calc(var(--game-top, 0px) + var(--hud-scale, 1) * 123px + 7px);
   left: calc(var(--game-left, 0px) + 12px);
   display: flex;
   gap: 6px;
@@ -57,7 +57,7 @@ kbd {
 
 .hud-help {
   position: fixed;
-  top: calc(var(--game-top, 0px) + 124px);
+  top: calc(var(--game-top, 0px) + var(--hud-scale, 1) * 123px + 35px);
   left: calc(var(--game-left, 0px) + 12px);
   min-width: 180px;
   padding: 12px 16px;
@@ -129,7 +129,7 @@ kbd {
 }
 
 /* 전체 맵 보기(디버그)가 열려 있는 동안 게임 화면 위의 것을 가린다. 알림과 버전은 남긴다. */
-.map-open > :is(.hud-bar, .hud-help, .dialogue, .scoreboard, .bad-ending, .hud-pause, .danger) {
+.map-open > :is(.hud-bar, .hud-help, .dialogue, .scoreboard, .bad-ending, .hud-pause, .danger, .hurt-edge) {
   display: none !important;
 }
 
@@ -430,13 +430,15 @@ kbd {
 }
 
 /* 왼쪽 위의 꼬리 칸과 체력 칸(연출 담당이 그린 틀, 2026-12-15). 가시의 불빛이 남은 목숨이고, 꼬리 칸이 영혼 빛으로 차오르는 것이
-   꼬리 게이지다(PLAN 6.2). 체력은 아래 칸의 와인색 막대다(PLAN 6.3). 숫자는 띄우지 않는다. */
+   꼬리 게이지다(PLAN 6.2). 체력은 아래 칸의 빨간 막대다(PLAN 6.3). 숫자는 띄우지 않는다. */
 /* 결투장에 들어서는 장면 동안 꼬리와 체력 그림을 감춘다(ui/hud.ts의 setCinema) */
 .cinema .tail-hud {
   opacity: 0;
 }
 
 .tail-hud {
+  /* 틀, 바탕, 덩굴에만 거는 색 보정. 게임의 그림(흐린 초록빛, 낮은 채도)에 맞춘다. 게이지(흰 꼬리 칸, 빨간 체력)에는 걸지 않는다 */
+  --art-grade: saturate(0.72) sepia(0.2) hue-rotate(20deg) brightness(0.9);
   transition: opacity 0.35s;
   position: fixed;
   /* 틀의 위와 왼쪽 면은 화면 밖까지 이어 그렸다(2026-12-15). 자를 때 틀이 2px 흔들려도 화면 끝이 비지 않게 조금 밖으로 낸다 */
@@ -453,11 +455,21 @@ kbd {
   position: relative;
   /* 자를 때 그림이 왼쪽 위를 기준으로 커진다(10절 3단계) */
   transform-origin: 0 0;
-  transition: filter 0.3s;
 }
 
 .tail-frame-art {
   display: block;
+}
+
+.tail-frame-art,
+.tail-vine {
+  filter: var(--art-grade);
+}
+
+.tail-frame-art,
+.tail-vine,
+.tail-soul {
+  transition: filter 0.3s;
 }
 
 /* 꼬리 칸은 연출 담당이 그린 꼬리 게이지 그림(hud/tail-gauge.png, 2026-12-15 밤)으로 찬다. 자리와 크기는 ui/tailHud.ts가 정한다.
@@ -494,8 +506,12 @@ kbd {
   pointer-events: none;
 }
 
-/* 켜진 불빛이 없어 더 회귀할 수 없을 때. 틀이 흐려진다 */
-.tail-hud.spent .tail-frame {
+/* 켜진 불빛이 없어 더 회귀할 수 없을 때. 틀과 꼬리 칸이 흐려진다. 체력 막대는 이때 가장 잘 보여야 해서 흐리지 않는다(2026-12-16) */
+.tail-hud.spent :is(.tail-frame-art, .tail-vine) {
+  filter: var(--art-grade) saturate(0.4) brightness(0.75);
+}
+
+.tail-hud.spent .tail-soul {
   filter: saturate(0.4) brightness(0.75);
 }
 
@@ -508,7 +524,8 @@ kbd {
   display: none;
 }
 
-/* 체력 막대(2026-12-15 사용자 결정, 이어진 막대. 색은 연출 담당의 와인색). 방금 깎인 만큼은 밝게 0.35초 남았다가 줄어든다 */
+/* 체력 막대(2026-12-15 사용자 결정, 이어진 막대). 방금 깎인 만큼은 밝게 0.8초 남았다가 줄어든다. 0.35초일 때는 싸우느라 눈이 가기 전에
+   사라졌다(2026-12-16). 남아 있는 동안 또 깎이면 그만큼 더해져 길어지고 0.8초를 다시 센다 */
 .health-bar-fill,
 .health-bar-lost {
   position: absolute;
@@ -518,7 +535,7 @@ kbd {
 }
 
 .health-bar-lost {
-  transition: width 0.3s ease-in 0.35s;
+  transition: width 0.3s ease-in 0.8s;
 }
 
 .health-bar-fill {
@@ -527,12 +544,17 @@ kbd {
 
 /* 토리의 위기 표현(PLAN 2.3, 6.3). 체력이 거의 다 깎이면 화면 가장자리가 붉어진다. 1단계(crisis.warnBelow 아래)는 모서리의 불투명도가 약 0.35,
    2단계(crisis.dangerBelow 아래)는 0.56~0.7 사이를 1.1초마다 한 번 뛴다. 가운데 45%는 늘 비워 둬서 싸움을 가리지 않는다. */
-.danger {
+.danger,
+.hurt-edge {
   position: fixed;
   inset: 0;
   background: radial-gradient(ellipse at center, rgb(190 24 28 / 0%) 45%, rgb(190 24 28 / 70%) 100%);
   opacity: 0;
   pointer-events: none;
+}
+
+/* 같은 붉은 가장자리를 토리가 맞은 순간에도 한 번 띄웠다 걷는다(.hurt-edge, 2026-12-16). 짙기와 시간은 config의 hurt가 정한다(ui/hud.ts의 flashHurt) */
+.danger {
   transition: opacity 0.4s ease-out;
 }
 

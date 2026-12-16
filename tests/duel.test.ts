@@ -120,6 +120,8 @@ describe('쓰러짐, 탈락까지의 시간, 버둥거림', () => {
     const hold = DEFAULTS.duel.struggleHoldSeconds;
     expect(hold).toBeGreaterThan(0);
     run.input.held.interact = true;
+    // 쓰러뜨린 타에 세상이 멈춘 동안(hurt.freezeBig)에는 누른 시간을 세지 않는다
+    run.seconds(DEFAULTS.hurt.freezeBig);
     run.seconds(hold * 0.8);
     expect(run.sim.rewinding).toBe(false);
     run.until(() => run.sim.rewinding, hold * 0.4);

@@ -910,6 +910,11 @@ export class FrameSprite {
     else this.image.clearTint().setTintMode(normal);
   }
 
+  /** 그림 전체의 투명도(0~1). 맞은 뒤 다시 맞지 않는 동안 깜빡일 때 쓴다(sim/hurt.ts) */
+  setAlpha(alpha: number): void {
+    this.image?.setAlpha(alpha);
+  }
+
   /** 재 둔 꼬리 끝(1타). 다각형으로 끊었으면 끊긴 끝이다(ATTACK1_CUTS). 없으면 무기는 계산한 꼬리 끝에 붙는다(guardView.ts). */
   private fixedTip(index: number, cut: FrameCut): FrameTailTip | null {
     if (!this.tips) return null;
