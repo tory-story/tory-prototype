@@ -97,9 +97,17 @@ export class ParallaxView {
   private readonly placed: Placed[] = [];
   private readonly fronts: { image: Phaser.GameObjects.Image; area: Area }[] = [];
   private shown = '';
+  /** 맨 앞 층을 놓을 때 쓰는 설정. 그리기 직전(PRE_RENDER)에 놓아 이번 프레임의 카메라 배율을 쓴다 */
+  private parallax: GameConfig['parallax'] | null = null;
+  private readonly placeNow = (): void => {
+    if (this.parallax) this.placeFronts(this.parallax, this.scene.cameras.main);
+  };
 
   constructor(scene: Phaser.Scene, room: RoomData) {
     this.scene = scene;
+    // 카메라 배율은 이 층을 고친 뒤에도 같은 프레임 안에서 바뀐다(오프닝 뒤 화면이 넓어질 때, 회귀 연출, 첫 덩굴 연출).
+    // 앞 프레임의 배율로 놓으면 넓어지는 동안 맨 앞 층이 화면보다 작게 떠 보였다(2026-12-16 연출 담당 지적)
+    scene.events.on('prerender', this.placeNow);
     for (const set of setsOf(room)) {
       const pictures = (room.backdrops ?? []).filter(({ file }) => set.pictures.includes(file));
       const left = Math.min(...pictures.map(({ x }) => x));
@@ -136,6 +144,7 @@ export class ParallaxView {
     // 보일지는 실제로 화면에 담긴 자리(당긴 배율을 넣은 worldView)로 잰다
     const { x, y, width, height } = camera.worldView;
     for (const { image, area } of this.placed) image.setVisible(parallax.enabled && overlaps(area, { x, y, width, height }));
+    this.parallax = parallax;
     this.placeFronts(parallax, camera);
     const key = `${JSON.stringify(parallax)}|${viewW}|${viewH}`;
     if (key === this.shown) return;
@@ -174,6 +183,7 @@ export class ParallaxView {
   }
 
   destroy(): void {
+    this.scene.events.off('prerender', this.placeNow);
     for (const { image } of this.placed) image.destroy();
     for (const { image } of this.fronts) image.destroy();
   }

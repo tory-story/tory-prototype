@@ -647,6 +647,18 @@ const SOUND_DEFS = {
       ],
     },
   },
+  /** 폐품공장에서 3~10초마다 한 번씩 연기가 뿜어져 나오는 쉬이익(2026-12-16 연출 담당). 녹음 파일 steam-1~3.ogg도 합성해 만든 소리다 */
+  steam: {
+    group: 'world',
+    volume: 0.3,
+    jitter: true,
+    synth: {
+      layers: [
+        { wave: 'noise', attack: 0.05, decay: 1.6, gain: 0.8, filter: { type: 'band', freq: 5000, q: 0.6 } },
+        { wave: 'noise', attack: 0.05, decay: 1.2, gain: 0.4, filter: { type: 'band', freq: 900, q: 0.8 } },
+      ],
+    },
+  },
   /** 열쇠로 #9 입구의 문이 열림 */
   door: {
     group: 'world',

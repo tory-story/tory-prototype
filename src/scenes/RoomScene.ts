@@ -57,7 +57,9 @@ import { IntroWake, IntroZoom, introBounds } from '../view/introView';
 import { resetNaruActs } from '../view/naruTalk';
 import { IntroCaption, LineCaption } from '../ui/introCaption';
 import { sceneAt } from '../rooms/scenes';
-import { BRIDGE_MONOLOGUE, FACTORY_MONOLOGUE, FACTORY_TITLE, REWIND_LINES } from '../config/dialogue';
+import { BRIDGE_MONOLOGUE, FACTORY_MONOLOGUE, FACTORY_TITLE, REWIND_LINES, TRAP_LINES } from '../config/dialogue';
+import { TrapScene } from '../ui/trapScene';
+import { FactoryFog } from '../view/factoryFog';
 import { RewindCaption } from '../ui/rewindCaption';
 import { RewindScene } from '../ui/rewindScene';
 import { TAIL_TIP_KEY, TAIL_TIP_WIDTH } from '../view/tailTip';
@@ -76,6 +78,12 @@ const CUT_SHAKE = { ms: 150, intensity: 0.004 };
 let bridgeLooked = false;
 /** 폐품공장 입구의 이름을 이번 판에 띄웠는지 */
 let factoryShown = false;
+/** #2의 첫 덩굴 연출을 이번 판에 보였는지 */
+let trapShown = false;
+/** 첫 덩굴 연출이 비추는 덫과 바위 */
+const TRAP_SCENE = { trap: 'scene-2-trap', boulder: 'scene-2-boulder' };
+/** 폐품공장의 장면 번호(#4~#9). 결투장(#10)은 들지 않는다 */
+const FACTORY_SCENES = { from: 4, to: 9 };
 /** 잘린 꼬리 끝 그림의 깊이. 상자와 토리보다 앞에 그려 가려지지 않게 한다 */
 const TAIL_TIP_DEPTH = 40;
 /** 센 타(세기가 config의 auto.heavyHitFrom 이상: 굳은 상대를 친 타, 센 무기)를 맞혔을 때. 맞는 쪽(config의 hurt)보다 약하게 흔든다. */
@@ -118,6 +126,14 @@ export class RoomScene extends Phaser.Scene {
   private bridgeLook: { time: number; caption: LineCaption } | null = null;
   /** 폐품공장 입구를 지날 때의 검은 화면과 이름, 그 뒤의 속말 */
   private factoryTitle: RewindCaption | null = null;
+  /** #2의 첫 덩굴 연출(ui/trapScene.ts)과, 그 동안 바위에 맞은 뒤 지난 시간(초) */
+  private trapScene: TrapScene | null = null;
+  private trapHitSeconds: number | null = null;
+  /** 토리가 폐품공장(#4~#9) 안에 있는지. 장면 그림 밖(길목)에서는 마지막 값을 둔다 */
+  private inFactory = false;
+  /** 다음 연기 소리까지 남은 시간(초) */
+  private steamIn = 5;
+  private factoryFog: FactoryFog | null = null;
   private factoryLine: LineCaption | null = null;
   /** 폐품공장 철문이 닫혀 있었는지. 열리는 순간 철컥 소리를 낸다 */
   private gateWasClosed: boolean | null = null;
@@ -211,7 +227,10 @@ export class RoomScene extends Phaser.Scene {
       resetNaruActs();
       bridgeLooked = false;
       factoryShown = false;
+      trapShown = false;
     }
+    this.factoryFog = new FactoryFog(this);
+    this.inFactory = false;
     this.introZoom = data?.fromOpening ? new IntroZoom(this.cameras.main, introBounds(this.sim.roomData, this.sim.tori.position)) : null;
     this.introCaption = data?.fromOpening ? new IntroCaption(document.body) : null;
     this.introWake = data?.fromOpening ? new IntroWake(this.game.canvas) : null;
@@ -351,7 +370,8 @@ export class RoomScene extends Phaser.Scene {
         this.bridgeLook = null;
       }
     }
-    if (!this.paused && !ended && !this.rewindScene && !this.rewindCaption && !this.bridgeLook && !this.factoryTitle) this.sim.advance(deltaMs / 1000, this.reader.state);
+    this.updateTrapScene(this.paused ? 0 : deltaMs / 1000);
+    if (!this.paused && !ended && !this.rewindScene && !this.rewindCaption && !this.bridgeLook && !this.factoryTitle && !this.trapScene?.frozen) this.sim.advance(deltaMs / 1000, this.reader.state);
     // 회귀하면 바닥에 남은 꼬리 끝을 치운다
     if (this.tailTip && !this.rewindScene && !this.sim.rewinding) {
       this.tailTip.destroy();
@@ -445,6 +465,11 @@ export class RoomScene extends Phaser.Scene {
       const to = { x: toPx((span.left + span.right) / 2), y: toPx(span.deck) - camera.height * 0.12 };
       camera.centerOn(from.x + (to.x - from.x) * share, from.y + (to.y - from.y) * share);
     }
+    this.aimTrapCamera(torso);
+    // 폐품공장에 들어서면 안개가 좌우에서 다가온다. 입구의 검은 화면이 걷힌 뒤에 나타난다
+    const here = sceneAt(this.sim.roomData, tori.position)?.number;
+    if (here !== undefined) this.inFactory = here >= FACTORY_SCENES.from && here <= FACTORY_SCENES.to;
+    this.factoryFog?.update(this.paused ? 0 : dt, this.inFactory && !this.factoryTitle, config);
     // 회귀 연출에서 섬광이 걷히는 동안 바닥에 남은 꼬리 끝을 당겨 비춘다
     if (this.rewindScene && this.tailTip && this.rewindScene.revealed > 0) {
       const t = this.rewindScene.revealed;
@@ -554,9 +579,11 @@ export class RoomScene extends Phaser.Scene {
   private playEvents(): readonly SimEvent[] {
     const camera = this.cameras.main;
     const events = this.sim.drainEvents();
+    // #2의 첫 덩굴에 처음 걸리면 연출을 시작한다. 바위가 흔들리기 시작하는 소리는 연출이 바위를 비춘 뒤로 미룬다
+    const trapStarts = events.includes('trap-caught') && this.startTrapScene();
     // 끊긴 다리의 영상이 있으면 영상의 소리를 쓰고 무너지는 소리를 내지 않는다
     const video = events.includes('bridge-fall') && hasCutscene(CUTSCENES.bridgeFall);
-    for (const name of soundsFor(video ? events.filter((event) => event !== 'bridge-fall') : events)) this.soundPlayer.play(name);
+    for (const name of soundsFor(events.filter((event) => !(video && event === 'bridge-fall') && !(trapStarts && event === 'boulder-warn')))) this.soundPlayer.play(name);
     if (video) this.playBridgeScene();
     for (const event of events) {
       if (event === 'cut') {
@@ -576,7 +603,91 @@ export class RoomScene extends Phaser.Scene {
       else if (event === 'rock-fall') this.startShake(this.session.config.hazard.rockStartShake);
       else if (event === 'no-room' && this.sim.missingRoom !== null) this.notifyMissing(this.sim.missingRoom);
     }
+    // 첫 덩굴 연출 중 바위에 맞으면 맞을 때의 붉은 빛을 더 짙고 길게 띄운다
+    if (this.trapScene && !this.trapScene.frozen && events.includes('boulder-hit')) {
+      const { hitRed, hitRedSeconds } = this.session.config.trapScene;
+      this.hud.flashHurt(hitRed, hitRedSeconds);
+      this.trapHitSeconds = 0;
+    }
     return events;
+  }
+
+  /** #2의 첫 덩굴에 판마다 처음 걸렸을 때 연출을 시작하고 true를 낸다(ui/trapScene.ts, 2026-12-16 연출 담당) */
+  private startTrapScene(): boolean {
+    const { config } = this.session;
+    if (trapShown || this.trapScene || !config.trapScene.enabled || this.rewindScene || this.rewindCaption || this.bridgeLook) return false;
+    const trap = this.sim.hazards.traps.find(({ data }) => data.id === TRAP_SCENE.trap);
+    const boulder = this.sim.hazards.boulders.find(({ data }) => data.id === TRAP_SCENE.boulder);
+    if (trap?.phase !== 'holding' || boulder?.phase !== 'warning') return false;
+    trapShown = true;
+    this.trapScene = new TrapScene(TRAP_LINES);
+    this.trapHitSeconds = null;
+    return true;
+  }
+
+  /** 첫 덩굴 연출의 시간을 보내고, 단계에 들어서는 순간 땅을 흔든다 */
+  private updateTrapScene(seconds: number): void {
+    const scene = this.trapScene;
+    if (!scene) return;
+    const { config } = this.session;
+    const boulder = this.sim.hazards.boulders.find(({ data }) => data.id === TRAP_SCENE.boulder);
+    if (this.trapHitSeconds !== null) this.trapHitSeconds += seconds;
+    // 바위가 토리에게 맞고 잠시 뒤, 토리를 지나 2m 넘게 갔을 때, 사라졌을 때 연출을 마친다
+    const passed = boulder !== undefined && (boulder.x - this.sim.tori.position.x) * boulder.data.direction > 2;
+    const over = !boulder || boulder.phase === 'gone' || boulder.phase === 'waiting' || passed || (this.trapHitSeconds ?? 0) > 0.7;
+    scene.update(seconds, config, over);
+    const camera = this.cameras.main;
+    const { quakeShake, quakeSeconds } = config.trapScene;
+    if (scene.entered === 'line2') {
+      camera.shake((config.intro.lineSeconds + 1) * 1000, quakeShake * 0.4, true);
+      this.soundPlayer.play('tremor');
+    } else if (scene.entered === 'quake') {
+      camera.shake(quakeSeconds * 1000, quakeShake, true);
+      this.soundPlayer.play('tremor');
+    } else if (scene.entered === 'roll') this.soundPlayer.play('tremor');
+    if (scene.finished) {
+      scene.destroy();
+      this.trapScene = null;
+    }
+  }
+
+  /** 첫 덩굴 연출 동안 카메라를 토리에게 당겼다가 바위로 옮기고, 바위를 따라간 뒤 원래대로 넓힌다 */
+  private aimTrapCamera(torso: { x: number; y: number }): void {
+    const scene = this.trapScene;
+    if (!scene) return;
+    const c = this.session.config.trapScene;
+    const camera = this.cameras.main;
+    const boulder = this.sim.hazards.boulders.find(({ data }) => data.id === TRAP_SCENE.boulder);
+    const tori = { x: toPx(torso.x), y: toPx(torso.y) };
+    const rock = boulder ? { x: toPx(boulder.x), y: toPx(boulder.y) - camera.height * 0.08 } : tori;
+    const follow = { x: camera.scrollX + camera.width / 2, y: camera.scrollY + camera.height / 2 };
+    const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, t: number): { x: number; y: number } => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    let zoom = c.zoom;
+    let focus = tori;
+    let share = 1;
+    if (scene.stage === 'zoom') {
+      share = scene.eased(c.zoomSeconds);
+      zoom = 1 + (c.zoom - 1) * share;
+    } else if (scene.stage === 'pan') {
+      const e = scene.eased(c.panSeconds);
+      zoom = c.zoom + (c.lookZoom - c.zoom) * e;
+      focus = lerp(tori, rock, e);
+    } else if (scene.stage === 'hold') {
+      zoom = c.lookZoom;
+      focus = rock;
+    } else if (scene.stage === 'roll') {
+      // 구르는 동안 바위와 토리가 함께 보이게 바위에서 토리 쪽으로 조금 옮겨 간다
+      zoom = c.lookZoom;
+      focus = lerp(rock, tori, 0.4 * scene.eased(1));
+    } else if (scene.stage === 'back') {
+      const e = scene.eased(c.backSeconds);
+      zoom = c.lookZoom + (1 - c.lookZoom) * e;
+      focus = lerp(rock, tori, 0.4);
+      share = 1 - e;
+    } else if (scene.stage === 'done') return;
+    const at = lerp(follow, focus, share);
+    camera.setZoom(zoom);
+    camera.centerOn(at.x, at.y);
   }
 
   /**
@@ -720,17 +831,30 @@ export class RoomScene extends Phaser.Scene {
         fighting: sim.duel !== null,
         downed: sim.duel?.phase === 'downed' || sim.hazards.fading !== null || sim.tailCut !== null,
         silent: ended || sim.eliminated || sim.entrancePassage !== null || sim.bridgeFall.active,
+        factory: this.inFactory,
       },
       sound,
     );
     this.musicPlayer.update(levels, seconds, sound.musicFadeSeconds);
+    // 폐품공장의 곡이 나는 동안 3~10초(factoryMood)마다 한 번씩 연기가 뿜어져 나오는 쉬이익을 낸다
+    if (levels.factory > 0 && !this.paused) {
+      this.steamIn -= seconds;
+      if (this.steamIn <= 0) {
+        this.soundPlayer.play('steam');
+        const { steamMinSeconds, steamMaxSeconds } = this.session.config.factoryMood;
+        this.steamIn = steamMinSeconds + Math.random() * Math.max(0, steamMaxSeconds - steamMinSeconds);
+      }
+    }
   }
 
   /**
    * 되풀이하는 소리의 크기를 맞춘다. 바위가 구르는 동안 구르는 소리를, 통로에서는 관중 소리를 낸다.
    */
   private playHeld(seconds: number): void {
-    const { rumble, shake } = groundRumble(this.sim.roomData, this.sim.hazards, this.sim.tori.position, this.session.config);
+    const frozen = this.trapScene?.frozen === true;
+    const ground = groundRumble(this.sim.roomData, this.sim.hazards, this.sim.tori.position, this.session.config);
+    // 첫 덩굴 연출로 멈춘 동안에는 흔들리기 시작한 바위의 울림을 내지 않는다
+    const { rumble, shake } = frozen ? { rumble: 0, shake: 0 } : ground;
     const levels = heldLevels(rumble, this.sim.crowdLevel);
     for (const name of Object.keys(levels) as SoundName[]) this.soundPlayer.hold(name, levels[name] ?? 0, seconds);
     // 땅이 울리는 동안 화면을 계속 흔든다. 흔들림이 이미 돌고 있으면 Phaser가 새 흔들림을 받지 않으므로 짧게 이어 붙인다
@@ -954,6 +1078,13 @@ export class RoomScene extends Phaser.Scene {
     this.factoryTitle = null;
     this.factoryLine?.destroy();
     this.factoryLine = null;
+    this.trapScene?.destroy();
+    this.trapScene = null;
+    // 그리기 직전에 자리를 고치는 것들의 듣기를 거둔다
+    this.factoryFog?.destroy();
+    this.factoryFog = null;
+    this.roomView?.destroy();
+    this.roomView = undefined;
     this.tailTip?.destroy();
     this.tailTip = null;
     this.tailTipFall = null;

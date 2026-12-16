@@ -577,6 +577,31 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     moveSeconds: number;
     holdSeconds: number;
   };
+  /** #2의 첫 덩굴에 처음 걸렸을 때의 연출(ui/trapScene.ts, 2026-12-16 연출 담당) */
+  trapScene: {
+    enabled: boolean;
+    zoom: number;
+    zoomSeconds: number;
+    quakeSeconds: number;
+    quakeShake: number;
+    panSeconds: number;
+    lookZoom: number;
+    holdSeconds: number;
+    rollMaxSeconds: number;
+    backSeconds: number;
+    hitRed: number;
+    hitRedSeconds: number;
+  };
+  /** 폐품공장의 분위기(2026-12-16 연출 담당). 연기 소리와 들어설 때 좌우에서 다가오는 안개 */
+  factoryMood: {
+    steamMinSeconds: number;
+    steamMaxSeconds: number;
+    fog: boolean;
+    fogAlpha: number;
+    fogInSeconds: number;
+    fogShift: number;
+    fogWidth: number;
+  };
   /** 패럴랙스 배경의 먼 층(config/parallax.ts, view/parallax.ts). far1이 가장 멀다. X는 가로, Y는 세로로 카메라를 따라가는 비율이다. */
   parallax: {
     enabled: boolean;
@@ -1473,6 +1498,31 @@ export const DEFAULTS: GameConfig = {
     moveSeconds: 1,
     holdSeconds: 1.8,
   },
+  // #2의 첫 덩굴 연출(2026-12-16 연출 담당). 시간과 배율은 자리값이다
+  trapScene: {
+    enabled: true,
+    zoom: 2, // 토리에게 다가간 배율
+    zoomSeconds: 0.7,
+    quakeSeconds: 1.2, // 둘째 속말 뒤 땅이 크게 울리는 시간
+    quakeShake: 0.012, // 그때 화면이 흔들리는 폭(화면 크기에 대한 비율). 둘째 속말이 뜰 때는 이것의 40%로 흔들린다
+    panSeconds: 1, // 바위로 옮겨 가는 시간
+    lookZoom: 1.35, // 바위를 비추고 따라가는 배율
+    holdSeconds: 0.4, // 바위를 비춘 채 기다리는 시간. 그 뒤 바위가 흔들리다 구른다
+    rollMaxSeconds: 6, // 바위를 따라가는 가장 긴 시간
+    backSeconds: 0.8, // 다시 넓어지는 시간
+    hitRed: 0.95, // 바위에 맞으면 화면 가장자리가 붉어지는 짙기(맞을 때의 붉은 빛과 같은 것)
+    hitRedSeconds: 0.7,
+  },
+  // 폐품공장의 분위기(2026-12-16 연출 담당). 자리값이다
+  factoryMood: {
+    steamMinSeconds: 3, // 연기가 뿜어져 나오는 쉬이익 사이의 가장 짧은 간격
+    steamMaxSeconds: 10,
+    fog: true, // 끄면 안개를 띄우지 않는다
+    fogAlpha: 0.75,
+    fogInSeconds: 2.5, // 안개가 나타나며 다가오는 시간
+    fogShift: 0.08, // 안개 반쪽이 가운데로 다가오는 거리(화면 폭에 대한 비율)
+    fogWidth: 0.62, // 안개 반쪽 한 장의 폭(화면 폭에 대한 비율)
+  },
   // 패럴랙스 배경(2026-12-15 연출 담당). 먼 층이 카메라를 따라가는 비율이다. 1이면 땅과 똑같이 움직이고 0이면 화면에 붙어 움직이지 않는다.
   // 2D 횡스크롤에서 흔히 쓰는 값(하늘 0~0.2, 먼 건물 0.3~0.5, 가까운 건물 0.6~0.8)에서 고른 자리값이다. 세로는 가로보다 약하게 둔다.
   parallax: {
@@ -2115,6 +2165,25 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'bridgeLook.enabled': { label: '#3 다리 비추기' },
   'bridgeLook.moveSeconds': { label: '다리로 옮겨 가는 시간 (초)', min: 0.2, max: 4, step: 0.1 },
   'bridgeLook.holdSeconds': { label: '다리를 비추는 시간 (초)', min: 0, max: 6, step: 0.1 },
+  'trapScene.enabled': { label: '#2 첫 덩굴 연출' },
+  'trapScene.zoom': { label: '토리에게 다가간 배율', min: 1, max: 3.5, step: 0.05 },
+  'trapScene.zoomSeconds': { label: '다가가는 시간 (초)', min: 0.1, max: 3, step: 0.05 },
+  'trapScene.quakeSeconds': { label: '땅이 울리는 시간 (초)', min: 0, max: 4, step: 0.1 },
+  'trapScene.quakeShake': { label: '땅이 울릴 때 흔들림', min: 0, max: 0.04, step: 0.001 },
+  'trapScene.panSeconds': { label: '바위로 옮겨 가는 시간 (초)', min: 0.2, max: 4, step: 0.1 },
+  'trapScene.lookZoom': { label: '바위를 비추는 배율', min: 1, max: 3, step: 0.05 },
+  'trapScene.holdSeconds': { label: '바위를 비추고 기다림 (초)', min: 0, max: 3, step: 0.1 },
+  'trapScene.rollMaxSeconds': { label: '바위를 따라가는 최대 (초)', min: 1, max: 12, step: 0.5 },
+  'trapScene.backSeconds': { label: '다시 넓어지는 시간 (초)', min: 0.1, max: 3, step: 0.1 },
+  'trapScene.hitRed': { label: '바위에 맞을 때 붉은 빛', min: 0, max: 1, step: 0.05 },
+  'trapScene.hitRedSeconds': { label: '붉은 빛이 걷히는 시간 (초)', min: 0.1, max: 3, step: 0.1 },
+  'factoryMood.steamMinSeconds': { label: '연기 소리 최소 간격 (초)', min: 0.5, max: 20, step: 0.5 },
+  'factoryMood.steamMaxSeconds': { label: '연기 소리 최대 간격 (초)', min: 0.5, max: 30, step: 0.5 },
+  'factoryMood.fog': { label: '공장 안개 보이기' },
+  'factoryMood.fogAlpha': { label: '안개 짙기', min: 0, max: 1, step: 0.05 },
+  'factoryMood.fogInSeconds': { label: '안개가 나타나는 시간 (초)', min: 0.1, max: 8, step: 0.1 },
+  'factoryMood.fogShift': { label: '안개가 다가오는 거리 (비율)', min: 0, max: 0.4, step: 0.01 },
+  'factoryMood.fogWidth': { label: '안개 반쪽의 폭 (비율)', min: 0.2, max: 1.2, step: 0.02 },
   'parallax.enabled': { label: '먼 배경 층 보이기' },
   'parallax.far1X': { label: '가장 먼 층 가로 따라감', min: 0, max: 1, step: 0.05 },
   'parallax.far1Y': { label: '가장 먼 층 세로 따라감', min: 0, max: 1, step: 0.05 },
@@ -2271,6 +2340,8 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   intro: '오프닝 뒤 첫 화면',
   rewindScene: '꼬리 자른 뒤 회귀 연출',
   bridgeLook: '#3 다리 비추기',
+  trapScene: '#2 첫 덩굴 연출',
+  factoryMood: '폐품공장 분위기',
   parallax: '패럴랙스 배경',
   sound: '소리',
   look: '코드로 그린 겉모습',

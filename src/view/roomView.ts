@@ -321,6 +321,7 @@ export class RoomView {
     for (const { surface } of this.grates) surface.destroy();
     for (const image of this.rocks) image.destroy();
     for (const image of this.edgeProps) image.destroy();
+    this.parallax?.destroy();
     this.seamShades?.destroy();
     for (const art of this.liftArts) art.destroy();
     for (const { image } of this.platforms) image.destroy();
