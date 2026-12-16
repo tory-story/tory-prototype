@@ -219,6 +219,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     blinks: number;
     peek: number;
     wakeAfterOpening: boolean;
+    needGauge: boolean;
   };
   talk: {
     talkRange: number;
@@ -998,6 +999,7 @@ export const DEFAULTS: GameConfig = {
     peek: 0.2, // 마지막으로 떴다 감을 때 뜨는 정도. 1이면 눈꺼풀이 화면 밖까지 걷힌다
     // 오프닝이 되감기로 끝나면 깜깜한 데서 위 시간대로 눈을 뜨며 첫 장면이 열린다(2026-12-15, 회귀 뒤 눈 뜨기와 같은 모습). 자리값이다
     wakeAfterOpening: true,
+    needGauge: false, // 켜면 꼬리 게이지가 가득 차야 자를 수 있다. 연출 담당이 회귀 셋을 늘 다 쓸 수 있게 해 달라고 해서 껐다(2026-12-16)
   },
   talk: {
     talkRange: 1.4, // 인물의 발밑에서 토리 몸통 중심까지 가로로 이 안이면 말을 걸 수 있다
@@ -1907,6 +1909,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'fang.bottom': { label: '무는 판정 아래 끝 (발에서 m)', min: 0, max: 1, step: 0.01 },
   'fang.strength': { label: '한 번 무는 피해 (꼬리 최대의 배)', min: 0, max: 3, step: 0.05 },
   'fang.push': { label: '문 상대 밀어내기 (꼬리 최대의 배)', min: 0, max: 2, step: 0.05 },
+  'cut.needGauge': { label: '자르려면 꼬리 게이지 필요' },
   'cut.holdSeconds': { label: 'Q 길게 눌러 자르는 시간 (초)', min: 0.1, max: 3, step: 0.1 },
   'cut.rewindSeconds': { label: '자른 뒤 회귀까지 (초)', min: 0.2, max: 5, step: 0.1 },
   'cut.irisSeconds': { label: '자른 뒤 동그란 암전 (초)', min: 0, max: 2, step: 0.05 },

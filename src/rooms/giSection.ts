@@ -226,7 +226,8 @@ const CHUTE_RUNGS: readonly Span[] = CHUTE_TOPS.map((top): Span => [CHUTE.left, 
  * 2026-12-15에 대시 점프가 7m를 가던 동안 폭 2.4m(2545부터)였던 발판을 왼쪽으로 늘렸다. 그 대시 점프는 같은 날 없앴고(known-issues 155번)
  * 발판은 그대로 두었다. 돌아올 때는 꼭대기에 선 리프트로 대시 점프해 건너고, 바닥으로 내려가도 된다.
  */
-const FANG_LEDGE: Span = [2250, 2905, LOOP_TOP];
+// 2026-12-16 연출 담당: 리프트 꼭대기에서 잘 보이게 리프트 쪽으로 150px(1m) 옮겼다. 리프트 왼쪽 끝까지 3.1m라 보통 점프(3m)로는 여전히 닿지 않는다
+const FANG_LEDGE: Span = [2400, 3055, LOOP_TOP];
 
 /** 등이 달린 방의 긴 발판(그림). 바닥(738)에서 3.55m 위다. */
 const LONG_PLATFORM = { left: 5686, right: 6926, top: 206, bottom: 236 };
