@@ -1,5 +1,5 @@
 import type { GameConfig } from './defaults';
-import { DEFAULT_KEYS, parseKeys, upgradeKeys } from './keys';
+import { DEFAULT_KEYS, parseKeys } from './keys';
 import type { KeyBindings } from './keys';
 
 /**
@@ -18,8 +18,11 @@ export type VolumeName = 'master' | 'music' | 'effects';
 
 export const DEFAULT_SETTINGS: UserSettings = { master: 100, music: 100, effects: 100, keys: DEFAULT_KEYS };
 const STORE_KEY = 'tory-settings';
-/** 저장하는 모양의 번호. 2부터 키가 동작마다 두 칸이다(config/keys.ts). 번호가 없으면 그전의 모양이라 옮겨 읽는다(upgradeKeys). */
-const VERSION = 2;
+/**
+ * 저장하는 모양의 번호. 3부터 깨물기 키가 있고 조작법이 하나다(config/keys.ts). 그전에 저장한 키는 동작의 수와 자리가 달라서 버리고
+ * 처음의 키로 한다. 소리 크기는 그대로 읽는다.
+ */
+const VERSION = 3;
 
 /** 저장할 글 */
 export const serializeSettings = (settings: UserSettings): string => JSON.stringify({ ...settings, version: VERSION });
@@ -31,7 +34,7 @@ export function parseSettings(text: string | null): UserSettings {
   try {
     const found = JSON.parse(text ?? 'null') as Partial<Record<keyof UserSettings | 'version', unknown>> | null;
     if (typeof found !== 'object' || found === null) return DEFAULT_SETTINGS;
-    const keys = parseKeys(found.version === VERSION ? found.keys : upgradeKeys(found.keys));
+    const keys = found.version === VERSION ? parseKeys(found.keys) : DEFAULT_KEYS;
     return { master: percent(found.master), music: percent(found.music), effects: percent(found.effects), keys };
   } catch {
     return DEFAULT_SETTINGS;

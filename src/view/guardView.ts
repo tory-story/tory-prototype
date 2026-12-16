@@ -3,7 +3,7 @@ import { ease } from '../art/ink';
 import { guardPaints } from '../art/guard';
 import { CRITTER_CANVAS, critterPaints, spitPaints } from '../art/critter';
 import type { GameConfig } from '../config/defaults';
-import { bitesWith, MOVES } from '../config/moves';
+import { MOVES } from '../config/moves';
 import { isWeaponId } from '../config/weapons';
 import type { WeaponId } from '../config/weapons';
 import { toPx } from '../physics/world';
@@ -65,8 +65,9 @@ const IDLE_HZ = 20;
 export const WEAPON_LOOK = { min: 0.14, width: 0.12, edge: 0x14110f, edgeWidth: 0.025, lift: 0.22, bob: 0.04, hz: 0.8, ring: 0.3, groundLength: 0.4 };
 const DEPTH = { guard: 15, ground: 16, tip: 21 };
 /**
- * 보스전에서 토리가 든 무기의 색을 알리는 빛. 무기의 자리(꼬리 끝, 독니는 입) 뒤에 둘레로 갈수록 옅어지는 빛을 둔다. radius는 빛의 반지름(m),
+ * 보스전에서 토리가 든 무기의 색을 알리는 빛. 꼬리 끝의 무기 뒤에 둘레로 갈수록 옅어지는 빛을 둔다. radius는 빛의 반지름(m),
  * alpha는 불투명도다. 보스의 지금 색과 같으면 match배로 커지고 숨 쉰다. 무기를 바꾸면 토리 둘레에 그 색의 고리가 seconds초 동안 from에서 to(m)까지 퍼진다.
+ * 독니는 늘 지니므로 맞는 때에만 입에 빛(bite는 반지름)을 띄운다.
  */
 const HELD = { key: 'held-glow', px: 64, radius: 0.34, bite: 0.24, alpha: 0.85, match: 1.5, hz: 2.4, from: 0.25, to: 0.85, seconds: 0.35 };
 /**
@@ -94,6 +95,7 @@ export class GuardView {
   /** 보스전에서 든 무기와, 바꾼 뒤 지난 시간(초) */
   private held: { id: WeaponId | null; since: number } = { id: null, since: Infinity };
   private heldGlow: Phaser.GameObjects.Image | null = null;
+  private biteGlow: Phaser.GameObjects.Image | null = null;
   /** 걷기 프레임 속 꼬리 끝(ToriView.frameTailTip). 프레임이 숨어 있으면 null을 돌려준다. */
   private readonly frameTip: () => { tip: Point; back: Point } | null;
   /** 날아가는 표창(덩굴을 끊는 무기, view/shurikenView.ts) */
@@ -120,7 +122,7 @@ export class GuardView {
   update(dt: number): void {
     this.time += dt;
     for (const g of [this.ground, this.tip]) g.clear();
-    for (const image of [...this.groundArt.values(), this.tipArt, this.flameArt, this.heldGlow]) image?.setVisible(false);
+    for (const image of [...this.groundArt.values(), this.tipArt, this.flameArt, this.heldGlow, this.biteGlow]) image?.setVisible(false);
     this.sim.guards.list.forEach((guard, index) => this.drawGuard(guard, index));
     this.drawSpits();
     this.burns.begin(dt);
@@ -151,7 +153,7 @@ export class GuardView {
     this.shots.destroy();
     this.bars.destroy();
     this.burns.destroy();
-    for (const image of [...this.groundArt.values(), this.tipArt, this.flameArt, this.heldGlow]) image?.destroy();
+    for (const image of [...this.groundArt.values(), this.tipArt, this.flameArt, this.heldGlow, this.biteGlow]) image?.destroy();
     this.groundArt.clear();
     for (const surface of this.bodies.values()) surface.destroy();
     this.bodies.clear();
@@ -316,7 +318,7 @@ export class GuardView {
     return art && this.config.frames.weaponArt && this.scene.textures.exists(art.key) ? art : null;
   }
 
-  /** 보스전 동안 든 무기의 색을 무기의 자리에 비춘다. 독니는 꼬리 끝에 그리지 않으므로 입에 비춘다 */
+  /** 보스전 동안 꼬리에 든 무기의 색을 꼬리 끝에 비추고, 지금 보스의 패턴에 독니가 맞으면 입에도 비춘다 */
   private drawHeld(dt: number): void {
     const { sim, config, held } = this;
     const boss = config.bossMatch.enabled ? sim.duels.find(({ phase, opponent }) => phase === 'fighting' && opponent.kind === 'boss') : undefined;
@@ -324,18 +326,27 @@ export class GuardView {
     const id = boss ? weapon.id : null;
     held.since = id !== held.id && id !== null ? 0 : held.since + dt;
     held.id = id;
-    if (!boss || id === null) return;
+    if (!boss) return;
     const { weakness } = boss.opponent;
-    const fits = weakness !== null && matchColor(config, weakness) === weapon.color;
     const { torso, head, tail } = sim.toriLook();
-    const bites = bitesWith(id, config.weapon.ownMoves);
-    const at = bites ? { x: head.x + sim.tori.facing * 0.12, y: head.y } : this.frameTip()?.tip ?? tail[tail.length - 1] ?? torso;
-    const size = fits ? HELD.match * (1 + 0.14 * Math.sin(this.time * HELD.hz * Math.PI * 2)) : 1;
+    const beat = HELD.match * (1 + 0.14 * Math.sin(this.time * HELD.hz * Math.PI * 2));
     // 무기 그림과 토리의 머리(토리 그림 20) 뒤에서 번진다
+    if (weakness === 'fang' && sim.canBite) {
+      this.biteGlow ??= this.scene.add.image(0, 0, glowTexture(this.scene)).setDepth(DEPTH.ground);
+      this.biteGlow
+        .setPosition(toPx(head.x + sim.tori.facing * 0.12), toPx(head.y))
+        .setScale((toPx(HELD.bite) * 2 * beat) / HELD.px)
+        .setTint(matchColor(config, weakness))
+        .setAlpha(HELD.alpha)
+        .setVisible(true);
+    }
+    if (id === null) return;
+    const fits = weakness !== null && matchColor(config, weakness) === weapon.color;
+    const at = this.frameTip()?.tip ?? tail[tail.length - 1] ?? torso;
     this.heldGlow ??= this.scene.add.image(0, 0, glowTexture(this.scene)).setDepth(DEPTH.ground);
     this.heldGlow
       .setPosition(toPx(at.x), toPx(at.y))
-      .setScale((toPx(bites ? HELD.bite : HELD.radius) * 2 * size) / HELD.px)
+      .setScale((toPx(HELD.radius) * 2 * (fits ? beat : 1)) / HELD.px)
       .setTint(weapon.color)
       .setAlpha(HELD.alpha)
       .setVisible(true);
@@ -345,12 +356,12 @@ export class GuardView {
 
   /**
    * 꼬리 끝에 단 무기. 꼬리 끝 마디의 방향으로 무기의 닿는 거리만큼 뻗는다(판정과 같은 길이, sim/strike.ts).
-   * 입으로 무는 무기(숨은 무기의 독니)는 꼬리 끝에 그리지 않는다. 맞은 토리가 깜빡이는 동안 무기도 함께 옅어진다(sim/hurt.ts).
+   * 독니로 무는 동안에도 꼬리에 단 무기는 그대로 보인다. 맞은 토리가 깜빡이는 동안 무기도 함께 옅어진다(sim/hurt.ts).
    */
   private drawTipWeapon(): void {
     const alpha = this.sim.hurtLook?.alpha ?? 1;
     const { weapon } = this.sim.tori;
-    if (!weapon.id || this.sim.tori.tail.links.length === 0 || bitesWith(weapon.id, this.config.weapon.ownMoves)) return;
+    if (!weapon.id || this.sim.tori.tail.links.length === 0) return;
     // 표창을 날린 동안에는 꼬리 끝이 비어 있다(설정의 weaponCutter.starHidesTip)
     if (weapon.id === 'cutter' && this.config.weaponCutter.starHidesTip && this.sim.shurikens.flying) return;
     // 걷기 프레임이 보이는 동안에는 그림 속 꼬리 끝에 단다. 계산한 꼬리는 그때 숨어 있고 그림의 꼬리와 자리가 다르다

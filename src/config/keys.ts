@@ -3,7 +3,7 @@
  * 설정 화면(ui/settingsPanel.ts)에서 바꾸고, 바꾼 값은 config/userSettings.ts가 저장한다.
  * 키를 읽는 곳(view/inputReader.ts), 키 그림(view/hintView.ts, view/mashMark.ts), 도움말(ui/controlsGuide.ts)이 모두 이 표를 본다.
  */
-export type GameAction = 'left' | 'right' | 'jump' | 'attack' | 'dash' | 'swap' | 'interact';
+export type GameAction = 'left' | 'right' | 'jump' | 'attack' | 'bite' | 'dash' | 'swap' | 'interact';
 /** 동작마다 칸이 둘이다. 0이 기본 키, 1이 보조 키다. */
 export type KeySlot = 0 | 1;
 export const KEY_SLOTS: readonly { slot: KeySlot; label: string }[] = [
@@ -21,22 +21,26 @@ export const GAME_ACTIONS: readonly { action: GameAction; label: string }[] = [
   { action: 'jump', label: '점프' },
   { action: 'dash', label: '대시' },
   { action: 'attack', label: '꼬리 공격' },
+  // 무기의 이름은 화면에 띄우지 않아서(CLAUDE.md 말투 표) 동작으로 적는다
+  { action: 'bite', label: '깨물기' },
   { action: 'swap', label: '무기 바꾸기' },
   { action: 'interact', label: '말 걸기, 꼬리 자르기' },
 ];
 
 /**
- * 처음의 키. 기본 칸이 화살표와 Z, X, C, V로 하는 손, 보조 칸이 A/D와 J, K로 하는 손이다(2026-12-16 사용자 결정. 그전에는 A/D가 앞이었다).
- * X, C, Z는 Skul의 기본 배치다(공격, 점프, 대시). 2026-11-30 밤에 사용자가 지금 키와 함께 받기로 했다(옛 계획 8절).
- * V와 K는 지닌 무기 바꾸기다(2026-12-15 팀 회의). 공격 키 바로 옆이다. Shift는 왼쪽 것으로 적고 양쪽을 다 받는다(sameKey).
+ * 처음의 키. 조작법은 하나다(2026-12-16 플레이테스트에서 정함). 오른손은 화살표, 왼손은 새끼손가락 Shift(대시), 약지부터 X(꼬리 공격), C(깨물기),
+ * V(무기 바꾸기), 엄지 Space(점프)라 손가락마다 키가 하나씩이다. 무기 칸 그림(ui/weaponHud.ts)에 X, C, V가 그려져 있다.
+ * 그전에는 A/D와 J, K로 하는 손을 보조 칸에 함께 두었고, 점프가 C, 대시가 Z였다. 보조 칸은 비워 두고 설정 화면에서 채울 수 있다.
+ * Shift는 왼쪽 것으로 적고 양쪽을 다 받는다(sameKey). 다섯 번 연달아 누르면 윈도우의 고정 키 창이 뜬다(옛 계획 12절).
  */
 export const DEFAULT_KEYS: KeyBindings = {
-  left: ['ArrowLeft', 'KeyA'],
-  right: ['ArrowRight', 'KeyD'],
-  jump: ['KeyC', 'Space'],
-  attack: ['KeyX', 'KeyJ'],
-  dash: ['KeyZ', 'ShiftLeft'],
-  swap: ['KeyV', 'KeyK'],
+  left: ['ArrowLeft', null],
+  right: ['ArrowRight', null],
+  jump: ['Space', null],
+  attack: ['KeyX', null],
+  bite: ['KeyC', null],
+  dash: ['ShiftLeft', null],
+  swap: ['KeyV', null],
   interact: ['KeyE', null],
 };
 
@@ -130,33 +134,4 @@ export function parseKeys(value: unknown): KeyBindings {
     }
   }
   return Object.fromEntries(GAME_ACTIONS.map(({ action }) => [action, found[action]])) as unknown as KeyBindings;
-}
-
-/** 2026-12-16 낮까지의 처음 키. 앞의 것이 A/D로 움직이는 손이었고, 칸의 수가 정해져 있지 않았다. */
-const OLD_DEFAULTS: Record<GameAction, readonly string[]> = {
-  left: ['KeyA', 'ArrowLeft'],
-  right: ['KeyD', 'ArrowRight'],
-  jump: ['Space', 'KeyC'],
-  attack: ['KeyJ', 'KeyX'],
-  dash: ['ShiftLeft', 'ShiftRight', 'KeyZ'],
-  swap: ['KeyK', 'KeyV'],
-  interact: ['KeyE'],
-};
-
-/**
- * 예전 모양으로 저장된 키를 두 칸으로 옮긴다. 소리 크기만 바꿔도 키가 함께 저장됐으므로, 바꾸지 않은 동작은 새 처음 키로 하고
- * 플레이어가 바꾼 동작은 그 키를 지킨다. 읽을 수 없는 값은 그대로 넘겨 parseKeys가 처음의 키로 돌리게 한다.
- */
-export function upgradeKeys(value: unknown): unknown {
-  if (typeof value !== 'object' || value === null) return value;
-  const found = value as Record<string, unknown>;
-  return Object.fromEntries(
-    GAME_ACTIONS.map(({ action }) => {
-      const codes = found[action];
-      if (!Array.isArray(codes)) return [action, codes];
-      if (codes.join() === OLD_DEFAULTS[action].join()) return [action, DEFAULT_KEYS[action]];
-      const [main = null, sub = null] = (codes as unknown[]).filter((code) => code !== 'ShiftRight');
-      return [action, [main, sub]];
-    }),
-  );
 }

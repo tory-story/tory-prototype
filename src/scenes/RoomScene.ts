@@ -5,7 +5,6 @@ import { isMuted } from '../audio/mute';
 import type { SoundName } from '../audio/sounds';
 import { PPM } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
-import { bitesWith } from '../config/moves';
 import { MAP_VIEW } from '../config/mapView';
 import { DEFAULT_ROOM, withAt, withoutAt, withScene } from '../config/share';
 import type { Session } from '../config/share';
@@ -235,6 +234,7 @@ export class RoomScene extends Phaser.Scene {
   private bridgeView?: BridgeView;
   /** 도움말에 대시 키를 넣었는지 */
   private shownDash = false;
+  private shownBite = false;
   private overlay?: TailOverlay;
   private drawnGeneration = -1;
   /** 그린 때의 배경 그림 설정. 튜닝 패널에서 바꾸면 그림을 다시 그린다. */
@@ -479,8 +479,8 @@ export class RoomScene extends Phaser.Scene {
       this.session.room = this.sim.state.room;
       this.showStatus();
     }
-    // 첫 회귀로 대시가 열리면 도움말에 대시 키를 넣는다
-    if (this.sim.dashUnlocked !== this.shownDash) this.showStatus();
+    // 첫 회귀로 대시가 열리거나 독니를 집으면 도움말에 그 키를 넣는다
+    if (this.sim.dashUnlocked !== this.shownDash || this.sim.canBite !== this.shownBite) this.showStatus();
     const { view } = this.session.config;
     if (this.drawnGeneration !== this.sim.generation || this.drawnBackdrop !== view.backdrop) this.rebuildViews();
     this.hud.showDialogue(this.sim.dialogue, this.sim.lineReady);
@@ -597,11 +597,11 @@ export class RoomScene extends Phaser.Scene {
     const { receptionView: view, sim } = this;
     if (!view) return;
     const camera = this.cameras.main;
-    const { head, tail, torso } = sim.toriLook();
-    const { ownMoves } = this.session.config.weapon;
+    const { tail, torso } = sim.toriLook();
     view.update(
       {
-        from: (kind) => (bitesWith(kind, ownMoves) ? head : (this.toriView?.frameTailTip()?.tip ?? tail[tail.length - 1] ?? torso)),
+        // 맡기는 것은 꼬리에 단 무기뿐이다. 독니는 맡기지 않는다(config/weapons.ts의 tailWeapons)
+        from: () => this.toriView?.frameTailTip()?.tip ?? tail[tail.length - 1] ?? torso,
         viewX: (camera.scrollX + camera.width / 2) / PPM,
       },
       dt,
@@ -1359,7 +1359,8 @@ export class RoomScene extends Phaser.Scene {
   private showStatus(): void {
     const { scheme, room } = this.session;
     this.shownDash = this.sim.dashUnlocked;
-    this.hud.setStatus(__BUILD_VERSION__, scheme, room, this.shownDash);
+    this.shownBite = this.sim.canBite;
+    this.hud.setStatus(__BUILD_VERSION__, scheme, room, this.shownDash, this.shownBite);
   }
 
   /** 첫 화면으로 나갈 때. Phaser 물체는 씬이 스스로 지운다. */

@@ -26,15 +26,16 @@ import type { GroundWeapon } from './weapons';
  * 첫 전투의 애벌레가 처음 붙으면 토리 위에 대시 키를 띄운다(2026-12-16 연출 담당의 "Shift 대시로 털기" 안내). 한 번 털고 나면
  * 붙은 채 cling.hintSeconds가 지났을 때만 다시 띄운다.
  *
+ * 독니를 집으면 한 번 깨물어 볼 때까지 토리 위에 깨물기 키를 띄운다(2026-12-16 플레이테스트에서 독니를 늘 쓰는 공격으로 정함).
+ *
  * 말을 걸 수 있는 인물과 주울 수 있는 무기 앞에서는 상호작용 키를 띄운다. 말을 걸어야 인물이 알려 주는 것이 시작되기 때문이다.
  * 배운 것은 상태의 memory(회귀해도 남는다)에 적어, 한 번 해낸 조작은 다시 알려 주지 않는다.
  */
 
-/**
- * 안내하는 조작. 그리는 쪽이 움직이는 손에 맞는 키 그림으로 바꾼다(view/hintView.ts의 hintRows). 화살표면 X, Z, C, →이고
- * A/D면 J, SHIFT, SPACE, D다. interact는 E다.
- */
-export type HintKey = 'interact' | 'attack' | 'dash' | 'jump' | 'swap' | 'move';
+/** 안내하는 조작. 그리는 쪽이 설정 화면에서 정한 키의 그림으로 바꾼다(view/hintView.ts의 hintRows). */
+export type HintKey = 'interact' | 'attack' | 'bite' | 'dash' | 'jump' | 'swap' | 'move';
+/** 보스에게 맞는 무기를 쓰려면 누를 키. 꼬리에 단 것이면 attack, 독니면 bite, 바꿔 들 수 있는 것이면 swap이다. */
+export type WeaponNudge = 'attack' | 'bite' | 'swap';
 
 /** 키 그림을 붙일 자리. talker는 인물의 발밑(말풍선 위에 띄운다), above는 그 점의 바로 위, tori는 토리의 위다. */
 export type HintAnchor = { kind: 'talker'; x: number; y: number } | { kind: 'above'; x: number; y: number } | { kind: 'tori' };
@@ -75,8 +76,10 @@ export interface HintContext {
   dashUnlocked: boolean;
   /** 바꿔 들 무기가 둘 이상인지(sim/weapons.ts의 swappable). 아직 한 번도 바꾸지 않았으면 토리 위에 바꾸기 키를 띄운다. */
   canSwap: boolean;
-  /** 맞지 않는 무기가 보스에게 막혔고 맞는 무기를 지니고 있어, 배운 뒤라도 바꾸기 키를 다시 띄울 때인지 */
-  swapNow: boolean;
+  /** 독니를 집었는지. 아직 한 번도 깨물지 않았으면 토리 위에 깨물기 키를 띄운다. */
+  canBite: boolean;
+  /** 맞지 않는 무기가 보스에게 막혔고 맞는 무기를 지니고 있어, 배운 뒤라도 띄울 그 무기의 키. 아니면 null이다 */
+  nudge: WeaponNudge | null;
   /** 애벌레가 붙은 지 지난 시간(초, sim/caterpillars.ts). 붙어 있지 않으면 null이다 */
   clungFor: number | null;
 }
@@ -181,8 +184,10 @@ export class Hints {
     if (clungFor !== null && dashUnlocked && (!state.memory[LEARNED.shakeOff] || clungFor >= this.config.cling.hintSeconds)) {
       marks.push({ keys: ['dash'], at: { kind: 'tori' } });
     } else if (nearWeapon) marks.push({ keys: ['interact'], at: { kind: 'above', x: nearWeapon.x, y: nearWeapon.y - hint.weaponLift } });
-    // 무기를 둘 이상 지니면 한 번 바꿔 볼 때까지 토리 위에 바꾸기 키를 띄운다(2026-12-15). 주울 무기 앞에서는 E를 먼저 띄운다
-    else if (context.canSwap && (context.swapNow || !state.memory[LEARNED.swap])) marks.push({ keys: ['swap'], at: { kind: 'tori' } });
+    else if (context.nudge) marks.push({ keys: [context.nudge], at: { kind: 'tori' } });
+    // 독니를 집으면 한 번 깨물어 볼 때까지, 꼬리 무기를 둘 이상 지니면 한 번 바꿔 볼 때까지 토리 위에 그 키를 띄운다. 주울 무기 앞에서는 E를 먼저 띄운다
+    else if (context.canBite && !state.memory[LEARNED.bite]) marks.push({ keys: ['bite'], at: { kind: 'tori' } });
+    else if (context.canSwap && !state.memory[LEARNED.swap]) marks.push({ keys: ['swap'], at: { kind: 'tori' } });
 
     const basics = this.basicsMark(context);
     if (basics) marks.push(basics);

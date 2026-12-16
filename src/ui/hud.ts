@@ -394,8 +394,11 @@ export class Hud {
     this.buttons.get(name)?.setAttribute('aria-pressed', String(on));
   }
 
-  /** 팀원이 어느 버전을 해 봤는지 말할 수 있게 늘 보여 준다. 방과 조작 방식은 디버그 모드에서만 붙인다. dash는 대시가 열렸는지다(도움말에 대시 키를 넣는다). */
-  setStatus(version: string, scheme: Scheme, room: number, dash = false): void {
+  /**
+   * 팀원이 어느 버전을 해 봤는지 말할 수 있게 늘 보여 준다. 방과 조작 방식은 디버그 모드에서만 붙인다.
+   * dash는 대시가 열렸는지, bite는 독니를 집었는지다(도움말에 그 키를 넣는다).
+   */
+  setStatus(version: string, scheme: Scheme, room: number, dash = false, bite = false): void {
     this.status.textContent = this.debug ? `${version} · 방 ${room} · 조작 ${scheme}` : version;
     const { title, summary, keys } = SCHEME_GUIDES[scheme];
     this.help.replaceChildren(
@@ -403,7 +406,7 @@ export class Hud {
       keyList(commonKeys(dash)),
       element('h3', '', `꼬리 ${scheme}. ${title}`),
       element('p', '', summary),
-      keyList(keys()),
+      keyList(keys(bite)),
       element('h3', '', '화면'),
       keyList(systemKeys(this.debug)),
     );

@@ -25,14 +25,15 @@ export interface InputState {
 /**
  * pointerGrab은 A 방식, grab과 attack은 B 방식이 쓴다. dash는 두 방식이 같이 쓴다(PLAN 2.7).
  * nextLine은 대사를 다음 줄로 넘기는 키(Space, Enter)다. Space는 jump와 함께 누른다(PLAN 8절, 2026-12-14 팀 회의).
- * swap은 지닌 무기를 다음 것으로 바꿔 드는 키(K, V)다(2026-12-15 팀 회의).
+ * swap은 지닌 무기를 다음 것으로 바꿔 드는 키(V)다(2026-12-15 팀 회의). bite는 독니로 무는 키(C)이고, 독니를 집기 전에는
+ * 눌러도 아무 일이 없다(2026-12-16 플레이테스트, sim/simulation.ts의 step).
  */
-export type Action = 'jump' | 'interact' | 'nextLine' | 'cutTail' | 'pointerGrab' | 'grab' | 'attack' | 'dash' | 'swap';
+export type Action = 'jump' | 'interact' | 'nextLine' | 'cutTail' | 'pointerGrab' | 'grab' | 'attack' | 'bite' | 'dash' | 'swap';
 
-const ACTIONS: readonly Action[] = ['jump', 'interact', 'nextLine', 'cutTail', 'pointerGrab', 'grab', 'attack', 'dash', 'swap'];
+const ACTIONS: readonly Action[] = ['jump', 'interact', 'nextLine', 'cutTail', 'pointerGrab', 'grab', 'attack', 'bite', 'dash', 'swap'];
 
 function emptyActions(): Record<Action, boolean> {
-  return { jump: false, interact: false, nextLine: false, cutTail: false, pointerGrab: false, grab: false, attack: false, dash: false, swap: false };
+  return { jump: false, interact: false, nextLine: false, cutTail: false, pointerGrab: false, grab: false, attack: false, bite: false, dash: false, swap: false };
 }
 
 export function createInputState(): InputState {
@@ -46,6 +47,9 @@ export function createInputState(): InputState {
     mouseMotion: { x: 0, y: 0 },
   };
 }
+
+/** 이번 스텝에 공격 키(꼬리 공격이나 깨물기)를 눌렀는지. 덩굴에 묶였을 때 둘 다 같은 만큼 줄인다(sim/hazards.ts, sim/duel.ts). */
+export const pressedStrike = ({ pressed }: InputState): boolean => pressed.attack || pressed.bite;
 
 /** 한 스텝만 쓰는 입력을 지운다 */
 export function clearMomentary(input: InputState): void {

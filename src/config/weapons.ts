@@ -1,7 +1,7 @@
 import type { ParamMeta } from './defaults';
 
 /**
- * 무기 넷의 값(PLAN 2.4, 7.9, 10절 묶음 거와 "싸움의 압박과 손맛" 2단계). 무기는 꼬리 끝에 하나만 단다.
+ * 무기 넷의 값(PLAN 2.4, 7.9, 10절 묶음 거와 "싸움의 압박과 손맛" 2단계). 무기는 꼬리 끝에 하나만 달고, 독니(hidden)는 입에 늘 끼운다(BITE_WEAPON).
  * 묶음 거(2026-12-06)에서는 피해, 닿는 거리, 빠르기, 덩굴을 한 번에 끊는지, 꼬리 끝 그림의 색만 달랐다. 2026-12-07 사용자가
  * 무기끼리 무엇이 다른지 모르겠다고 해서, 데드 셀처럼 정리의 무기 설명에서 규칙을 하나씩 끌어내 붙였다(2단계).
  * 숫자와 규칙은 모두 자리값이고 튜닝 패널에 나온다. 규칙은 값을 1, 0, 꺼짐으로 두면 꺼진다. 무기의 이름은 화면에 띄우지 않는다
@@ -24,6 +24,14 @@ import type { ParamMeta } from './defaults';
 
 export type WeaponId = 'hidden' | 'heavy' | 'quick' | 'cutter';
 export const WEAPON_IDS: readonly WeaponId[] = ['hidden', 'heavy', 'quick', 'cutter'];
+
+/**
+ * 입으로 무는 무기(독니). 한 번 집으면 늘 지니고, 꼬리에 무엇을 달았든 깨물기 키(C)로 문다(2026-12-16 플레이테스트에서 정함).
+ * 꼬리 끝에 다는 무기가 아니라서 든 무기(state.weapon)가 되지 않고, 바꾸기 키의 차례와 보스전 접수에서 빠진다.
+ */
+export const BITE_WEAPON: WeaponId = 'hidden';
+/** 지닌 무기 가운데 꼬리 끝에 다는 것. 집은 차례 그대로다. */
+export const tailWeapons = (held: readonly string[]): string[] => held.filter((kind) => kind !== BITE_WEAPON);
 
 /**
  * 꼬리 타격이 상대에게 붙이는 규칙(2단계). 결투 상대(sim/opponent.ts)와 경비 몬스터(sim/guards.ts)가 읽는다.
@@ -87,8 +95,8 @@ export interface WeaponCommon {
    */
   ownMoves: boolean;
   /**
-   * 보스전에 가져가는 무기 수(2026-12-15 팀 회의의 "보스전에 가져올 수 있는 무기가 두 개 정도"). 경기 진행자 옆 거치대의 칸 수이고,
-   * 이만큼 맡기면 결투장 문이 열린다. 지닌 무기가 이 수보다 적으면 지닌 것을 다 맡기면 열린다. 자리값이다.
+   * 보스전에 가져가는 꼬리 무기 수. 2026-12-15 팀 회의에서는 둘이었고, 2026-12-16 플레이테스트에서 독니를 늘 지니게 되며 하나가 되었다.
+   * 경기 진행자 옆 거치대의 칸 수이고, 이만큼 맡기면 결투장 문이 열린다. 독니는 세지 않는다. 지닌 꼬리 무기가 이 수보다 적으면 지닌 것을 다 맡기면 열린다.
    */
   bossPicks: number;
   /** 초. 싸움이 시작되면 맡긴 무기가 결투장 위에서 토리 앞 바닥으로 떨어지는 데 걸리는 시간. 자리값이다. */
@@ -214,7 +222,7 @@ export const WEAPON_DEFAULTS: WeaponGroups = {
     range: 0.8, // m. 토리의 몸통 중심이 무기에서 가로로 이 안에 오면 E로 줍는다
     height: 1.2, // m. 몸통 중심과 무기의 발밑 사이의 높이가 이 안이어야 줍는다
     ownMoves: true,
-    bossPicks: 2,
+    bossPicks: 1,
     dropSeconds: 0.7,
     dropAhead: 1,
     dropGap: 0.7,
@@ -222,6 +230,7 @@ export const WEAPON_DEFAULTS: WeaponGroups = {
     stowSeconds: 1.2,
   },
   // 정리의 말 "첫 전투에서 사용할 수 있는 숨은 강한 무기". 돌진을 피해 굳은 상대를 칠 때 가장 세다.
+  // 2026-12-16부터 집으면 늘 지니고 깨물기 키로 문다(BITE_WEAPON).
   // 2026-12-10 정리의 이름표는 "이빨에 끼울 수 있는 독침, 독사의 송곳니"이고, 사용자가 물어서 치는 것으로 정했다. 꼬리 끝에 달지 않고
   // 독니 공격(moves.ts의 fang)으로 입 앞을 문다. 닿는 거리(reach)는 꼬리 끝에 달 때의 값이라 무는 동안에는 쓰지 않고, 무는 자리는 설정의 fang이 정한다.
   // 독(3초 동안 1초에 3)은 PLAN 11.10의 기본값대로 빠른 무기의 것을 옮겨 붙였다. 자리값이다
@@ -361,7 +370,7 @@ export const WEAPON_META: Record<string, ParamMeta> = {
   'weapon.range': { label: '무기 줍는 가로 거리 (m)', min: 0.2, max: 3, step: 0.05 },
   'weapon.height': { label: '무기 줍는 높이 (m)', min: 0.2, max: 3, step: 0.05 },
   'weapon.ownMoves': { label: '무기마다 공격 동작 따로' },
-  'weapon.bossPicks': { label: '보스전에 가져가는 무기 수', min: 1, max: 3, step: 1 },
+  'weapon.bossPicks': { label: '보스전에 가져가는 무기 수', min: 1, max: 2, step: 1 },
   'weapon.dropSeconds': { label: '보스전 무기 떨어지는 시간 (초)', min: 0.1, max: 3, step: 0.05 },
   'weapon.dropAhead': { label: '보스전 무기 떨어지는 거리 (m)', min: 0.3, max: 4, step: 0.05 },
   'weapon.dropGap': { label: '보스전 두 무기 사이 (m)', min: 0.2, max: 2, step: 0.05 },

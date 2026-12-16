@@ -69,7 +69,7 @@ const BUTTON_KEYS = new Set(['Space', 'Enter', 'NumpadEnter']);
 /** 키보드와 마우스를 읽어 InputState에 적는다 */
 export class InputReader {
   readonly state = createInputState();
-  /** 마지막으로 누른 움직이는 키의 칸(기본이면 화살표, 보조면 A/D). 키 그림을 여기에 맞춘다(view/hintView.ts). 아직 움직이지 않았으면 null이다 */
+  /** 마지막으로 누른 움직이는 키의 칸(기본이면 화살표, 보조면 설정에서 채운 키). 키 그림을 여기에 맞춘다(view/hintView.ts). 아직 움직이지 않았으면 null이다 */
   moveSlot: KeySlot | null = null;
   private readonly down = new Set<string>();
   private readonly client = { x: 0, y: 0 };

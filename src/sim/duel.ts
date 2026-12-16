@@ -13,6 +13,7 @@ import { ArenaDevices } from './arenaDevices';
 import type { DeviceSignal } from './arenaDevices';
 import { Caterpillars } from './caterpillars';
 import type { CaterpillarSignal } from './caterpillars';
+import { pressedStrike } from './inputState';
 import type { InputState } from './inputState';
 import { boxOverlaps, Opponent } from './opponent';
 import type { Box, FoeOrder, FoePhase } from './opponent';
@@ -668,7 +669,8 @@ export class Duel {
       } else if (trap.phase === 'holding') {
         trap.remaining -= FIXED_DT;
         // 덩굴을 끊는 무기를 달았으면 꼬리 공격 한 번에 풀린다(PLAN 2.4, 10절 묶음 거)
-        if (input.pressed.attack) trap.remaining -= tori.weapon.cutsVines ? trap.remaining : hazard.trapAttackCut;
+        if (input.pressed.attack && tori.weapon.cutsVines) trap.remaining = 0;
+        else if (pressedStrike(input)) trap.remaining -= hazard.trapAttackCut;
         if (trap.remaining <= 1e-9) {
           trap.phase = 'spent';
           snare.gone = true;
