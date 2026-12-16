@@ -24,6 +24,10 @@ export interface TailStatus {
    * lights는 이미 하나 꺼진 수라서, 깜깜해지기 전에는 하나 더 켜 보이다가 깜깜해진 뒤 꺼진다(10절 3단계).
    */
   cut?: { seconds: number; darkAt: number } | null;
+  /** 불빛을 쓸 때 꼬리 게이지도 비는지. 끄면 자르는 동안에도 게이지는 그대로 보인다(cut.needGauge) */
+  drains?: boolean;
+  /** 고르고 있는 잔상으로 돌아갔을 때의 체력 비율(sim/recall.ts). 막대의 빈 칸에 옅게 미리 찬다 */
+  preview?: number | null;
 }
 
 /**
@@ -69,6 +73,7 @@ const COLORS = {
   hp: 'linear-gradient(#ec7482 0 35%, #cc4154 35% 100%)',
   hpEmpty: '#120e0c',
   hpLost: '#fff3e2',
+  hpPreview: 'linear-gradient(#bff3ff 0 35%, #5fc9e6 35% 100%)',
 };
 
 /** 게이지가 보이는 값을 따라가는 빠르기(1/초)와, 빛을 흡수했을 때 차오른 끝이 밝게 번쩍이는 시간(초) */
@@ -105,6 +110,7 @@ export class TailHud {
   private readonly soulFill = element('div', 'tail-soul');
   private readonly front = element('div', '');
   private readonly bar = element('div', 'health-bar');
+  private readonly barPreview = element('span', 'health-bar-preview');
   private readonly barLost = element('span', 'health-bar-lost');
   private readonly barFill = element('span', 'health-bar-fill');
   private readonly lights: HTMLImageElement[] = [];
@@ -158,7 +164,8 @@ export class TailHud {
     });
     this.barFill.style.background = COLORS.hp;
     this.barLost.style.background = COLORS.hpLost;
-    this.bar.append(this.barLost, this.barFill);
+    this.barPreview.style.background = COLORS.hpPreview;
+    this.bar.append(this.barPreview, this.barLost, this.barFill);
     // 3. 틀
     const picture = element('img', 'tail-frame-art');
     picture.src = frameUrl;
@@ -204,12 +211,13 @@ export class TailHud {
     const dying = status.cut ? status.lights : -1;
     const fade = since === null || since < BREAK.offAt ? 0 : Math.min(1, (since - BREAK.offAt) / BREAK.fadeSeconds);
     // 꼬리 게이지는 자르는 순간 이미 비었지만, 깜깜해진 뒤 불빛이 꺼질 때 함께 빠져나가는 것을 보여 준다
-    const gauge = status.cut ? 1 - fade : Math.max(0, Math.min(1, status.gauge));
-    const level = this.follow(gauge, !!status.cut);
+    const drains = !!status.cut && status.drains !== false;
+    const gauge = drains ? 1 - fade : Math.max(0, Math.min(1, status.gauge));
+    const level = this.follow(gauge, drains);
     const ready = status.lights > 0 && status.gauge >= 1 - 1e-6 && !status.cut;
     const spent = status.lights <= 0 && !status.cut;
     const gulp = Math.max(0, 1 - this.gulp / EASE.gulpSeconds);
-    const key = `${status.lights}|${status.maxLights}|${level.toFixed(3)}|${gulp.toFixed(2)}|${ready}|${status.health?.toFixed(3) ?? '-'}|${status.cells}|${since?.toFixed(3) ?? '-'}`;
+    const key = `${status.lights}|${status.maxLights}|${level.toFixed(3)}|${gulp.toFixed(2)}|${ready}|${status.health?.toFixed(3) ?? '-'}|${status.cells}|${since?.toFixed(3) ?? '-'}|${status.preview?.toFixed(3) ?? '-'}`;
     if (key === this.shown) return;
     this.shown = key;
     this.showBreak(since);
@@ -272,7 +280,10 @@ export class TailHud {
   /**
    * 체력 막대. 가득 찬 상태에서 남은 비율만큼 빨강으로 찬다. 길과 싸움 모두 같은 막대다. 방금 깎인 만큼은 밝게 0.8초 남았다가 줄어든다(CSS의 transition).
    */
-  private showBar({ health, cells }: TailStatus): void {
+  private showBar({ health, cells, preview }: TailStatus): void {
+    const ahead = preview ?? null;
+    this.barPreview.style.width = ahead === null ? '0' : `${Math.round(Math.max(0, Math.min(1, ahead)) * 1000) / 10}%`;
+    this.bar.classList.toggle('previewing', ahead !== null);
     this.bar.hidden = health === null || cells <= 0;
     if (health === null || cells <= 0) return;
     const width = `${Math.round(Math.max(0, Math.min(1, health)) * 1000) / 10}%`;

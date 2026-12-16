@@ -380,7 +380,8 @@ export class GuardView {
     const across = direction.x / (Math.hypot(direction.x, direction.y) || 1);
     if (Math.abs(across) > TIP_FLIP) this.tipMirror = across < 0 ? -1 : 1;
     // 불을 뿜는 동안에는 통을 칠 쪽으로 눕혀 노즐이 앞을 보게 한다. 불은 칠 쪽으로 곧게 뻗는다(sim/flame.ts)
-    const spray = weapon.id === 'heavy' ? this.sim.spray : null;
+    // 지난 자리로 되감는 동안에는 토리만 움직여, 멈춘 세상에 남은 불이 꼬리 끝까지 길게 늘어난다(sim/recall.ts). 그동안 감춘다
+    const spray = weapon.id === 'heavy' && this.sim.recall.phase !== 'returning' ? this.sim.spray : null;
     const side = spray ? (spray.left + spray.right) / 2 - this.sim.tori.position.x : 0;
     if (spray) {
       angle = side < 0 ? Math.PI : 0;

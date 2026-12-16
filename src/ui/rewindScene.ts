@@ -117,14 +117,7 @@ export class RewindScene {
 
   /** 째깍거리는 소리를 seconds초 동안 잦아들게 한 뒤 멈춘다. 꼬리 불빛이 꺼지는 것을 보여 줄 때 부른다 */
   fadeTick(seconds: number): void {
-    const audio = this.audio;
-    if (!audio) return;
-    const now = audio.context.currentTime;
-    audio.gain.gain.cancelScheduledValues(now);
-    audio.gain.gain.setValueAtTime(audio.gain.gain.value, now);
-    audio.gain.gain.linearRampToValueAtTime(0, now + Math.max(0.05, seconds));
-    audio.source.stop(now + Math.max(0.05, seconds) + 0.05);
-    window.setTimeout(() => void audio.context.close().catch(() => undefined), (seconds + 0.3) * 1000);
+    if (this.audio) fadeTick(this.audio, seconds);
   }
 
   /** 지금 단계. RoomScene이 카메라와 잘린 꼬리를 이 단계에 맞춘다 */
@@ -268,7 +261,7 @@ export class RewindScene {
 /**
  * 테이프를 빠르게 감는 소리. 오프닝은 지나온 소리를 모아 거꾸로 틀지만 게임에서는 그 소리가 없어, 높아지는 윙 소리와 마찰 소리를 합성한다
  */
-function playTapeSound(seconds: number, volume: number): AudioContext | null {
+export function playTapeSound(seconds: number, volume: number): AudioContext | null {
   if (isMuted() || volume <= 0) return null;
   try {
     const context = openAudio();
@@ -309,8 +302,25 @@ function playTapeSound(seconds: number, volume: number): AudioContext | null {
   }
 }
 
+/** 되풀이해 나는 째깍 소리 */
+export interface Tick {
+  context: AudioContext;
+  gain: GainNode;
+  source: AudioBufferSourceNode;
+}
+
+/** 째깍거리는 소리를 seconds초 동안 잦아들게 한 뒤 멈춘다 */
+export function fadeTick({ context, gain, source }: Tick, seconds: number): void {
+  const now = context.currentTime;
+  gain.gain.cancelScheduledValues(now);
+  gain.gain.setValueAtTime(gain.gain.value, now);
+  gain.gain.linearRampToValueAtTime(0, now + Math.max(0.05, seconds));
+  source.stop(now + Math.max(0.05, seconds) + 0.05);
+  window.setTimeout(() => void context.close().catch(() => undefined), (seconds + 0.3) * 1000);
+}
+
 /** 오프닝의 회중시계 소리(audio/openingSounds.ts의 pocketWatch)를 되풀이해 튼다. 소리를 낼 수 없으면 null이다 */
-function startTick(volume: number): { context: AudioContext; gain: GainNode; source: AudioBufferSourceNode } | null {
+export function startTick(volume: number): Tick | null {
   if (isMuted() || volume <= 0) return null;
   try {
     const context = openAudio();

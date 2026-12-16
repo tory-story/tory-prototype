@@ -115,10 +115,10 @@ export const SOUND_OF: Record<SimEvent, SoundName | readonly SoundName[] | null>
   // 회귀와 돌아감
   rewind: null,
   // 잔상을 골라 돌아가는 회귀(sim/recall.ts)
-  'recall-open': null,
-  'recall-move': null,
+  'recall-open': 'time-stop',
+  'recall-move': 'echo-move',
   'recall-go': null,
-  'recall-arrive': null,
+  'recall-arrive': 'time-land',
   'recall-lapse': null,
   'back-to-entry': null,
   respawn: null,
@@ -138,10 +138,7 @@ export const SILENT: Partial<Record<SimEvent, string>> = {
   'duel-start': '호루라기 소리가 유치하게 들려 뺐다(2026-12-16 개발 담당). 전투 곡이 시작되는 것으로 싸움을 알린다',
   lost: '짐을 알리던 내려가는 세 음을 같은 까닭으로 뺐다',
   rewind: '회귀할 때 차오르던 소리를 같은 까닭으로 뺐다. 화면이 닫히고 눈을 뜨는 연출로 보인다',
-  'recall-open': '잔상을 고르는 동안의 소리는 화면의 연출에 맞춰 RoomScene이 바로 낸다',
-  'recall-move': 'recall-open과 같다',
-  'recall-go': 'recall-open과 같다',
-  'recall-arrive': 'recall-open과 같다',
+  'recall-go': '되감는 동안 테이프를 감는 소리를 화면의 길이에 맞춰 바로 낸다(ui/tapeOverlay.ts)',
   'recall-lapse': '세상이 다시 흐르며 멈춰 있던 공격이 닿는 소리가 난다',
   'back-to-entry': '회귀 소리와 닮은 차오르는 소리라 함께 뺐다',
   respawn: 'back-to-entry와 같다',
@@ -164,8 +161,8 @@ export function soundsFor(events: readonly SimEvent[]): SoundName[] {
   return names;
 }
 
-/** 사건이 아니라 화면의 장면에 맞춰 RoomScene이 바로 내는 소리. 결투장에 들어서는 장면의 발소리와 등이 켜지는 소리다 */
-export const VIEW_SOUNDS: readonly SoundName[] = ['step-echo', 'lamp-on', 'rack-hang', 'gate-lift', 'unlock', 'steam', 'blast'];
+/** 사건이 아니라 화면의 장면에 맞춰 RoomScene이 바로 내는 소리. 결투장에 들어서는 장면의 발소리와 등이 켜지는 소리, 잔상이 하나씩 켜지는 소리다 */
+export const VIEW_SOUNDS: readonly SoundName[] = ['step-echo', 'lamp-on', 'rack-hang', 'gate-lift', 'unlock', 'steam', 'blast', 'echo-on'];
 
 /**
  * 되풀이하는 소리의 지금 크기(0~1). rumble은 땅이 울리는 크기이고(바위가 구르는 동안 1, 구르기 전에 흔들리는 동안 0.4에서 1로,

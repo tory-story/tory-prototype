@@ -623,6 +623,31 @@ kbd {
   transition: width 0.3s ease-in 0.8s;
 }
 
+/* 고르고 있는 잔상으로 돌아갔을 때의 체력(sim/recall.ts). 빈 칸에 푸른빛으로 미리 차서 천천히 숨 쉰다. 다른 잔상을 고르면 그 길이로 옮겨 간다 */
+.health-bar-preview {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  opacity: 0;
+  transition: width 0.2s ease-out, opacity 0.15s linear;
+}
+
+.health-bar.previewing .health-bar-preview {
+  opacity: 0.75;
+  animation: hp-preview 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes hp-preview {
+  from {
+    opacity: 0.55;
+  }
+
+  to {
+    opacity: 0.95;
+  }
+}
+
 .health-bar-fill {
   transition: width 0.1s ease-out;
 }

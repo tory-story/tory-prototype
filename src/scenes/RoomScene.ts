@@ -53,7 +53,9 @@ import { MusicPlayer } from '../view/musicPlayer';
 import { onSettingsChange, withUserVolume } from '../config/userSettings';
 import { SoundPlayer } from '../view/soundPlayer';
 import { TailOverlay } from '../view/tailOverlay';
+import { RecallView } from '../view/recallView';
 import { ToriView } from '../view/toriView';
+import { TapeOverlay } from '../ui/tapeOverlay';
 import { WakeView } from '../view/wakeView';
 import { IntroWake, IntroZoom, introBounds } from '../view/introView';
 import { resetNaruActs } from '../view/naruTalk';
@@ -66,7 +68,8 @@ import { FactoryFog } from '../view/factoryFog';
 import { NaruTalkView } from '../view/naruTalk';
 import type { FogTile } from '../view/factoryFog';
 import { RewindCaption } from '../ui/rewindCaption';
-import { RewindScene } from '../ui/rewindScene';
+import { fadeTick, RewindScene, startTick } from '../ui/rewindScene';
+import type { Tick } from '../ui/rewindScene';
 import { TAIL_TIP_KEY, TAIL_TIP_WIDTH } from '../view/tailTip';
 import { ArenaRevealView } from '../view/arenaRevealView';
 import { EntranceView } from '../view/entranceView';
@@ -134,6 +137,10 @@ const LAMP_SHAKE = { ms: 110, intensity: 0.0025 };
 const WAKE_SHAKE = { ms: 520, intensity: 0.0035 };
 /** 장면 전환에서 화면을 덮는 검은 판. 디버그 그림(1000)보다도 앞이다. */
 const DARKNESS_DEPTH = 2000;
+/** 잔상을 골라 불빛을 쓴 뒤 왼쪽 위 꼬리 그림에서 불빛이 꺼지는 것을 보이는 시간(초, ui/tailHud.ts의 BREAK) */
+const LIGHT_OUT_SECONDS = 1.25;
+/** 세상이 멈춘 동안 남기는 관중 소리의 크기 */
+const RECALL_CROWD = 0.2;
 
 /** 시뮬레이션을 프레임마다 진행하고 그린다. 게임 규칙은 sim/에 두고 여기에는 넣지 않는다. */
 export class RoomScene extends Phaser.Scene {
@@ -223,6 +230,10 @@ export class RoomScene extends Phaser.Scene {
   private revealView!: ArenaRevealView;
   private roomView?: RoomView;
   private toriView?: ToriView;
+  /** 잔상을 골라 돌아가는 회귀의 화면과, 되감는 동안 입히는 테이프 화면, 고르는 동안의 째깍 소리(sim/recall.ts) */
+  private recallView?: RecallView;
+  private tape: TapeOverlay | null = null;
+  private recallTick: Tick | null = null;
   private duelView?: DuelView;
   private caterpillarView?: CaterpillarView;
   /** 보스전 결투장의 장치와 분위기(2026-12-16) */
@@ -491,20 +502,23 @@ export class RoomScene extends Phaser.Scene {
     this.hud.showDialogue(this.sim.dialogue, this.sim.lineReady);
     this.showDuel();
     const { tori } = this.sim;
-    this.roomView?.update(view.backdropShade, this.paused ? 0 : dt, this.session.config);
-    this.duelView?.update(this.paused ? 0 : dt);
-    this.caterpillarView?.update(this.paused ? 0 : dt);
-    this.arenaView?.update(this.paused ? 0 : dt);
-    this.eventView?.update(this.paused ? 0 : dt);
-    this.hazardView?.update(this.paused ? 0 : dt);
-    this.breakableView?.update(this.paused ? 0 : dt);
+    // 위기에는 세상이 거의 멈추므로 시뮬레이션 밖에서 움직이는 그림(불티, 나뭇잎, 장치의 빛)도 그만큼만 나아간다
+    const viewDt = this.paused ? 0 : dt * this.sim.worldPace;
+    this.roomView?.update(view.backdropShade, viewDt, this.session.config);
+    this.duelView?.update(viewDt);
+    this.caterpillarView?.update(viewDt);
+    this.arenaView?.update(viewDt);
+    this.eventView?.update(viewDt);
+    this.hazardView?.update(viewDt);
+    this.breakableView?.update(viewDt);
     this.scarecrowView?.update();
-    this.toriView?.update(this.paused ? 0 : dt);
+    this.toriView?.update(viewDt);
     // 꼬리 끝 무기는 이번 장의 토리 그림에 붙이므로 토리 다음에 그린다
-    this.guardView?.update(this.paused ? 0 : dt);
+    this.guardView?.update(viewDt);
     this.hintView?.update(this.paused ? 0 : dt);
-    this.soulView?.update(this.paused ? 0 : dt);
-    this.bridgeView?.update(view.backdropShade, this.paused ? 0 : dt);
+    this.soulView?.update(viewDt);
+    this.bridgeView?.update(view.backdropShade, viewDt);
+    this.updateRecall(this.paused ? 0 : dt);
     this.overlay?.update(this.usesRelativeCursor());
     const { torso, head } = this.sim.toriLook();
     this.updateSceneChange(this.paused ? 0 : dt, torso);
@@ -557,6 +571,7 @@ export class RoomScene extends Phaser.Scene {
     }
     this.aimTrapCamera(torso);
     this.aimBombCamera(torso);
+    this.aimRecallCamera(anchor);
     // 폐품공장에 들어서면 안개가 좌우에서 다가온다. 입구의 검은 화면이 걷힌 뒤에 나타난다
     const here = sceneAt(this.sim.roomData, tori.position)?.number;
     if (here !== undefined) this.inFactory = here >= FACTORY_SCENES.from && here <= FACTORY_SCENES.to;
@@ -1040,16 +1055,56 @@ export class RoomScene extends Phaser.Scene {
     // 탈락하면 언제든 엔딩 장면을 튼다(2026-12-16 연출 담당. 꼬리를 못 자르고 탈락해도 같다)
     this.hud.showEnding(this.sim.eliminatedOn, true);
     // 쓰러져 시야가 좁아지는 동안에는 검은 테두리 위에 붉은 빛이 겹치지 않게 걷는다
-    this.hud.showDanger(this.sim.sight.shade > 0 ? 0 : this.sim.danger);
+    // 잔상을 고르는 동안에도 걷는다. 붉은 테두리가 겹치면 푸른 잔상과 빠진 배경색이 묻힌다
+    this.hud.showDanger(this.sim.sight.shade > 0 || this.sim.recall.active ? 0 : this.sim.danger);
     const { state } = this.sim;
+    // 잔상을 골라 불빛을 썼으면 그때부터 불빛이 꺼지는 것을 보인다. 예전 회귀에서는 화면이 깜깜해진 때부터다
+    const spent = this.recallView?.spentFor ?? null;
     this.hud.showTail({
       lights: state.lights,
       maxLights: config.tail.sections,
       gauge: state.gauge,
-      health: this.sim.healthRatio,
+      health: this.recallView?.refill ?? this.sim.healthRatio,
       cells: config.road.health,
-      cut: this.sim.tailCut,
+      cut: this.sim.tailCut ?? (spent !== null && spent < LIGHT_OUT_SECONDS ? { seconds: spent, darkAt: 0 } : null),
+      drains: config.cut.needGauge,
+      preview: this.recallView?.preview ?? null,
     });
+  }
+
+  /** 잔상을 골라 돌아가는 회귀의 화면과 소리(view/recallView.ts, sim/recall.ts). 토리를 그린 다음에 부른다 */
+  private updateRecall(dt: number): void {
+    const { recall } = this.sim;
+    const { config } = this.session;
+    this.recallView?.update(dt);
+    this.tape ??= new TapeOverlay(this.game.canvas);
+    this.tape.update(recall.rewound(config), recall.returnSeconds(config.recall));
+    this.musicPlayer.muffle(recall.active);
+    // 시간을 재는 위기에서만 째깍거린다
+    const ticking = recall.phase === 'choosing' && !recall.patient;
+    if (ticking && !this.recallTick) this.recallTick = startTick(config.recall.tickVolume * withUserVolume(config.sound).volume);
+    else if (!ticking && this.recallTick) {
+      fadeTick(this.recallTick, 0.1);
+      this.recallTick = null;
+    }
+  }
+
+  /** 위기에는 화면이 물러나 싸움터가 다 들어오고, 지난 자리로 돌아오면 다시 다가간다(view/recallView.ts의 framing) */
+  private aimRecallCamera(anchor: Point): void {
+    const framing = this.recallView?.framing ?? null;
+    if (!framing) return;
+    const camera = this.cameras.main;
+    const { config } = this.session;
+    const { share, zoom } = framing;
+    const from = { x: camera.scrollX + camera.width / 2, y: camera.scrollY + camera.height / 2 };
+    const arena = this.sim.duel?.data;
+    const half = { x: camera.width / 2 / zoom / PPM, y: camera.height / 2 / zoom / PPM };
+    // 바닥이 화면에서 있던 높이에 그대로 있게 한다. 그냥 물러나면 바닥 아래의 빈자리가 더 보인다
+    const floor = arena ? toPx(arena.floorY) : from.y;
+    const goal = { x: arena ? (arena.left + arena.right) / 2 : from.x / PPM, y: (floor - (floor - from.y) / zoom) / PPM };
+    const fit = config.camera.confine ? confineView(this.viewAreas, anchor, goal, half, config.camera.confineMinWidth, this.sim.state.wallsOpened) : goal;
+    camera.setZoom(zoom);
+    camera.centerOn(from.x + (toPx(fit.x) - from.x) * share, from.y + (toPx(fit.y) - from.y) * share);
   }
 
   /** 엔딩이 정해지고 잠깐 뒤에 엔딩의 선택지를 띄운다(PLAN 10절 묶음 하). 화면이 떠 있으면 true를 준다. */
@@ -1129,7 +1184,7 @@ export class RoomScene extends Phaser.Scene {
     const ground = groundRumble(this.sim.roomData, this.sim.hazards, this.sim.tori.position, this.session.config);
     // 첫 덩굴 연출로 멈춘 동안에는 흔들리기 시작한 바위의 울림을 내지 않는다
     const { rumble, shake } = frozen ? { rumble: 0, shake: 0 } : ground;
-    const levels = heldLevels(rumble, this.sim.crowdLevel);
+    const levels = heldLevels(rumble, this.sim.crowdLevel * (this.sim.recall.active ? RECALL_CROWD : 1));
     for (const name of Object.keys(levels) as SoundName[]) this.soundPlayer.hold(name, levels[name] ?? 0, seconds);
     // 땅이 울리는 동안 화면을 계속 흔든다. 흔들림이 이미 돌고 있으면 Phaser가 새 흔들림을 받지 않으므로 짧게 이어 붙인다
     const camera = this.cameras.main;
@@ -1326,6 +1381,7 @@ export class RoomScene extends Phaser.Scene {
     this.soulView?.destroy();
     this.bridgeView?.destroy();
     this.fallView = null;
+    this.recallView?.destroy();
     this.toriView?.destroy();
     this.overlay?.destroy();
     const { backdrop } = this.session.config.view;
@@ -1343,6 +1399,7 @@ export class RoomScene extends Phaser.Scene {
     // 배경 그림이 없는 자리는 검게 둔다(PLAN 9.1). 그림이 없는 방은 게임의 기본 배경색 그대로다.
     this.cameras.main.setBackgroundColor(this.roomView.silhouette ? '#000000' : 'rgba(0,0,0,0)');
     this.toriView = new ToriView(this, this.sim, this.session.config);
+    this.recallView = new RecallView(this, this.sim, this.session.config, this.toriView, (name) => this.soundPlayer.play(name));
     this.hintView = new HintView(this, this.sim, () => this.reader.moveSlot);
     this.soulView = new SoulView(this, this.sim, this.session.config);
     this.bridgeView = backdrop ? new BridgeView(this, this.sim, this.session.config) : undefined;
@@ -1391,6 +1448,10 @@ export class RoomScene extends Phaser.Scene {
     this.rewindScene = null;
     this.rewindCaption?.finish();
     this.rewindCaption = null;
+    this.tape?.destroy();
+    this.tape = null;
+    if (this.recallTick) fadeTick(this.recallTick, 0.05);
+    this.recallTick = null;
     this.bridgeLook?.caption.destroy();
     this.bridgeLook = null;
     this.factoryTitle?.finish();
@@ -1439,6 +1500,7 @@ export class RoomScene extends Phaser.Scene {
     this.receptionView = undefined;
     this.breakableView = undefined;
     this.toriView = undefined;
+    this.recallView = undefined;
     this.overlay = undefined;
   }
 }

@@ -30,6 +30,9 @@ export function fetchMusic(): void {
   }
 }
 
+/** 먹먹할 때와 평소에 남기는 높이(Hz). 이보다 높은 소리를 깎는다. 벽 너머에서 들리는 것처럼 낮은 소리만 남긴다 */
+const TONE = { muffled: 320, open: 20000, followSeconds: 0.07 };
+
 interface Playing {
   source: AudioBufferSourceNode;
   gain: GainNode;
@@ -39,6 +42,8 @@ interface Playing {
 export class MusicPlayer {
   private readonly context: AudioContext | null = null;
   private readonly out: GainNode | null = null;
+  private readonly tone: BiquadFilterNode | null = null;
+  private muffled = false;
   private readonly playing = new Map<MusicName, Playing>();
   private closed = false;
 
@@ -49,7 +54,10 @@ export class MusicPlayer {
       const destination = (manager as unknown as { destination: AudioNode }).destination;
       this.context = manager.context;
       this.out = manager.context.createGain();
-      this.out.connect(destination);
+      this.tone = manager.context.createBiquadFilter();
+      this.tone.type = 'lowpass';
+      this.tone.frequency.value = TONE.open;
+      this.out.connect(this.tone).connect(destination);
       fetchMusic();
       void this.decode(manager.context);
     } catch (error) {
@@ -104,10 +112,18 @@ export class MusicPlayer {
     else gain.setTargetAtTime(paused ? 0 : 1, this.context.currentTime, 0.1);
   }
 
+  /** 세상이 멈춘 동안(sim/recall.ts) 음악을 먹먹하게 한다. 바뀐 때에만 값을 넣으므로 프레임마다 불러도 된다 */
+  muffle(on: boolean): void {
+    if (!this.tone || !this.context || on === this.muffled) return;
+    this.muffled = on;
+    this.tone.frequency.setTargetAtTime(on ? TONE.muffled : TONE.open, this.context.currentTime, on ? TONE.followSeconds : TONE.followSeconds * 3);
+  }
+
   destroy(): void {
     this.closed = true;
     for (const [name, track] of this.playing) this.stop(name, track);
     this.out?.disconnect();
+    this.tone?.disconnect();
   }
 
   private stop(name: MusicName, { source, gain }: Playing): void {

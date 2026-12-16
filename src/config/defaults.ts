@@ -231,10 +231,13 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     firstWaits: boolean;
     slow: number;
     lockSeconds: number;
+    previewSeconds: number;
     returnSeconds: number;
     safeSeconds: number;
     easeSeconds: number;
     downSeconds: number;
+    zoom: number;
+    tickVolume: number;
   };
   talk: {
     talkRange: number;
@@ -1031,10 +1034,13 @@ export const DEFAULTS: GameConfig = {
     firstWaits: true, // 맨 처음 위기에서는 시간을 재지 않고 고를 때까지 기다린다
     slow: 0.01, // 고르는 동안 세상이 흐르는 빠르기. 5초 동안 0.05초만큼만 나아가, 코앞까지 온 공격이 남은 시간을 보여 준다
     lockSeconds: 0.4, // 위기가 열리고 이만큼은 키를 받지 않는다. 싸우며 누르고 있던 키로 고르지 않게 한다
-    returnSeconds: 0.7, // 10초 전까지 되감는 시간. 30초 전이면 이것의 1.7배다
+    previewSeconds: 0.35, // 밝은 토리가 고른 잔상까지 지나온 길을 달려 보이는 시간
+    returnSeconds: 0.9, // 10초 전까지 되감는 시간. 30초 전이면 이것의 1.7배다
     safeSeconds: 1, // 돌아온 뒤 다치지도 덫에 걸리지도 않는 시간
     easeSeconds: 0.4, // 돌아온 뒤 세상이 느리게 흐르다 제 빠르기로 돌아오는 시간
     downSeconds: 2, // 고르지 않았거나 불빛이 없어 쓰러졌을 때 탈락할 때까지. 예전 회귀는 duel.downSeconds를 쓴다
+    zoom: 0.88, // 위기에 화면이 물러나는 배율. 싸움터(폭 14~14.4m)가 한 화면에 다 들어와 어느 잔상도 화면 밖에 서지 않는다
+    tickVolume: 0.3, // 고르는 동안 째깍거리는 소리의 크기. 시간을 재지 않는 첫 위기에는 나지 않는다
   },
   talk: {
     talkRange: 1.4, // 인물의 발밑에서 토리 몸통 중심까지 가로로 이 안이면 말을 걸 수 있다
@@ -1969,10 +1975,13 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'recall.firstWaits': { label: '처음에는 고를 때까지 기다리기' },
   'recall.slow': { label: '고르는 동안 세상 빠르기', min: 0, max: 0.1, step: 0.005 },
   'recall.lockSeconds': { label: '위기 직후 키 안 받기 (초)', min: 0, max: 2, step: 0.05 },
+  'recall.previewSeconds': { label: '잔상까지 달려 보이는 시간 (초)', min: 0.05, max: 2, step: 0.05 },
   'recall.returnSeconds': { label: '10초를 되감는 시간 (초)', min: 0.1, max: 3, step: 0.05 },
   'recall.safeSeconds': { label: '돌아온 뒤 안 다치는 시간 (초)', min: 0, max: 5, step: 0.1 },
   'recall.easeSeconds': { label: '돌아온 뒤 느린 시간 (초)', min: 0, max: 2, step: 0.05 },
   'recall.downSeconds': { label: '쓰러진 뒤 탈락까지 (초)', min: 0.5, max: 10, step: 0.5 },
+  'recall.zoom': { label: '위기에 화면 배율', min: 0.6, max: 1, step: 0.01 },
+  'recall.tickVolume': { label: '고르는 동안 째깍 소리 크기', min: 0, max: 1, step: 0.05 },
   'talk.talkRange': { label: '말 거는 가로 거리 (m)', min: 0.3, max: 4, step: 0.05 },
   'talk.talkHeight': { label: '말 거는 위쪽 거리 (m)', min: 0.3, max: 4, step: 0.05 },
   'talk.talkBelow': { label: '말 거는 아래쪽 거리 (m)', min: 0, max: 2, step: 0.05 },

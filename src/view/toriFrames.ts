@@ -823,6 +823,36 @@ function reducedCopy(scene: Phaser.Scene, key: string, width: number, height: nu
   return copyKey;
 }
 
+/** 화면에 놓인 그림 한 장. 잔상이 같은 장을 다시 놓을 때 쓴다(view/toriFilm.ts) */
+export interface FrameShot {
+  /** 원본 프레임의 키와, 꼬리를 끊은 자리, 끊은 뒤에 남길 몸 안의 한 점 */
+  key: string;
+  cut: FrameCut;
+  seed: Point;
+  place: FramePlace;
+}
+
+/**
+ * 잔상이 쓰는 줄인 사본의 키. 프레임마다 처음 놓인 크기로 한 번만 만들어 남겨 둔다. reducedCopy의 사본은 대시로 늘어난 크기가 나올 때마다
+ * 앞의 것을 지우므로(COPIES) 잔상이 같이 쓰면 그림이 사라진다. 원본이 없으면 null이다.
+ */
+export function shotTexture(scene: Phaser.Scene, { key, cut, seed, place }: FrameShot, detail: number): string | null {
+  const cutName = cutKey(cut);
+  const copyKey = `shot:${key}#${cutName ?? 0}`;
+  if (scene.textures.exists(copyKey)) return copyKey;
+  const original = sourceOf(scene, key);
+  const source = original && cutName ? cutSource(original, key, cut, seed) : original;
+  if (!source) return null;
+  const scale = Math.max(1, detail);
+  const width = Math.max(1, Math.min(source.width, Math.round(toPx(place.width) * scale)));
+  const height = Math.max(1, Math.min(source.height, Math.round(toPx(place.height) * scale)));
+  const texture = scene.textures.createCanvas(copyKey, width, height);
+  if (!texture) return null;
+  drawReduced(texture.context, source, width, height);
+  texture.refresh();
+  return copyKey;
+}
+
 /**
  * 한 움직임(걷기나 1타)의 프레임을 보여 주는 그림 하나. 원본(걷기 868×425px)은 화면에 놓이는 크기(약 157×77px)보다 다섯 배쯤 커서,
  * 그대로 줄여 그리면 손그림의 결이 자글거린다. 그래서 원본은 그대로 두고, 화면에 놓일 크기의 detail배로 줄인 사본을 만들어 그 사본을 그린다.
@@ -844,6 +874,8 @@ export class FrameSprite {
   private shown: { tip: FrameTailTip; place: FramePlace; canvas: { width: number; height: number } } | null = null;
   /** 마지막으로 놓은 장의 번호와 놓은 자리. 숨기면 null이다. */
   private placed: { index: number; place: FramePlace; canvas: { width: number; height: number } } | null = null;
+  /** 지금 화면에 놓인 그림. 숨기면 null이다 */
+  shot: FrameShot | null = null;
 
   constructor(scene: Phaser.Scene, depth: number, set: FrameSet = 'walk') {
     this.scene = scene;
@@ -901,12 +933,14 @@ export class FrameSprite {
       .setScale((toPx(place.width) / width) * place.flip, toPx(place.height) / height)
       .setRotation(place.rotation)
       .setVisible(true);
+    this.shot = { key, cut, seed, place };
   }
 
   hide(): void {
     this.image?.setVisible(false);
     this.shown = null;
     this.placed = null;
+    this.shot = null;
   }
 
   /**

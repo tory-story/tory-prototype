@@ -235,6 +235,8 @@ export class Simulation {
    * 다 번쩍였으면 null이다.
    */
   private flashing: number | null = null;
+  /** 번쩍이는 길이(초). 땅의 위험에 맞았으면 hazard.flashSeconds이고, 지난 자리로 돌아왔으면 다치지 않는 동안이다 */
+  private flashFor = 0;
   private keptGrab = { grab: false, pointerGrab: false };
   /** 상태를 만들 때의 tail.sections(꼬리 불빛 수). 패널에서 가시 수를 바꾸면 꺼진 불빛 수를 그대로 두고 맞춘다. */
   private fullSections: number;
@@ -735,6 +737,7 @@ export class Simulation {
       this.roadBlow = 0;
       this.frozen = 0;
       this.flashing = 0;
+      this.flashFor = config.recall.safeSeconds;
       this.arrivedFor = 0;
       this.state.rewinds += 1;
     }
@@ -1813,7 +1816,9 @@ export class Simulation {
   private advanceFlash(): void {
     if (this.flashing === null) return;
     this.flashing += FIXED_DT;
-    if (this.flashing + 1e-9 >= this.config.hazard.flashSeconds) this.flashing = null;
+    if (this.flashing + 1e-9 < Math.max(this.flashFor, this.config.hazard.flashSeconds)) return;
+    this.flashing = null;
+    this.flashFor = 0;
   }
 
   /** 눈을 다 뜨면 조작을 돌려준다 */

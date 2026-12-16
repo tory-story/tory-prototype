@@ -35,6 +35,8 @@ import {
   strikeTrack,
 } from './toriFrames';
 import type { FramePlace, Settle, StrikeTrack } from './toriFrames';
+import { stampFrame, ToriFilm } from './toriFilm';
+import type { FilmFrame } from './toriFilm';
 import { TailLightView } from './tailLightView';
 import type { Spine } from './tailLightView';
 
@@ -75,6 +77,12 @@ export class ToriView {
   private readonly settle = new FrameSettle();
   /** 꼬리 가시의 불빛과, 다시 켜질 때의 고리(PLAN 6.2) */
   private readonly lights: TailLightView;
+  /** 지난 토리의 그림. 잔상과 되감기가 같은 장을 다시 놓는다(view/recallView.ts) */
+  readonly film = new ToriFilm();
+  /** 되감는 동안의 토리. 지난 그림을 거꾸로 넘긴다 */
+  private readonly runner: Phaser.GameObjects.Image;
+  /** 되감는 동안 runner로 놓은 장과 몸통 가운데의 자리 */
+  private run: { frame: FilmFrame; at: Point } | null = null;
   /** 대시의 모습(0~1). 늘이고 숙이는 정도다. */
   private dashLook = 0;
   /** 위기 동안 지난 시간(초). 굳은 몸을 조금 떨게 하는 데 쓴다(PLAN 6.4). */
@@ -88,6 +96,7 @@ export class ToriView {
     this.strike = new FrameSprite(scene, DEPTH.body, 'attack1');
     this.fang = new FrameSprite(scene, DEPTH.body, 'fang');
     this.lights = new TailLightView(scene, config);
+    this.runner = scene.add.image(0, 0, '__DEFAULT').setDepth(DEPTH.body).setVisible(false);
   }
 
   update(dt: number): void {
@@ -205,6 +214,38 @@ export class ToriView {
     this.flash();
     const spots = onFrame ?? spotPlaces(config, tailSamples(config, look.tail, firstLinkIndex(config, links[0].section), pointed));
     this.lights.update(dt, lit, onFrame, spots);
+    this.keepFilm();
+    this.rewind();
+  }
+
+  /** 이번 장을 지난 토리의 그림으로 적는다. 코드로 그린 장이면 앞의 장을 이어 쓴다 */
+  private keepFilm(): void {
+    const { recall, tori } = this.sim;
+    if (recall.active || recall.now < 0) return;
+    const shot = this.frames.shot ?? this.strike.shot ?? this.fang.shot;
+    const body = this.sim.poseOf(tori.torso);
+    const ends = shot ? this.frameTailTip() : null;
+    const from = (point: Point): Point => ({ x: point.x - body.x, y: point.y - body.y });
+    this.film.record(recall.now, shot && { shot, offset: from(shot.place), tip: ends && { tip: from(ends.tip), back: from(ends.back) } });
+  }
+
+  /**
+   * 고른 잔상까지 되감는 동안에는 진짜 토리 대신 지난 그림을 거꾸로 넘겨 그린다. 시뮬레이션의 토리는 닿는 순간에 한 번에 옮겨진다(sim/recall.ts).
+   * 무기는 그 장의 꼬리 끝에 붙는다(frameTailTip).
+   */
+  private rewind(): void {
+    const { recall } = this.sim;
+    const at = recall.rewindSpot(this.config);
+    const frame = at && this.film.at(at.index);
+    this.run = at && frame ? { frame, at } : null;
+    this.runner.setVisible(this.run !== null);
+    if (!this.run || !stampFrame(this.runner, this.run.frame, this.run.at, this.config.look.detail)) return;
+    this.runner.setAlpha(1);
+    this.frames.hide();
+    this.strike.hide();
+    this.fang.hide();
+    this.body.hide();
+    this.lights.fade(0);
   }
 
   /**
@@ -263,11 +304,17 @@ export class ToriView {
    * 코드로 그리는 동안에는 null이고, 그때는 계산한 꼬리의 끝이 보이는 꼬리 끝이다.
    */
   frameTailTip(): { tip: Point; back: Point } | null {
+    if (this.run) {
+      const { frame, at } = this.run;
+      const to = (point: Point): Point => ({ x: point.x + at.x, y: point.y + at.y });
+      return frame.tip && { tip: to(frame.tip.tip), back: to(frame.tip.back) };
+    }
     return this.strike.tailTip() ?? this.fang.tailTip() ?? this.frames.tailTip();
   }
 
   destroy(): void {
     this.body.destroy();
+    this.runner.destroy();
     this.lights.destroy();
     this.frames.destroy();
     this.strike.destroy();

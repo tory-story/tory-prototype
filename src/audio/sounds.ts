@@ -814,6 +814,57 @@ const SOUND_DEFS = {
       ],
     },
   },
+  // ---- 잔상을 골라 돌아가는 회귀(sim/recall.ts) ----
+  /** 세상이 멈춤. 바람이 빨려 들어가듯 높은 소리가 낮게 꺼지고 바닥이 한 번 둔하게 울린다. 음을 내면 유치하게 들려 넣지 않는다 */
+  'time-stop': {
+    group: 'world',
+    volume: 0.72,
+    jitter: false,
+    synth: {
+      layers: [
+        { wave: 'sine', freq: 130, to: 34, attack: 0.004, decay: 0.95, gain: 1 },
+        { wave: 'noise', attack: 0.02, decay: 0.6, gain: 0.42, filter: { type: 'band', freq: 1500, to: 120, q: 0.9 } },
+        { wave: 'noise', attack: 0.25, hold: 0.2, decay: 0.7, gain: 0.25, filter: { type: 'low', freq: 240 } },
+      ],
+    },
+  },
+  /** 잔상 하나가 켜짐. 숨을 내쉬듯 짧고 옅게 난다 */
+  'echo-on': {
+    group: 'world',
+    volume: 0.2,
+    jitter: true,
+    synth: {
+      layers: [
+        { wave: 'noise', attack: 0.05, decay: 0.2, gain: 0.8, filter: { type: 'band', freq: 1000, to: 620, q: 1.2 } },
+        { wave: 'sine', freq: 205, to: 190, attack: 0.05, decay: 0.22, gain: 0.35 },
+      ],
+    },
+  },
+  /** 다른 잔상으로 옮김. 테이프를 손으로 짧게 감는 소리 */
+  'echo-move': {
+    group: 'world',
+    volume: 0.3,
+    jitter: true,
+    synth: {
+      layers: [
+        { wave: 'noise', attack: 0.02, hold: 0.12, decay: 0.12, gain: 0.75, filter: { type: 'band', freq: 1500, to: 520, q: 1.5 }, tremolo: { rate: 30, depth: 0.5 } },
+        { wave: 'triangle', freq: 210, to: 110, attack: 0.02, decay: 0.2, gain: 0.35, filter: { type: 'low', freq: 700 } },
+      ],
+    },
+  },
+  /** 지난 자리에 닿아 세상이 다시 흐름. 둔한 발 디딤과 밖으로 퍼지는 바람 */
+  'time-land': {
+    group: 'world',
+    volume: 0.7,
+    jitter: false,
+    synth: {
+      layers: [
+        { wave: 'sine', freq: 95, to: 42, attack: 0.003, decay: 0.4, gain: 1 },
+        { wave: 'noise', attack: 0.02, decay: 0.45, gain: 0.45, filter: { type: 'band', freq: 900, to: 260, q: 0.9 } },
+        { wave: 'noise', attack: 0.002, decay: 0.08, gain: 0.5, filter: { type: 'low', freq: 600 } },
+      ],
+    },
+  },
   /**
    * 결투장의 관중(되풀이, 2026-12-15). 결투장에 들어서는 통로에서 점점 커지고 보스전 동안 낮게 이어진다(sim/arenaEntrance.ts).
    * 웅성거림(가운데 높이의 잡음이 느리게 출렁임)과 낮은 울림, 흩뿌린 박수와 함성 조각이다. 4초 한 바퀴에 출렁임이 정수 번 들어가야

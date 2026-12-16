@@ -16,9 +16,11 @@ export interface Moment {
 export interface Echo {
   /** 몇 번째 거리인지(0이 가장 가까운 때). 한 번 쓴 거리는 그 판에서 다시 나오지 않는다(recall.oncePerGhost) */
   slot: number;
-  /** 돌아갈 순간이 기록의 몇 번째 스텝인지. 돌아가면 기록도 여기까지만 남는다 */
+  /** 돌아갈 순간이 기록의 몇 번째 스텝인지. 체력은 이 순간의 것이다 */
   index: number;
-  /** 돌아가서 설 자리(몸통 가운데). 공중이던 순간이면 그 앞에 마지막으로 디딘 자리이고, 디딜 것이 사라졌으면 아래 바닥이다 */
+  /** 설 자리를 가져온 순간. 공중이던 순간이면 그 앞에 마지막으로 디딘 순간이고, 아니면 index와 같다. 돌아가면 기록도 여기까지만 남는다 */
+  stand: number;
+  /** 돌아가서 설 자리(몸통 가운데). stand의 자리이고, 디딜 것이 사라졌으면 아래 바닥이다 */
   at: Point;
   facing: 1 | -1;
   health: number;
@@ -115,7 +117,7 @@ export class Recall {
       let stand = index;
       while (stand > 0 && !this.moments[stand].grounded) stand -= 1;
       const { at, facing } = this.moments[stand];
-      echoes.push({ slot, index, at: land(at), facing, health: moment.health });
+      echoes.push({ slot, index, stand, at: land(at), facing, health: moment.health });
     });
     if (echoes.length === 0) return false;
     this.echoes = echoes;
@@ -166,7 +168,7 @@ export class Recall {
   /** 고른 자리에 닿았다. 기록을 그 순간까지만 남겨, 다음 위기의 10초 전이 토리가 실제로 겪은 10초 전이 되게 한다 */
   arrive(): void {
     const { echo } = this;
-    if (echo) this.moments.length = Math.min(this.moments.length, echo.index + 1);
+    if (echo) this.moments.length = Math.min(this.moments.length, echo.stand + 1);
     this.close();
   }
 
@@ -175,6 +177,33 @@ export class Recall {
     const { echo } = this;
     const span = echo ? (this.now - echo.index) * FIXED_DT : 0;
     return returnSeconds * Math.sqrt(Math.max(1, span) / 10);
+  }
+
+  /**
+   * 되감는 동안 토리가 지나는 자리(몸통 가운데)와 그 순간의 번호. 되감지 않으면 null이다. 디딜 발판이 사라져 잔상이 아래로 내려앉았으면(Echo.at)
+   * 끝에 가서 그 자리로 모인다.
+   */
+  rewindSpot(config: GameConfig): (Point & { index: number }) | null {
+    const { echo } = this;
+    const share = this.rewound(config);
+    if (share === null || !echo) return null;
+    return this.spotBetween(this.now, echo, share);
+  }
+
+  /** 순간 from에서 잔상까지 지나온 길을 share(0~1)만큼 거꾸로 간 자리 */
+  spotBetween(from: number, echo: Echo, share: number): Point & { index: number } {
+    const index = Math.round(from + (echo.stand - from) * share);
+    const { at } = this.moments[Math.max(0, Math.min(this.now, index))];
+    const end = this.moments[echo.stand].at;
+    const settle = share ** 4;
+    return { index, x: at.x + (echo.at.x - end.x) * settle, y: at.y + (echo.at.y - end.y) * settle };
+  }
+
+  /** 되감기가 얼마나 왔는지(0~1). 천천히 떠나 빠르게 지나고 천천히 닿는다. 되감지 않으면 null이다 */
+  rewound({ recall }: GameConfig): number | null {
+    if (this.phase !== 'returning') return null;
+    const t = Math.min(1, this.elapsed / Math.max(this.returnSeconds(recall), 1e-3));
+    return t * t * (3 - 2 * t);
   }
 
   private enter(phase: RecallPhase): void {
