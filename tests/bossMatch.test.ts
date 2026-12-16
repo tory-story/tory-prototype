@@ -119,8 +119,26 @@ describe('보스전의 무기 상성', () => {
     expect(run.events.filter((event) => event === 'vine-shot').length).toBe(shots);
   });
 
-  it('한 번 무너진 동안 breakCap만큼 깎이면 일찍 일어나고, 일어난 뒤에는 다시 깎인다', () => {
+  it('무너져 굳은 보스는 boss.openingHits번 더 맞으면 깨어나고, 토리가 붙어 있으면 꼬리 휩쓸기를 예고한다. 무너뜨린 그 타는 세지 않는다', () => {
     const run = only('bossTrap');
+    run.until(() => run.foe.thorny, 2);
+    crack(run, fire);
+    expect(run.foe.openSeconds).toBe(bossMatch.breakSeconds);
+    expect(run.foe.hurt(10, 0, run.center.x, star)).toBeCloseTo(10, 6);
+    expect(run.foe.phase).toBe('stagger');
+    expect(run.foe.openSeconds).toBeNull();
+    // 움찔하는 동안은 빈틈이 아니고, 한 번 무너진 동안의 상한(breakCap)도 풀려 있다
+    expect(run.foe.opening).toBe(false);
+    expect(run.foe.hurt(10, 0, run.center.x, star)).toBeCloseTo(10 * DEFAULTS.boss.guardDamage, 6);
+    run.input.moveX = Math.sign(run.foe.x - run.center.x);
+    run.until(() => run.foe.phase !== 'stagger', 1);
+    const near = run.foe.gapTo(run.center.x, 0.5) <= DEFAULTS.bossSpin.maxRange;
+    expect(run.foe.phase).toBe(near ? 'windup' : 'measure');
+    if (near) expect(run.foe.attack?.group).toBe('bossSpin');
+  });
+
+  it('한 번 무너진 동안 breakCap만큼 깎이면 일찍 일어나고, 일어난 뒤에는 다시 깎인다', () => {
+    const run = only('bossTrap', { 'boss.openingHits': 0 });
     run.until(() => run.foe.thorny, 2);
     for (let hit = 1; hit < bossMatch.breakHits; hit += 1) run.foe.hurt(1, 0, run.center.x, fire);
     // 상한은 무너진 순간부터 센다

@@ -139,6 +139,31 @@ describe('#8의 첫 전투', () => {
     expect(health - run.foe.health).toBeCloseTo(5 * DEFAULTS.foe1.stunDamage, 6);
   });
 
+  it('굳은 상대는 foe1.openingHits번 맞으면 움찔한 뒤 바로 다시 싸우고, 움찔하는 동안 또 치면 막힌다', () => {
+    const { guardDamage, stunDamage, staggerSeconds } = DEFAULTS.foe1;
+    const stunned = (extra: Record<string, number> = {}): Duelist => {
+      const run = fighting(new Duelist('B', AT_8, { ...DASH_ONLY, ...extra }, ARRIVED));
+      dashThrough(run);
+      run.until(() => run.foe.phase === 'stunned', 4);
+      expect(run.foe.openSeconds).toBe(STUN);
+      return run;
+    };
+    const run = stunned();
+    expect(run.foe.hurt(5, 0, run.center.x)).toBeCloseTo(5 * stunDamage, 6);
+    expect(run.foe.phase).toBe('stagger');
+    expect(run.foe.openSeconds).toBeNull();
+    expect(run.foe.opening).toBe(false);
+    const blocked = run.foe.deflected;
+    expect(run.foe.hurt(5, 0, run.center.x)).toBeCloseTo(5 * guardDamage, 6);
+    expect(run.foe.deflected).toBe(blocked + 1);
+    run.seconds(staggerSeconds + FIXED_DT * 2);
+    expect(run.foe.phase).toBe('measure');
+    // 0이면 예전처럼 굳은 시간이 다 될 때까지 열려 있다
+    const open = stunned({ 'foe1.openingHits': 0 });
+    for (let hit = 0; hit < 3; hit += 1) expect(open.foe.hurt(5, 0, open.center.x)).toBeCloseTo(5 * stunDamage, 6);
+    expect(open.foe.phase).toBe('stunned');
+  });
+
   it('세 번 베기는 베기마다 예고가 있고, 둘째 타부터의 예고 시간이 0이면 데이터를 읽을 때 오류다', () => {
     expect(DEFAULTS.foe1Shove.strikes).toBe(3);
     expect(DEFAULTS.foe1Shove.strikeWindupSeconds).toBeGreaterThan(0);

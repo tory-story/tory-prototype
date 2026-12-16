@@ -275,6 +275,10 @@ export class Opponent {
   private staggerWait = 0;
   /** 이번 경직의 길이(초). 보통은 body.staggerSeconds이고, 불에 맞아 굳으면 불이 정한 시간이다(FoeHitRules.freezeSeconds). */
   private staggerFor = 0;
+  /** 하얗게 드러난 이번 빈틈에 들어간 타수. FoeConfig.openingHits에 닿으면 빈틈이 닫힌다(spent) */
+  private openHits = 0;
+  /** 무너져 굳었다가 맞아서 깼는지. 움찔한 뒤 붙어 선 토리에게 꼬리를 휘두른다(sweepUp) */
+  private sweepNext = false;
   /** 예고를 끊는 무기에 예고가 다시 끊길 수 있을 때까지 남은 시간 */
   private breakWait = 0;
   /** 벽에 몰린 채 지난 시간. 몰리지 않으면 0으로 돌아간다. cornerSeconds에 닿으면 뛰어 빠져나온다. */
@@ -361,6 +365,7 @@ export class Opponent {
    * 그리기 쪽(view/duelView.ts)은 경직을 이 값으로 칠해서, 상대가 흐린 색일 때가 피해가 다 들어가는 때다.
    */
   get opening(): boolean {
+    if (this.spent) return this.cornered;
     const { staggerOpens, hitOpens } = this.data.body;
     const staggered = this.phase === 'stagger' && staggerOpens;
     // 토리를 맞힌 공격 뒤의 쉬는 틈은 hitOpens가 켜진 상대만 빈틈이다
@@ -368,12 +373,19 @@ export class Opponent {
     return recovering || this.phase === 'stunned' || this.phase === 'grounded' || staggered || this.cornered;
   }
 
+  /** 하얗게 드러난 빈틈이 정한 타수(FoeConfig.openingHits)를 맞아 닫혔는지. 닫히며 움찔하는 동안(경직, 떨어진 자리)도 빈틈이 아니다 */
+  private get spent(): boolean {
+    const { openingHits } = this.data.body;
+    return openingHits > 0 && this.openHits >= openingHits;
+  }
+
   /**
    * 지금 빈틈의 전체 길이(초). 공격 뒤의 빈틈, 굳음, 떨어져 굳음일 때만 있고, 그 밖에는 null이다. 약점이 있는 패턴의 빈틈은 맞는 무기만
-   * 들어가므로 뺀다. 맞은 순간의 짧은 경직도 뺀다. 그리기 쪽이 빈틈 표시(view/openingMark.ts)에 쓴다.
+   * 들어가므로 뺀다. 맞은 순간의 짧은 경직도 뺀다. 그리기 쪽이 빈틈 표시(view/openingMark.ts)에 쓰고, 이 표시가 떠 있을 때 맞은 타가
+   * 빈틈을 닫는다(hurt, closeOpening).
    */
   get openSeconds(): number | null {
-    if (!this.opening || this.weakness !== null) return null;
+    if (this.spent || !this.opening || this.weakness !== null) return null;
     if (this.phase === 'grounded') return this.groundFor;
     if (this.phase === 'stunned') return this.stunFor ?? this.attack?.wallStunSeconds ?? null;
     return this.phase === 'recover' ? (this.attack?.recoverSeconds ?? null) : null;
@@ -721,7 +733,7 @@ export class Opponent {
         this.drive(0, body.slideDecel);
         if (this.elapsed + 1e-9 >= this.staggerFor) {
           this.staggerWait = body.staggerCooldownSeconds;
-          this.enterMeasure(body.measureMinSeconds);
+          if (!this.sweepNext || !this.sweepUp(gap)) this.enterMeasure(body.measureMinSeconds);
         }
         break;
       case 'retreat':
@@ -763,6 +775,8 @@ export class Opponent {
     // 매달린 동안에는 피해를 받지 않고 줄이 상한다
     if (this.phase === 'hang') return this.fray(damage, rules.cutsVines === true);
     const { body } = this.data;
+    // 하얗게 드러나 있을 때 맞은 타만 빈틈을 닫는 데 센다. 패턴을 무너뜨리는 타는 아직 드러나기 전이라 세지 않는다(무너진 빈틈에 한 타가 남는다)
+    const exposed = this.openSeconds !== null;
     // 무기 상성: 맞는 무기면 패턴이 무너져 굳고 이번 타부터 다 받는다. 맞지 않는 무기면 그 패턴 동안 피해가 guard배다
     const weakness = this.weakness;
     let factor = 1;
@@ -780,7 +794,7 @@ export class Opponent {
     // 걸어가 공격만 눌러 7.7초에 이기고 체력이 82 남았다(2026-12-08 측정). 몰린 보스는 토리가 공격을 피해서 얻은 빈틈이 아니다.
     const missed = !(this.phase === 'recover' && this.landedAny);
     const staggered = this.phase === 'stagger' && body.staggerOpens;
-    const earned = (this.phase === 'recover' && this.opening) || this.phase === 'stunned' || this.phase === 'grounded' || staggered;
+    const earned = !this.spent && ((this.phase === 'recover' && this.opening) || this.phase === 'stunned' || this.phase === 'grounded' || staggered);
     const bonus = earned && (missed || !rules.openingNeedsMiss) ? rules.openingDamage : 1;
     const scale = (this.phase === 'stunned' ? body.stunDamage : this.opening ? 1 : body.guardDamage) * bonus;
     // 빈틈이 아니면 막힌 타로 알린다. 하얗게 번쩍이면 같은 공격의 피해가 왜 들쭉날쭉한지 알 수 없었다(2026-12-16, known-issues 158번).
@@ -811,10 +825,12 @@ export class Opponent {
       if (away * vx < speed) this.body.applyImpulse({ x: (away * speed - vx) * this.body.mass(), y: 0 }, true);
     }
 
+    if (exposed) this.openHits += 1;
     if (this.health <= 0) this.fall(away);
     // 뛰어 덮치는 중이면 내려선 뒤에 넘어간다(flyArc)
     else if (this.rallies && !this.arc) this.startTaunt();
     else if (this.rages) this.startRoar();
+    else if (exposed && this.spent) this.closeOpening(rules.freezeSeconds ?? body.staggerSeconds);
     else {
       const how = this.staggerBy(rules.breaksWindup);
       if (how === 'break') this.breakWait = body.windupBreakCooldownSeconds;
@@ -824,6 +840,22 @@ export class Opponent {
       }
     }
     return dealt;
+  }
+
+  /**
+   * 하얗게 드러난 빈틈이 맞아서 닫힌다(FoeConfig.openingHits, 2026-12-17). seconds만큼 움찔하고 싸움으로 돌아간다. 다시 경직되지 않는 시간
+   * (staggerWait)에도 움찔한다. 피해서 얻은 빈틈마다 한 번뿐이라 묶어 둘 수 없다. 떨어져 굳은 보스는 그 자리에서 움찔한 뒤 일어난다(stepSecond).
+   */
+  private closeOpening(seconds: number): void {
+    if (this.phase === 'grounded') {
+      this.groundFor = Math.min(this.groundFor, this.elapsed + seconds);
+      return;
+    }
+    const broken = this.phase === 'stunned' && this.stunFor !== null;
+    if (broken) this.fallFloor = 0;
+    this.staggerFor = seconds;
+    this.enter('stagger');
+    this.sweepNext = broken;
   }
 
   /**
@@ -923,6 +955,9 @@ export class Opponent {
     this.elapsed = 0;
     this.stunFor = null;
     this.brokenBy = null;
+    this.sweepNext = false;
+    // 빈틈이 닫히며 움찔하는 동안은 닫힌 채로 둔다
+    if (phase !== 'stagger') this.openHits = 0;
     if (phase !== 'attack') this.arc = null;
     if (phase !== 'windup' && phase !== 'attack' && phase !== 'recover' && phase !== 'stunned') this.attack = null;
   }

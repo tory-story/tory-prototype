@@ -43,6 +43,11 @@ export interface FoeConfig {
    * 첫 전투 상대는 끈다(2026-12-07 사용자 지적 "적이 다 무력하다", known-issues 81번). 자리값이다.
    */
   staggerOpens: boolean;
+  /**
+   * 하얗게 드러난 빈틈(공격 뒤, 벽에 굳음, 무너져 굳음, 떨어져 굳음)이 풀리는 타수. 1이면 한 번 맞고 움찔한 뒤 다시 싸운다. 0이면 시간이 다 될 때까지 열려 있다.
+   * 열려 있던 때는 첫 전투에서 돌진을 한 번 피하고 독니로 두 번 물면 상대의 체력이 60% 넘게 깎였다(2026-12-17 개발 담당 결정).
+   */
+  openingHits: number;
   /** 거리를 재는 시간의 범위. 이 사이에서 씨앗을 고정한 난수로 고른다. */
   measureMinSeconds: number;
   measureMaxSeconds: number;
@@ -532,6 +537,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     // 맨꼬리와 무기 넷 모두 6.9~12.9초에 이겼다(2026-12-07 측정, known-issues 83번). 자리값이다.
     guardDamage: 0.3,
     staggerOpens: false,
+    openingHits: 1,
     measureMinSeconds: 0.4,
     measureMaxSeconds: 0.9,
     retreatGap: 3.5,
@@ -701,6 +707,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     windupBreakCooldownSeconds: 2.5,
     guardDamage: 0.25,
     staggerOpens: true, // 경직(0.3초)이 다시 때리는 간격(0.3초)과 같아 경직 중에 둘째 타가 들어가는 일이 거의 없다(묶음 하 세션이 잼)
+    openingHits: 1,
     measureMinSeconds: 0.35,
     measureMaxSeconds: 0.7,
     retreatGap: 3.5,
@@ -1162,6 +1169,7 @@ const FOE_META: Record<keyof FoeConfig, ParamMeta> = {
   windupBreakCooldownSeconds: { label: '예고가 다시 끊길 때까지 (초)', min: 0, max: 10, step: 0.1 },
   guardDamage: { label: '빈틈이 아닐 때 피해 배율', min: 0, max: 1, step: 0.05 },
   staggerOpens: { label: '경직도 빈틈으로 보기' },
+  openingHits: { label: '약점 노출이 풀리는 타수 (0은 끝까지)', min: 0, max: 6, step: 1 },
   measureMinSeconds: { label: '공격 전 거리 재는 시간 최소 (초)', min: 0, max: 3, step: 0.05 },
   measureMaxSeconds: { label: '공격 전 거리 재는 시간 최대 (초)', min: 0, max: 3, step: 0.05 },
   retreatGap: { label: '토리가 쓰러지면 물러날 간격 (m)', min: 0, max: 10, step: 0.1 },
