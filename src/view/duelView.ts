@@ -18,6 +18,7 @@ import { FALL_SECONDS } from './naruPose';
 import { NaruPuppet } from './naruView';
 import { BURN_TINT, BurnMarks } from './burnMarks';
 import { drawTemporary } from './roomView';
+import { drawOpenStars, OPEN_COLOR, openingLeft } from './openingMark';
 import { matchColor } from './weaponArt';
 
 /**
@@ -59,13 +60,15 @@ const NARU_TINT = {
 };
 /** 상대 둘레의 어두운 테 두께(m) */
 const FOE_EDGE = 0.03;
+/** 빈틈 동안 몸에 두르는 하얀 테의 두께(m, view/openingMark.ts) */
+const OPEN_EDGE = 0.08;
 const WALL_COLORS = { panel: 0x6b5240, frame: 0x45352a };
 /** 배경 그림이 깔렸을 때의 벽 색(PLAN 10절 묶음 마) */
 const SILHOUETTE_WALL = { panel: SILHOUETTE.panel, frame: SILHOUETTE.frame };
 /** 예고 중 색이 바뀌는 빠르기(1초에 몇 번) */
 const WARN_HZ = 8;
 /** 예고 끝에 몸을 젖히는 거리와 웅크리는 높이, 공격할 때 앞으로 숙이는 거리(m) */
-const POSE = { windupLean: 0.16, windupCrouch: 0.14, attackLean: 0.2, recoverCrouch: 0.1, staggerLean: 0.14, leapCrouch: 0.3, groundedCrouch: 0.4 };
+const POSE = { windupLean: 0.16, windupCrouch: 0.14, attackLean: 0.2, recoverCrouch: 0.28, staggerLean: 0.14, leapCrouch: 0.3, groundedCrouch: 0.4 };
 /**
  * 첫 전투 상대의 2페이즈(foe1Rage, 2026-12-15). 포효하는 동안 머리를 젖히고 몸이 빠르게 떤다(shake m, hz). 넘어간 뒤로는 눈이 붉고 커진다.
  * 주황(곧 공격)과 하양(맞음), 붉은 불(타는 중)과 겹치지 않게 눈에만 색을 둔다.
@@ -77,6 +80,8 @@ const ARM = { thickness: 0.16, height: 0.55 };
 const FLASH_SECONDS = 0.1;
 /** 맞지 않는 무기나 빈틈이 아닐 때의 타가 막혔을 때 튀는 불꽃. lines줄이 from에서 to(m)까지 seconds초 동안 퍼진다. 상성이 있으면 막은 색으로 튄다 */
 const BLOCK_SPARK = { lines: 7, from: 0.07, to: 0.42, width: 0.035, seconds: 0.24, color: 0xfff1c8 };
+/** 빈틈에 제대로 친 타에서 튀는 불꽃. 막힌 타보다 크고 하얗다 */
+const OPEN_SPARK = { lines: 9, from: 0.12, to: 0.85, width: 0.06, seconds: 0.26, color: OPEN_COLOR };
 /** 맞는 무기에 패턴이 무너지거나 밧줄이 끊긴 순간, 몸에서 그 무기의 색으로 퍼지는 빛(m, 초) */
 const BREAK = { from: 0.5, to: 2.3, ringSeconds: 0.45, rays: 10, raySeconds: 0.36, ray: 1.7 };
 
@@ -86,14 +91,14 @@ const BREAK = { from: 0.5, to: 2.3, ringSeconds: 0.45, rays: 10, raySeconds: 0.3
  */
 const FINISH = { from: 0.5, to: 3.6, ringSeconds: 0.6, rays: 12, raySeconds: 0.45, ray: 2.6, color: 0xf3ffe2 };
 
-/** 맞은 순간의 번쩍임. blocked면 막힌 타라 회색으로 번쩍이고 at에서 불꽃이 튄다 */
+/** 맞은 순간의 번쩍임. blocked면 막힌 타라 회색으로 번쩍이고 at에서 작은 불꽃이, 빈틈에 친 타면 크고 하얀 불꽃이 튄다 */
 interface HitFlash {
   struck: number;
   deflected: number;
   left: number;
   blocked: boolean;
   at: Point | null;
-  /** 막힌 뒤 지난 시간(초) */
+  /** 불꽃이 튄 뒤 지난 시간(초) */
   since: number;
   /** 막은 색. 상성이 없으면 null이다 */
   color: number | null;
@@ -227,7 +232,7 @@ export class DuelView {
       const foe = duel.opponent;
       if (!foe.defeated) {
         const at = this.sim.poseOf(foe.body);
-        this.bars.draw(duel.data.id, at.x, at.y - foe.height / 2, foe.health / foe.maxHealth, dt);
+        this.bars.draw(duel.data.id, at.x, at.y - foe.height / 2, foe.health / foe.maxHealth, dt, undefined, openingLeft(foe) !== null);
         this.drawCracks(duel, at, realDt);
       }
     }
@@ -337,13 +342,13 @@ export class DuelView {
     if (foe.struck !== flash.struck) {
       flash.left = FLASH_SECONDS;
       flash.blocked = foe.deflected !== flash.deflected;
-      if (flash.blocked) {
+      if (flash.blocked || openingLeft(foe) !== null) {
         const mark = this.sim.strikes.recent.at(-1);
         const body = this.sim.poseOf(foe.body);
         flash.at = mark ? { x: mark.x, y: mark.y } : { x: body.x + foe.facing * foe.width * 0.5, y: body.y };
         flash.since = 0;
         flash.color = foe.weakness && matchColor(this.config, foe.weakness);
-        this.naru.get(duel)?.swell();
+        if (flash.blocked) this.naru.get(duel)?.swell();
       }
     }
     flash.struck = foe.struck;
@@ -359,8 +364,10 @@ export class DuelView {
     const place = posePlacer(this.sim.poseOf(foe.body), foe, lean, crouch);
     const g = this.foes;
     const { width: w, height: h, facing } = foe;
-    const [ew, eh] = [w / 2 + FOE_EDGE, h / 2 + FOE_EDGE];
-    g.fillStyle(colors.edge);
+    const left = openingLeft(foe);
+    const edge = left === null ? FOE_EDGE : OPEN_EDGE;
+    const [ew, eh] = [w / 2 + edge, h / 2 + edge];
+    g.fillStyle(left === null ? colors.edge : OPEN_COLOR);
     fillPolygon(g, [place(-ew, eh), place(ew, eh), place(ew, -eh), place(-ew, -eh)]);
     // 독은 1초에 POISON.hz번 초록으로, 불은 1초에 한 번 붉게 번쩍인다(view/burnMarks.ts, 2026-12-15 밤 연출 담당)
     const poisonOn = foe.poisoned > 0 && !foe.burning && color !== colors.warn && (this.time * POISON.hz) % 1 < POISON.share;
@@ -379,6 +386,7 @@ export class DuelView {
     const enraged = foe.enraged && !foe.defeated;
     g.fillStyle(enraged ? RAGE.eye : colors.eye).fillCircle(eye.x, eye.y, toPx(0.05 * (enraged ? RAGE.eyeScale : 1)));
     this.drawArm(foe, place);
+    if (left !== null) drawOpenStars(g, place(0, -h / 2), this.time, left);
     // 보스의 그림을 끈 때에는 네모의 둘레를 통하는 무기의 색으로 두른다
     if (foe.weakness) {
       g.lineStyle(toPx(0.07), matchColor(this.config, foe.weakness), 1);
@@ -391,7 +399,7 @@ export class DuelView {
       g.fillStyle(colors.armor);
       fillPolygon(g, [place(-half, shoulder), place(half, shoulder), place(half, hand), place(-half, hand)]);
     }
-    if (flash.at && flash.since < BLOCK_SPARK.seconds) this.drawBlockSpark(flash.at, flash.since / BLOCK_SPARK.seconds, flash.color);
+    this.drawSpark(flash);
   }
 
   /**
@@ -437,7 +445,7 @@ export class DuelView {
     this.drawBlows(duel, pose, dt);
     const broken = this.breaks.get(duel);
     if (broken) drawBurst(this.foes, pose, broken.since, BREAK, broken.color);
-    if (flash.at && flash.since < BLOCK_SPARK.seconds) this.drawBlockSpark(flash.at, flash.since / BLOCK_SPARK.seconds, flash.color);
+    this.drawSpark(flash);
     return true;
   }
 
@@ -506,10 +514,14 @@ export class DuelView {
     drawBurst(this.foes, this.sim.poseOf(duel.opponent.body), seconds, FINISH, FINISH.color);
   }
 
-  /** 맞지 않는 무기가 막힌 자리에서 사방으로 튀는 짧은 불꽃. t는 지난 비율(0~1)이다 */
-  private drawBlockSpark({ x, y }: Point, t: number, match: number | null): void {
-    const { lines, from, to, width } = BLOCK_SPARK;
-    const color = match === null ? BLOCK_SPARK.color : mix(match, 0xffffff, 0.45);
+  /** 막히거나 빈틈에 제대로 맞은 자리에서 사방으로 튀는 짧은 불꽃 */
+  private drawSpark(flash: HitFlash): void {
+    const spark = flash.blocked ? BLOCK_SPARK : OPEN_SPARK;
+    if (!flash.at || flash.since >= spark.seconds) return;
+    const { lines, from, to, width } = spark;
+    const { x, y } = flash.at;
+    const t = flash.since / spark.seconds;
+    const color = flash.color === null || !flash.blocked ? spark.color : mix(flash.color, 0xffffff, 0.45);
     const out = 1 - (1 - t) * (1 - t);
     const [near, far] = [from + (to - from) * out * 0.7, from + (to - from) * Math.min(1, out + 0.25)];
     this.foes.lineStyle(toPx(width * (1 - t * 0.6)), color, 1 - t);
@@ -569,7 +581,7 @@ export class DuelView {
       // 공격 뒤의 쉬는 틈. 빈틈일 때만 흐린 색이다(토리를 맞힌 공격 뒤에는 빈틈이 아닌 상대가 있다). 내려찍은 뒤에는 깊이 주저앉는다
       case 'recover': {
         const crouch = attack?.kind === 'slam' ? POSE.groundedCrouch * 0.7 : POSE.recoverCrouch;
-        return { lean: facing * POSE.attackLean * 0.3, crouch, color: foe.opening ? FOE_COLORS.open : FOE_COLORS.body };
+        return { lean: facing * POSE.attackLean * 0.3, crouch, color: foe.openSeconds !== null ? FOE_COLORS.open : FOE_COLORS.body };
       }
       // 2페이즈로 넘어가며 포효한다. 머리를 젖히고 몸이 빠르게 떤다
       case 'roar': {

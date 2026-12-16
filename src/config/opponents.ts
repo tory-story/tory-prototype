@@ -290,6 +290,11 @@ export interface SecondPhaseConfig {
    * 매달린 동안에는 체력을 이 밑으로 깎지 못한다. 0이면 예전처럼 매달린 부분에서 끝난다.
    */
   returnHealth: number;
+  /**
+   * 이 횟수만큼 떨어지면 체력이 덜 깎였어도 매달리는 부분을 끝낸다. 0이면 체력으로만 끝난다. 두세 번 떨어뜨려야 하던 때는 같은 바위 조각과
+   * 같은 줄이 되풀이되어 지루했다(2026-12-16 개발 담당)
+   */
+  maxFalls: number;
   /** 넘어갈 때의 대사(DuelData.rally)가 없는 결투에서 올라가기 전에 서 있는 시간(초) */
   tauntSeconds: number;
   /**
@@ -645,7 +650,9 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     // 공격 뒤의 빈틈(recoverSeconds)을 늘려 피한 사람이 되갚을 틈을 준다. 처음 올린 값(체력 520, 피해 22~44)으로는 실수하지 않는 플레이어도
     // 2분을 넘겼고 보통 사람은 한 판도 이기지 못했다. 이 값으로는 맞기만 하며 휘두르는 사람은 이기지 못하고, 이긴 판이 90초 안팎이다.
     // 게임 전체를 150판씩 재면 회귀 없이 끝나는 판이 9%, 평균 회귀가 2.21번이다. 300이면 11%와 2.08번으로 차이가 작다(새 계획 6.5)
-    maxHealth: 340,
+    // 2026-12-16에 340에서 300으로 내리고, 매달리는 부분을 한 번 떨어지면 끝나게 했다(boss2.maxFalls). 이긴 판의 매달리는 부분이 27초에서 12초로
+    // 줄고 끝 부분은 40초 안팎 그대로다. 180판씩 재면 평균 회귀가 2.19번에서 2.17번으로 거의 같다
+    maxHealth: 300,
     width: 0.8,
     height: 1.7,
     mass: 10,
@@ -915,6 +922,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     enabled: true,
     atHealth: 0.7, // 싸움을 셋으로 나눈다. 바닥(100~70%), 매달림(70~40%), 다시 바닥(40~0%)이다(2026-12-16)
     returnHealth: 0.4,
+    maxFalls: 1, // 자리값이다
     tauntSeconds: 0.8,
     wallHeight: 7,
     platformInset: 2.3,
@@ -1152,6 +1160,7 @@ const SECOND_META: Record<keyof SecondPhaseConfig, ParamMeta> = {
   enabled: { label: '2페이즈 켜기' },
   atHealth: { label: '2페이즈로 넘어가는 체력 비율', min: 0.1, max: 0.9, step: 0.05 },
   returnHealth: { label: '바닥으로 내려오는 체력 비율', min: 0, max: 0.9, step: 0.05 },
+  maxFalls: { label: '끝나기까지 떨어지는 횟수 (0이면 끔)', min: 0, max: 5, step: 1 },
   tauntSeconds: { label: '대사 없을 때 서 있기 (초)', min: 0, max: 3, step: 0.05 },
   wallHeight: { label: '2페이즈 결투장 벽 높이 (m)', min: 4, max: 10, step: 0.1, rebuild: true },
   platformInset: { label: '벽에서 발판까지 (m)', min: 1, max: 5, step: 0.05, rebuild: true },

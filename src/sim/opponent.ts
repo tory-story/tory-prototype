@@ -200,8 +200,8 @@ export class Opponent {
   /** 꼬리나 독니에 맞아 체력이 준 횟수. struck과 달리 매달린 줄이 상한 것(fray)은 세지 않는다. 결투가 바뀐 것을 보고 'foe-hit'을 알린다. */
   wounds = 0;
   /**
-   * 막힌 타의 횟수. 보스는 맞지 않는 무기가 가시덤불 갑옷이나 꽃망울 줄기에 막혔을 때(config/opponents.ts의 MatchConfig), 첫 전투 상대는
-   * 빈틈이 아닐 때 맞아 방어구가 피해를 줄였을 때(guardDamage) 센다. 결투가 바뀐 것을 보고
+   * 막힌 타의 횟수. 빈틈이 아닐 때 맞아 방어구가 피해를 줄였을 때(guardDamage)와, 보스의 가시덤불 갑옷이나 꽃망울 줄기에 맞지 않는 무기가
+   * 막혔을 때(config/opponents.ts의 MatchConfig) 센다. 결투가 바뀐 것을 보고
    * 'foe-hit' 대신 'foe-block'을 알리고, 그리기 쪽은 하양 대신 회색으로 번쩍이며 불꽃을 튀긴다
    */
   deflected = 0;
@@ -237,6 +237,8 @@ export class Opponent {
   starCut = false;
   /** 이번에 떨어져 굳는 시간(초) */
   private groundFor = 0;
+  /** 줄이 끊겨 떨어진 횟수(boss2.maxFalls) */
+  private falls = 0;
   /** 2페이즈에 들어섰는지. 한 번 들어서면 돌아가지 않는다. */
   second = false;
   /** 2페이즈에서 매달린(매달리러 가는) 쪽. 왼쪽 -1, 오른쪽 1 */
@@ -362,6 +364,17 @@ export class Opponent {
     // 토리를 맞힌 공격 뒤의 쉬는 틈은 hitOpens가 켜진 상대만 빈틈이다
     const recovering = this.phase === 'recover' && (hitOpens || !this.landedAny);
     return recovering || this.phase === 'stunned' || this.phase === 'grounded' || staggered || this.cornered;
+  }
+
+  /**
+   * 지금 빈틈의 전체 길이(초). 공격 뒤의 빈틈, 굳음, 떨어져 굳음일 때만 있고, 그 밖에는 null이다. 약점이 있는 패턴의 빈틈은 맞는 무기만
+   * 들어가므로 뺀다. 맞은 순간의 짧은 경직도 뺀다. 그리기 쪽이 빈틈 표시(view/openingMark.ts)에 쓴다.
+   */
+  get openSeconds(): number | null {
+    if (!this.opening || this.weakness !== null) return null;
+    if (this.phase === 'grounded') return this.groundFor;
+    if (this.phase === 'stunned') return this.stunFor ?? this.attack?.wallStunSeconds ?? null;
+    return this.phase === 'recover' ? (this.attack?.recoverSeconds ?? null) : null;
   }
 
   /** 2페이즈의 단계에 있는지. 이 단계들은 정해 둔 곡선과 시간으로만 움직이고, 거리 재기와 1페이즈의 공격을 하지 않는다. */
@@ -715,8 +728,9 @@ export class Opponent {
     const earned = (this.phase === 'recover' && this.opening) || this.phase === 'stunned' || this.phase === 'grounded' || staggered;
     const bonus = earned && (missed || !rules.openingNeedsMiss) ? rules.openingDamage : 1;
     const scale = (this.phase === 'stunned' ? body.stunDamage : this.opening ? 1 : body.guardDamage) * bonus;
-    // 첫 전투 상대는 빈틈이 아니면 막힌 타로 알린다. 하얗게 번쩍이면 같은 공격의 피해가 왜 들쭉날쭉한지 알 수 없었다(2026-12-16, known-issues 158번)
-    if (this.kind !== 'boss' && !this.opening && body.guardDamage < 1) this.deflected += 1;
+    // 빈틈이 아니면 막힌 타로 알린다. 하얗게 번쩍이면 같은 공격의 피해가 왜 들쭉날쭉한지 알 수 없었다(2026-12-16, known-issues 158번).
+    // 약점이 있는 패턴은 맞지 않는 무기를 위에서 이미 셌고, 맞는 무기는 무너뜨리는 칸을 채우므로 막힌 타가 아니다
+    if (weakness === null && !this.opening && body.guardDamage < 1) this.deflected += 1;
     const dealt = Math.max(0, Math.min(this.health - this.healthFloor, damage * scale));
     this.health -= dealt;
     if (dealt > 0) {
@@ -1235,7 +1249,7 @@ export class Opponent {
         this.drive(0, this.data.body.slideDecel);
         // 이번에 떨어져 깎일 만큼 깎였으면 굳기를 일찍 끝낸다(boss2.fallDamage)
         if (this.elapsed + 1e-9 < this.groundFor && !(this.fallFloor > 0 && this.health <= this.fallFloor + 1e-9) && !this.worn) break;
-        if (this.worn) this.startFinale();
+        if (this.worn || (second.maxFalls > 0 && this.falls >= second.maxFalls)) this.startFinale();
         else this.startClimb(toriX);
         break;
       default:
@@ -1436,6 +1450,7 @@ export class Opponent {
     const cap = star ? bossMatch.starFallDamage : second.fallDamage;
     if (cap > 0) this.fallFloor = Math.max(0, this.health - this.maxHealth * cap);
     this.groundFor = star ? bossMatch.starStunSeconds : second.stunSeconds;
+    this.falls += 1;
     this.enter('grounded');
     this.signals.push('crash');
   }
