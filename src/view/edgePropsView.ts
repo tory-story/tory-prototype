@@ -53,5 +53,55 @@ export function drawSeamShades(scene: Phaser.Scene, room: RoomData): Phaser.Game
       g.fillGradientStyle(0, 0, 0, 0, 1, 1, 0, 0).fillRect(px(from), px(at), px(to) - px(from), half);
     }
   }
+  drawOpenEdges(g, room);
   return g;
+}
+
+/** 맵 그림의 끊긴 가장자리를 안쪽으로 검게 누르는 폭(피그마 px)과, 옆 그림이 있는지 재는 간격(피그마 px) */
+const OPEN_EDGE = { width: 200, step: 40 };
+
+/**
+ * 맵 그림의 가장자리 가운데 옆에 다른 그림이 붙어 있지 않은 곳을 안쪽으로 검게 누른다(2026-12-16 연출 담당). 가장자리에서 100% 검정이고
+ * OPEN_EDGE.width만큼 들어가며 투명해진다. 맵 사이 끊긴 자리가 뚝 잘려 보이지 않게 한다
+ */
+function drawOpenEdges(g: Phaser.GameObjects.Graphics, room: RoomData): void {
+  const pictures = room.backdrops ?? [];
+  const px = (v: number): number => toPx(v / FIGMA_PX_PER_M);
+  const fig = (m: number): number => m * FIGMA_PX_PER_M;
+  const covered = (x: number, y: number, self: (typeof pictures)[number]): boolean =>
+    pictures.some((other) => other !== self && x >= other.x && x <= other.x + other.width && y >= other.y && y <= other.y + other.height);
+  const w = OPEN_EDGE.width / FIGMA_PX_PER_M;
+  for (const picture of pictures) {
+    const { x, y, width, height } = picture;
+    const eps = 0.05;
+    // 네 가장자리를 step 간격으로 훑어, 바깥쪽 바로 옆이 다른 그림에 들지 않는 토막을 모은다
+    const runs = (length: number, outside: (t: number) => { x: number; y: number }): [number, number][] => {
+      const step = OPEN_EDGE.step / FIGMA_PX_PER_M;
+      const found: [number, number][] = [];
+      let start: number | null = null;
+      for (let t = 0; t <= length + 1e-6; t += step) {
+        const p = outside(Math.min(t, length));
+        const open = !covered(p.x, p.y, picture);
+        if (open && start === null) start = t;
+        if (!open && start !== null) {
+          found.push([start, t]);
+          start = null;
+        }
+      }
+      if (start !== null) found.push([start, length]);
+      return found;
+    };
+    for (const [a, b] of runs(height, (t) => ({ x: x - eps, y: y + t }))) {
+      g.fillGradientStyle(0, 0, 0, 0, 1, 0, 1, 0).fillRect(px(fig(x)), px(fig(y + a)), px(fig(w)), px(fig(b - a)));
+    }
+    for (const [a, b] of runs(height, (t) => ({ x: x + width + eps, y: y + t }))) {
+      g.fillGradientStyle(0, 0, 0, 0, 0, 1, 0, 1).fillRect(px(fig(x + width - w)), px(fig(y + a)), px(fig(w)), px(fig(b - a)));
+    }
+    for (const [a, b] of runs(width, (t) => ({ x: x + t, y: y - eps }))) {
+      g.fillGradientStyle(0, 0, 0, 0, 1, 1, 0, 0).fillRect(px(fig(x + a)), px(fig(y)), px(fig(b - a)), px(fig(w)));
+    }
+    for (const [a, b] of runs(width, (t) => ({ x: x + t, y: y + height + eps }))) {
+      g.fillGradientStyle(0, 0, 0, 0, 0, 0, 1, 1).fillRect(px(fig(x + a)), px(fig(y + height - w)), px(fig(b - a)), px(fig(w)));
+    }
+  }
 }

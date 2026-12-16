@@ -596,6 +596,15 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     hitRed: number;
     hitRedSeconds: number;
   };
+  /** #4의 나루가 기폭 장치를 눌러 문 구조물을 부수는 연출(2026-12-16 연출 담당) */
+  naruBomb: {
+    enabled: boolean;
+    panSeconds: number;
+    zoom: number;
+    holdSeconds: number;
+    backSeconds: number;
+    shake: number;
+  };
   /** 폐품공장의 분위기(2026-12-16 연출 담당). 연기 소리와 들어설 때 좌우에서 다가오는 안개 */
   factoryMood: {
     steamMinSeconds: number;
@@ -1525,6 +1534,15 @@ export const DEFAULTS: GameConfig = {
     hitRed: 0.95, // 바위에 맞으면 화면 가장자리가 붉어지는 짙기(맞을 때의 붉은 빛과 같은 것)
     hitRedSeconds: 0.7,
   },
+  // #4 나루의 폭탄 연출(2026-12-16 연출 담당). 자리값이다
+  naruBomb: {
+    enabled: true,
+    panSeconds: 0.9, // 기폭 장치를 누른 뒤 문으로 옮겨 가는 시간
+    zoom: 1.5, // 문을 당겨 비추는 배율
+    holdSeconds: 1.6, // 터지고 문 쪽을 비추는 시간
+    backSeconds: 0.9, // 토리에게 돌아오는 시간
+    shake: 0.02, // 터질 때 화면이 흔들리는 폭(화면 크기에 대한 비율)
+  },
   // 폐품공장의 분위기(2026-12-16 연출 담당). 자리값이다
   factoryMood: {
     steamMinSeconds: 3, // 연기가 뿜어져 나오는 쉬이익 사이의 가장 짧은 간격
@@ -2199,6 +2217,12 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'trapScene.backSeconds': { label: '다시 넓어지는 시간 (초)', min: 0.1, max: 3, step: 0.1 },
   'trapScene.hitRed': { label: '바위에 맞을 때 붉은 빛', min: 0, max: 1, step: 0.05 },
   'trapScene.hitRedSeconds': { label: '붉은 빛이 걷히는 시간 (초)', min: 0.1, max: 3, step: 0.1 },
+  'naruBomb.enabled': { label: '#4 나루 폭탄 연출' },
+  'naruBomb.panSeconds': { label: '문으로 옮겨 가는 시간 (초)', min: 0.2, max: 3, step: 0.1 },
+  'naruBomb.zoom': { label: '문을 당긴 배율', min: 1, max: 3, step: 0.05 },
+  'naruBomb.holdSeconds': { label: '터진 뒤 비추는 시간 (초)', min: 0.2, max: 5, step: 0.1 },
+  'naruBomb.backSeconds': { label: '토리에게 돌아오는 시간 (초)', min: 0.2, max: 3, step: 0.1 },
+  'naruBomb.shake': { label: '터질 때 화면 흔들림', min: 0, max: 0.05, step: 0.001 },
   'factoryMood.steamMinSeconds': { label: '연기 소리 최소 간격 (초)', min: 0.5, max: 20, step: 0.5 },
   'factoryMood.steamMaxSeconds': { label: '연기 소리 최대 간격 (초)', min: 0.5, max: 30, step: 0.5 },
   'factoryMood.fog': { label: '공장 안개 보이기' },
@@ -2366,6 +2390,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   rewindScene: '꼬리 자른 뒤 회귀 연출',
   bridgeLook: '#3 다리 비추기',
   trapScene: '#2 첫 덩굴 연출',
+  naruBomb: '#4 나루 폭탄 연출',
   factoryMood: '폐품공장 분위기',
   parallax: '패럴랙스 배경',
   sound: '소리',

@@ -28,7 +28,8 @@ const LIFT_TINT = 0x858f82;
 /** 칸의 지붕 위 끝이 바닥 윗면에서 위로 떨어진 거리(그림 px). 지지대를 이 위까지 쌓는다 */
 const CAB_ROOF = 193;
 /** 그리는 깊이. 구조물은 칸 뒤, 칸은 판 자리(roomView의 DEPTH.lift)다 */
-const DEPTH = { frame: -9.5, cab: -9 };
+// 2026-12-16 연출 담당: 임시 발판(쇠 발판 그림, 깊이 -9.9)보다 뒤에 그린다
+const DEPTH = { frame: -10.6, cab: -10.5 };
 
 /** 그림을 불러오기 목록에 넣는다. 게임을 열 때 한 번 부른다(scenes/BootScene.ts) */
 export function queueLiftArt(scene: Phaser.Scene): void {

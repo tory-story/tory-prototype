@@ -43,6 +43,16 @@ const moveUrls = (name: string): string[] =>
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([, url]) => url);
 const naruWalkUrls = moveUrls('walk');
+/** 나루가 폭탄 기폭 장치를 꺼내 누르는 그림 열두 장(2026-12-16 연출 담당이 GIF로 줌, 한 장 0.15초). 361x362px이고 오른쪽을 본다 */
+const naruBombUrls = [
+  ...moveUrls('bomb'),
+  ...Object.entries(import.meta.glob<string>('../assets/naru/naru-bomb-1[0-9].png', { eager: true, query: '?url&no-inline', import: 'default' }))
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, url]) => url),
+];
+export const NARU_BOMB_KEYS = naruBombUrls.map((_, i) => `naru-bomb-${i + 1}`);
+/** 기폭 그림의 크기, 몸 가운데 x, 발밑 y(px)와 몸의 키(px). 말 거는 그림(몸의 키 463px)과 같은 크기로 보이게 맞출 때 쓴다 */
+export const NARU_BOMB_SIZE = { width: 361, height: 362, centerX: 180, feet: 330, body: 282, talkBody: 463, frameSeconds: 0.15 };
 const naruRunUrls = moveUrls('run');
 export const NARU_WALK_KEYS = naruWalkUrls.map((_, i) => `naru-walk-${i + 1}`);
 export const NARU_RUN_KEYS = naruRunUrls.map((_, i) => `naru-run-${i + 1}`);
@@ -67,6 +77,9 @@ export function queueNaruArt(scene: Phaser.Scene): void {
   });
   naruRunUrls.forEach((url, i) => {
     if (!scene.textures.exists(NARU_RUN_KEYS[i])) scene.load.image(NARU_RUN_KEYS[i], url);
+  });
+  naruBombUrls.forEach((url, i) => {
+    if (!scene.textures.exists(NARU_BOMB_KEYS[i])) scene.load.image(NARU_BOMB_KEYS[i], url);
   });
 }
 

@@ -57,11 +57,12 @@ import { IntroWake, IntroZoom, introBounds } from '../view/introView';
 import { resetNaruActs } from '../view/naruTalk';
 import { IntroCaption, LineCaption } from '../ui/introCaption';
 import { findScene, sceneAt } from '../rooms/scenes';
-import { backdropAt } from '../rooms/mapSheet';
 import { BRIDGE_MONOLOGUE, FACTORY_MONOLOGUE, FACTORY_TITLE, FANG_GATE_LINES, LAST_CHANCE_LINES, LOCKED_DOOR_LINES, REWIND_LINES, TRAP_LINES } from '../config/dialogue';
 import { OPENING } from '../config/opening';
 import { TrapScene } from '../ui/trapScene';
 import { FactoryFog } from '../view/factoryFog';
+import { NaruTalkView } from '../view/naruTalk';
+import type { FogTile } from '../view/factoryFog';
 import { RewindCaption } from '../ui/rewindCaption';
 import { RewindScene } from '../ui/rewindScene';
 import { TAIL_TIP_KEY, TAIL_TIP_WIDTH } from '../view/tailTip';
@@ -84,8 +85,14 @@ let factoryShown = false;
 const FACTORY_TITLE_FADE = { in: 0.6, out: 0.9 };
 /** 다리를 비춘 뒤 끊긴 자리의 오른쪽 끝에서 이만큼(m) 너머에 세운다 */
 const BRIDGE_LANDING = 1.5;
+/** #4에서 기폭 장치로 문을 부수는 나루 */
+const BOMB_TALKER = 'scene-4-boss';
+/** 부서진 문 조각과 연기. 조각 수, 조각 크기(m), 튀는 빠르기(m/s), 떨어지는 가속(m/s²), 연기 덩이 수 */
+const BLAST = { pieces: 22, size: [0.12, 0.38], speed: [3, 9], gravity: 16, puffs: 9, color: 0x1b1f1d, smoke: 0x9a9890 };
 /** 안개를 깔 땅을 맵 그림의 아래 끝에서 이만큼(m) 위부터 찾는다 */
 const FOG_FLOOR_PROBE = 4;
+/** 안개 반쪽을 깔 간격(반쪽 폭에 대한 비율). 1보다 작아 이웃끼리 겹친다 */
+const FOG_OVERLAP = 0.75;
 /** 독니로 여는 문 앞의 속말을 이번 판에 띄웠는지 */
 let fangGateShown = false;
 /** 잠긴 문 앞의 속말을 이번 판에 띄웠는지 */
@@ -141,6 +148,17 @@ export class RoomScene extends Phaser.Scene {
   /** 폐품공장 입구를 지날 때의 검은 화면과 이름, 그 뒤의 속말 */
   private factoryTitle: RewindCaption | null = null;
   private factoryTitleSeconds = 0;
+  /** #4 나루의 폭탄 연출(2026-12-16 연출 담당). press는 기폭 장치를 누르는 때, pan은 문으로 옮겨 가는 때, hold는 터진 뒤 비추는 때, back은 돌아오는 때다 */
+  private naruBomb: {
+    stage: 'talk' | 'press' | 'pan' | 'hold' | 'back';
+    time: number;
+    door: { x: number; y: number; width: number; height: number };
+    pieces: { x: number; y: number; vx: number; vy: number; size: number; spin: number; angle: number }[];
+    puffs: { x: number; y: number; r: number; grow: number; rise: number }[];
+    graphics: Phaser.GameObjects.Graphics | null;
+  } | null = null;
+  /** 지난 프레임에 그 나루의 문이 닫혀 있었는지 */
+  private bombDoorWasClosed: boolean | null = null;
   private factoryMoved = false;
   /** 세 번째 회귀에 거꾸로 감을, 지나온 게임 화면을 작게 찍어 둔 것(오래된 것부터). 오프닝의 되감기와 같은 간격과 크기다 */
   private pastFrames: HTMLCanvasElement[] = [];
@@ -270,7 +288,8 @@ export class RoomScene extends Phaser.Scene {
       fangGateShown = false;
       lockedDoorShown = false;
     }
-    this.factoryFog = new FactoryFog(this);
+    // 안개 자리는 땅을 찾아야 해서 물리 세계가 한 번 돈 뒤 첫 그리기에서 만든다
+    this.factoryFog = null;
     // 그린 직후의 화면을 찍어 둔다. WebGL 화면은 그린 프레임 안에서만 읽힌다
     this.game.events.off('postrender', this.recordFrame);
     this.game.events.on('postrender', this.recordFrame);
@@ -431,7 +450,9 @@ export class RoomScene extends Phaser.Scene {
       }
     }
     this.updateTrapScene(this.paused ? 0 : deltaMs / 1000);
-    if (!this.paused && !ended && !this.rewindScene && !this.rewindCaption && !this.bridgeLook && !this.factoryTitle && !this.trapScene?.frozen) this.sim.advance(deltaMs / 1000, this.reader.state);
+    this.watchNaruBomb();
+    this.updateNaruBomb(this.paused ? 0 : deltaMs / 1000);
+    if (!this.paused && !ended && !this.rewindScene && !this.rewindCaption && !this.bridgeLook && !this.factoryTitle && !this.trapScene?.frozen && (!this.naruBomb || this.naruBomb.stage === 'talk')) this.sim.advance(deltaMs / 1000, this.reader.state);
     // 회귀하면 바닥에 남은 꼬리 끝을 치운다
     if (this.tailTip && !this.rewindScene && !this.sim.rewinding) {
       this.tailTip.destroy();
@@ -526,36 +547,14 @@ export class RoomScene extends Phaser.Scene {
       camera.centerOn(from.x + (to.x - from.x) * share, from.y + (to.y - from.y) * share);
     }
     this.aimTrapCamera(torso);
+    this.aimBombCamera(torso);
     // 폐품공장에 들어서면 안개가 좌우에서 다가온다. 입구의 검은 화면이 걷힌 뒤에 나타난다
     const here = sceneAt(this.sim.roomData, tori.position)?.number;
     if (here !== undefined) this.inFactory = here >= FACTORY_SCENES.from && here <= FACTORY_SCENES.to;
-    // 안개는 토리가 있는 장면의 맵 그림을 모두 합친 네모의 바닥에 깐다. 장면에 들지 않는 그림(길목)이면 그 그림 하나다
-    const sceneData = sceneAt(this.sim.roomData, tori.position);
-    const pictures = (this.sim.roomData.backdrops ?? []).filter(({ file }) => sceneData?.pictures.includes(file));
-    const own = backdropAt(this.sim.roomData, tori.position);
-    const boxes = pictures.length > 0 ? pictures : own ? [own] : [];
-    const fogArea =
-      boxes.length > 0
-        ? (() => {
-            const left = Math.min(...boxes.map(({ x }) => x));
-            const top = Math.min(...boxes.map(({ y }) => y));
-            const right = Math.max(...boxes.map(({ x, width }) => x + width));
-            const bottom = Math.max(...boxes.map(({ y, height }) => y + height));
-            // 안개 반쪽의 바닥은 맵 그림 아래쪽의 땅이다. 그림의 아래 끝은 땅보다 1~2m 아래라 거기에 두면 화면 밖에 묻힌다
-            const fogW = (this.cameras.main.width * config.factoryMood.fogWidth) / PPM;
-            const floorAt = (x: number): number => toPx((this.sim.groundBelow(x, bottom - FOG_FLOOR_PROBE, FOG_FLOOR_PROBE) ?? bottom) + config.factoryMood.fogSink);
-            return {
-              x: toPx(left),
-              y: toPx(top),
-              width: toPx(right - left),
-              height: toPx(bottom - top),
-              floors: { left: floorAt(left + fogW / 2), right: floorAt(right - fogW / 2) },
-            };
-          })()
-        : null;
     // 맨 앞 장식은 상대가 말을 걸 때부터 싸움이 끝날 때까지 감춘다(factoryMood.fightFront)
     const facing = this.sim.duels.some(({ active, introShown, phase }) => active || (introShown && phase === 'waiting'));
-    this.factoryFog?.update(this.paused ? 0 : dt, this.inFactory && !this.factoryTitle, facing, config, fogArea);
+    this.factoryFog ??= new FactoryFog(this, this.fogTiles());
+    this.factoryFog.update(this.paused ? 0 : dt, this.inFactory && !this.factoryTitle, facing, config);
     // 회귀 연출에서 섬광이 걷히는 동안 바닥에 남은 꼬리 끝을 당겨 비춘다
     if (this.rewindScene && this.tailTip && this.rewindScene.revealed > 0) {
       const t = this.rewindScene.revealed;
@@ -721,6 +720,121 @@ export class RoomScene extends Phaser.Scene {
     if (!near) return;
     lockedDoorShown = true;
     this.lineQueue = [...LOCKED_DOOR_LINES];
+  }
+
+  /** #4의 나루가 문을 열어 주는 순간(문이 닫힘에서 열림으로 바뀔 때) 폭탄 연출을 시작한다(2026-12-16 연출 담당) */
+  private watchNaruBomb(): void {
+    const talker = this.sim.talkers.find(({ data }) => data.id === BOMB_TALKER);
+    const door = talker?.data.door;
+    if (!talker || !door) return;
+    const closed = talker.doorClosed;
+    const opened = this.bombDoorWasClosed === true && !closed;
+    this.bombDoorWasClosed = closed;
+    if (!opened || this.naruBomb || !this.session.config.naruBomb.enabled || !this.roomView) return;
+    this.roomView.heldDoors.add(BOMB_TALKER);
+    // 말이 끝날 때까지 기다렸다가 기폭 장치를 누른다
+    this.naruBomb = { stage: 'talk', time: 0, door: { x: door.x, y: door.y, width: door.width, height: door.height }, pieces: [], puffs: [], graphics: null };
+  }
+
+  private updateNaruBomb(seconds: number): void {
+    const bomb = this.naruBomb;
+    if (!bomb) return;
+    const c = this.session.config.naruBomb;
+    bomb.time += seconds;
+    if (bomb.stage === 'talk') {
+      if (this.sim.dialogue !== null) return;
+      if (!this.roomView?.startNaruBomb(BOMB_TALKER)) {
+        // 그림이 없으면 기다리지 않고 문으로 간다
+        bomb.stage = 'pan';
+        bomb.time = 0;
+        return;
+      }
+      bomb.stage = 'press';
+      bomb.time = 0;
+      return;
+    }
+    if (bomb.stage === 'press' && bomb.time >= NaruTalkView.bombSeconds) {
+      bomb.stage = 'pan';
+      bomb.time = 0;
+    } else if (bomb.stage === 'pan' && bomb.time >= c.panSeconds) {
+      bomb.stage = 'hold';
+      bomb.time = 0;
+      this.blowDoor(bomb);
+    } else if (bomb.stage === 'hold' && bomb.time >= c.holdSeconds) {
+      bomb.stage = 'back';
+      bomb.time = 0;
+    } else if (bomb.stage === 'back' && bomb.time >= c.backSeconds) {
+      bomb.graphics?.destroy();
+      this.naruBomb = null;
+      return;
+    }
+    // 조각은 튀어 올랐다 떨어지며 돌고, 연기는 부풀며 오르다 옅어진다
+    const g = bomb.graphics;
+    if (!g) return;
+    g.clear();
+    const age = bomb.stage === 'hold' ? bomb.time : bomb.stage === 'back' ? c.holdSeconds + bomb.time : 0;
+    const fade = Math.max(0, 1 - age / (c.holdSeconds + c.backSeconds));
+    for (const puff of bomb.puffs) {
+      puff.r += puff.grow * seconds;
+      puff.y -= puff.rise * seconds;
+      g.fillStyle(BLAST.smoke, 0.4 * fade).fillCircle(toPx(puff.x), toPx(puff.y), toPx(puff.r));
+    }
+    for (const piece of bomb.pieces) {
+      piece.vy += BLAST.gravity * seconds;
+      piece.x += piece.vx * seconds;
+      piece.y += piece.vy * seconds;
+      piece.angle += piece.spin * seconds;
+      const half = toPx(piece.size / 2);
+      const [cos, sin] = [Math.cos(piece.angle), Math.sin(piece.angle)];
+      const corner = (dx: number, dy: number): Phaser.Math.Vector2 =>
+        new Phaser.Math.Vector2(toPx(piece.x) + dx * cos - dy * sin, toPx(piece.y) + dx * sin + dy * cos);
+      g.fillStyle(BLAST.color, Math.min(1, fade * 1.5)).fillPoints([corner(-half, -half), corner(half, -half), corner(half, half), corner(-half, half)], true);
+    }
+  }
+
+  /** 문 구조물을 터뜨린다. 쾅 소리, 하얀 번쩍임, 흔들림과 함께 문을 감추고 조각과 연기를 흩뿌린다 */
+  private blowDoor(bomb: NonNullable<RoomScene['naruBomb']>): void {
+    const { x, y, width, height } = bomb.door;
+    this.soundPlayer.play('blast');
+    this.cameras.main.shake(500, this.session.config.naruBomb.shake, true);
+    this.cameras.main.flash(250, 255, 236, 200);
+    this.roomView?.heldDoors.delete(BOMB_TALKER);
+    const between = (range: readonly number[]): number => range[0] + Math.random() * (range[1] - range[0]);
+    for (let i = 0; i < BLAST.pieces; i += 1) {
+      const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 0.9;
+      const speed = between(BLAST.speed);
+      bomb.pieces.push({
+        x: x + (Math.random() - 0.5) * width,
+        y: y - Math.random() * Math.min(height, 2.4),
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        size: between(BLAST.size),
+        spin: (Math.random() - 0.5) * 14,
+        angle: Math.random() * Math.PI,
+      });
+    }
+    for (let i = 0; i < BLAST.puffs; i += 1) {
+      bomb.puffs.push({ x: x + (Math.random() - 0.5) * 1.4, y: y - Math.random() * 1.6, r: 0.15 + Math.random() * 0.2, grow: 0.18 + Math.random() * 0.22, rise: 0.25 + Math.random() * 0.3 });
+    }
+    bomb.graphics = this.add.graphics().setDepth(35);
+  }
+
+  /** 폭탄 연출 동안 카메라를 문으로 당겼다가 토리에게 돌려보낸다 */
+  private aimBombCamera(torso: { x: number; y: number }): void {
+    const bomb = this.naruBomb;
+    if (!bomb || bomb.stage === 'press' || bomb.stage === 'talk') return;
+    const c = this.session.config.naruBomb;
+    const camera = this.cameras.main;
+    const ease = (t: number): number => {
+      const v = Math.max(0, Math.min(1, t));
+      return v * v * (3 - 2 * v);
+    };
+    const share = bomb.stage === 'pan' ? ease(bomb.time / c.panSeconds) : bomb.stage === 'hold' ? 1 : 1 - ease(bomb.time / c.backSeconds);
+    const follow = { x: camera.scrollX + camera.width / 2, y: camera.scrollY + camera.height / 2 };
+    const door = { x: toPx(bomb.door.x), y: toPx(bomb.door.y - Math.min(bomb.door.height, 2.4) / 2) };
+    void torso;
+    camera.setZoom(1 + (c.zoom - 1) * share);
+    camera.centerOn(follow.x + (door.x - follow.x) * share, follow.y + (door.y - follow.y) * share);
   }
 
   /** #2의 첫 덩굴에 판마다 처음 걸렸을 때 연출을 시작하고 true를 낸다(ui/trapScene.ts, 2026-12-16 연출 담당) */
@@ -1006,6 +1120,42 @@ export class RoomScene extends Phaser.Scene {
     this.sim.enterRoom(this.sim.roomData, this.torsoAt(spot));
   }
 
+  /**
+   * 폐품공장(#4~#9)의 맵 그림마다 바닥을 따라 안개 반쪽을 번갈아 깔 자리(2026-12-16 연출 담당). 바닥은 그림 아래 끝에서 FOG_FLOOR_PROBE(m) 위부터
+   * 찾은 땅이다(그림의 아래 끝은 땅보다 1~2m 아래라 거기에 두면 화면 밖에 묻힌다). 반쪽 하나의 폭은 화면 폭의 factoryMood.fogWidth이고 조금씩 겹친다
+   */
+  private fogTiles(): FogTile[] {
+    const room = this.sim.roomData;
+    const { factoryMood } = this.session.config;
+    const files = new Set(
+      (room.scenes ?? []).filter(({ number }) => number >= FACTORY_SCENES.from && number <= FACTORY_SCENES.to).flatMap(({ pictures }) => pictures),
+    );
+    const width = (this.cameras.main.width * factoryMood.fogWidth) / PPM;
+    const step = width * FOG_OVERLAP;
+    const tiles: FogTile[] = [];
+    for (const picture of room.backdrops ?? []) {
+      if (!files.has(picture.file)) continue;
+      const bottom = picture.y + picture.height;
+      // 아래에 다른 그림이 붙은 그림(큰 방의 윗부분)은 바닥이 아니라 공중이라 깔지 않는다
+      const middle = picture.x + picture.width / 2;
+      const below = (room.backdrops ?? []).some((other) => other !== picture && middle >= other.x && middle <= other.x + other.width && bottom + 0.1 >= other.y && bottom + 0.1 <= other.y + other.height);
+      if (below) continue;
+      const floorAt = (x: number): number | null => {
+        const ground = this.sim.groundBelow(x, bottom - FOG_FLOOR_PROBE, FOG_FLOOR_PROBE);
+        return ground === null ? null : toPx(ground);
+      };
+      let i = 0;
+      for (let x = picture.x; x < picture.x + picture.width; x += step, i += 1) {
+        const side: -1 | 1 = i % 2 === 0 ? -1 : 1;
+        // 왼쪽 반쪽은 왼쪽 끝을, 오른쪽 반쪽은 오른쪽 끝을 x에 둔다
+        const edge = side < 0 ? x : Math.min(x + width, picture.x + picture.width);
+        const floor = floorAt(Math.min(x + width / 2, picture.x + picture.width - 0.1));
+        if (floor !== null) tiles.push({ x: toPx(edge), floor, side });
+      }
+    }
+    return tiles;
+  }
+
   /** 토리를 발밑 자리 근처의 땅 위로 옮긴다. 설 땅이 없으면 옮기지 않는다 */
   private moveToriTo(feet: Point): void {
     const spot = standSpot(this.sim.roomData, feet, mapStandBody(this.session.config));
@@ -1207,6 +1357,9 @@ export class RoomScene extends Phaser.Scene {
     this.lineQueue = [];
     this.trapScene?.destroy();
     this.trapScene = null;
+    this.naruBomb?.graphics?.destroy();
+    this.naruBomb = null;
+    this.bombDoorWasClosed = null;
     // 그리기 직전에 자리를 고치는 것들의 듣기를 거둔다
     this.factoryFog?.destroy();
     this.factoryFog = null;

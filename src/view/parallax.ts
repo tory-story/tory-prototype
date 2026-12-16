@@ -100,8 +100,40 @@ export class ParallaxView {
   /** 맨 앞 층을 놓을 때 쓰는 설정. 그리기 직전(PRE_RENDER)에 놓아 이번 프레임의 카메라 배율을 쓴다 */
   private parallax: GameConfig['parallax'] | null = null;
   private readonly placeNow = (): void => {
-    if (this.parallax) this.placeFronts(this.parallax, this.scene.cameras.main);
+    if (!this.parallax) return;
+    this.placeFronts(this.parallax, this.scene.cameras.main);
+    this.clipLayers(this.parallax.enabled);
   };
+
+  /**
+   * 먼 층을 세트의 네모 안에 든 부분만 남기고 잘라 보인다(2026-12-16 연출 담당). 예전에는 세트의 네모가 화면에 들어와야 먼 층을 켜서, 맵 사이를 지날 때
+   * 먼 층이 뚝 하고 나타났다. 이제는 늘 켜 두고, 카메라를 덜 따라가 세트 밖으로 밀려난 부분만 잘라 다른 맵에 비치지 않게 한다.
+   * 화면에서 층의 왼쪽 위는 x - scrollX * 따라가는 비율이고, 세트의 네모는 area.x - scrollX다(당긴 배율은 둘에 똑같이 걸린다)
+   */
+  private clipLayers(enabled: boolean): void {
+    const camera = this.scene.cameras.main;
+    for (const { image, area } of this.placed) {
+      if (!enabled) {
+        image.setVisible(false);
+        continue;
+      }
+      const left = image.x - camera.scrollX * image.scrollFactorX;
+      const top = image.y - camera.scrollY * image.scrollFactorY;
+      const areaLeft = area.x - camera.scrollX;
+      const areaTop = area.y - camera.scrollY;
+      const x0 = Math.max(left, areaLeft) - left;
+      const x1 = Math.min(left + image.displayWidth, areaLeft + area.width) - left;
+      const y0 = Math.max(top, areaTop) - top;
+      const y1 = Math.min(top + image.displayHeight, areaTop + area.height) - top;
+      if (x1 <= x0 || y1 <= y0) {
+        image.setVisible(false);
+        continue;
+      }
+      const sx = image.scaleX || 1;
+      const sy = image.scaleY || 1;
+      image.setCrop(x0 / sx, y0 / sy, (x1 - x0) / sx, (y1 - y0) / sy).setVisible(true);
+    }
+  }
 
   constructor(scene: Phaser.Scene, room: RoomData) {
     this.scene = scene;
@@ -144,6 +176,7 @@ export class ParallaxView {
     // 보일지는 실제로 화면에 담긴 자리(당긴 배율을 넣은 worldView)로 잰다
     const { x, y, width, height } = camera.worldView;
     for (const { image, area } of this.placed) image.setVisible(parallax.enabled && overlaps(area, { x, y, width, height }));
+    this.clipLayers(parallax.enabled);
     this.parallax = parallax;
     this.placeFronts(parallax, camera);
     const key = `${JSON.stringify(parallax)}|${viewW}|${viewH}`;

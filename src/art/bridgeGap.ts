@@ -105,7 +105,8 @@ export function eraseBridge(p: Pixels, inside: (x: number, y: number) => boolean
       if (above >= 0) {
         for (let k = y; k < end; k += 1) {
           const f = (k - y + 1) / (end - y + 1);
-          for (let c = 0; c < 3; c += 1) {
+          // 2026-12-16: 층을 나눈 그림은 다리 위아래가 투명하다. 투명도까지 메워야 지운 자리에 검은 판이 남지 않는다
+          for (let c = 0; c < 4; c += 1) {
             data[(k * width + x) * 4 + c] = data[(above * width + x) * 4 + c] * (1 - f) + data[(below * width + x) * 4 + c] * f;
           }
           erased += 1;
@@ -118,15 +119,15 @@ export function eraseBridge(p: Pixels, inside: (x: number, y: number) => boolean
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       if (!mask[y * width + x]) continue;
-      const sum = [0, 0, 0];
+      const sum = [0, 0, 0, 0];
       let count = 0;
       for (let dx = -3; dx <= 3; dx += 1) {
         const u = x + dx;
         if (u < 0 || u >= width) continue;
-        for (let c = 0; c < 3; c += 1) sum[c] += filled[(y * width + u) * 4 + c];
+        for (let c = 0; c < 4; c += 1) sum[c] += filled[(y * width + u) * 4 + c];
         count += 1;
       }
-      for (let c = 0; c < 3; c += 1) data[(y * width + x) * 4 + c] = sum[c] / count;
+      for (let c = 0; c < 4; c += 1) data[(y * width + x) * 4 + c] = sum[c] / count;
     }
   }
   return erased;

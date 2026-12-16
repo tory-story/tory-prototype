@@ -659,6 +659,19 @@ const SOUND_DEFS = {
       ],
     },
   },
+  /** #4의 나루가 기폭 장치를 눌러 문 구조물이 폭탄으로 부서지는 쾅(2026-12-16 연출 담당). 녹음 파일 blast-1.ogg도 합성해 만든 소리다 */
+  blast: {
+    group: 'world',
+    volume: 0.9,
+    jitter: false,
+    synth: {
+      layers: [
+        { wave: 'sine', freq: 70, attack: 0.002, decay: 0.9, gain: 1 },
+        { wave: 'noise', attack: 0.002, decay: 0.6, gain: 0.7, filter: { type: 'band', freq: 300, q: 0.7 } },
+        { wave: 'noise', attack: 0.001, decay: 0.08, gain: 0.5, filter: { type: 'band', freq: 4000, q: 1 } },
+      ],
+    },
+  },
   /** 열쇠로 #9 입구의 문이 열림 */
   door: {
     group: 'world',

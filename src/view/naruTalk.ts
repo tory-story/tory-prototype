@@ -4,7 +4,7 @@ import { toPx } from '../physics/world';
 import { surfacesAt } from '../rooms/mapSheet';
 import type { TalkerData } from '../rooms/rooms';
 import type { Simulation } from '../sim/simulation';
-import { NARU_EYE, NARU_RUN_KEYS, NARU_RUN_SIZE, NARU_TALK_KEYS, NARU_TALK_SIZE, NARU_WALK_KEYS, NARU_WALK_SIZE } from './naruArt';
+import { NARU_BOMB_KEYS, NARU_BOMB_SIZE, NARU_EYE, NARU_RUN_KEYS, NARU_RUN_SIZE, NARU_TALK_KEYS, NARU_TALK_SIZE, NARU_WALK_KEYS, NARU_WALK_SIZE } from './naruArt';
 
 /**
  * 말을 거는 나루(대화하는 인물 가운데 역할 boss)를 연출 담당의 그림으로 그린다(2026-12-15).
@@ -61,6 +61,8 @@ export class NaruTalkView {
   private readonly scene: Phaser.Scene;
   private readonly sim: Simulation;
   private readonly figures: Figure[];
+  /** 폭탄 기폭 장치를 누르는 중인 인물과 그 뒤 지난 시간(초, 2026-12-16 연출 담당). 다 누르면 말 거는 그림으로 돌아간다 */
+  private readonly bombing = new Map<string, number>();
 
   constructor(scene: Phaser.Scene, sim: Simulation, talkers: readonly TalkerData[], depth: number) {
     this.scene = scene;
@@ -92,6 +94,19 @@ export class NaruTalkView {
   /** 이 인물의 그림이 떠나 없는지. 없으면 말풍선을 띄우지 않는다 */
   isGone(id: string): boolean {
     return this.figures.some((figure) => figure.data.id === id && figure.act === 'gone');
+  }
+
+  /** 그 인물이 기폭 장치를 꺼내 누르는 그림을 처음부터 넘긴다. 그림이 없으면 false를 준다 */
+  startBomb(id: string): boolean {
+    if (NARU_BOMB_KEYS.length === 0 || !NARU_BOMB_KEYS.every((key) => this.scene.textures.exists(key))) return false;
+    if (!this.figures.some(({ data }) => data.id === id)) return false;
+    this.bombing.set(id, 0);
+    return true;
+  }
+
+  /** 기폭 그림을 다 넘기는 데 걸리는 시간(초) */
+  static get bombSeconds(): number {
+    return NARU_BOMB_KEYS.length * NARU_BOMB_SIZE.frameSeconds;
   }
 
   /** 설정을 끄면 숨기고 자리표시가 보이게 false를 준다 */
@@ -169,6 +184,22 @@ export class NaruTalkView {
     if (figure.act === 'gone') return;
     // 말 거는 그림의 1px이 몇 m인지. 걷기와 뛰기 그림은 눈의 크기를 맞춰 같은 크기로 보이게 한다
     const talkScale = toPx(frames.naruTalkHeight) / NARU_TALK_SIZE.height;
+    const bomb = this.bombing.get(figure.data.id);
+    if (figure.act === 'sit' && bomb !== undefined) {
+      const index = Math.floor(bomb / NARU_BOMB_SIZE.frameSeconds);
+      if (index >= NARU_BOMB_KEYS.length) this.bombing.delete(figure.data.id);
+      else {
+        this.bombing.set(figure.data.id, bomb + dt);
+        // 몸의 키를 말 거는 그림과 같게 맞춘다. 말 거는 그림처럼 토리가 오는 쪽(왼쪽)을 보게 뒤집는다
+        const scale = (talkScale * NARU_BOMB_SIZE.talkBody) / NARU_BOMB_SIZE.body;
+        image
+          .setTexture(NARU_BOMB_KEYS[index])
+          .setOrigin(NARU_BOMB_SIZE.centerX / NARU_BOMB_SIZE.width, NARU_BOMB_SIZE.feet / NARU_BOMB_SIZE.height)
+          .setScale(-scale, scale)
+          .setPosition(toPx(figure.x), toPx(figure.y));
+        return;
+      }
+    }
     if (figure.act === 'sit') {
       image
         .setTexture(NARU_TALK_KEYS[this.frameOf(figure, dt, frames)])

@@ -1,22 +1,21 @@
 import Phaser from 'phaser';
 import type { GameConfig } from '../config/defaults';
+import { toPx } from '../physics/world';
 import { keyOf } from './edgePropsView';
 
 /**
  * 폐품공장의 안개(2026-12-16 연출 담당). 연출 담당의 안개 낀 산 그림을 산의 모양을 따라 왼쪽과 오른쪽 반쪽으로 나눴다
- * (assets/props/factory-fog-left.png, factory-fog-right.png). 공장에 들어서면 두 반쪽이 토리가 있는 맵 그림의 왼쪽 아래와 오른쪽 아래 바닥에서
- * 바깥쪽에 투명했다가 나타나며 가운데로 조금 다가온 뒤 그 자리에 머문다. 맵에 붙어 있어 화면을 움직이면 함께 지나가고(2026-12-16 연출 담당), 토리와 상대보다 앞에 그린다.
+ * (assets/props/factory-fog-left.png, factory-fog-right.png). 두 반쪽을 번갈아 폐품공장 맵 그림들의 바닥을 따라 죽 깔아 둔다(FogTile, 2026-12-16 연출 담당).
+ * 공장에 들어서면 반쪽마다 바깥쪽에서 투명했다가 나타나며 조금 다가온 뒤 그 자리에 머문다. 맵에 붙어 있어 화면을 움직이면 함께 지나가고, 토리와 상대보다 앞에 그린다.
  * 공장을 나가면 같은 시간에 걸쳐 바깥으로 물러나며 사라진다. 값은 config의 factoryMood에 있다.
  */
 const DEPTH = 880;
 
-/** 안개를 까는 맵 그림의 네모와 반쪽마다 깔 바닥의 높이(화면 px) */
-export interface FogArea {
+/** 안개 반쪽 한 장을 깔 자리(화면 px). x는 반쪽의 안쪽 끝(왼쪽 반쪽은 왼쪽 끝, 오른쪽 반쪽은 오른쪽 끝), floor는 그 아래 바닥이다 */
+export interface FogTile {
   x: number;
-  y: number;
-  width: number;
-  height: number;
-  floors: { left: number; right: number };
+  floor: number;
+  side: -1 | 1;
 }
 /**
  * 폐품공장의 맨 앞 층(2026-12-16 연출 담당, assets/props/factory-front.png). 화면 아래에 화면 폭으로 붙는 고철과 풀숲 실루엣이고,
@@ -29,13 +28,11 @@ const SIDES = [
 ] as const;
 
 export class FactoryFog {
-  private readonly images: { image: Phaser.GameObjects.Image; side: -1 | 1 }[] = [];
+  private readonly images: { image: Phaser.GameObjects.Image; tile: FogTile }[] = [];
   /** 나타난 정도(0~1) */
   private shown = 0;
   private readonly front: Phaser.GameObjects.Image | null = null;
   private frontShown = 0;
-  /** 안개를 까는 맵 그림의 네모(화면 px). 공장을 나가 사라지는 동안에는 마지막 것을 둔다 */
-  private area: FogArea | null = null;
   private readonly scene: Phaser.Scene;
   private config: GameConfig | null = null;
   /** 그리기 직전에 놓아 이번 프레임의 카메라 배율을 쓴다(view/parallax.ts의 맨 앞 층과 같은 까닭) */
@@ -43,13 +40,14 @@ export class FactoryFog {
     if (this.config) this.place(this.scene.cameras.main, this.config);
   };
 
-  constructor(scene: Phaser.Scene) {
+  constructor(scene: Phaser.Scene, tiles: readonly FogTile[]) {
     this.scene = scene;
     scene.events.on(Phaser.Scenes.Events.PRE_RENDER, this.placeNow);
-    for (const { file, side } of SIDES) {
-      if (!scene.textures.exists(keyOf(file))) continue;
-      const image = scene.add.image(0, 0, keyOf(file)).setDepth(DEPTH).setOrigin(side < 0 ? 0 : 1, 1).setAlpha(0).setVisible(false);
-      this.images.push({ image, side });
+    for (const tile of tiles) {
+      const file = SIDES.find(({ side }) => side === tile.side)?.file;
+      if (!file || !scene.textures.exists(keyOf(file))) continue;
+      const image = scene.add.image(0, 0, keyOf(file)).setDepth(DEPTH).setOrigin(tile.side < 0 ? 0 : 1, 1).setAlpha(0).setVisible(false);
+      this.images.push({ image, tile });
     }
     if (scene.textures.exists(keyOf(FRONT.file))) {
       this.front = scene.add.image(0, 0, keyOf(FRONT.file)).setScrollFactor(0).setDepth(FRONT.depth).setOrigin(0, 1).setVisible(false);
@@ -58,10 +56,8 @@ export class FactoryFog {
 
   /**
    * inside는 토리가 폐품공장 안에 있고 안개를 띄울 때인지, fighting은 결투가 벌어지는 중이거나 상대가 막 말을 걸었는지다.
-   * area는 토리가 있는 맵 그림의 네모(화면 px)다. 없으면 앞의 것을 그대로 쓴다
    */
-  update(dt: number, inside: boolean, fighting: boolean, config: GameConfig, area: FogArea | null): void {
-    if (area && inside) this.area = area;
+  update(dt: number, inside: boolean, fighting: boolean, config: GameConfig): void {
     const { factoryMood } = config;
     const on = inside && factoryMood.fog;
     this.shown = Math.max(0, Math.min(1, this.shown + (on ? 1 : -1) * (dt / Math.max(factoryMood.fogInSeconds, 1e-3))));
@@ -75,22 +71,18 @@ export class FactoryFog {
   private place(camera: Phaser.Cameras.Scene2D.Camera, { factoryMood, parallax }: GameConfig): void {
     this.placeFront(camera, parallax);
     const ease = 1 - (1 - this.shown) ** 3;
-    const area = this.area;
-    for (const { image, side } of this.images) {
-      if (this.shown <= 0 || !area) {
+    for (const { image, tile } of this.images) {
+      if (this.shown <= 0) {
         image.setVisible(false);
         continue;
       }
-      // 크기는 화면 폭에 대한 비율로 잰다. 맵 그림보다 넓어지지 않게 한다
-      const w = Math.min(camera.width * factoryMood.fogWidth, area.width * 0.6);
+      const w = camera.width * factoryMood.fogWidth;
       const shift = camera.width * factoryMood.fogShift * (1 - ease);
-      // 맵 그림의 가장자리 바닥에서 shift만큼 바깥에 있다가 다가온다
-      const x = side < 0 ? area.x - shift : area.x + area.width + shift;
-      const y = side < 0 ? area.floors.left : area.floors.right;
+      // 바깥쪽에 shift만큼 물러나 있다가 다가온다
       image
         .setVisible(true)
         .setScale(w / image.width)
-        .setPosition(x, y)
+        .setPosition(tile.x + tile.side * shift, tile.floor + toPx(factoryMood.fogSink))
         .setAlpha(factoryMood.fogAlpha * ease);
     }
   }

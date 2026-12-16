@@ -112,7 +112,7 @@ const HOST_ASIDE = { seconds: 0.6, x: 0.25, up: 0.18, fade: 0.35 };
  * 같은 판에 맞춰 잘랐다. doorway는 그림의 문 구멍 가운데의 가로 비율, floor는 바닥 판 윗면의 세로 비율, height는 그림 전체의 키(m)다.
  * 판정은 예전 문(위층 복도 꼭대기까지 막는 벽)을 그대로 쓴다. 카드키는 width(m) 폭으로 바닥 위에 떠서 오르내린다
  */
-const KEY_DOOR_ART = { closed: 'key-door-closed', open: 'key-door-open', doorway: 0.502, floor: 0.967, height: 3.3 };
+const KEY_DOOR_ART = { closed: 'key-door-closed', open: 'key-door-open', doorway: 0.502, floor: 0.967, height: 3.3, openDepth: 30 };
 const KEYCARD_ART = { file: 'keycard', width: 0.7, tilt: -0.1 };
 const DEPTH = { grid: -20, decor: -15, terrain: -10, grate: -8.5, lift: -9, talker: -8, door: -6, branch: -5, box: 5, bubble: 45 };
 
@@ -136,6 +136,8 @@ export class RoomView {
   private readonly keyDoors: Phaser.GameObjects.Graphics[];
   /** 열쇠 문마다의 연출 담당 그림(닫힘, 열림). 그림이 없으면 null이고 예전 그림을 쓴다 */
   private readonly keyDoorArts: ({ closed: Phaser.GameObjects.Image; open: Phaser.GameObjects.Image } | null)[];
+  /** 문이 열렸어도 아직 그려 둘 인물의 문(폭탄으로 부수기 전, 2026-12-16 연출 담당) */
+  readonly heldDoors = new Set<string>();
   /** 놓인 카드키의 그림 */
   private readonly keycards = new Map<string, Phaser.GameObjects.Image>();
   /** 놓인 열쇠. 프레임마다 다시 그린다. */
@@ -228,7 +230,8 @@ export class RoomView {
         const image = scene.add.image(toPx(data.x), toPx(data.y), keyOf(file)).setOrigin(KEY_DOOR_ART.doorway, KEY_DOOR_ART.floor).setDepth(DEPTH.door);
         return image.setScale(toPx(KEY_DOOR_ART.height) / image.height);
       };
-      return { closed: make(KEY_DOOR_ART.closed), open: make(KEY_DOOR_ART.open) };
+      // 열린 문틀은 토리보다 앞에 그려 토리가 문 안으로 지나가 보이게 한다(2026-12-16 연출 담당)
+      return { closed: make(KEY_DOOR_ART.closed), open: make(KEY_DOOR_ART.open).setDepth(KEY_DOOR_ART.openDepth) };
     });
     for (const item of sim.keys.items) {
       if (!scene.textures.exists(keyOf(KEYCARD_ART.file))) break;
@@ -297,7 +300,7 @@ export class RoomView {
       this.boxes[i].setPosition(toPx(x), toPx(y)).setRotation(angle);
     });
     // 진행자의 문은 view/receptionView.ts가 들어 올리며 그린다
-    this.sim.talkers.forEach(({ data, doorClosed }, i) => this.doors[i]?.setVisible(doorClosed && data.role !== 'host'));
+    this.sim.talkers.forEach(({ data, doorClosed }, i) => this.doors[i]?.setVisible((doorClosed || this.heldDoors.has(data.id)) && data.role !== 'host'));
     // 진행자는 문이 열리면 HOST_ASIDE.seconds 동안 뒤로 물러서듯 조금 올라가며 어두워진다(2026-12-15, 그림이 오면 바꾼다)
     if (this.host && this.hostFigure) {
       const goal = this.host.doorClosed ? 0 : 1;
@@ -346,6 +349,11 @@ export class RoomView {
     this.liftDrawnAt = tops;
     this.liftRopes.clear();
     this.sim.lifts.items.forEach(({ data }, i) => drawLiftRopes(this.liftRopes, data, tops[i]));
+  }
+
+  /** 그 인물(나루)이 기폭 장치를 누르는 그림을 넘긴다. 그림이 없으면 false다 */
+  startNaruBomb(id: string): boolean {
+    return this.naruTalk.startBomb(id);
   }
 
   destroy(): void {

@@ -19,6 +19,8 @@ export interface EdgeProp {
 export const EDGE_PROPS: readonly EdgeProp[] = [
   // #4(gi-hall-2)의 오른쪽 끝(4138). 연출 담당이 그려 보낸 자리처럼 기둥 몸통이 끝선 바로 오른쪽에 서고, 위는 복도 그림의 위 끝(-268)까지다
   { file: 'edge-pillar', picture: 'gi-hall-2', x: 4178, bottom: 748, height: 1016, anchorX: 0.76 },
+  // #9 위층 복도(gi-upper-1) 입구의 잠긴 문 다음 천장(2026-12-16 연출 담당이 피그마에 짚은 자리). 피그마의 4987x1662 네모를 게임 크기(1.558배 작게)로 옮겼다. 왼쪽 끝이 x다
+  { file: 'factory-ceiling', picture: 'gi-upper-1', x: 7800, bottom: -1889, height: 1067, anchorX: 0 },
 ];
 
 /**
