@@ -750,6 +750,8 @@ function cutSource(source: HTMLImageElement | HTMLCanvasElement, key: string, cu
     const erase = cutAway(alpha, canvas.width, canvas.height, cut, seed);
     for (let i = 0; i < erase.length; i += 1) if (erase[i]) image.data[i * 4 + 3] = 0;
     ctx.putImageData(image, 0, 0);
+    // 읽어 둔 픽셀로 끊긴 꼬리 끝까지 함께 잰다. 그림을 다시 읽지 않는다
+    TIPS.set(cacheKey, tipIn(image));
     result = canvas;
   }
   CUT_SOURCES.set(cacheKey, result);
@@ -779,27 +781,32 @@ function tailTipOf(source: HTMLImageElement | HTMLCanvasElement, cacheKey: strin
   let result: FrameTailTip | null = null;
   if (ctx) {
     ctx.drawImage(source, 0, 0);
-    const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const middle = (x: number): number | null => {
-      let sum = 0;
-      let count = 0;
-      for (let y = 0; y < height; y += 1) {
-        if (data[(y * width + x) * 4 + 3] > 128) {
-          sum += y;
-          count += 1;
-        }
-      }
-      return count > 0 ? sum / count : null;
-    };
-    for (let x = 0; x < width && !result; x += 1) {
-      const y = middle(x);
-      if (y === null) continue;
-      const backX = Math.min(width - 1, x + TIP_BACK_PX);
-      result = { tip: { x, y }, back: { x: backX, y: middle(backX) ?? y } };
-    }
+    result = tipIn(ctx.getImageData(0, 0, canvas.width, canvas.height));
   }
   TIPS.set(cacheKey, result);
   return result;
+}
+
+/** 그림의 픽셀에서 가장 왼쪽에 있는 불투명한 세로줄의 가운데(꼬리 끝)와, 거기서 조금 들어간 점 */
+function tipIn({ data, width, height }: ImageData): FrameTailTip | null {
+  const middle = (x: number): number | null => {
+    let sum = 0;
+    let count = 0;
+    for (let y = 0; y < height; y += 1) {
+      if (data[(y * width + x) * 4 + 3] > 128) {
+        sum += y;
+        count += 1;
+      }
+    }
+    return count > 0 ? sum / count : null;
+  };
+  for (let x = 0; x < width; x += 1) {
+    const y = middle(x);
+    if (y === null) continue;
+    const backX = Math.min(width - 1, x + TIP_BACK_PX);
+    return { tip: { x, y }, back: { x: backX, y: middle(backX) ?? y } };
+  }
+  return null;
 }
 
 /**
@@ -823,6 +830,12 @@ function reducedCopy(scene: Phaser.Scene, key: string, width: number, height: nu
   return copyKey;
 }
 
+/** 화면에 놓일 크기(m)의 detail배로 줄인 사본의 크기(px). 사본은 원본보다 크게 만들지 않는다 */
+function copySize(source: { width: number; height: number }, place: { width: number; height: number }, detail: number): [number, number] {
+  const fit = (most: number, meters: number): number => Math.max(1, Math.min(most, Math.round(toPx(meters) * Math.max(1, detail))));
+  return [fit(source.width, place.width), fit(source.height, place.height)];
+}
+
 /** 화면에 놓인 그림 한 장. 잔상이 같은 장을 다시 놓을 때 쓴다(view/toriFilm.ts) */
 export interface FrameShot {
   /** 원본 프레임의 키와, 꼬리를 끊은 자리, 끊은 뒤에 남길 몸 안의 한 점 */
@@ -843,9 +856,7 @@ export function shotTexture(scene: Phaser.Scene, { key, cut, seed, place }: Fram
   const original = sourceOf(scene, key);
   const source = original && cutName ? cutSource(original, key, cut, seed) : original;
   if (!source) return null;
-  const scale = Math.max(1, detail);
-  const width = Math.max(1, Math.min(source.width, Math.round(toPx(place.width) * scale)));
-  const height = Math.max(1, Math.min(source.height, Math.round(toPx(place.height) * scale)));
+  const [width, height] = copySize(source, place, detail);
   const texture = scene.textures.createCanvas(copyKey, width, height);
   if (!texture) return null;
   drawReduced(texture.context, source, width, height);
@@ -915,10 +926,8 @@ export class FrameSprite {
     const tip = this.tips ? this.fixedTip(index, cut) : (whole ?? this.measuredTip(source, key, cut, seed));
     this.shown = tip ? { tip, place, canvas: { width: source.width, height: source.height } } : null;
     this.placed = { index: index % Math.max(1, this.keys.length), place, canvas: { width: source.width, height: source.height } };
-    // 사본은 원본보다 크게 만들지 않는다. 돌아서며 접히는 동안에도 크기는 같다(flip은 화면에 놓을 때만 곱한다).
-    const scale = Math.max(1, detail);
-    const width = Math.max(1, Math.min(source.width, Math.round(toPx(place.width) * scale)));
-    const height = Math.max(1, Math.min(source.height, Math.round(toPx(place.height) * scale)));
+    // 돌아서며 접히는 동안에도 크기는 같다(flip은 화면에 놓을 때만 곱한다).
+    const [width, height] = copySize(source, place, detail);
     const copy = reducedCopy(this.scene, key, width, height, cut, seed);
     if (!copy) {
       this.hide();
@@ -934,6 +943,20 @@ export class FrameSprite {
       .setRotation(place.rotation)
       .setVisible(true);
     this.shot = { key, cut, seed, place };
+  }
+
+  /**
+   * index번째 장에서 꼬리를 끊은 그림과, 그것을 화면에 놓일 크기로 줄인 사본을 미리 만들어 둔다. perPx는 그림 1px의 크기(m)다.
+   * 만들었으면 true, 이미 있거나 만들 것이 없으면 false다. 한 프레임(16ms)보다 오래 걸려서 게임이 흐르는 동안 만들면 화면이 끊긴다(ToriView.prepareCuts).
+   */
+  prepare(index: number, cut: FrameCut | null, seed: Point, perPx: number, detail: number): boolean {
+    const name = cut === null ? null : cutKey(cut);
+    const key = this.keys[index];
+    const source = name && key ? sourceOf(this.scene, key) : null;
+    if (cut === null || !source || CUT_SOURCES.has(`${key}#${name}`)) return false;
+    const [width, height] = copySize(source, { width: source.width * perPx, height: source.height * perPx }, detail);
+    reducedCopy(this.scene, key, width, height, cut, seed);
+    return true;
   }
 
   hide(): void {

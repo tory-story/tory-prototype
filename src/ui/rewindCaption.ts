@@ -60,6 +60,8 @@ export class RewindCaption {
   private readonly fadeIn: number;
   private readonly fadeOut: number;
   private closing: number | null = null;
+  /** 지금 글의 짙기(0~1) */
+  private alpha = 0;
 
   constructor(lines: readonly string[], fade: { in: number; out: number } = { in: 0, out: 0 }) {
     this.lines = lines;
@@ -92,7 +94,12 @@ export class RewindCaption {
 
   /** 검은 화면이 다 덮였는지. 밑에 깔린 화면을 이때 치운다 */
   get covered(): boolean {
-    return this.time > this.fadeIn;
+    return this.index > 0 || this.time > this.fadeIn;
+  }
+
+  /** 다 덮인 검은 화면이 가만히 있는지. 글이 나타나거나 사라지는 중이 아니라서, 이때는 화면이 잠깐씩 멈춰도 보이지 않는다 */
+  get resting(): boolean {
+    return this.covered && this.closing === null && (this.alpha === 0 || this.alpha === 1);
   }
 
   /** dt는 실제 시간(초)이다 */
@@ -125,6 +132,7 @@ export class RewindCaption {
     if (shown > 0 && shown < t.fadeInSeconds) alpha = shown / t.fadeInSeconds;
     else if (shown >= t.fadeInSeconds && shown < end) alpha = 1;
     else if (shown >= end) alpha = Math.max(0, 1 - (shown - end) / t.fadeOutSeconds);
+    this.alpha = alpha;
     this.text.style.opacity = alpha.toFixed(3);
     if (shown >= end + t.fadeOutSeconds + t.afterSeconds) {
       this.box.style.opacity = '1';

@@ -1,6 +1,5 @@
 import { OPENING } from '../config/opening';
 import { element } from './dom';
-import { playTapeSound } from './rewindScene';
 
 /** 화면을 지나가는 밝은 잡음 띠. 화면 높이에 대한 두께와, 되감는 동안 아래에서 위로 지나가는 횟수 */
 const BANDS: readonly { height: number; passes: number; shift: number; strength: number }[] = [
@@ -15,10 +14,13 @@ const BANDS: readonly { height: number; passes: number; shift: number; strength:
 export class TapeOverlay {
   private readonly box = element('div', '');
   private readonly bands: HTMLElement[] = [];
-  private audio: AudioContext | null = null;
   private running = false;
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
+  /** onStart는 되감기 시작할 때 되감는 길이(초)를 받아 소리를 낸다 */
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly onStart: (seconds: number) => void,
+  ) {
     // 왼쪽 위의 꼬리와 체력 그림보다 뒤에 둔다. 불빛이 꺼지고 체력이 차는 것이 잡음에 묻히지 않게 한다
     Object.assign(this.box.style, { position: 'fixed', inset: '0', pointerEvents: 'none', overflow: 'hidden', display: 'none' });
     const lines = element('div', '');
@@ -53,7 +55,7 @@ export class TapeOverlay {
       this.running = true;
       this.box.style.display = '';
       this.canvas.style.filter = 'contrast(1.15) saturate(0.6)';
-      this.audio = playTapeSound(Math.max(0.35, seconds), OPENING.rewind.volume);
+      this.onStart(seconds);
     }
     const jitter = (Math.random() - 0.5) * 2 * OPENING.rewind.jitterPx;
     this.canvas.style.transform = `translateX(${jitter.toFixed(1)}px)`;
@@ -74,8 +76,5 @@ export class TapeOverlay {
     this.box.style.display = 'none';
     this.canvas.style.filter = '';
     this.canvas.style.transform = '';
-    const { audio } = this;
-    this.audio = null;
-    if (audio) window.setTimeout(() => void audio.close().catch(() => undefined), 300);
   }
 }

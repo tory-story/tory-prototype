@@ -41,7 +41,7 @@ export class RewindScene {
   /** 교차 편집에서 다음에 장면을 바꿀 때까지 남은 시간(초)과 지금 수화기 영상을 보이는지 */
   private flip = 0;
   private showingPhone = true;
-  private readonly audio: { context: AudioContext; gain: GainNode; source: AudioBufferSourceNode } | null;
+  private readonly audio: Tick | null;
   private readonly white = element('div', '');
   /** 섬광 없이 드러내는지(tail) */
   private whiteless = false;
@@ -265,12 +265,13 @@ export class RewindScene {
 }
 
 /**
- * 테이프를 빠르게 감는 소리. 오프닝은 지나온 소리를 모아 거꾸로 틀지만 게임에서는 그 소리가 없어, 높아지는 윙 소리와 마찰 소리를 합성한다
+ * 테이프를 빠르게 감는 소리. 오프닝은 지나온 소리를 모아 거꾸로 틀지만 게임에서는 그 소리가 없어, 높아지는 윙 소리와 마찰 소리를 합성한다.
+ * 소리 장치(opened)를 주면 거기에 튼다. 주지 않으면 새로 여는데, 여는 데 60~180ms가 걸려 그동안 화면이 멈춘다.
  */
-export function playTapeSound(seconds: number, volume: number): AudioContext | null {
+export function playTapeSound(seconds: number, volume: number, opened?: AudioContext): AudioContext | null {
   if (isMuted() || volume <= 0) return null;
   try {
-    const context = openAudio();
+    const context = opened ?? openAudio();
     const now = context.currentTime;
     const out = context.createGain();
     out.gain.setValueAtTime(0, now);
@@ -308,39 +309,52 @@ export function playTapeSound(seconds: number, volume: number): AudioContext | n
   }
 }
 
-/** 되풀이해 나는 째깍 소리 */
+/** 되풀이해 나는 째깍 소리. own이면 멈출 때 소리 장치도 닫는다 */
 export interface Tick {
   context: AudioContext;
   gain: GainNode;
   source: AudioBufferSourceNode;
+  own: boolean;
+}
+
+/** 소리 장치와, 그 장치에 맞춰 만들어 둔 회중시계 소리 */
+export interface WatchSound {
+  context: AudioContext;
+  watch: AudioBuffer;
+}
+
+/** 소리 장치를 열고 오프닝의 회중시계 소리(audio/openingSounds.ts의 pocketWatch)를 만든다. 열 수 없으면 오류를 던진다 */
+export function openWatch(): WatchSound {
+  const context = openAudio();
+  const samples = render(pocketWatch(OPENING.volume.watchStep), context.sampleRate, 11);
+  const watch = context.createBuffer(1, samples.length, context.sampleRate);
+  watch.getChannelData(0).set(samples);
+  return { context, watch };
 }
 
 /** 째깍거리는 소리를 seconds초 동안 잦아들게 한 뒤 멈춘다 */
-export function fadeTick({ context, gain, source }: Tick, seconds: number): void {
+export function fadeTick({ context, gain, source, own }: Tick, seconds: number): void {
   const now = context.currentTime;
   gain.gain.cancelScheduledValues(now);
   gain.gain.setValueAtTime(gain.gain.value, now);
   gain.gain.linearRampToValueAtTime(0, now + Math.max(0.05, seconds));
   source.stop(now + Math.max(0.05, seconds) + 0.05);
-  window.setTimeout(() => void context.close().catch(() => undefined), (seconds + 0.3) * 1000);
+  if (own) window.setTimeout(() => void context.close().catch(() => undefined), (seconds + 0.3) * 1000);
 }
 
-/** 오프닝의 회중시계 소리(audio/openingSounds.ts의 pocketWatch)를 되풀이해 튼다. 소리를 낼 수 없으면 null이다 */
-export function startTick(volume: number): Tick | null {
+/** 회중시계 소리를 되풀이해 튼다. 열어 둔 장치(opened)를 주면 거기에 틀고, 주지 않으면 새로 열어 멈출 때 닫는다. 소리를 낼 수 없으면 null이다 */
+export function startTick(volume: number, opened?: WatchSound): Tick | null {
   if (isMuted() || volume <= 0) return null;
   try {
-    const context = openAudio();
-    const samples = render(pocketWatch(OPENING.volume.watchStep), context.sampleRate, 11);
-    const buffer = context.createBuffer(1, samples.length, context.sampleRate);
-    buffer.getChannelData(0).set(samples);
+    const { context, watch } = opened ?? openWatch();
     const source = context.createBufferSource();
-    source.buffer = buffer;
+    source.buffer = watch;
     source.loop = true;
     const gain = context.createGain();
     gain.gain.value = volume * gainOf(userSettings().master);
     source.connect(gain).connect(context.destination);
     source.start();
-    return { context, gain, source };
+    return { context, gain, source, own: !opened };
   } catch {
     return null;
   }

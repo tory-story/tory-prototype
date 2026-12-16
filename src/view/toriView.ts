@@ -87,6 +87,8 @@ export class ToriView {
   private dashLook = 0;
   /** 위기 동안 지난 시간(초). 굳은 몸을 조금 떨게 하는 데 쓴다(PLAN 6.4). */
   private trembling = 0;
+  /** 꼬리가 짧아진 그림을 모두 만들어 두었는지(prepareCuts) */
+  private cutsReady = false;
 
   constructor(scene: Phaser.Scene, sim: Simulation, config: GameConfig) {
     this.sim = sim;
@@ -124,7 +126,7 @@ export class ToriView {
     const pointed = isPointed(config, links);
     // 프레임에서 끊어 그릴 구간 수. 2026-12-14부터 시뮬레이션의 꼬리는 잘려 짧아지지 않는다(PLAN 6.2). 2026-12-16 연출 담당의 말대로 그림만은
     // 꺼진 꼬리 불빛 수만큼 끊어 그려, 자를 때마다 꼬리가 짧아 보인다. 꼬리가 닿는 범위는 그대로다
-    const cuts = Math.max(0, config.tail.sections - links[links.length - 1].section, config.tail.sections - this.sim.state.lights);
+    const cuts = this.cutsAt(this.sim.state.lights);
     // 자른 뒤 화면이 깜깜해질 때까지는 꺼진 불빛도 켜 보인다(10절 3단계)
     const lit = this.sim.shownLights;
     /** 프레임으로 그린 장의 가시 셋. 코드로 그리면 null이다 */
@@ -186,9 +188,7 @@ export class ToriView {
       const settle = this.settleOn(dt, canvas, body, facing);
       const index = this.clock.index(this.frames.count);
       const place = this.flinchPlace(this.tremble(this.dashPlace(placeFrame(frames, canvas, body, tori.standDistance, facing, index, settle), dt), dt));
-      // 꼬리를 끊은 뒤에 남길 몸 안의 한 점. 몸통 가운데 줄에서 발 줄보다 0.2m 위다(그림 px)
-      const seed = { x: frames.centerX, y: footLine(frames, index) - (0.2 * canvas.width) / frames.width };
-      this.frames.draw(index, place, config.look.detail, cutLine(frames, cuts) ?? 0, seed);
+      this.frames.draw(index, place, config.look.detail, cutLine(frames, cuts) ?? 0, this.walkSeed(index));
       onFrame = this.frames.spines();
       this.strike.hide();
       this.fang.hide();
@@ -216,6 +216,39 @@ export class ToriView {
     this.lights.update(dt, lit, onFrame, spots);
     this.keepFilm();
     this.rewind();
+  }
+
+  /** 불빛이 lights개 남았을 때 그림에서 끊어 그릴 꼬리의 구간 수 */
+  private cutsAt(lights: number): number {
+    const { sections } = this.config.tail;
+    const { links } = this.sim.tori.tail;
+    return Math.max(0, sections - links[links.length - 1].section, sections - lights);
+  }
+
+  /** 걷기 프레임에서 꼬리를 끊은 뒤에 남길 몸 안의 한 점. 몸통 가운데 줄에서 발 줄보다 0.2m 위다(그림 px) */
+  private walkSeed(index: number): Point {
+    const { frames } = this.config;
+    return { x: frames.centerX, y: footLine(frames, index) - (0.2 * (this.frames.canvas?.width ?? 0)) / frames.width };
+  }
+
+  /**
+   * 꼬리 불빛이 꺼지면 토리는 꼬리가 짧아진 그림으로 바뀐다. 그 그림을 처음 보일 때 만들면 돌아가기 시작하는 순간과, 돌아온 뒤 처음 걷고 칠 때마다
+   * 화면이 끊긴다(known-issues 202번). 그래서 첫 회귀에서 검은 화면에 글이 가만히 떠 있는 동안 RoomScene이 프레임마다 불러, 남은 불빛 수에 쓸 그림을
+   * 한 장씩 다 만들어 둔다. 부르지 않아도 그림은 처음 보일 때 만들어지므로 틀린 것은 없고 그때 잠깐 끊길 뿐이다.
+   */
+  prepareCuts(): void {
+    const { frames, look } = this.config;
+    const { canvas } = this.frames;
+    if (this.cutsReady || !canvas || !frames.cutTail) return;
+    const perPx = frames.width / canvas.width;
+    for (let { lights } = this.sim.state; lights >= 0; lights -= 1) {
+      const cuts = this.cutsAt(lights);
+      if (cuts === 0) continue;
+      for (let i = 0; i < this.frames.count; i += 1) if (this.frames.prepare(i, cutLine(frames, cuts), this.walkSeed(i), perPx, look.detail)) return;
+      for (let i = 0; i < this.strike.count; i += 1) if (this.strike.prepare(i, strikeCut(i, cuts), strikeSeed(i), perPx, look.detail)) return;
+      for (let i = 0; i < this.fang.count; i += 1) if (this.fang.prepare(i, fangCut(frames, i, cuts), fangSeed(), perPx, look.detail)) return;
+    }
+    this.cutsReady = true;
   }
 
   /** 이번 장을 지난 토리의 그림으로 적는다. 코드로 그린 장이면 앞의 장을 이어 쓴다 */

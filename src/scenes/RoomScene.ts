@@ -69,8 +69,8 @@ import { FactoryFog } from '../view/factoryFog';
 import { NaruTalkView } from '../view/naruTalk';
 import type { FogTile } from '../view/factoryFog';
 import { CrisisCaption, RewindCaption } from '../ui/rewindCaption';
-import { fadeTick, RewindScene, startTick } from '../ui/rewindScene';
-import type { Tick } from '../ui/rewindScene';
+import { RecallSound } from '../ui/recallSound';
+import { RewindScene } from '../ui/rewindScene';
 import { TAIL_TIP_KEY, TAIL_TIP_WIDTH } from '../view/tailTip';
 import { ArenaRevealView } from '../view/arenaRevealView';
 import { EntranceView } from '../view/entranceView';
@@ -252,7 +252,7 @@ export class RoomScene extends Phaser.Scene {
   /** 잔상을 골라 돌아가는 회귀의 화면과, 되감는 동안 입히는 테이프 화면, 고르는 동안의 째깍 소리(sim/recall.ts) */
   private recallView?: RecallView;
   private tape: TapeOverlay | null = null;
-  private recallTick: Tick | null = null;
+  private recallSound: RecallSound | null = null;
   /** 꼬리 불빛이 하나 남은 위기에 뜨는 글 */
   private crisisCaption: CrisisCaption | null = null;
   private duelView?: DuelView;
@@ -543,6 +543,11 @@ export class RoomScene extends Phaser.Scene {
     this.breakableView?.update(viewDt);
     this.scarecrowView?.update();
     this.toriView?.update(viewDt);
+    // 꼬리가 짧아진 토리의 그림과 되감는 소리는 준비하는 데 오래 걸려, 첫 회귀의 검은 화면에 글이 가만히 떠 있는 동안 해 둔다
+    if (this.rewindCaption?.resting) {
+      this.toriView?.prepareCuts();
+      this.recallSound?.prepare();
+    }
     // 꼬리 끝 무기는 이번 장의 토리 그림에 붙이므로 토리 다음에 그린다
     this.guardView?.update(viewDt);
     this.lidLightView?.update(viewDt);
@@ -1227,7 +1232,8 @@ export class RoomScene extends Phaser.Scene {
     const { recall } = this.sim;
     const { config } = this.session;
     this.recallView?.update(dt);
-    this.tape ??= new TapeOverlay(this.game.canvas);
+    const sound = (this.recallSound ??= new RecallSound());
+    this.tape ??= new TapeOverlay(this.game.canvas, (seconds) => sound.tape(seconds));
     this.tape.update(recall.rewound(config), recall.returnSeconds(config.recall));
     this.musicPlayer.muffle(recall.active);
     // 불빛이 하나 남았으면 마지막 기회라는 글이 뜬다. 맨 처음 위기에서는 장면의 글이 이미 말했다(updateGift)
@@ -1238,12 +1244,7 @@ export class RoomScene extends Phaser.Scene {
       this.crisisCaption = null;
     }
     // 시간을 재는 위기에서만 째깍거린다
-    const ticking = recall.phase === 'choosing' && !recall.patient;
-    if (ticking && !this.recallTick) this.recallTick = startTick(config.recall.tickVolume * withUserVolume(config.sound).volume);
-    else if (!ticking && this.recallTick) {
-      fadeTick(this.recallTick, 0.1);
-      this.recallTick = null;
-    }
+    sound.tick(recall.phase === 'choosing' && !recall.patient, config.recall.tickVolume * withUserVolume(config.sound).volume);
   }
 
   /** 위기에는 화면이 물러나 싸움터가 다 들어오고, 지난 자리로 돌아오면 다시 다가간다(view/recallView.ts의 framing) */
@@ -1615,8 +1616,8 @@ export class RoomScene extends Phaser.Scene {
     this.crisisCaption = null;
     this.tape?.destroy();
     this.tape = null;
-    if (this.recallTick) fadeTick(this.recallTick, 0.05);
-    this.recallTick = null;
+    this.recallSound?.destroy();
+    this.recallSound = null;
     this.bridgeLook?.caption.destroy();
     this.bridgeLook = null;
     this.fangLook = null;

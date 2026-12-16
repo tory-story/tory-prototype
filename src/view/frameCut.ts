@@ -60,41 +60,40 @@ export function cutAway(
   const { x, y = 0, deg = 0, strays = [] } = typeof line === 'number' ? { x: line } : line;
   const cut = Math.round(x);
   const start = Math.round(seed.y) * width + Math.round(seed.x);
-  const solid = (i: number): boolean => alpha[i] > options.solid;
-  if (cut <= 0 || cut >= width || start < 0 || start >= size || !solid(start)) return erase;
-  // 선에서 잰 자리(px). 음수가 꼬리 끝 쪽이고, 0 이상 1 미만이 선 위의 띠다. 세로선이면 열 번호에서 x를 뺀 값이다.
-  const [cos, sin] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
-  const sideOf = (i: number): number => {
-    const col = i % width;
-    return (col - cut) * cos + ((i - col) / width - y) * sin;
-  };
+  if (cut <= 0 || cut >= width || start < 0 || start >= size || !(alpha[start] > options.solid)) return erase;
 
   // 1. 토리 전체
-  const whole = fill(width, height, [start], (i) => solid(i));
+  const whole = fill(width, height, start, solidMask(alpha, size, options.solid));
 
-  // 2. 꼬리 끝 쪽: 토리에서 선의 꼬리 끝 쪽으로 가장 먼 픽셀(세로선이면 가장 왼쪽 열의 맨 위)에서 선 앞까지
+  // 2. 꼬리 끝 쪽: 토리에서 선의 꼬리 끝 쪽으로 가장 먼 픽셀(세로선이면 가장 왼쪽 열의 맨 위)에서 선 앞까지.
+  // 선에서 잰 자리(px)는 음수가 꼬리 끝 쪽이고, 0 이상 1 미만이 선 위의 띠다. 세로선이면 열 번호에서 x를 뺀 값이다
+  const [cos, sin] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+  const before = new Uint8Array(size);
+  const band = new Uint8Array(size);
+  const bandList: number[] = [];
   let tip = -1;
-  let farthest = 0;
-  for (let col = 0; col < width; col += 1) {
-    for (let row = 0; row < height; row += 1) {
-      const i = row * width + col;
+  let [farthest, tipCol] = [0, 0];
+  for (let row = 0, i = 0; row < height; row += 1) {
+    for (let col = 0; col < width; col += 1, i += 1) {
       if (!whole[i]) continue;
-      const side = sideOf(i);
-      if (side < farthest) [tip, farthest] = [i, side];
+      const side = (col - cut) * cos + (row - y) * sin;
+      if (side < 0) {
+        before[i] = 1;
+        if (side < farthest || (side === farthest && col < tipCol)) [tip, farthest, tipCol] = [i, side, col];
+      } else if (side < 1) {
+        band[i] = 1;
+        bandList.push(i);
+      }
     }
   }
   if (tip < 0) return erase;
-  const outer = fill(width, height, [tip], (i) => whole[i] === 1 && sideOf(i) < 0);
+  const outer = fill(width, height, tip, before);
 
   // 3. 선 위의 띠에서 꼬리 끝 쪽과 맞닿은 픽셀 덩어리를 끊는다. 세로선이면 덩어리는 그 열의 이어진 픽셀 줄이다
-  const band = (i: number): boolean => {
-    const side = sideOf(i);
-    return whole[i] === 1 && side >= 0 && side < 1;
-  };
-  const blocked = new Uint8Array(size);
+  const open = whole.slice();
   const seen = new Uint8Array(size);
-  for (let i = 0; i < size; i += 1) {
-    if (seen[i] || !band(i)) continue;
+  for (const i of bandList) {
+    if (seen[i]) continue;
     const piece = fill8(width, height, i, band);
     let touches = false;
     for (const j of piece) {
@@ -102,9 +101,9 @@ export function cutAway(
       const col = j % width;
       if ((col > 0 && outer[j - 1]) || (col < width - 1 && outer[j + 1]) || (j >= width && outer[j - width]) || (j + width < size && outer[j + width])) touches = true;
     }
-    if (touches) for (const j of piece) blocked[j] = 1;
+    if (touches) for (const j of piece) open[j] = 0;
   }
-  const kept = fill(width, height, [start], (i) => whole[i] === 1 && !blocked[i]);
+  const kept = fill(width, height, start, open);
   for (let i = 0; i < size; i += 1) if (whole[i] && !kept[i]) erase[i] = 1;
   // 꼬리 끝 옆에 떨어져 그린 획
   for (const box of strays) {
@@ -133,15 +132,16 @@ function cutArea(
   const size = width * height;
   const erase = new Uint8Array(size);
   const start = Math.round(seed.y) * width + Math.round(seed.x);
-  const solid = (i: number): boolean => alpha[i] > options.solid;
-  if (area.length < 3 || start < 0 || start >= size || !solid(start)) return erase;
+  if (area.length < 3 || start < 0 || start >= size || !(alpha[start] > options.solid)) return erase;
   const inside = polygonMask(area, width, height);
   if (inside[start]) return erase;
   // 1. 다각형 안의 보이는 픽셀
   for (let i = 0; i < size; i += 1) if (inside[i] && alpha[i] > 0) erase[i] = 1;
   // 2. 지운 뒤에 몸에서 끊긴 조각
-  const whole = fill(width, height, [start], solid);
-  const kept = fill(width, height, [start], (i) => whole[i] === 1 && !erase[i]);
+  const whole = fill(width, height, start, solidMask(alpha, size, options.solid));
+  const open = whole.slice();
+  for (let i = 0; i < size; i += 1) if (erase[i]) open[i] = 0;
+  const kept = fill(width, height, start, open);
   for (let i = 0; i < size; i += 1) if (whole[i] && !kept[i]) erase[i] = 1;
   // 3. 반투명한 가장자리
   trimFringe(alpha, width, height, erase, kept, options);
@@ -150,12 +150,33 @@ function cutArea(
 
 /** 지운 픽셀에 가깝고 남은 픽셀에서 먼 반투명한 가장자리를 함께 지운다(erase를 고친다). */
 function trimFringe(alpha: ArrayLike<number>, width: number, height: number, erase: Uint8Array, kept: Uint8Array, options: CutOptions): void {
-  if (options.fringe <= 0) return;
-  const nearErased = dilate(erase, width, height, options.fringe);
-  const nearKept = dilate(kept, width, height, options.fringe);
-  for (let i = 0; i < erase.length; i += 1) {
-    if (!erase[i] && alpha[i] > 0 && alpha[i] <= options.solid && nearErased[i] && !nearKept[i]) erase[i] = 1;
+  const { solid, fringe: r } = options;
+  if (r <= 0) return;
+  // 가장자리 픽셀은 적으므로 그 둘레만 본다. 이번에 지우는 것이 다음 픽셀의 판정에 들지 않게 모아서 한 번에 지운다
+  const gone: number[] = [];
+  for (let row = 0, i = 0; row < height; row += 1) {
+    for (let col = 0; col < width; col += 1, i += 1) {
+      if (erase[i] || !(alpha[i] > 0) || alpha[i] > solid) continue;
+      if (near(erase, width, height, col, row, r) && !near(kept, width, height, col, row, r)) gone.push(i);
+    }
   }
+  for (const i of gone) erase[i] = 1;
+}
+
+/** (col, row)에서 가로세로 r칸 안에 mask의 픽셀이 있는지 */
+function near(mask: Uint8Array, width: number, height: number, col: number, row: number, r: number): boolean {
+  const [left, right] = [Math.max(0, col - r), Math.min(width - 1, col + r)];
+  for (let y = Math.max(0, row - r); y <= Math.min(height - 1, row + r); y += 1) {
+    for (let x = left; x <= right; x += 1) if (mask[y * width + x]) return true;
+  }
+  return false;
+}
+
+/** solid보다 불투명한 픽셀이 1인 마스크 */
+function solidMask(alpha: ArrayLike<number>, size: number, solid: number): Uint8Array {
+  const mask = new Uint8Array(size);
+  for (let i = 0; i < size; i += 1) if (alpha[i] > solid) mask[i] = 1;
+  return mask;
 }
 
 /** 가운데가 다각형 안에 드는 픽셀이 1인 마스크. 가로줄마다 변과 만나는 자리를 구해 그 사이를 채운다. */
@@ -179,33 +200,56 @@ export function polygonMask(area: readonly { x: number; y: number }[], width: nu
   return mask;
 }
 
-/** seeds에서 위아래 왼쪽 오른쪽으로 이어진 픽셀 가운데 open인 것. 대각선으로는 건너지 않는다. */
-function fill(width: number, height: number, seeds: readonly number[], open: (i: number) => boolean): Uint8Array {
+/**
+ * start에서 위아래 왼쪽 오른쪽으로 이어진 픽셀 가운데 open이 1인 것. 대각선으로는 건너지 않는다.
+ * 그림 한 장(868×425px이나 1030×823px)마다 세 번 부르므로 픽셀 하나씩이 아니라 가로로 이어진 줄 단위로 퍼진다. 위아래 줄은 같은 열이 하나라도
+ * 겹치면 이어진 것이다. 픽셀마다 퍼지면 장마다 열 배쯤 오래 걸려 화면이 끊긴다(known-issues 202번).
+ */
+function fill(width: number, height: number, start: number, open: Uint8Array): Uint8Array {
   const reached = new Uint8Array(width * height);
-  const queue = new Int32Array(width * height);
-  let [head, tail] = [0, 0];
-  for (const seed of seeds) {
-    if (!reached[seed] && open(seed)) {
-      reached[seed] = 1;
-      queue[tail++] = seed;
+  if (!open[start]) return reached;
+  // 가로로 이어진 줄마다 [시작, 끝) 픽셀 번호. first[row]는 그 행의 첫 줄이 목록에서 몇 번째인지다
+  const from: number[] = [];
+  const to: number[] = [];
+  const first = new Int32Array(height + 1);
+  for (let row = 0; row < height; row += 1) {
+    first[row] = from.length;
+    const line = open.subarray(row * width, (row + 1) * width);
+    for (let a = line.indexOf(1); a >= 0; ) {
+      const end = line.indexOf(0, a);
+      const b = end < 0 ? width : end;
+      from.push(a);
+      to.push(b);
+      a = b < width ? line.indexOf(1, b) : -1;
     }
   }
-  while (head < tail) {
-    const i = queue[head++];
-    const col = i % width;
-    const next = [col > 0 ? i - 1 : -1, col < width - 1 ? i + 1 : -1, i >= width ? i - width : -1, i + width < width * height ? i + width : -1];
-    for (const j of next) {
-      if (j >= 0 && !reached[j] && open(j)) {
-        reached[j] = 1;
-        queue[tail++] = j;
-      }
+  first[height] = from.length;
+
+  const startRow = Math.floor(start / width);
+  const startCol = start - startRow * width;
+  const seen = new Uint8Array(from.length);
+  const stack: number[] = [];
+  const rows: number[] = [];
+  const visit = (k: number, row: number): void => {
+    seen[k] = 1;
+    reached.fill(1, row * width + from[k], row * width + to[k]);
+    stack.push(k);
+    rows.push(row);
+  };
+  for (let k = first[startRow]; k < first[startRow + 1]; k += 1) if (from[k] <= startCol && startCol < to[k]) visit(k, startRow);
+  while (stack.length > 0) {
+    const k = stack.pop() as number;
+    const row = rows.pop() as number;
+    for (const next of [row - 1, row + 1]) {
+      if (next < 0 || next >= height) continue;
+      for (let j = first[next]; j < first[next + 1] && from[j] < to[k]; j += 1) if (!seen[j] && to[j] > from[k]) visit(j, next);
     }
   }
   return reached;
 }
 
 /** start에서 대각선까지 여덟 방향으로 이어진 open 픽셀의 목록. 돌린 선의 띠는 계단꼴이라 대각선으로 이어진다. */
-function fill8(width: number, height: number, start: number, open: (i: number) => boolean): number[] {
+function fill8(width: number, height: number, start: number, open: Uint8Array): number[] {
   const found = new Set<number>([start]);
   const stack = [start];
   while (stack.length > 0) {
@@ -217,7 +261,7 @@ function fill8(width: number, height: number, start: number, open: (i: number) =
         const [c, r] = [col + dx, row + dy];
         if (c < 0 || c >= width || r < 0 || r >= height) continue;
         const j = r * width + c;
-        if (!found.has(j) && open(j)) {
+        if (open[j] && !found.has(j)) {
           found.add(j);
           stack.push(j);
         }
@@ -225,23 +269,4 @@ function fill8(width: number, height: number, start: number, open: (i: number) =
     }
   }
   return [...found];
-}
-
-/** mask를 r px(가로세로 같은 칸 수) 넓힌다 */
-function dilate(mask: Uint8Array, width: number, height: number, r: number): Uint8Array {
-  const rows = new Uint8Array(mask.length);
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      if (!mask[y * width + x]) continue;
-      for (let dx = Math.max(0, x - r); dx <= Math.min(width - 1, x + r); dx += 1) rows[y * width + dx] = 1;
-    }
-  }
-  const out = new Uint8Array(mask.length);
-  for (let x = 0; x < width; x += 1) {
-    for (let y = 0; y < height; y += 1) {
-      if (!rows[y * width + x]) continue;
-      for (let dy = Math.max(0, y - r); dy <= Math.min(height - 1, y + r); dy += 1) out[dy * width + x] = 1;
-    }
-  }
-  return out;
 }
