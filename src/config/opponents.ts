@@ -87,7 +87,23 @@ export interface FoeConfig {
   prowlGap: number;
   /** 뒤로 뛴 뒤 거리를 재지 않고 곧바로 다음 공격을 고른다. 첫 전투 상대는 2페이즈(foe1Rage.hopChains)에서만 그렇다 */
   hopChains: boolean;
+  /**
+   * 몸 뒤로 뻗은 꼬리에서 토리의 공격이 맞는 길이와 높이(m). 네 발로 선 긴 몸(첫 전투 상대)은 등 뒤에서 치면 그림의 꼬리부터 닿는데,
+   * 판정이 몸통에만 있으면 꼬리를 친 것이 헛손질이 된다. 토리는 꼬리를 그냥 지나간다. 길이가 0이면 없다(보스).
+   */
+  tailLength: number;
+  tailTop: number;
+  /** 토리가 몸 가운데에서 이 안(m)에 있으면 돌아서지 않는다. 긴 몸 속을 지나가는 토리를 보느라 좌우로 떨지 않게 한다. 0이면 늘 토리를 본다(보스) */
+  turnGap: number;
+  /**
+   * 대시로 지나간 토리가 대시가 끝난 뒤에도 몸 안에 남아 있을 때, 공격에 맞지 않는 시간(초). 몸이 길면 그 안에 서서 맞지 않고 칠 수 있어 끝을 둔다.
+   * 0이면 빠져나올 때까지 맞지 않는다(보스).
+   */
+  slipSeconds: number;
 }
+
+/** 등을 돌려 꼬리로 치는 공격. 그림은 꼬리를 토리 쪽으로 돌리고, 몸 가운데부터 꼬리 쪽 전부가 맞는 자리다(첫 전투 상대의 꼬리 후려치기) */
+export const TAIL_ATTACKS: readonly AttackGroup[] = ['foe1Shove'];
 
 /**
  * 공격의 종류. body는 몸으로 치는 공격(돌진, 베기)이라 몸 앞에 판정 범위가 생긴다. shot은 예고 뒤 덩굴을 곧게 쏘고(bossVine),
@@ -489,8 +505,10 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     // 가장 많은 사람이 두 번쯤 회귀하는 것을 목표로, 체력을 85에서, 피해를 돌진 22, 베기 9, 내려찍기 18, 충격파 12에서 올렸다.
     // 여기서 지면 처음부터 다시 해야 하므로 보스보다 쉽게 둔다. 사람처럼 늦고 틀리는 플레이어가 처음에 이기는 비율은 npm run balance로 잰다
     maxHealth: 140,
-    width: 0.9, // 토리 몸통(길이 1m, 굵기 0.4m)보다 크다
-    height: 1.6,
+    // 2026-12-16에 네모에서 연출 담당의 도마뱀 그림(assets/foe1)으로 바꾸며 다시 쟀다. 그림은 키에 맞춰 커지므로, 키를 1.6m 그대로 두면 코끝에서
+    // 꼬리 끝까지 3.5m가 된다. 조금 줄여 달라는 사용자의 말대로 1.4m(몸길이 3m, 토리의 두 배)로 하고, 폭은 코끝에서 뒷다리까지다. 예전 네모는 0.9 x 1.6
+    width: 1.8,
+    height: 1.4,
     mass: 12, // kg. 토리(약 4.2kg)가 밀어도 밀리지 않는다
     walkSpeed: 1.6,
     accel: 12,
@@ -522,6 +540,10 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     prowlSpeed: 0,
     prowlGap: 0,
     hopChains: false,
+    tailLength: 0.9, // 그림의 꼬리는 몸 뒤로 1.2m쯤이다. 가는 끝은 뺐다
+    tailTop: 0.8,
+    turnGap: 0.4,
+    slipSeconds: 0.3, // 대시 하나(2.1m)로 몸을 다 지나지 못하면 0.2초쯤 더 걸어 나온다
   },
   // 돌진. 예고(몸을 뒤로 젖히며 주황 깜빡임) 뒤 빠르게 곧장 달려 토리를 맞히거나 벽에 닿을 때까지 간다. 토리를 맞히지 못한 채 벽에 닿으면
   // 길게 굳는다. 대시로 상대를 지나가면(dash.passFoes) 상대가 토리 뒤의 벽까지 간다. 결투장 폭 14.4m를 1.6초 안에 건넌다.
@@ -533,7 +555,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     lungeSpeed: 9,
     reach: 0.15,
     hitBottom: 0,
-    hitTop: 1.6,
+    hitTop: 1.4,
     damage: 36,
     knockback: 7,
     lift: 3,
@@ -574,9 +596,9 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     windupSeconds: 0.6,
     activeSeconds: 0.8, // 뛰는 시간(leapSeconds)을 쓰고 이 값은 읽지 않는다
     lungeSpeed: 0,
-    reach: 0.1,
+    reach: -0.3, // 몸이 길어진 만큼 주둥이 끝과 뒷다리를 빼고, 앞발이 떨어지는 1.2m만 맞는 자리로 둔다(예전 네모는 1.1m)
     hitBottom: 0,
-    hitTop: 1.6,
+    hitTop: 1.4,
     damage: 34,
     knockback: 6,
     lift: 3,
@@ -686,6 +708,10 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     prowlSpeed: 1.3,
     prowlGap: 1.2,
     hopChains: true, // 물러난 자리에서 곧바로 멀리서 쓰는 공격을 한다
+    tailLength: 0,
+    tailTop: 0,
+    turnGap: 0,
+    slipSeconds: 0,
   },
   // 가까이에서 쓰는 공격 둘(2026-12-16 개발 담당의 "근접 패턴이랑 원거리 패턴 구분해서 넣고"). 할로우 나이트의 보스처럼 토리와의 거리로
   // 쓸 공격을 고른다. 값은 모두 자리값이다.
@@ -1026,7 +1052,7 @@ const ATTACK_META: Record<keyof AttackConfig, ParamMeta> = {
   windupSeconds: { label: '예고 시간 (초)', min: 0.1, max: 2, step: 0.01 },
   activeSeconds: { label: '공격 동작 시간 (초)', min: 0.02, max: 2, step: 0.01 },
   lungeSpeed: { label: '공격하며 나가는 속도 (m/s)', min: 0, max: 15, step: 0.1 },
-  reach: { label: '맞는 범위 앞으로 (m)', min: 0, max: 2, step: 0.01 },
+  reach: { label: '맞는 범위 앞으로 (m)', min: -0.8, max: 2, step: 0.01 },
   hitBottom: { label: '맞는 범위 아래 끝 높이 (m)', min: 0, max: 3, step: 0.01 },
   hitTop: { label: '맞는 범위 위 끝 높이 (m)', min: 0, max: 3, step: 0.01 },
   damage: { label: '토리가 받는 피해', min: 0, max: 100, step: 1 },
@@ -1128,6 +1154,10 @@ const FOE_META: Record<keyof FoeConfig, ParamMeta> = {
   prowlSpeed: { label: '거리 재며 다가오는 속도 (m/s)', min: 0, max: 5, step: 0.1 },
   prowlGap: { label: '이보다 가까우면 다가오지 않음 (m)', min: 0, max: 6, step: 0.1 },
   hopChains: { label: '뒤로 뛴 뒤 곧바로 공격' },
+  tailLength: { label: '맞는 꼬리의 길이 (m)', min: 0, max: 2, step: 0.05 },
+  tailTop: { label: '맞는 꼬리의 높이 (m)', min: 0, max: 2, step: 0.05 },
+  turnGap: { label: '몸 가운데의 토리를 안 쫓는 거리 (m)', min: 0, max: 1, step: 0.05 },
+  slipSeconds: { label: '대시 뒤 몸 안에서 안 맞는 시간 (초)', min: 0, max: 2, step: 0.05 },
   stunDamage: { label: '굳은 동안 받는 피해 배율', min: 1, max: 5, step: 0.1 },
   keepAwayGap: { label: '토리가 이보다 가까우면 물러남 (m)', min: 0, max: 10, step: 0.1 },
   backSpeed: { label: '물러나는 속도 (m/s)', min: 0, max: 6, step: 0.1 },
@@ -1242,11 +1272,11 @@ export const OPPONENT_META: Record<string, ParamMeta> = {
 /** 튜닝 패널의 묶음 이름. 상대는 번호로만 부른다(CLAUDE.md의 반드시 지킬 것 1번). */
 export const OPPONENT_LABELS: Record<keyof OpponentGroups, string> = {
   foe1: '첫 전투 상대',
-  foe1Dash: '첫 전투 상대: 돌진',
-  foe1Shove: '첫 전투 상대: 세 번 베기',
-  foe1Slam: '첫 전투 상대: 뛰어 내려찍기',
+  foe1Dash: '첫 전투 상대: 몸통 박치기',
+  foe1Shove: '첫 전투 상대: 꼬리 후려치기',
+  foe1Slam: '첫 전투 상대: 뛰어내리기',
   foe1Hop: '첫 전투 상대: 뒤로 뛰기',
-  foe1Wave: '첫 전투 상대: 충격파',
+  foe1Wave: '첫 전투 상대: 지면 파동',
   foe1Rage: '첫 전투 상대: 2페이즈',
   boss: '보스',
   bossClaw: '보스: 할퀴기',

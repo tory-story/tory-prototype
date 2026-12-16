@@ -8,6 +8,9 @@ import type { Duel } from '../sim/duel';
 import type { Box, Opponent, Weakness } from '../sim/opponent';
 import type { Simulation } from '../sim/simulation';
 import { SILHOUETTE } from './backdrops';
+import { foe1Ready } from './foe1Art';
+import { Foe1Puppet } from './foe1View';
+import type { Foe1Tint } from './foe1View';
 import { drawBurst, drawKnotRope } from './bossMatchView';
 import { drawClaw, drawPips, drawSpin, PIP_SECONDS } from './bossStrikeView';
 import { HealthBars } from './healthBar';
@@ -44,9 +47,9 @@ const FOE_COLORS = {
  * 노랑은 어느 무기든 통하는 패턴이고, 상성이 있는 패턴은 통하는 무기의 색으로 깜빡인다(view/weaponArt.ts의 matchColor)
  */
 const BOSS_COLORS = { ...FOE_COLORS, body: 0x7fa8d8, armor: 0x4d6f99, open: 0xc5d8ee, fallen: 0x4a5a70, warn: 0xffd24a };
-/** 보스의 그림 위에 덮는 색과 진하기. 그림의 선이 비치게 옅게 덮는다 */
+/** 보스와 첫 전투 상대의 그림 위에 덮는 색과 진하기. 그림의 선이 비치게 옅게 덮는다. 예고의 색은 상대마다 다르다(BOSS_COLORS, FOE_COLORS) */
 const NARU_TINT = {
-  warn: { color: BOSS_COLORS.warn, alpha: 0.62 },
+  warn: 0.62,
   /** 상성이 있는 패턴의 예고. 몸이 하늘색이라 표창의 하늘색은 흰 쪽으로 star만큼 밝혀야 깜빡임이 보인다 */
   match: { alpha: 0.68, star: 0.6 },
   open: { color: 0xe6f0fa, alpha: 0.42 },
@@ -187,6 +190,8 @@ export class DuelView {
   private readonly scene: Phaser.Scene;
   /** 결투마다 나루의 그림(view/naruView.ts). 보스가 아니거나 그림이 없으면 만들지 않는다 */
   private readonly naru = new Map<Duel, NaruPuppet>();
+  /** 결투마다 첫 전투 상대의 그림(view/foe1View.ts). 그림이 없으면 만들지 않고 네모로 그린다 */
+  private readonly lizards = new Map<Duel, Foe1Puppet>();
   /** 불에 타는 상대의 1초마다의 붉은 번쩍임과 떠오르는 숫자(view/burnMarks.ts). 이번 프레임에 번쩍일 상대 */
   private burnMarks: BurnMarks | null = null;
   private readonly burnFlash = new Set<Duel>();
@@ -240,7 +245,7 @@ export class DuelView {
   }
 
   destroy(): void {
-    for (const object of [this.walls, this.foes, this.gauge, ...this.naru.values()]) object.destroy();
+    for (const object of [this.walls, this.foes, this.gauge, ...this.naru.values(), ...this.lizards.values()]) object.destroy();
     this.burnMarks?.destroy();
     this.bars.destroy();
   }
@@ -355,7 +360,7 @@ export class DuelView {
     flash.deflected = foe.deflected;
     this.flash.set(duel, flash);
     this.watchBreak(duel, dt);
-    if (this.drawNaru(duel, flash, dt)) return;
+    if (this.drawNaru(duel, flash, dt) || this.drawLizard(duel, flash, dt)) return;
 
     const colors = foe.kind === 'boss' ? BOSS_COLORS : FOE_COLORS;
     const { crisis } = this.config;
@@ -416,27 +421,9 @@ export class DuelView {
       naru = new NaruPuppet(this.scene, DEPTH.foe);
       this.naru.set(duel, naru);
     }
-    const { color } = this.look(foe, BOSS_COLORS, 0);
-    // 독은 1초에 POISON.hz번 초록으로, 불은 1초에 한 번 붉게 번쩍인다(view/burnMarks.ts, 2026-12-15 밤 연출 담당)
     const { weakness } = foe;
     const theme = weakness && matchColor(this.config, weakness);
-    const poisonOn = foe.poisoned > 0 && !foe.burning && (this.time * POISON.hz) % 1 < POISON.share;
-    const burnOn = this.burnFlash.has(duel);
-    const tint = flash.left > 0
-      ? flash.blocked ? { color: flash.color ?? NARU_TINT.block.color, alpha: NARU_TINT.block.alpha } : NARU_TINT.hurt
-      : color === BOSS_COLORS.warn
-        ? theme === null
-          ? NARU_TINT.warn
-          : { color: weakness === 'star' ? mix(theme, 0xffffff, NARU_TINT.match.star) : theme, alpha: NARU_TINT.match.alpha }
-        : burnOn
-          ? { color: BURN_TINT, alpha: 0.55 }
-          : poisonOn
-          ? { color: POISON.color, alpha: NARU_TINT.poison }
-          : color === BOSS_COLORS.open
-            ? NARU_TINT.open
-            : color === BOSS_COLORS.fallen
-              ? { color: NARU_TINT.fallen.color, alpha: NARU_TINT.fallen.alpha * smooth((naru.phaseSeconds - FALL_SECONDS) / NARU_TINT.fallenSeconds) }
-              : null;
+    const tint = this.overlay(duel, flash, BOSS_COLORS, naru.phaseSeconds - FALL_SECONDS);
     const pose = this.sim.poseOf(foe.body);
     // 가시는 첫 예고 동안 자라고, 그 뒤로는 다 자라 있다
     const grown = foe.phase === 'windup' && foe.strike === 0 ? smooth(foe.elapsed / Math.max(foe.windupSeconds, 1e-3)) : 1;
@@ -447,6 +434,45 @@ export class DuelView {
     if (broken) drawBurst(this.foes, pose, broken.since, BREAK, broken.color);
     this.drawSpark(flash);
     return true;
+  }
+
+  /**
+   * 첫 전투 상대면 연출 담당의 그림을 놓고 true를 낸다(view/foe1View.ts, 2026-12-16). 발을 판정 상자의 밑변에 두고 그림의 키를 상자의 키에 맞춘다.
+   * 덮는 색의 뜻은 보스와 같고, 예고만 다른 상대처럼 주황으로 깜빡인다.
+   */
+  private drawLizard(duel: Duel, flash: HitFlash, dt: number): boolean {
+    const foe = duel.opponent;
+    if (foe.kind !== 'opponent-1') return false;
+    let lizard = this.lizards.get(duel);
+    if (!lizard) {
+      if (!foe1Ready(this.scene)) return false;
+      lizard = new Foe1Puppet(this.scene, DEPTH.foe);
+      this.lizards.set(duel, lizard);
+    }
+    lizard.update(foe, this.sim.poseOf(foe.body), dt, this.overlay(duel, flash, FOE_COLORS, lizard.phaseSeconds - FALL_SECONDS), this.foes);
+    this.drawSpark(flash);
+    return true;
+  }
+
+  /**
+   * 그림 위에 덮을 색. 맞은 순간(제대로 맞으면 하양, 막히면 회색), 예고, 불, 독, 빈틈, 쓰러짐의 차례로 먼저 걸리는 것 하나다.
+   * 독은 1초에 POISON.hz번 초록으로, 불은 1초에 한 번 붉게 번쩍인다(view/burnMarks.ts, 2026-12-15 밤 연출 담당).
+   * settled는 쓰러지는 몸짓이 끝난 뒤 지난 시간(초)이다.
+   */
+  private overlay(duel: Duel, flash: HitFlash, colors: typeof FOE_COLORS, settled: number): Foe1Tint | null {
+    const foe = duel.opponent;
+    if (flash.left > 0) return flash.blocked ? { color: flash.color ?? NARU_TINT.block.color, alpha: NARU_TINT.block.alpha } : NARU_TINT.hurt;
+    const { color } = this.look(foe, colors, 0);
+    if (color === colors.warn) {
+      if (!foe.weakness) return { color: colors.warn, alpha: NARU_TINT.warn };
+      const theme = matchColor(this.config, foe.weakness);
+      return { color: foe.weakness === 'star' ? mix(theme, 0xffffff, NARU_TINT.match.star) : theme, alpha: NARU_TINT.match.alpha };
+    }
+    if (this.burnFlash.has(duel)) return { color: BURN_TINT, alpha: 0.55 };
+    if (foe.poisoned > 0 && !foe.burning && (this.time * POISON.hz) % 1 < POISON.share) return { color: POISON.color, alpha: NARU_TINT.poison };
+    if (color === colors.open) return NARU_TINT.open;
+    if (color === colors.fallen) return { color: NARU_TINT.fallen.color, alpha: NARU_TINT.fallen.alpha * smooth(settled / NARU_TINT.fallenSeconds) };
+    return null;
   }
 
   /** 짝이 있는 패턴 동안 체력바 위에 무너뜨리는 칸을 띄운다. 맞는 무기로 치면 차고, 토리가 맞으면 하얗게 깜빡이며 빈다 */

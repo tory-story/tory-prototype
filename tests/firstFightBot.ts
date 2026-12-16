@@ -14,6 +14,8 @@ const BARE_REACH: Reach = { strike: 0.6, stand: 0.3 };
 
 /** 예고를 보고 대응하기까지 걸리는 시간(초). 사람처럼 늦게 반응한다(known-issues 84번) */
 const REACT = 0.2;
+/** 벽과 내려찍는 자리 사이에 서서 피하려면 있어야 하는 폭(m). 벽 두께의 반과 토리의 몸, 조금의 틈이다 */
+const CORNER = 1;
 
 /**
  * 예고를 보고 REACT초 뒤에 동작마다 맞는 대응을 하고, 빈틈(쉬는 틈, 굳음)에는 다가가 0.25초마다 친다. 거리를 재는 동안에는 aggressive면
@@ -67,11 +69,13 @@ export function skilled(aggressive: boolean, reach: (run: Duelist) => Reach = ()
       return;
     }
     if (busy && group === 'foe1Slam') {
+      // 내려설 몸에서 0.6m 넘게 비켜선다. 벽과 맞는 자리(땅의 표시) 사이에 들어갈 틈이 없으면 반대쪽으로 나간다
       const off = x - foe.aimX;
       if (Math.abs(off) < foe.width / 2 + TORSO_HALF + 0.6) {
         const side = Math.sign(off) || away;
-        const room = side > 0 ? DUEL.right - x : x - DUEL.left;
-        run.input.moveX = room > 1 ? side : -side;
+        const corner = side > 0 ? DUEL.right - foe.aimX : foe.aimX - DUEL.left;
+        const marked = foe.width / 2 + (foe.attack?.reach ?? 0);
+        run.input.moveX = corner > marked + CORNER ? side : -side;
       }
       return;
     }

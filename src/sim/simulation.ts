@@ -57,7 +57,7 @@ import type { SimObject } from './roomBuilder';
 import type { ScriptedEvent } from './scripted';
 import { flameBox, Flames, spraysFlame } from './flame';
 import { boxesOverlap, fangBox, Strikes } from './strike';
-import { ANSWER, boxOverlaps } from './opponent';
+import { ANSWER } from './opponent';
 import type { Box, Opponent } from './opponent';
 import { Shurikens } from './shuriken';
 import type { StarHits } from './shuriken';
@@ -780,7 +780,7 @@ export class Simulation {
       // 몬스터와 상대는 아래로 더 너그럽게 맞힌다(weaponCutter.starReachDown, 키 0.5m인 돌진 몬스터 위로 지나가지 않게)
       const low: Box = { ...sweep, bottom: sweep.bottom + weaponCutter.starReachDown };
       for (const foe of foes) {
-        if (foe.defeated || !boxOverlaps(foe.collider, low)) continue;
+        if (foe.defeated || !foe.touchedByBox(low)) continue;
         const push = Math.min(duel.maxPush, duel.strikePush * weaponCutter.starSpeed);
         this.strikes.shoot(tori, foe, duel.maxDamage * weaponCutter.starDamage * power, push, star.x - star.direction, at, this.stepCount, config);
         return 'stop';

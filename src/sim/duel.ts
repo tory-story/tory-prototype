@@ -189,6 +189,8 @@ export class Duel {
   private deflectedSeen = 0;
   /** 마지막으로 본 상대의 cracked. 바뀌었으면 맞는 무기로 칸을 채운 것이라 'foe-crack'을 알린다 */
   private crackedSeen = 0;
+  /** 대시로 상대를 지나가던 토리가 대시가 끝난 뒤에도 상대와 겹쳐 있는 시간(초). 상대의 slipSeconds가 지나면 다시 맞는다 */
+  private slipFor = 0;
   /** 방을 만들 때의 회귀 횟수 */
   private readonly rewinds: number;
   private walls: RAPIER.RigidBody[] = [];
@@ -297,13 +299,13 @@ export class Duel {
   }
 
   /**
-   * 내려찍기를 예고하는 동안 상대가 내려설 자리(가운데 x)와 몸의 폭. 땅에 띠와 빛기둥을 띄운다(위에서 떨어지는 바위 조각의 표시와 같은 뜻).
+   * 내려찍기를 예고하는 동안 상대가 내려설 자리(가운데 x)와 맞는 자리의 폭. 땅에 띠와 빛기둥을 띄운다(위에서 떨어지는 바위 조각의 표시와 같은 뜻).
    * 예고 중이 아니면 없다.
    */
   get slamWarning(): { x: number; width: number; progress: number } | null {
     const { opponent } = this;
     if (opponent.phase !== 'windup' || opponent.attack?.kind !== 'slam') return null;
-    return { x: opponent.aimX, width: opponent.width, progress: opponent.elapsed / Math.max(opponent.windupSeconds, 1e-3) };
+    return { x: opponent.aimX, width: opponent.width + opponent.attack.reach * 2, progress: opponent.elapsed / Math.max(opponent.windupSeconds, 1e-3) };
   }
 
   /** 덩굴 쏘기를 예고하는 동안 덩굴이 날아갈 줄(시작 x, 쪽, 높이). 예고 중이 아니면 없다. */
@@ -811,6 +813,7 @@ export class Duel {
       return;
     }
     const before = this.toriHealth;
+    this.slipFor = tori.ghost && !tori.dashing ? this.slipFor + FIXED_DT : 0;
     this.hitTori(tori);
     this.hitThorns(tori);
     this.hitVines(tori);
@@ -883,8 +886,10 @@ export class Duel {
     const { opponent } = this;
     const box = opponent.hitBox;
     const attack = opponent.attack;
-    // 대시로 상대를 지나가는 동안은 맞지 않는다(dash.passFoes, PLAN 2.7)
-    if (!box || !attack || opponent.landed || this.invulnerable > 0 || tori.ghost) return;
+    // 대시로 상대를 지나가는 동안은 맞지 않는다(dash.passFoes, PLAN 2.7). 몸이 긴 상대 안에 남아 서 있으면 잠시 뒤부터 맞는다(slipSeconds)
+    const { slipSeconds } = opponent.data.body;
+    const slipping = tori.ghost && (slipSeconds <= 0 || this.slipFor < slipSeconds);
+    if (!box || !attack || opponent.landed || this.invulnerable > 0 || slipping) return;
     if (!tori.colliders.some((collider) => boxOverlaps(collider, box))) return;
     const { duel } = this.config;
     opponent.landed = true;

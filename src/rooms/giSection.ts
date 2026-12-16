@@ -601,7 +601,8 @@ const DUELS: readonly DuelData[] = [
     // 바닥에서 2m 안이어야 시작한다. 받침대(6.3m)와 맨 아래 발판(1.05m) 위를 지날 때는 시작하지 않는다.
     startAbove: 2,
     opponent: 'opponent-1',
-    opponentX: m(2840),
+    // 꼬리 끝이 오른쪽 벽에 닿는 자리다. 네모일 때는 2840이었다(2026-12-16)
+    opponentX: m(2740),
     numbers: ['번호 1', '번호 2'],
     // 시작 자리를 넘으면 싸움 전에 첫 전투 상대의 한 줄이 뜬다(2026-12-15, config/dialogue.ts). 이름 칸은 줄에서 비운다
     intro: 'scene-8-opponent-before',

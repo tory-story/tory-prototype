@@ -122,7 +122,7 @@ export class Strikes {
       links.forEach((shape, i) => {
         const speed = Math.hypot(shape.velocity.x - before.x, shape.velocity.y - before.y);
         if (speed < hit.minSpeed || speed <= (fastest?.speed ?? 0)) return;
-        if (overlapping(shape, foe.collider)) fastest = { speed, link: i };
+        if (foe.touchedBy(shape.shape, shape.center, shape.angle)) fastest = { speed, link: i };
       });
       if (!fastest) return;
       const { speed, link } = fastest as { speed: number; link: number };
@@ -147,7 +147,7 @@ export class Strikes {
     }
     const { duel, fang, hit } = config;
     for (const foe of foes) {
-      if (foe.defeated || this.bitten.has(foe) || !boxTouches(box, foe.collider)) continue;
+      if (foe.defeated || this.bitten.has(foe) || !foe.touchedByBox(box)) continue;
       this.bitten.add(foe);
       const dealt = foe.hurt(duel.maxDamage * fang.strength * whipPower, duel.maxPush * fang.push, tori.position.x, tori.weapon);
       this.cooldown.set(foe, duel.strikeCooldownSeconds);
@@ -270,12 +270,6 @@ export function tailOverlaps(tori: Tori, config: GameConfig, collider: RAPIER.Co
 /** 꼬리는 물리 바디가 아니므로(PLAN 2.9) 접촉 대신 두 도형이 겹치는지를 본다 */
 function overlapping({ shape, center, angle }: LinkShape, other: RAPIER.Collider): boolean {
   return other.intersectsShape(shape, center, angle);
-}
-
-/** 방 좌표의 사각형이 콜라이더에 닿았는지 */
-function boxTouches({ left, right, top, bottom }: Box, other: RAPIER.Collider): boolean {
-  const shape = new RAPIER.Cuboid((right - left) / 2, (bottom - top) / 2);
-  return other.intersectsShape(shape, { x: (left + right) / 2, y: (top + bottom) / 2 }, 0);
 }
 
 /** 두 사각형(방 좌표)이 겹치는지 */
