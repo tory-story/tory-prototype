@@ -13,6 +13,8 @@ import { menuBox } from './menuBox';
 import { SettingsPanel } from './settingsPanel';
 import { TailHud } from './tailHud';
 import type { TailStatus } from './tailHud';
+import { WeaponHud } from './weaponHud';
+import type { ScreenArea, WeaponSlots } from './weaponHud';
 
 const TOAST_MS = 2500;
 
@@ -81,6 +83,8 @@ export class Hud {
   private readonly hurtEdge = element('div', 'hurt-edge');
   /** 왼쪽 위의 꼬리 그림(불빛과 게이지)과 체력 칸(PLAN 6.2, 6.3) */
   private readonly tail = new TailHud();
+  /** 왼쪽 아래의 무기 칸 */
+  private readonly weapons = new WeaponHud(this.detach.signal);
   private readonly ending = element('div', 'bad-ending early');
   private readonly finale = element('div', 'bad-ending finale');
   private readonly commands: SystemCommands;
@@ -171,6 +175,7 @@ export class Hud {
       this.danger,
       this.hurtEdge,
       this.tail.root,
+      this.weapons.root,
       ...(debug ? [bar] : []),
       this.board,
       this.help,
@@ -204,7 +209,15 @@ export class Hud {
     this.tail.show(status);
   }
 
-  /** 장면을 보여 주는 동안 왼쪽 위의 꼬리와 체력 그림을 감춘다(결투장에 들어설 때, 2026-12-16) */
+  /**
+   * 왼쪽 아래의 무기 칸. 프레임마다 불러도 바뀔 때만 고친다. quiet면 감추고(쓰러지거나 회귀하는 동안), 토리가 칸 뒤로 들어가면 옅어진다.
+   * 대사와 장면을 보여 주는 동안에는 저절로 감춘다(style.css의 .talking, .cinema).
+   */
+  showWeapons(slots: WeaponSlots, quiet: boolean, tori: ScreenArea): void {
+    this.weapons.show(slots, quiet, tori);
+  }
+
+  /** 장면을 보여 주는 동안 왼쪽 위의 꼬리와 체력 그림, 왼쪽 아래의 무기 칸을 감춘다(결투장에 들어설 때, 2026-12-16) */
   setCinema(on: boolean): void {
     this.root.classList.toggle('cinema', on);
   }
@@ -326,6 +339,7 @@ export class Hud {
     const opened = this.shownDialogue === null;
     this.shownDialogue = dialogue;
     this.dialogue.hidden = dialogue === null;
+    this.root.classList.toggle('talking', dialogue !== null);
     if (!dialogue) return;
     this.speaker.textContent = dialogue.speaker;
     this.speaker.hidden = dialogue.speaker === '';
@@ -380,7 +394,7 @@ export class Hud {
     this.settings?.destroy();
     this.settings = null;
     window.clearTimeout(this.toastTimer);
-    this.root.classList.remove('map-open');
+    this.root.classList.remove('map-open', 'talking');
     this.root.replaceChildren();
   }
 

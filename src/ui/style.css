@@ -126,7 +126,7 @@ kbd {
 }
 
 /* 전체 맵 보기(디버그)가 열려 있는 동안 게임 화면 위의 것을 가린다. 알림과 버전은 남긴다. */
-.map-open > :is(.hud-bar, .hud-help, .dialogue, .scoreboard, .bad-ending, .hud-pause, .danger, .hurt-edge) {
+.map-open > :is(.weapon-hud, .hud-bar, .hud-help, .dialogue, .scoreboard, .bad-ending, .hud-pause, .danger, .hurt-edge) {
   display: none !important;
 }
 
@@ -434,6 +434,74 @@ kbd {
 /* 결투장에 들어서는 장면 동안 꼬리와 체력 그림을 감춘다(ui/hud.ts의 setCinema) */
 .cinema .tail-hud {
   opacity: 0;
+}
+
+/* 왼쪽 아래의 무기 칸(개발 담당이 준 그림, 2026-12-16 플레이테스트). 꼬리에 든 무기(X), 바꾸기 키로 들 무기(V), 독니(C)를 보인다.
+   자리와 크기는 ui/weaponHud.ts가 정한다. 빌드 번호(hud-status)보다 위에 둔다 */
+.weapon-hud {
+  position: fixed;
+  bottom: calc(var(--game-top, 0px) + 25px);
+  left: calc(var(--game-left, 0px) + 6px);
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 60%));
+  transition: opacity 0.25s;
+}
+
+/* 토리가 칸 뒤로 들어가면 옅게 한다 */
+.weapon-hud.faint {
+  opacity: 0.25;
+}
+
+/* 쓰러져 회귀하는 동안과 탈락한 뒤, 대사와 장면을 보여 주는 동안에는 감춘다 */
+.weapon-hud.quiet,
+:is(.talking, .cinema) > .weapon-hud {
+  opacity: 0;
+}
+
+.weapon-hud-panel {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* 무기를 바꾸면 두 그림이 자리를 맞바꾼다 */
+.weapon-hud-badge {
+  position: absolute;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  transition:
+    left 0.16s ease-out,
+    top 0.16s ease-out,
+    width 0.16s ease-out,
+    opacity 0.16s,
+    filter 0.16s;
+}
+
+.weapon-hud-badge.next {
+  filter: brightness(0.68);
+}
+
+.weapon-hud-badge.gone {
+  opacity: 0;
+}
+
+/* 설정 화면에서 바꾼 키. 그림에 그려진 키(X, V, C)를 같은 색으로 덮고 새로 적는다 */
+.weapon-hud-key {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 22%;
+  background: #f4bd96;
+  color: #17100c;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.weapon-hud-key[hidden] {
+  display: none;
 }
 
 .tail-hud {

@@ -117,6 +117,8 @@ const HEAVY_HIT_SHAKE = { ms: 100, intensity: 0.004 };
 const DOWN_SHAKE = { ms: 300, intensity: 0.012 };
 /** 보스를 쓰러뜨린 마지막 타. 세상이 멈춰 있는 동안 흔들린다(duel.finishFreezeSeconds) */
 const FINISH_SHAKE = { ms: 360, intensity: 0.012 };
+/** 왼쪽 아래의 무기 칸을 가리는지 볼 때 토리로 치는 자리(m). 몸통 가운데에서 양옆(꼬리와 머리까지), 위, 아래다 */
+const TORI_AREA = { across: 1.2, above: 0.55, below: 0.45 };
 /** 엔딩이 정해진 뒤(이긴 뒤 대사를 닫거나, 쓰러진 채 시간이 다 된 뒤) 엔딩의 선택지를 띄울 때까지(ms) */
 const FINALE_DELAY_MS = 1200;
 /** 대본 사건의 구조물이 바닥이나 토리에 떨어질 때 흔들린다(ms, 세기) */
@@ -584,12 +586,22 @@ export class RoomScene extends Phaser.Scene {
     const screenY = (y: number): number => (toPx(y) - camera.scrollY - camera.height / 2) * camera.zoom + camera.height / 2;
     const center = { x: screenX(torso.x), y: screenY(torso.y) };
     this.wake.update(this.sim.blackout, screenY(head.y), center, this.sim.sight, this.session.config.cut);
+    this.showWeapons((x) => screenX(x) / camera.width, (y) => screenY(y) / camera.height);
     this.showReception(this.paused ? 0 : dt);
     this.showEntrance(this.paused ? 0 : dt);
     this.arenaView?.moveCamera(camera);
     this.pixels.update(view.pixelSize);
     this.debugDraw.draw(this.sim);
     this.panel.setFps(this.game.loop.actualFps);
+  }
+
+  /** 왼쪽 아래의 무기 칸. x와 y는 방 좌표(m)를 게임 화면에서의 비율(0~1)로 바꾼다. 쓰러지거나 회귀하는 동안에는 감춘다 */
+  private showWeapons(x: (at: number) => number, y: (at: number) => number): void {
+    const { sim } = this;
+    const { torso } = sim.toriLook();
+    const quiet = sim.tailCut !== null || sim.rewinding || sim.waking || sim.eliminatedOn !== null || sim.sight.shade > 0;
+    const { across, above, below } = TORI_AREA;
+    this.hud.showWeapons(sim.weaponSlots, quiet, { left: x(torso.x - across), right: x(torso.x + across), top: y(torso.y - above), bottom: y(torso.y + below) });
   }
 
   /** 보스전 접수. 맡긴 무기가 걸리는 소리와 문이 들리는 소리도 여기서 낸다. 접수에 있는 동안 통로의 그림을 한 장씩 미리 칠한다 */
