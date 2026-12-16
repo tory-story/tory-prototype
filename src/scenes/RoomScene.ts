@@ -791,6 +791,8 @@ export class RoomScene extends Phaser.Scene {
       if (look.time < moveSeconds * 2 + holdSeconds) return;
       this.fangLook = null;
       this.lineQueue = [FANG_LOOK_LINE];
+      // 비추는 동안 누른 공격과 점프가 끝나는 순간 나가지 않게 한다(known-issues 199번)
+      this.reader.dropPresses();
       return;
     }
     const gate = this.sim.breakables.walls.find(({ data, closed }) => closed && data.opensWith === 'hidden');
