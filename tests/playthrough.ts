@@ -1,14 +1,16 @@
 import { DEFAULTS } from '../src/config/defaults';
-import { GI_BRIDGE_GAP, GI_LOOP, GI_SECTION } from '../src/rooms/giSection';
+import { BITE_WEAPON, tailWeapons } from '../src/config/weapons';
+import { GI_BRIDGE_GAP, GI_CATWALK, GI_LOOP, GI_SECTION } from '../src/rooms/giSection';
 import type { Point } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import type { Action, InputState } from '../src/sim/inputState';
 import type { Simulation } from '../src/sim/simulation';
+import { picksNeeded } from '../src/sim/weapons';
 import { wantWeapon } from './bossRun';
 import type { Duelist } from './duelist';
 import { skilled } from './firstFightBot';
 import { groupPolicy } from './foeBot';
-import { Flawless, humanBoss, humanFirstFight } from './humanPlayer';
+import { Flawless, humanBoss, humanFirstFight, view } from './humanPlayer';
 import type { Human } from './humanPlayer';
 
 /**
@@ -23,17 +25,18 @@ export interface PlayOptions {
   /** 할 일을 시작하기 전에 서서 둘러보는 시간(초) */
   lookSeconds?: number;
   /**
-   * 길을 어긋난 차례로 간다. 세로 통로로 #7에 먼저 올라 줄기 벽에 막힌 뒤 되돌아온다.
-   * heavy는 #5의 불 무기를 지나치고, thorn은 불을 얻고도 #4로 돌아가지 않고, fang은 고리에서 독니를 집지 않고 오른다.
+   * 길을 어긋난 차례로 간다(2026-12-16에 독니를 #7의 쇠 다리로 옮기며 다시 나눴다).
+   * wall은 쇠 다리의 독니를 지나쳐 줄기 벽에 먼저 막힌 뒤 되돌아와 집는다. fire는 불 무기를 끝까지 집지 않는다.
+   * loop는 불을 지나쳐 줄기 벽에 막힌 뒤 #5까지 되돌아 내려가 불을 집고, 갈색 덤불을 태워 큰 방의 위쪽으로 #7에 다시 오른다.
    */
-  detour?: 'heavy' | 'thorn' | 'fang';
-  /** 보스전에 맡길 무기 둘 */
+  detour?: 'wall' | 'fire' | 'loop';
+  /** 보스전에 맡길 꼬리 무기 */
   picks?: readonly string[];
   /** 몬스터의 예고를 놓칠 확률과 반응하는 데 걸리는 시간(tests/foeBot.ts) */
   foes?: { miss?: number; reaction?: number; attackEvery?: number; jitter?: number; timing?: number; seed?: number };
   /** 사람처럼 늦고 틀리는 플레이어. 주면 몬스터, 첫 전투, 보스전, 다리와 바위에서 이 사람의 실수를 섞는다(tools/balance.ts) */
   human?: Human;
-  /** 첫 전투에서 들 무기. 없거나 잃었으면 지닌 것 가운데 처음 것을 든다 */
+  /** 첫 전투에서 쓸 무기. 독니면 깨물기 키로 싸운다. 지니지 않았으면 지닌 꼬리 무기를 들고, 그것도 없으면 맨꼬리다. 기본은 독니다 */
   duelWeapon?: string;
 }
 
@@ -84,9 +87,11 @@ const weaponSpot = (kind: string): Point => (GI_SECTION.weapons ?? []).find((eac
 const RUNGS = GI_LOOP.talkRungs.map(([left, right, top]) => box(left, right, top));
 const LANDING: Box = { ...box(...GI_LOOP.landing), right: m(GI_LOOP.lift.right) };
 const DECK = box(...GI_LOOP.deck);
-const FANG_LEDGE = box(...GI_LOOP.fang);
 const CHUTE = GI_LOOP.chute.map(([left, right, top]) => box(left, right, top));
 const LID = box(GI_LOOP.lid.left, GI_LOOP.lid.right, GI_LOOP.lid.top);
+/** #7의 건물 계단에서 쇠 다리의 계단참과 높이가 같은 칸. 여기서 오른쪽으로 걸으면 다리로 올라선다 */
+const CATWALK_STEP = m(GI_CATWALK.left - 65);
+const CATWALK_DECK = box(GI_CATWALK.stairTop, GI_CATWALK.end, GI_CATWALK.deck);
 const STEPS_5 = [box(4546, 4906, 551), box(5116, 5476, 379), box(5686, 6926, 206)];
 const SHAFT_UP = [box(7297, 7636, -2020), box(6550, 7087, -2174), box(7297, 7636, -2313), box(6672, 7087, -2451), box(4835, 6672, -2590)];
 const [DUEL_8] = GI_SECTION.duels;
@@ -106,6 +111,8 @@ export class Playthrough {
   private line: object | null = null;
   private lineAt = 0;
   private lastMash = 0;
+  /** 싸움에서 꼬리에 든 무기 대신 독니로 깨무는지 */
+  biting = false;
 
   /** source는 지금 도는 시뮬레이션을 준다(배포된 빌드에서는 window.tori.sim이다) */
   constructor(source: () => Simulation, options: PlayOptions = {}) {
@@ -132,6 +139,31 @@ export class Playthrough {
 
   get foe() {
     return this.duel.opponent;
+  }
+
+  /**
+   * 싸움의 봇(firstFightBot.ts, humanPlayer.ts, bossRun.ts)에게 보여 주는 나. 그 봇들은 든 무기를 보고 치는 거리를 정하고 공격을 누르므로,
+   * 깨물며 싸우는 동안에는 든 무기를 독니로 읽게 한다. 누른 공격은 toBite가 깨물기로 바꾼다.
+   */
+  get fighter(): Duelist {
+    const play = this as Playthrough;
+    const state = () => view(play.sim.state, { weapon: () => (play.biting ? BITE_WEAPON : play.sim.state.weapon) });
+    return view(play, { sim: () => view(play.sim, { state }) }) as unknown as Duelist;
+  }
+
+  /** 이 무기로 싸운다. 독니면 깨물기로 싸우고, 꼬리에 다는 것이면 바꿔 든다. 지니지 않았으면 든 것을 그대로 쓴다 */
+  *arm(kind: string | undefined): Walk {
+    const { weaponsHeld } = this.sim.state;
+    this.biting = kind === BITE_WEAPON && this.sim.canBite;
+    if (kind && kind !== BITE_WEAPON && weaponsHeld.includes(kind)) yield* this.equip(kind);
+  }
+
+  /** 깨물며 싸우는 동안 공격 대신 깨물기를 누른다. 덫이나 덩굴에 묶여 연타하는 것은 그대로 둔다 */
+  toBite(): void {
+    const { pressed } = this.out;
+    if (!this.biting || !pressed.attack || this.duel.bound) return;
+    pressed.attack = false;
+    pressed.bite = true;
   }
 
   // ---- 한 판 ----
@@ -371,8 +403,8 @@ export class Playthrough {
     yield* this.rest(0.2);
   }
 
-  /** dir을 보고 done이 될 때까지 0.3초마다 친다 */
-  *swing(dir: number, done: () => boolean, seconds = 8): Walk<boolean> {
+  /** dir을 보고 done이 될 때까지 0.3초마다 친다. 독니로 무는 것이면 action을 bite로 준다 */
+  *swing(dir: number, done: () => boolean, seconds = 8, action: 'attack' | 'bite' = 'attack'): Walk<boolean> {
     this.out.moveX = dir;
     yield* this.until(() => this.sim.tori.facing === dir, 0.5);
     this.out.moveX = 0;
@@ -380,7 +412,7 @@ export class Playthrough {
     return yield* this.until(done, seconds, () => {
       this.out.moveX = 0;
       if (this.time - last < 0.3) return;
-      this.out.pressed.attack = true;
+      this.out.pressed[action] = true;
       last = this.time;
     });
   }
@@ -410,14 +442,17 @@ const won = (id: string) => ({ sim }: Playthrough): boolean => sim.state.duelsWo
 /** 앞의 할 일은 뒤의 할 일이 끝났으면 끝난 것이다 */
 const past = (x: number, ...later: ((play: Playthrough) => boolean)[]) => (play: Playthrough): boolean => play.center.x > x || later.some((done) => done(play));
 const upstairs = ({ center }: Playthrough): boolean => center.y < -5;
-/** 큰 방의 위쪽(독니 발판과 긴 판의 높이) */
+/** #7(위층 왼쪽 방)의 바닥과 그 위 */
+const inWest = ({ center }: Playthrough): boolean => center.y < -16.9 && center.x < 44.5;
+/** 큰 방의 위쪽(긴 판의 높이) */
 const onLoop = (play: Playthrough): boolean => upstairs(play) && play.center.y > -11.5 && play.center.x < 34.5;
 
 function* toThornRung(play: Playthrough): Walk<boolean> {
   return yield* play.climb(RUNGS, RUNGS[0].left - 1.5);
 }
 
-const bestWeapon = ({ sim }: Playthrough): string | undefined => ['heavy', 'hidden', 'cutter'].find((kind) => sim.state.weaponsHeld.includes(kind));
+/** 몬스터를 칠 꼬리 무기. 없으면 맨꼬리다 */
+const bestWeapon = ({ sim }: Playthrough): string | undefined => ['heavy', 'cutter'].find((kind) => sim.state.weaponsHeld.includes(kind));
 
 /** #5의 경비 몬스터 1이 서 있으면 쓰러뜨린다. 왼쪽에서도 오른쪽(리프트)에서도 온다 */
 function* clearLanterns(play: Playthrough): Walk {
@@ -441,8 +476,8 @@ function* goDown(play: Playthrough): Walk {
   yield* clearLanterns(play);
 }
 
-/** 바닥에서 #5와 세로 통로를 지나 #7의 지붕까지 올라 줄기 벽을 쳐 본다 */
-function* tryFangWall(play: Playthrough): Walk {
+/** 바닥에서 #5와 세로 통로를 지나 #7의 바닥 오른쪽 끝에 선다 */
+function* climbShaft(play: Playthrough): Walk {
   if (play.center.y > -5) {
     if (play.center.x < 36) {
       if (play.center.y < FLOOR_4 - 1.2 && play.center.x < 27) yield* play.walk(-1, 8, () => play.sim.tori.grounded && play.center.y > FLOOR_4 - 1);
@@ -455,12 +490,17 @@ function* tryFangWall(play: Playthrough): Walk {
     yield* play.walkTo(m(7000), 10);
     if (!(yield* play.climb(SHAFT_UP, SHAFT_UP[0].left - 1.4))) return;
   }
-  if (play.center.x > 33) {
-    // 마지막 턱에서 두 몬스터가 앞을 막는다. 싸우지 않고 지나치면 둘 사이에 끼어 나아가지 못하므로 먼저 쓰러뜨린다
-    if (play.center.x > 44.3) yield* play.walkTo(44, 5);
-    // 싸우다 세로 통로의 마지막 판으로 떨어졌으면 다시 올라와 이어 싸운다
-    if (!(yield* clearWest(play))) return;
-  }
+  if (play.center.x > 44.3) yield* play.walkTo(44, 5);
+}
+
+/** #7의 바닥에서 지붕까지 올라 독니 없이 줄기 벽을 쳐 본다 */
+function* tryFangWall(play: Playthrough): Walk {
+  if (!inWest(play)) yield* climbShaft(play);
+  // 통로에서 떨어졌으면 이 할 일을 처음부터 다시 한다
+  if (!inWest(play)) return;
+  // 마지막 턱에서 두 몬스터가 앞을 막는다. 싸우지 않고 지나치면 둘 사이에 끼어 나아가지 못하므로 먼저 쓰러뜨린다.
+  // 싸우다 세로 통로의 마지막 판으로 떨어졌으면 다시 올라와 이어 싸운다
+  if (play.center.x > 33 && !(yield* clearWest(play))) return;
   if (!(yield* play.walk(-1, 30, () => play.center.x < FANG_WALL.x + 1.1))) throw play.stuck('#7의 지붕에 닿지 못했다');
   yield* play.swing(-1, () => false, 2);
   if (opened(FANG_WALL.id)(play)) throw play.stuck('줄기 벽이 독니 없이 열렸다');
@@ -487,19 +527,15 @@ function* toLoop(play: Playthrough): Walk {
   throw play.stuck('큰 방 고리에 오르지 못했다');
 }
 
-/** 고리의 윗부분에서 긴 판의 몬스터 셋을 쓰러뜨리고 뚜껑을 뚫어 #7의 바닥에 선다 */
+/** 큰 방의 위쪽에서 긴 판의 몬스터를 쓰러뜨리고 뚜껑을 뚫어 #7의 바닥에 선다 */
 function* climbLoop(play: Playthrough): Walk {
   const lift = byId(GI_SECTION.lifts, 'scene-4-lift');
-  if (play.on(FANG_LEDGE)) {
-    yield* play.walkTo(FANG_LEDGE.right - 1.6, 4);
-    yield* play.leap({ left: lift.left, right: lift.right, top: lift.high }, FANG_LEDGE.right - 0.4, 1, true);
-  }
   yield* toLoop(play);
   if (!play.on(DECK)) {
     yield* play.walkTo(lift.right - 1, 4);
     if (!(yield* play.leap(DECK, lift.right - 0.2, 1))) return;
   }
-  if (!(yield* play.clear(['scene-4-guard-1', 'scene-4-guard-2'], [DECK.left, DECK.right], DECK.top + 1, has('hidden')(play) ? 'hidden' : bestWeapon(play)))) return;
+  if (!(yield* play.clear(['scene-4-guard-1', 'scene-4-guard-2'], [DECK.left, DECK.right], DECK.top + 1, bestWeapon(play)))) return;
   yield* play.walkTo((CHUTE[0].left + CHUTE[0].right) / 2, 5);
   for (const to of [...CHUTE, LID]) if (!(yield* play.leap(to, 0, 0))) return;
   yield* play.rest(0.2);
@@ -582,13 +618,14 @@ const GOALS: readonly Goal[] = [
     },
   },
   {
-    name: '#7의 줄기 벽에 먼저 막히기(불 없이)',
-    done: (play) => play.options.detour !== 'heavy' || play.turnedBack,
+    name: '#7의 줄기 벽에 먼저 막히기(불도 독니도 없이)',
+    done: (play) => play.options.detour !== 'loop' || play.turnedBack,
     go: tryFangWall,
   },
   {
     name: '#5 불 무기 얻기',
-    done: has('heavy'),
+    // 불이 없어도 길은 이어진다. 불로 태우는 갈색 덤불은 큰 방 위쪽의 지름길만 막는다
+    done: (play) => play.options.detour === 'fire' || has('heavy')(play),
     *go(play) {
       yield* goDown(play);
       if (play.center.x > 29) yield* play.walk(-1, 20, () => play.center.x < STEPS_5[0].left - 1.6);
@@ -598,13 +635,8 @@ const GOALS: readonly Goal[] = [
     },
   },
   {
-    name: '#7의 줄기 벽에 먼저 막히기(덤불을 태우지 않고)',
-    done: (play) => play.options.detour !== 'thorn' || play.turnedBack,
-    go: tryFangWall,
-  },
-  {
     name: '#4 가시덤불 태우기',
-    done: opened(THORN.id),
+    done: (play) => play.options.detour !== 'loop' || opened(THORN.id)(play),
     *go(play) {
       yield* goDown(play);
       if (play.center.x > 27) yield* play.walk(-1, 25, () => play.center.x < RUNGS[0].left - 1.9);
@@ -615,41 +647,40 @@ const GOALS: readonly Goal[] = [
     },
   },
   {
-    name: '#7의 줄기 벽에 먼저 막히기(독니 없이)',
-    done: (play) => play.options.detour !== 'fang' || play.turnedBack,
-    *go(play) {
-      if (play.center.y > -15) yield* climbLoop(play);
-      if (play.center.y < -15) yield* tryFangWall(play);
-    },
+    name: '#4 덤불 너머 큰 방의 위쪽을 지나 #7로 오르기',
+    done: (play) => play.options.detour !== 'loop' || has('hidden')(play) || inWest(play),
+    go: climbLoop,
   },
   {
-    name: '#4 고리에서 독니 얻기',
+    name: '#5에서 세로 통로를 지나 #7로 오르기',
+    done: (play) => has('hidden')(play) || inWest(play),
+    go: climbShaft,
+  },
+  {
+    name: '#7의 줄기 벽에 먼저 막히기(독니를 지나쳐)',
+    done: (play) => play.options.detour !== 'wall' || play.turnedBack,
+    go: tryFangWall,
+  },
+  {
+    name: '#7 쇠 다리에서 독니 얻기',
     done: has('hidden'),
     *go(play) {
-      if (!onLoop(play)) yield* goDown(play);
-      yield* toLoop(play);
-      const lift = byId(GI_SECTION.lifts, 'scene-4-lift');
-      if (!play.on(FANG_LEDGE)) {
-        yield* play.walkTo(lift.right - 0.5, 4);
-        if (!(yield* play.leap(FANG_LEDGE, lift.left + 0.6, -1, true))) return;
-      }
+      if (play.center.x > 33 && !play.on(CATWALK_DECK) && !(yield* clearWest(play))) return;
+      // 오른쪽 바닥에서 왔으면 계단을 올라, 지붕에서 왔으면 내려서서 계단참과 높이가 같은 칸에 선 뒤, 오른쪽으로 걸어 다리에 오른다
+      if (!play.on(CATWALK_DECK) && !(yield* play.walkTo(CATWALK_STEP, 15))) throw play.stuck('쇠 다리의 계단참에 닿지 못했다');
       yield* play.take('hidden');
     },
-  },
-  {
-    name: '#4 고리의 몬스터를 쓰러뜨리고 #7로 오르기',
-    done: (play) => opened(FANG_WALL.id)(play) || (saved(7)(play) && play.center.y < -14.5),
-    go: climbLoop,
   },
   {
     name: '#7 지붕의 줄기 벽을 독니로 열기',
     done: opened(FANG_WALL.id),
     *go(play) {
-      if (play.center.x > 34) yield* clearWest(play);
+      if (!inWest(play)) yield* climbShaft(play);
+      if (!inWest(play)) return;
+      if (play.center.x > 33 && !play.on(CATWALK_DECK) && !(yield* clearWest(play))) return;
       if (!(yield* play.walk(-1, 30, () => play.center.x < FANG_WALL.x + 1.1))) throw play.stuck('#7의 지붕에 닿지 못했다');
-      yield* play.equip('hidden');
       yield* play.walkTo(FANG_WALL.x + 0.6 + 0.3, 2);
-      if (!(yield* play.swing(-1, () => opened(FANG_WALL.id)(play)))) throw play.stuck('줄기 벽이 열리지 않는다');
+      if (!(yield* play.swing(-1, () => opened(FANG_WALL.id)(play), 8, 'bite'))) throw play.stuck('줄기 벽이 열리지 않는다');
     },
   },
   {
@@ -663,16 +694,17 @@ const GOALS: readonly Goal[] = [
       }
       const duel = play.sim.duels.find(({ data }) => data.id === DUEL_8.id)!;
       const { weaponsHeld } = play.sim.state;
-      yield* play.equip([play.options.duelWeapon, 'hidden', ...weaponsHeld].find((kind) => kind !== undefined && weaponsHeld.includes(kind)) ?? 'hidden');
+      yield* play.arm([play.options.duelWeapon, BITE_WEAPON, ...weaponsHeld].find((kind) => kind !== undefined && weaponsHeld.includes(kind)));
       yield* play.until(() => duel.phase === 'fighting', 12, () => (play.out.moveX = duel.phase === 'waiting' ? 1 : 0));
       const { human } = play.options;
-      const run = play as unknown as Duelist;
+      const run = play.fighter;
       const bot = skilled(true);
       const fight = human ? humanFirstFight(run, human) : (time: number) => bot(run, time);
       const end = play.time + 180;
       const start = play.time;
       while (duel.phase === 'fighting' && play.time < end) {
         fight(play.time - start);
+        play.toBite();
         yield* play.step();
       }
       if (duel.phase !== 'won') throw play.stuck(`첫 전투가 ${duel.phase}로 남았다`);
@@ -732,8 +764,9 @@ const GOALS: readonly Goal[] = [
       if (!(yield* play.walk(1, 20, () => play.center.x > host.x - 0.6))) throw play.stuck('진행자에게 닿지 못했다');
       yield* play.talkTo(host.id);
       const { state } = play.sim;
-      const wish = (play.options.picks ?? ['hidden', 'cutter']).filter((kind) => state.weaponsHeld.includes(kind));
-      const picks = [...wish, ...state.weaponsHeld.filter((kind) => !wish.includes(kind))].slice(0, Math.min(2, state.weaponsHeld.length));
+      const held = tailWeapons(state.weaponsHeld);
+      const wish = (play.options.picks ?? ['cutter']).filter((kind) => held.includes(kind));
+      const picks = [...wish, ...held.filter((kind) => !wish.includes(kind))].slice(0, picksNeeded(state, DEFAULTS));
       for (const kind of picks) {
         yield* play.equip(kind);
         play.out.pressed.interact = true;
@@ -749,22 +782,19 @@ const GOALS: readonly Goal[] = [
       const duel = () => play.sim.duels.find(({ data }) => data.id === 'scene-10-boss')!;
       yield* play.until(() => duel().phase !== 'waiting', 30, () => (play.out.moveX = 1));
       yield* play.until(() => duel().phase === 'fighting', 10, () => (play.out.moveX = 0));
-      const picks = [...play.sim.state.bossPicks];
-      if (picks.length > 0) {
+      // 독니는 맡기지 않아 싸움 내내 깨물 수 있다. 무기 상성에 맞는 것이 없으면 피해가 큰 깨물기로 친다(bossRun.ts의 wantWeapon)
+      const picks = [...(play.sim.canBite ? [BITE_WEAPON] : []), ...play.sim.state.bossPicks];
+      if (play.sim.state.bossPicks.length > 0) {
         yield* play.rest(DEFAULTS.weapon.dropSeconds + 0.05);
         yield* play.until(() => play.sim.droppingWeapons.length === 0, 4, () => (play.out.moveX = 1));
       }
       // 사람 흉내를 주지 않으면 실수하지 않는 플레이어로 싸운다. 예전의 정해 둔 입력(bossRun.ts의 pilot)은 가까이에서 쓰는 공격을 피할 줄 몰라 진다
-      const { fly, weakness } = humanBoss(play as unknown as Duelist, play.options.human ?? new Flawless());
+      const { fly, weakness } = humanBoss(play.fighter, play.options.human ?? new Flawless());
       const start = play.time;
-      let swapped = 0;
       while (duel().phase === 'fighting' && play.time - start < 240) {
-        const want = wantWeapon({ foe: { weakness: weakness() } } as unknown as Duelist, picks);
-        if (want && play.sim.state.weapon !== want && play.sim.canSwap && play.time - swapped > 0.17) {
-          play.out.pressed.swap = true;
-          swapped = play.time;
-        }
+        play.biting = wantWeapon({ foe: { weakness: weakness() } } as unknown as Duelist, picks) === BITE_WEAPON;
         fly(play.time - start);
+        play.toBite();
         yield* play.step();
       }
       if (duel().phase !== 'won') throw play.stuck(`보스전이 ${duel().phase}로 남았다`);

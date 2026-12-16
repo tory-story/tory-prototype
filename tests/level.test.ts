@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
-import { GI_LOOP, GI_SECTION, THORN_4 } from '../src/rooms/giSection';
+import { FANG_GATE, GI_LOOP, GI_SECTION, THORN_4 } from '../src/rooms/giSection';
 import { surfacesAt } from '../src/rooms/mapSheet';
 import type { Point, RoomData } from '../src/rooms/rooms';
 import { sceneAt } from '../src/rooms/scenes';
@@ -166,10 +166,9 @@ describe('#3 다리: 가시 띠 없이 덩굴 벽까지 걷는다(10절 1단계)
   });
 });
 
-describe('#4 큰 방(레-3): 인물, 가시덤불, 고리, 독니의 곁 발판', () => {
+describe('#4 큰 방(레-3): 인물, 가시덤불, 고리', () => {
   const thorn = byId(GI_SECTION.vineWalls, THORN_4);
   const boss = byId(GI_SECTION.talkers, 'scene-4-boss');
-  const fang = byId(GI_SECTION.weapons?.map((weapon) => ({ ...weapon, id: weapon.kind })), 'hidden');
   const [, second] = GI_LOOP.talkRungs;
   const face = thorn.x - thorn.width / 2;
   const onSecond = (initial: Partial<GameState>): Run => Run.on({ x: m(second[0]) + 0.4, y: m(second[2]) }, initial);
@@ -206,36 +205,6 @@ describe('#4 큰 방(레-3): 인물, 가시덤불, 고리, 독니의 곁 발판'
     expect(run.sim.tori.position.y).toBeLessThan(m(top));
   });
 
-  it('숨은 무기는 리프트 꼭대기 왼쪽의 곁 발판 위에 있어, 리프트 꼭대기의 왼쪽 끝에서 보통 점프로는 닿지 않고 대시 점프로 닿는다', () => {
-    const [ledgeLeft, ledgeRight, ledgeTop] = GI_LOOP.fang;
-    const { lift } = GI_LOOP;
-    expect(fang.x).toBeGreaterThan(m(ledgeLeft));
-    expect(fang.x).toBeLessThan(m(ledgeRight));
-    expect(ledgeTop).toBe(lift.high);
-    // 꼭대기에 멈춘 리프트 대신 그 자리에 판을 둔다(올라서면 0.4초 뒤에 내려가 버린다)
-    const top = m(lift.high);
-    const plate: RoomData['terrain'][number] = {
-      points: [{ x: m(lift.left), y: top }, { x: m(lift.right), y: top }, { x: m(lift.right), y: top + 0.2 }, { x: m(lift.left), y: top + 0.2 }],
-      surface: 'normal',
-      oneWay: true,
-    };
-    const room: RoomData = { ...GI_SECTION, lifts: [], terrain: [...GI_SECTION.terrain, plate] };
-    for (const dash of [false, true]) {
-      const run = Run.on({ x: m(lift.left) + 1.2, y: top }, AFTER_CUT, room);
-      run.input.moveX = -1;
-      run.until(2, () => run.x <= m(lift.left) + 0.2);
-      if (dash) run.input.pressed.dash = true;
-      run.input.pressed.jump = true;
-      run.input.held.jump = true;
-      run.wait(0.35);
-      run.input.held.jump = false;
-      run.until(3, () => run.sim.tori.grounded);
-      run.input.moveX = 0;
-      const onLedge = run.x > m(ledgeLeft) && run.x < m(ledgeRight) && Math.abs(run.sim.tori.position.y + 0.5 - m(ledgeTop)) < 0.3;
-      expect({ dash, onLedge }).toEqual({ dash, onLedge: dash });
-    }
-  });
-
   it('뚜껑 위는 #7의 저장 띠이고, 덫은 뚜껑 왼쪽의 계단 둘째 칸 위에, 경비 몬스터 2는 뚜껑의 오른쪽에 있다', () => {
     const run = Run.on({ x: m((GI_LOOP.lid.left + GI_LOOP.lid.right) / 2), y: m(GI_LOOP.lid.top) }, { ...AFTER_CUT, checkpoints: [2] });
     run.wait(0.3);
@@ -245,6 +214,45 @@ describe('#4 큰 방(레-3): 인물, 가시덤불, 고리, 독니의 곁 발판'
     expect(trap.x + trap.width / 2).toBeLessThan(m(GI_LOOP.lid.left));
     expect(trap.y).toBeLessThan(m(GI_LOOP.lid.top) - 1);
     expect(guard.x).toBeGreaterThan(m(GI_LOOP.lid.right));
+  });
+});
+
+describe('#7 위층 왼쪽 방: 지붕의 줄기 벽과 쇠 다리의 독니(2026-12-16)', () => {
+  const gate = byId(GI_SECTION.vineWalls, FANG_GATE);
+  const fang = byId(GI_SECTION.weapons?.map((weapon) => ({ ...weapon, id: weapon.kind })), 'hidden');
+
+  it('벽 앞에서 오른쪽으로 걷기만 하면 독니에 닿고, 집어서 돌아와 깨물면 벽이 열린다', () => {
+    const run = Run.on({ x: gate.x + 1.2, y: gate.y }, { ...AFTER_CUT, checkpoints: [2, 7] });
+    // 독니가 없으면 쳐도 깨물어도 열리지 않는다
+    run.input.moveX = -1;
+    run.until(2, () => run.x < gate.x + gate.width / 2 + 0.75);
+    run.hammer(2, () => false);
+    run.input.pressed.bite = true;
+    run.wait(1);
+    expect(run.sim.state.wallsOpened).toEqual([]);
+    expect(run.walkTo(fang.x, 6)).toBe(true);
+    run.input.moveX = 0;
+    run.wait(0.3);
+    run.input.pressed.interact = true;
+    run.wait(0.3);
+    expect(run.sim.state.weaponsHeld).toEqual(['hidden']);
+    // 돌아가는 길의 건물 계단은 막히면 뛰어오른다
+    let stuck = 0;
+    let last = run.x;
+    const back = run.until(12, () => {
+      run.input.moveX = -1;
+      stuck = Math.abs(run.x - last) < 0.005 ? stuck + 1 : 0;
+      last = run.x;
+      if (stuck > 5 && run.sim.tori.grounded) run.input.pressed.jump = true;
+      run.input.held.jump = !run.sim.tori.grounded;
+      return run.sim.tori.grounded && run.x < gate.x + gate.width / 2 + 0.75;
+    });
+    expect(back).toBe(true);
+    run.input.moveX = 0;
+    run.wait(0.2);
+    run.input.pressed.bite = true;
+    run.wait(1);
+    expect(run.sim.state.wallsOpened).toEqual([FANG_GATE]);
   });
 });
 

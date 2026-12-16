@@ -144,7 +144,7 @@ export class Flawless extends Human {
 }
 
 /** target의 몇 가지 값만 바꿔 읽는다. 나머지는 target의 것이다 */
-function view<T extends object>(target: T, changed: { [K in keyof T]?: () => unknown }): T {
+export function view<T extends object>(target: T, changed: { [K in keyof T]?: () => unknown }): T {
   return new Proxy(target, {
     get(from, key) {
       const read = changed[key as keyof T];

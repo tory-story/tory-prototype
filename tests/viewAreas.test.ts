@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULTS, PPM, VIEW_HEIGHT, VIEW_WIDTH } from '../src/config/defaults';
-import { GI_LOOP, GI_SECTION } from '../src/rooms/giSection';
+import { FANG_GATE, GI_CATWALK, GI_LOOP, GI_SECTION } from '../src/rooms/giSection';
 import { bodyFits, standBody, standDistance, surfacesAt } from '../src/rooms/mapSheet';
 import { MAP_VIEW } from '../src/config/mapView';
 import type { AreaData, CameraAreaData, Point } from '../src/rooms/rooms';
@@ -28,13 +28,13 @@ function standing(x: number, y: number): Point {
 }
 
 /** 토리가 서 있고(lift만큼 뛰어오른) 카메라가 다 따라왔을 때의 화면 가운데. FollowCamera와 같은 순서로 계산한다 */
-function restView(torso: Point, facing: 1 | -1, lift = 0, half = HALF): Point {
+function restView(torso: Point, facing: 1 | -1, lift = 0, half = HALF, opened: readonly string[] = []): Point {
   const { camera } = DEFAULTS;
   const cuts = GI_SECTION.sceneCuts ?? [];
   const shown = cuts.map((cut) => sideOf(cut, torso.x));
   const x = clampViewX(cuts, shown, torso.y, cameraGoalX(torso.x, facing * camera.lookAhead, half.x, camera.anchorX, null), half.x);
   const goal = { x, y: torso.y - lift - viewOffsetY(camera.offsetY, half.y) };
-  const { x: centerX, y } = confineView(AREAS, torso, goal, half, camera.confineMinWidth);
+  const { x: centerX, y } = confineView(AREAS, torso, goal, half, camera.confineMinWidth, opened);
   return { x: clampViewX(cuts, shown, torso.y, centerX, half.x), y };
 }
 
@@ -139,10 +139,10 @@ describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다'
   });
 
   it('큰 방의 바닥에서 뛰면 화면이 바로 위에 붙은 윗부분 그림으로 따라 올라가고, 임시 발판에 올라서면 윗부분 그림의 가로 범위와 위 끝 안에서 따라 올라간다', () => {
-    // 인물이 선 두 칸, 덤불 너머의 승강장, 독니의 곁 발판, 리프트가 오르는 길 가운데 오른쪽이 열리기 전까지(새 계획 7.4). 판의 가운데에 선다
+    // 인물이 선 두 칸, 덤불 너머의 승강장, 리프트가 오르는 길 가운데 오른쪽이 열리기 전까지(새 계획 7.4). 판의 가운데에 선다
     const { lift } = GI_LOOP;
     const rungs = [
-      ...[...GI_LOOP.talkRungs, GI_LOOP.landing, GI_LOOP.fang].map(([l, r, y]) => [(l + r) / 2, y] as const),
+      ...[...GI_LOOP.talkRungs, GI_LOOP.landing].map(([l, r, y]) => [(l + r) / 2, y] as const),
     ];
     // 리프트 위(땅이 아니라 standing으로 찾지 않는다)
     const riding = Array.from({ length: 7 }, (_, i) => ({ x: px((lift.left + lift.right) / 2), y: px(lift.low + ((lift.high + 600 - lift.low) * i) / 6) - LIFT }));
@@ -169,8 +169,8 @@ describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다'
       }
       // 오른쪽 줄의 오른쪽 끝(3360)에 서서 오른쪽을 보면 가려던 화면은 4482를 넘지만, 화면의 오른쪽 끝이 윗부분의 오른쪽 끝에서 멈춘다
       if (facing === 1) expect(right(restView(standing(3360, 375), facing))).toBeCloseTo(px(4482), 9);
-      // 맨 위 발판에서는 화면이 통째로 윗부분 그림 안에 들고, 뛰어도 윗부분의 위 끝(-2058)을 넘지 않아 위층 왼쪽 끝 방의 바닥 밑을 비추지 않는다
-      const summit = standing(...rungs[rungs.length - 1]);
+      // 리프트의 꼭대기에서는 화면이 통째로 윗부분 그림 안에 들고, 뛰어도 윗부분의 위 끝(-2058)을 넘지 않아 위층 왼쪽 끝 방의 바닥 밑을 비추지 않는다
+      const summit = { x: px((lift.left + lift.right) / 2), y: px(lift.high) - LIFT };
       expect(top(restView(summit, facing)) + 2 * HALF.y).toBeLessThanOrEqual(px(-268) + 1e-9);
       expect(top(restView(summit, facing))).toBeGreaterThanOrEqual(px(-2058) - 1e-9);
       expect(top(restView(summit, facing, JUMP))).toBeCloseTo(px(-2058), 9);
@@ -204,6 +204,20 @@ describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다'
     const stepped = restView(standing(deck[0] + 10, deck[2]), 1);
     expect(stepped.x - last).toBeLessThan(px(deck[0] + 10) - x + 0.01);
     expect(stepped.y).toBeCloseTo(restView({ x, y: px(lift.high) - LIFT }, 1).y, 2);
+  });
+
+  it('지붕의 줄기 벽 앞에서 벽 쪽을 보고 서면 벽과 쇠 다리의 독니가 한 화면에 들어오고, 벽을 열면 왼쪽 길이 앞까지 보인다', () => {
+    const gate = GI_SECTION.vineWalls!.find(({ id }) => id === FANG_GATE)!;
+    const fang = px(GI_CATWALK.fang);
+    // 벽에 코가 닿는 자리(3645 + 몸 길이의 반)부터 지붕 위 1.5m를 물러선 자리까지
+    for (const x of [3760, 3850, 3960]) {
+      const torso = standing(x, -3238);
+      const shut = restView(torso, -1);
+      // 벽은 화면의 왼쪽 끝에서 1m 넘게, 독니는 오른쪽 끝에서 2m 넘게 안쪽이다
+      expect(gate.x - gate.width / 2 - left(shut), `x ${x}`).toBeGreaterThan(1);
+      expect(right(shut) - fang, `x ${x}`).toBeGreaterThan(2);
+      expect(left(restView(torso, -1, 0, HALF, [FANG_GATE])), `x ${x}`).toBeLessThan(left(shut) - 0.5);
+    }
   });
 
   it('등이 달린 방의 임시 계단과 긴 발판은 큰 방의 잠금 구역 밖이라, 화면이 가는 쪽(오른쪽)을 그대로 보여 준다', () => {

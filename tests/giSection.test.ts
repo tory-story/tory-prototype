@@ -1054,8 +1054,8 @@ const LANDING = box(...GI_LOOP.landing);
 const GIANT_UP = [...GI_LOOP.talkRungs.map(([left, right, top]) => box(left, right, top)), { ...LANDING, right: GI_LOOP.lift.right / 150 }];
 const LOOP_DECK = box(...GI_LOOP.deck);
 const CHUTE_UP = GI_LOOP.chute.map(([left, right, top]) => box(left, right, top));
-/** 큰 방에서 걸어 나가면 바닥으로 내려서는 판. 인물이 선 두 칸, 승강장, 독니의 곁 발판, 긴 판이다. */
-const HALL_RUNGS = [...GIANT_UP.slice(0, 2), LANDING, box(...GI_LOOP.fang), LOOP_DECK];
+/** 큰 방에서 걸어 나가면 바닥으로 내려서는 판. 인물이 선 두 칸, 승강장, 긴 판이다. */
+const HALL_RUNGS = [...GIANT_UP.slice(0, 2), LANDING, LOOP_DECK];
 
 /**
  * route의 발판을 차례로 한 번씩 뛰어 옮기고, 발판마다 내려앉았는지 본다. 첫 도약은 firstJumpAt에서 뛰고, 나머지는 다음 발판 쪽
