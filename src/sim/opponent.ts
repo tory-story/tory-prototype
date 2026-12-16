@@ -515,12 +515,30 @@ export class Opponent {
 
   /** 공격 판정 범위. 공격 중에만 있다. */
   get hitBox(): Box | null {
+    if (this.phase !== 'attack' || (this.attack?.kind === 'slam' && !this.diving)) return null;
+    return this.strikeBox;
+  }
+
+  /**
+   * 지금 나와 있거나 lead초 안에 나올 공격 판정 범위와 그때까지 남은 시간(sim/foresee.ts). 내려찍기는 뛰어올랐다 떨어지므로 예고가 끝나도 곧바로
+   * 판정이 나오지 않아 미리 보지 않는다.
+   */
+  coming(lead: number): { box: Box; wait: number } | null {
+    const now = this.hitBox;
+    if (now) return { box: now, wait: 0 };
+    if (this.phase !== 'windup' || !this.attack || this.attack.kind === 'slam') return null;
+    const wait = Math.max(0, this.windupSeconds - this.elapsed);
+    const box = wait <= lead ? this.strikeBox : null;
+    return box && { box, wait };
+  }
+
+  /** 지금 자리에서 이 공격을 치면 맞는 범위. 몸에 판정이 없는 공격이면 null이다 */
+  private get strikeBox(): Box | null {
     // 덩굴 쏘기와 덫 깔기는 몸에 판정이 없다. 덩굴과 덫이 따로 판정한다. 뒤로 뛰기도 치지 않는다.
-    if (this.phase !== 'attack' || !this.attack) return null;
+    if (!this.attack) return null;
     const { x, y } = this.body.translation();
     // 내려찍기는 떨어지는 동안 몸 전체에 판정이 있다. 충격파는 결투가 따로 판정한다
     if (this.attack.kind === 'slam') {
-      if (!this.diving) return null;
       const feet = y + this.height / 2;
       const half = this.width / 2 + this.attack.reach;
       return { left: x - half, right: x + half, top: feet - this.attack.hitTop, bottom: feet - this.attack.hitBottom };

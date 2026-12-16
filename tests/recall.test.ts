@@ -2,6 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import type { ParamValue } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
+import { boxOverlaps } from '../src/sim/opponent';
+import { Vine } from '../src/sim/vines';
 import { ground, room } from './testRooms';
 import { Duelist, duelRoom, faceToFace, NO_FREEZE } from './duelist';
 import type { GameState } from '../src/state/gameState';
@@ -132,6 +134,58 @@ describe('위기', () => {
     run.seconds(recall.safeSeconds + 0.1);
     strike(run);
     expect(run.sim.recall.patient).toBe(false);
+  });
+});
+
+describe('닿기 직전에 멈추기(sim/foresee.ts)', () => {
+  /** 상대의 첫 공격에 쓰러질 체력으로 마주 선다 */
+  const doomed = (config: Record<string, ParamValue> = {}): Duelist => new Duelist('B', faceToFace(0.8), { ...RECALL, 'duel.toriHealth': 5, ...config }, { memory: { recalled: true } });
+  /** 상대의 공격 판정이 토리에게 닿아 있는지 */
+  const touching = ({ duel, sim }: Duelist): boolean => {
+    const box = duel.opponent.hitBox;
+    return box !== null && sim.tori.colliders.some((collider) => boxOverlaps(collider, box));
+  };
+
+  it('상대의 판정이 토리에게 닿기 전에 멈추고, 그대로 두면 닿는다', () => {
+    const run = doomed();
+    run.until(() => run.sim.recall.active, 10);
+    expect(touching(run)).toBe(false);
+    const before = run.sim.stepCount;
+    run.until(() => run.duel.phase === 'downed', recall.chooseSeconds + 1);
+    expect(run.events).toContain('recall-lapse');
+    expect(run.duel.phase).toBe('downed');
+    expect((run.sim.stepCount - before) * FIXED_DT).toBeLessThanOrEqual(recall.leadSeconds + 3 * FIXED_DT);
+  });
+
+  it('미리 보지 않게 하면 닿는 순간에 멈춘다', () => {
+    const run = doomed({ 'recall.leadSeconds': 0 });
+    run.until(() => run.sim.recall.active, 10);
+    expect(touching(run)).toBe(true);
+    expect(run.events).not.toContain('tori-hurt');
+  });
+
+  it('그 타에 쓰러지지 않으면 미리 멈추지도 않는다', () => {
+    const run = doomed({ 'duel.toriHealth': 500 });
+    run.until(() => run.events.includes('tori-hurt'), 10);
+    expect(run.events).toContain('tori-hurt');
+    expect(run.events).not.toContain('recall-open');
+  });
+
+  it('날아오는 덩굴도 닿기 전에 멈추고, 비껴가는 덩굴에는 멈추지 않는다', () => {
+    const shoot = (lift: number): Duelist => {
+      // 싸움이 시작되기 전에는 날아가는 것을 치운다
+      const run = quietFight({ 'duel.toriHealth': 5 });
+      run.until(() => run.duel.phase === 'fighting', 5);
+      const { x, y } = run.center;
+      run.duel.vines.push(new Vine(x + 3, y - lift, -1));
+      return run.until(() => run.sim.recall.active, 2);
+    };
+    const hit = shoot(0);
+    expect(hit.events).toContain('recall-open');
+    expect(hit.duel.vines).toHaveLength(1);
+    const { bossVine } = hit.sim['config'];
+    expect(hit.sim.tori.colliders.some((collider) => boxOverlaps(collider, hit.duel.vines[0].box(bossVine)))).toBe(false);
+    expect(shoot(2.5).events).not.toContain('recall-open');
   });
 });
 

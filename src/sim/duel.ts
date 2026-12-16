@@ -13,6 +13,8 @@ import { ArenaDevices } from './arenaDevices';
 import type { DeviceSignal } from './arenaDevices';
 import { Caterpillars } from './caterpillars';
 import type { CaterpillarSignal } from './caterpillars';
+import { Foresight } from './foresee';
+import type { Threat } from './foresee';
 import { pressedStrike } from './inputState';
 import type { InputState } from './inputState';
 import { boxOverlaps, Opponent } from './opponent';
@@ -192,6 +194,9 @@ export class Duel {
   readonly devices: ArenaDevices | null;
   /** 천장 덤불과 애벌레(첫 전투). 덤불이 없는 결투장이면 null이다 */
   readonly caterpillars: Caterpillars | null;
+
+  /** 쓰러질 타가 닿기 직전인지 미리 본다(sim/foresee.ts) */
+  private readonly foresight = new Foresight();
 
   private readonly world: RAPIER.World;
   private readonly config: GameConfig;
@@ -543,10 +548,52 @@ export class Duel {
    * 것이라 부르는 쪽도 아무것도 바꾸지 않고 물러나야 한다. guarded를 끄면 처음 한 번의 대본 사건 전에도 체력의 하한을 두지 않는다.
    */
   private wound(damage: number, guarded = true): boolean {
-    const left = Math.max(guarded && this.guarding ? GUARD_HEALTH : 0, this.toriHealth - damage);
+    const left = this.healthAfter(damage, guarded);
     if (this.holdBlow?.(left <= 0)) return false;
     this.toriHealth = left;
     return true;
+  }
+
+  private healthAfter(damage: number, guarded: boolean): number {
+    return Math.max(guarded && this.guarding ? GUARD_HEALTH : 0, this.toriHealth - damage);
+  }
+
+  /** 쓰러질 타가 곧 닿으면(recall.leadSeconds) 닿기 전에 위기를 연다. 미리 보지 못한 것은 닿는 순간 wound가 연다 */
+  private foresee(tori: Tori): void {
+    const { enabled, leadSeconds } = this.config.recall;
+    if (!enabled || leadSeconds <= 0) return;
+    const blow = this.foresight.coming(this.threats(tori, leadSeconds), tori, leadSeconds, ({ damage, guarded }) => this.healthAfter(damage, guarded) <= 0);
+    if (blow) this.holdBlow?.(true);
+  }
+
+  /**
+   * 지금 토리에게 올 수 있는 공격들. 대시로 지나가거나 다시 맞지 않는 동안을 빼는 조건은 맞는 자리(hitTori, hitThorns, hitVines, hitRocks, hitWaves,
+   * hitDevices)와 같다. 그 자리에서 조건이 바뀌면 여기도 고친다.
+   */
+  private threats(tori: Tori, lead: number): Threat[] {
+    if (this.invulnerable > 0) return [];
+    const { opponent, config, devices } = this;
+    const { attack, thornBox } = opponent;
+    const { wave } = opponent.data;
+    const scale = opponent.rage?.damageScale ?? 1;
+    const passing = tori.dashing || tori.ghost;
+    const list: Threat[] = this.waves.map((each) => ({ source: each, box: each.box(wave), damage: wave.damage * scale, guarded: true, wait: 0 }));
+    if (!passing) {
+      const coming = opponent.landed ? null : opponent.coming(lead);
+      if (coming && attack) list.push({ source: opponent, ...coming, damage: attack.damage * scale, guarded: true });
+      if (thornBox) list.push({ source: 'thorns', box: thornBox, damage: config.bossMatch.thornDamage, guarded: true, wait: 0 });
+      for (const each of this.vines) if (!each.gone) list.push({ source: each, box: each.box(config.bossVine), damage: config.bossVine.damage, guarded: false, wait: 0 });
+      for (const each of this.rocks) {
+        const box = each.box(config.bossRock);
+        if (box) list.push({ source: each, box, damage: config.bossRock.damage, guarded: false, wait: 0 });
+      }
+    }
+    if (devices && !tori.dashing) {
+      const { floorY } = this.data;
+      for (const each of devices.beams) if (each.sweeping) list.push({ source: each, box: each.box(floorY), damage: config.bossBeam.damage, guarded: true, wait: 0 });
+      for (const each of devices.beds) if (each.sharp) list.push({ source: each, box: each.box(floorY), damage: config.bossBed.damage, guarded: true, wait: 0 });
+    }
+    return list;
   }
 
   /**
@@ -887,6 +934,7 @@ export class Duel {
       // 맞고 굳은 동안에는 새로 붙지 않는다
       this.caterpillars?.touch(tori, this.stagger > 0);
       this.tellCaterpillars();
+      this.foresee(tori);
       return;
     }
     this.clearVines();
@@ -915,6 +963,7 @@ export class Duel {
     this.snares = this.snares.filter(({ gone }) => !gone);
     this.caterpillars?.letGo(tori);
     this.tellCaterpillars();
+    this.foresight.forget();
   }
 
   /** 꼬리가 잘렸다. 회귀 연출이 끝나면 방을 다시 만들므로 결투도 그때 처음으로 돌아간다. */

@@ -229,6 +229,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     oncePerGhost: boolean;
     chooseSeconds: number;
     firstWaits: boolean;
+    leadSeconds: number;
     slow: number;
     lockSeconds: number;
     previewSeconds: number;
@@ -1032,6 +1033,9 @@ export const DEFAULTS: GameConfig = {
     oncePerGhost: true,
     chooseSeconds: 5, // 고를 시간(실제 시간). 지나면 세상이 다시 흐르고 공격이 그대로 들어온다
     firstWaits: true, // 맨 처음 위기에서는 시간을 재지 않고 고를 때까지 기다린다
+    // 쓰러질 공격이 닿기 이만큼 전에 멈춘다. 공격과 토리가 지금 빠르기 그대로 움직인다고 보고 미리 잡는다(sim/foresee.ts). 0이면 닿는 순간에 멈춘다.
+    // 늘리면 공격과 토리 사이가 더 벌어진 채 멈추지만, 피할 수 있던 공격에도 멈추는 일이 잦아진다
+    leadSeconds: 0.05,
     slow: 0.01, // 고르는 동안 세상이 흐르는 빠르기. 5초 동안 0.05초만큼만 나아가, 코앞까지 온 공격이 남은 시간을 보여 준다
     lockSeconds: 0.4, // 위기가 열리고 이만큼은 키를 받지 않는다. 싸우며 누르고 있던 키로 고르지 않게 한다
     previewSeconds: 0.35, // 밝은 토리가 고른 잔상까지 지나온 길을 달려 보이는 시간
@@ -1973,6 +1977,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'recall.oncePerGhost': { label: '잔상마다 한 번씩만 쓰기' },
   'recall.chooseSeconds': { label: '잔상을 고르는 시간 (초)', min: 1, max: 15, step: 0.5 },
   'recall.firstWaits': { label: '처음에는 고를 때까지 기다리기' },
+  'recall.leadSeconds': { label: '닿기 몇 초 전에 멈출지 (초)', min: 0, max: 0.2, step: 0.01 },
   'recall.slow': { label: '고르는 동안 세상 빠르기', min: 0, max: 0.1, step: 0.005 },
   'recall.lockSeconds': { label: '위기 직후 키 안 받기 (초)', min: 0, max: 2, step: 0.05 },
   'recall.previewSeconds': { label: '잔상까지 달려 보이는 시간 (초)', min: 0.05, max: 2, step: 0.05 },
