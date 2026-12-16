@@ -236,7 +236,7 @@ export type LauncherPhase = 'idle' | 'rest' | 'windup' | 'dead';
 /**
  * 저절로 덩굴을 쏘는 장치 하나(PLAN 2.3, 10절 묶음 너). 물리 바디가 아니라서 길을 막지는 않지만, 몸에 닿으면 덫처럼 묶는다.
  * 꼬리로 launcher.health번 치면 시들어 더 쏘지도 묶지도 않는다(2026-12-16 사용자 결정). 예전에는 쳐도 지나가도 아무 일이 없어
- * 무엇을 하라는 것인지 알 수 없었다(known-issues 172번).
+ * 무엇을 하라는 것인지 알 수 없었다(known-issues 174번).
  */
 export class Launcher {
   readonly data: LauncherData;
