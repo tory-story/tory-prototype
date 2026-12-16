@@ -185,6 +185,11 @@ describe('#10의 보스전 2페이즈', () => {
     expect(run.foe.part).toBe(3);
   });
 
+  it('떨어질 때마다 상한까지 깎아도 maxFalls번을 채우기 전에는 매달리는 부분이 끝나지 않는다', () => {
+    const most = Math.max(boss2.fallDamage, DEFAULTS.bossMatch.starFallDamage);
+    expect(most * boss2.maxFalls).toBeLessThanOrEqual(boss2.atHealth - boss2.returnHealth + 1e-9);
+  });
+
   it('한 번 떨어진 동안 fallDamage만큼 깎이면 일찍 다시 오르고, 다음에 줄이 끊길 때까지 그 밑으로 깎이지 않는다', () => {
     const run = hanging(fighting(new Duelist('B', AT_10, { ...QUIET, ...NO_ROCKS, 'boss2.maxFalls': 0, 'bossMatch.enabled': false }, ARRIVED)));
     cutRope(run);

@@ -685,8 +685,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     // 공격 뒤의 빈틈(recoverSeconds)을 늘려 피한 사람이 되갚을 틈을 준다. 처음 올린 값(체력 520, 피해 22~44)으로는 실수하지 않는 플레이어도
     // 2분을 넘겼고 보통 사람은 한 판도 이기지 못했다. 이 값으로는 맞기만 하며 휘두르는 사람은 이기지 못하고, 이긴 판이 90초 안팎이다.
     // 게임 전체를 150판씩 재면 회귀 없이 끝나는 판이 9%, 평균 회귀가 2.21번이다. 300이면 11%와 2.08번으로 차이가 작다(새 계획 6.5)
-    // 2026-12-16에 340에서 300으로 내리고, 매달리는 부분을 한 번 떨어지면 끝나게 했다(boss2.maxFalls). 이긴 판의 매달리는 부분이 27초에서 12초로
-    // 줄고 끝 부분은 40초 안팎 그대로다. 180판씩 재면 평균 회귀가 2.19번에서 2.17번으로 거의 같다
+    // 2026-12-16에 340에서 300으로 내렸다. 매달리는 부분의 길이는 boss2.maxFalls가 정한다
     maxHealth: 300,
     width: 0.8,
     height: 1.7,
@@ -960,9 +959,13 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
   // 싸움(할로우 나이트의 노스크)을 본떴다(PLAN 7.9).
   boss2: {
     enabled: true,
-    atHealth: 0.7, // 싸움을 셋으로 나눈다. 바닥(100~70%), 매달림(70~40%), 다시 바닥(40~0%)이다(2026-12-16)
-    returnHealth: 0.4,
-    maxFalls: 1, // 자리값이다
+    // 싸움을 셋으로 나눈다. 바닥(100~75%), 매달림(75%에서 45~36%까지), 다시 바닥(끝까지)이다(2026-12-16)
+    atHealth: 0.75,
+    // 매달린 부분은 세 번 떨어지면 끝난다(2026-12-16 개발 담당). 한 번은 너무 짧았다. 세 번을 채우려면 한 번에 깎이는 상한(fallDamage와
+    // bossMatch.starFallDamage)의 세 배가 atHealth와 returnHealth의 차이를 넘지 않아야 한다. 상한이 0.2와 0.3일 때 횟수만 3으로 올리면
+    // 이긴 105판 가운데 85판이 한두 번 만에 끝났다
+    returnHealth: 0.35,
+    maxFalls: 3,
     tauntSeconds: 0.8,
     wallHeight: 7,
     platformInset: 2.3,
@@ -983,7 +986,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     ropeHits: 4,
     fallSeconds: 0.45,
     stunSeconds: 3, // 2026-12-15 무기 상성을 넣으며 2.5에서 올렸다. 불 하나만 가진 토리가 줄을 상하게 해 네 번 떨어뜨리다 세 판에 한 판 졌다
-    fallDamage: 0.2, // 최대 체력의 비율이다. 표창으로 끊으면 bossMatch.starFallDamage다
+    fallDamage: 0.1, // 최대 체력의 비율이다. 표창으로 끊으면 bossMatch.starFallDamage다
   },
   bossMatch: {
     enabled: true,
@@ -996,7 +999,7 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     breakCap: 0.14,
     thornDamage: 12,
     thornReach: 0.35,
-    starFallDamage: 0.3, // 매달린 부분(70~40%)을 한 번에 끝낼 수 있는 양이다. 다른 무기는 두 번 떨어뜨려야 한다
+    starFallDamage: 0.13, // 세 번을 더해도 매달린 부분(75~35%)을 넘지 않는다. 표창은 줄을 절반씩 끊고 조금 더 깎는다
     starStunSeconds: 3.5,
   },
   bossRock: {
@@ -1224,7 +1227,7 @@ const SECOND_META: Record<keyof SecondPhaseConfig, ParamMeta> = {
   ropeHits: { label: '줄이 버티는 공격 수 (0은 무기만)', min: 0, max: 10, step: 1 },
   fallSeconds: { label: '떨어지는 시간 (초)', min: 0.1, max: 2, step: 0.05 },
   stunSeconds: { label: '떨어져 굳는 시간 (초)', min: 0.5, max: 6, step: 0.1 },
-  fallDamage: { label: '한 번 떨어져 깎이는 체력 상한', min: 0, max: 1, step: 0.05 },
+  fallDamage: { label: '한 번 떨어져 깎이는 체력 상한', min: 0, max: 1, step: 0.01 },
 };
 
 const ROCK_META: Record<keyof RockConfig, ParamMeta> = {
@@ -1248,7 +1251,7 @@ const MATCH_META: Record<keyof MatchConfig, ParamMeta> = {
   breakCap: { label: '한 번 무너져 깎이는 체력 상한', min: 0, max: 0.5, step: 0.01 },
   thornDamage: { label: '가시덤불에 찔린 피해', min: 0, max: 100, step: 1 },
   thornReach: { label: '가시덤불이 뻗은 거리 (m)', min: 0, max: 1.5, step: 0.05 },
-  starFallDamage: { label: '표창으로 끊어 떨어질 때 체력 상한', min: 0, max: 1, step: 0.05 },
+  starFallDamage: { label: '표창으로 끊어 떨어질 때 체력 상한', min: 0, max: 1, step: 0.01 },
   starStunSeconds: { label: '표창으로 끊어 떨어져 굳는 시간 (초)', min: 0.5, max: 6, step: 0.1 },
 };
 
