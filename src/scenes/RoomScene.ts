@@ -108,7 +108,10 @@ let lockedDoorShown = false;
 const FANG_GATE_NEAR = { x: 3, y: 2 };
 /** #2의 첫 덩굴 연출을 이번 판에 보였는지 */
 let trapShown = false;
-/** 시간을 돌리는 힘을 받는 장면(가위 영상과 글)을 이 판에 틀었는지. 잔상을 고르는 회귀의 첫 위기나, 꼬리를 자르는 회귀의 첫 번째에 튼다 */
+/**
+ * 시간을 돌리는 힘을 받는 장면(가위 영상과 글)을 이 판에 틀었는지. 판마다 한 번, 첫 회귀에 튼다. 끊긴 다리에서 먼저 회귀했으면 거기서 틀고,
+ * 그 뒤 싸움의 첫 위기에서는 장면 없이 잔상이 켜진다
+ */
 let giftShown = false;
 /** 첫 덩굴 연출이 비추는 덫과 바위 */
 const TRAP_SCENE = { trap: 'scene-2-trap', boulder: 'scene-2-boulder' };
@@ -440,8 +443,8 @@ export class RoomScene extends Phaser.Scene {
     // 세 번째 회귀(남은 불빛이 없을 때)에는 마지막 기회라는 글을 띄운다(2026-12-16 연출 담당)
     if (this.wasRewinding && !rewinding && this.sim.waking && this.session.config.rewindScene.captions && !this.rewindCaption) {
       const lights = this.sim.state.lights;
-      // 잔상을 고르는 회귀에서는 시간을 돌리는 힘을 싸움의 첫 위기에서 받는다(updateGift). 끊긴 다리에서 먼저 회귀했으면 남은 횟수만 말한다
-      if (lights === 2) this.rewindCaption = new RewindCaption(this.session.config.recall.enabled && !giftShown ? REWIND_LINES.slice(1) : REWIND_LINES);
+      // 끊긴 다리나 길에서 한 첫 회귀다. 싸움의 첫 위기가 먼저였으면 같은 글을 그때 띄웠고(updateGift) 여기로 오지 않는다
+      if (lights === 2) this.rewindCaption = new RewindCaption(REWIND_LINES);
       else if (lights === 0) this.rewindCaption = new RewindCaption(LAST_CHANCE_LINES);
     }
     this.wasRewinding = rewinding;
@@ -1185,7 +1188,10 @@ export class RoomScene extends Phaser.Scene {
     this.paused = paused;
     // 회귀 연출과 영상처럼 Phaser 밖에서 도는 것도 함께 멈춘다
     if (paused) freeze();
-    else thaw();
+    else {
+      thaw();
+      this.reader.dropPresses();
+    }
     this.hud.setPaused(paused);
     this.soundPlayer.pause(paused || this.mapOpen, atOnce);
     this.musicPlayer.pause(paused || this.mapOpen, atOnce);

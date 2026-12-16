@@ -129,6 +129,14 @@ export class InputReader {
     this.state.moveX = 0;
   }
 
+  /**
+   * 눌린 순간만 지운다. 일시정지 창을 닫을 때 불러, 창이 떠 있는 동안 누른 E로 잔상이 골라지거나 Space로 토리가 뛰지 않게 한다.
+   * 누른 채인 방향키는 그대로 남아 이어 걷는다
+   */
+  dropPresses(): void {
+    clearMomentary(this.state);
+  }
+
   dispose(): void {
     this.listeners.abort();
     if (this.locked) document.exitPointerLock();
