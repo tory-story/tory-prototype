@@ -54,6 +54,8 @@ interface MenuItem {
   button: HTMLButtonElement;
   label: () => string;
   run: () => void;
+  /** 고르고 있는 동안 메뉴 아래에 띄우는 설명 */
+  detail?: string;
 }
 
 /** 설정 화면에서 바꾼 소리 크기를 들려주는 일. StartScene이 맡는다. */
@@ -66,7 +68,7 @@ const isFullscreen = (): boolean => document.fullscreenElement !== null;
 
 /**
  * 첫 화면. 디자인 담당의 타이틀 그림을 띄우고, 아무 키나 눌렀다 떼거나 클릭하면 메뉴가 뜬다(2026-12-15).
- * 메뉴는 게임 시작, 이지 모드로 시작(2026-12-16), 설정(2026-12-16), 전체 화면 넷이다. 키는 설정에서 보고 바꾸므로 따로 있던 조작법 창은 지웠다(2026-12-16 사용자 지시). 사용자가 예전에 만든 Eyes on You의 시작 화면(로고 아래의 세로 메뉴, 구석의 키 안내)과
+ * 메뉴는 게임 시작, 설정(2026-12-16), 전체 화면 셋이고, 게임 시작을 고르면 같은 자리에서 난이도를 고른다(2026-12-16 개발 담당). 키는 설정에서 보고 바꾸므로 따로 있던 조작법 창은 지웠다(2026-12-16 사용자 지시). 사용자가 예전에 만든 Eyes on You의 시작 화면(로고 아래의 세로 메뉴, 구석의 키 안내)과
  * 팀의 본보기 게임인 할로우 나이트의 메인 메뉴(고른 항목만 밝고 양옆에 장식)를 본떴다. 고른 항목 양옆의 "-"는 "press to start" 그림의 것을 따랐다.
  * 예전에는 그 뒤에 꼬리 조작 방식을 고르는 화면이 있었는데, 2026-12-05에 사용자가 지우기로 해 게임이 바로 B 방식으로 시작한다.
  * 타이틀 그림이 없으면 이 화면을 만들지 않는다(hasTitle).
@@ -74,7 +76,7 @@ const isFullscreen = (): boolean => document.fullscreenElement !== null;
 export class StartScreen {
   private readonly root: HTMLElement;
   private readonly onStart: (easy: boolean) => void;
-  /** 처음에 이지 모드 줄을 골라 두는지. 이지 모드 주소로 열었거나 이지 모드를 하다 첫 화면으로 돌아왔을 때다 */
+  /** 난이도 메뉴에서 이지 모드를 미리 골라 두는지. 이지 모드 주소로 열었거나 이지 모드를 하다 첫 화면으로 돌아왔을 때다 */
   private readonly easy: boolean;
   private readonly sound: TitleSound;
   private settings: SettingsPanel | null = null;
@@ -118,6 +120,7 @@ export class StartScreen {
     const menu = element('div', 'title-menu');
     menu.setAttribute('role', 'menu');
     const hint = element('div', 'title-hint');
+    const detail = element('div', 'title-menu-detail');
 
     // 세 겹과 메뉴는 게임 화면과 같은 상자 안에만 그린다. 보통은 창 전체다(ui/viewFit.ts)
     // 오프닝의 나뭇잎을 날리는 캔버스와 가장자리를 어둡게 하는 막은 배경 그림과 로고 사이에 놓는다(2026-12-15).
@@ -131,7 +134,7 @@ export class StartScreen {
     this.root.replaceChildren(title);
 
     let stage: Stage = 'press';
-    let selected = this.easy ? 1 : 0;
+    let selected = 0;
     let noteTimer = 0;
 
     const setHint = (text: string): void => {
@@ -148,13 +151,16 @@ export class StartScreen {
       change.catch(() => note(FULLSCREEN_FAILED));
     };
 
-    const items: MenuItem[] = [];
-    const addItem = (label: () => string, run: () => void): void => {
+    const main: MenuItem[] = [];
+    const difficulty: MenuItem[] = [];
+    /** 지금 떠 있는 메뉴 */
+    let items = main;
+    const addItem = (list: MenuItem[], label: () => string, run: () => void, text?: string): void => {
       const button = element('button', 'title-menu-item');
       button.type = 'button';
       button.tabIndex = -1;
       button.setAttribute('role', 'menuitem');
-      const index = items.length;
+      const index = list.length;
       button.addEventListener('mouseenter', () => select(index));
       button.addEventListener('click', (event) => {
         event.stopPropagation();
@@ -162,18 +168,24 @@ export class StartScreen {
         select(index);
         run();
       });
-      items.push({ button, label, run });
-      menu.append(button);
+      list.push({ button, label, run, detail: text });
     };
     const renderItems = (): void => {
       items.forEach((item, i) => {
         item.button.textContent = item.label();
         item.button.classList.toggle('selected', i === selected);
       });
+      detail.textContent = items[selected]?.detail ?? '';
     };
     const select = (index: number): void => {
       selected = (index + items.length) % items.length;
       renderItems();
+    };
+
+    const openMenu = (list: MenuItem[], index: number): void => {
+      items = list;
+      menu.replaceChildren(...items.map(({ button }) => button), detail);
+      select(index);
     };
 
     const setStage = (next: Stage): void => {
@@ -196,11 +208,13 @@ export class StartScreen {
       this.sound.settingsOpen(true);
     };
 
-    addItem(() => '게임 시작', () => this.next(false));
-    addItem(() => '이지 모드로 시작', () => this.next(true));
-    addItem(() => '설정', openSettings);
-    addItem(() => (isFullscreen() ? '창 모드' : '전체 화면'), toggleFullscreen);
-    renderItems();
+    addItem(main, () => '게임 시작', () => openMenu(difficulty, this.easy ? 1 : 0));
+    addItem(main, () => '설정', openSettings);
+    addItem(main, () => (isFullscreen() ? '창 모드' : '전체 화면'), toggleFullscreen);
+    addItem(difficulty, () => '보통 모드', () => this.next(false), '기본 난이도입니다.');
+    addItem(difficulty, () => '이지 모드', () => this.next(true), '체력이 두 배이고 상대의 공격이 느립니다.');
+    addItem(difficulty, () => '뒤로', () => openMenu(main, 0));
+    openMenu(main, 0);
     setStage('press');
 
     // 상자와 세 겹, 메뉴의 자리와 크기를 창 크기에 맞춰 px로 적는다. 창 크기가 바뀌면 다시 적는다
@@ -256,7 +270,10 @@ export class StartScreen {
       event.preventDefault();
       if (stage === 'press') setStage('menu');
       else if (stage === 'menu' && CONFIRM_KEYS.has(event.code)) items[selected]?.run();
-      else if (stage === 'menu' && event.code === 'Escape') setStage('press');
+      else if (stage === 'menu' && event.code === 'Escape') {
+        if (items === difficulty) openMenu(main, 0);
+        else setStage('press');
+      }
     };
     const onClick = (): void => {
       if (stage === 'press') setStage('menu');

@@ -80,6 +80,16 @@
   content: '\00a0-';
 }
 
+/* 난이도 메뉴에서 고르고 있는 항목의 설명. 메뉴의 마지막 줄 바로 아래에 놓인다 */
+.title-menu-detail {
+  position: absolute;
+  top: 100%;
+  font-size: calc(var(--row) * 0.36);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+
 .title-hint {
   right: calc(var(--ui) * 40);
   bottom: calc(var(--ui) * 32);
