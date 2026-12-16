@@ -9,7 +9,7 @@
 
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: 54;
   display: flex;
   overflow: hidden auto;
   scrollbar-color: #6b6358 transparent;

@@ -3,12 +3,15 @@ import { isMuted } from '../audio/mute';
 import { gainOf, userSettings } from '../config/userSettings';
 import { render, type Recipe } from '../audio/synth';
 import { OPENING } from '../config/opening';
+import { isAway, onAwayChange } from './away';
 import { element } from './dom';
+import { freeze, openAudio, thaw } from './freeze';
 
 /**
  * 오프닝 씬 일곱(2026-12-14 연출 담당). 타이틀에서 시작한 뒤 게임 앞에 한 번 나온다.
  * 화면은 DOM 위에 영상과 나뭇잎 그림, 검은 화면의 대사를 겹쳐 올리고, 소리는 WebAudio로 낸다. 시간과 크기는 src/config/opening.ts에 있다.
  * 스페이스 키를 꾹 누르고 있거나 Esc를 누르면 건너뛴다. 도중에 키를 누르면 오른쪽 아래에 건너뛰는 방법이 떠오른다(2026-12-15). 영상이나 소리를 열지 못해도 멈추지 않고 다음 씬으로 간다.
+ * 창이 포커스를 잃으면 영상, 소리, 시간이 모두 그 자리에 멈추고, 돌아오면 이어진다(hold).
  */
 
 const FILES = import.meta.glob<string>('../assets/opening/*', { eager: true, query: '?url&no-inline', import: 'default' });
@@ -130,6 +133,14 @@ class OpeningPlayer {
     this.stopHold();
   };
 
+  /** 창이 포커스를 잃어 멈춘 때(performance.now). 멈추지 않았으면 null */
+  private heldAt: number | null = null;
+  /** 지금까지 멈춰 있던 시간(ms) */
+  private heldFor = 0;
+  /** 기다리는 시간을 멈추고(true) 잇는(false) 함수들. wait마다 하나다 */
+  private readonly timers = new Set<(held: boolean) => void>();
+  private readonly offAway = onAwayChange((away) => this.hold(away));
+
   constructor(root: HTMLElement) {
     Object.assign(this.box.style, { position: 'fixed', inset: '0', background: '#000', overflow: 'hidden', zIndex: '50', cursor: 'none' });
     for (const name of Object.keys(CLIPS) as ClipName[]) {
@@ -214,6 +225,25 @@ class OpeningPlayer {
     window.addEventListener('blur', this.onBlur);
   }
 
+  /** 멈춰 있던 시간을 뺀 지금(ms) */
+  private now(): number {
+    return (this.heldAt ?? performance.now()) - this.heldFor;
+  }
+
+  /** 영상, 소리, 기다리는 시간을 그 자리에 멈추거나 잇는다 */
+  private hold(held: boolean): void {
+    if (held === (this.heldAt !== null)) return;
+    if (held) {
+      this.heldAt = performance.now();
+      freeze();
+    } else {
+      this.heldFor += performance.now() - (this.heldAt ?? 0);
+      this.heldAt = null;
+      thaw();
+    }
+    for (const timer of [...this.timers]) timer(held);
+  }
+
   /** 건너뛴다. 기다리던 씬이 모두 끝난다 */
   private skip(): void {
     if (this.skipped) return;
@@ -259,6 +289,8 @@ class OpeningPlayer {
   }
 
   destroy(): void {
+    this.offAway();
+    this.hold(false);
     window.clearInterval(this.snapshotTimer);
     window.clearTimeout(this.hintTimer);
     cancelAnimationFrame(this.holdFrame);
@@ -274,6 +306,7 @@ class OpeningPlayer {
 
   async run(): Promise<void> {
     this.audio.prepare();
+    if (isAway()) this.hold(true);
     await this.ready();
     this.snapshotTimer = window.setInterval(() => this.snapshot(), OPENING.rewind.snapshotEvery * 1000);
     await this.scene1();
@@ -293,6 +326,7 @@ class OpeningPlayer {
 
   /** 지금 화면을 작게 찍어 둔다(영상이나 그림, 검은 막의 어둡기, 대사) */
   private snapshot(): void {
+    if (this.heldAt !== null) return;
     const r = OPENING.rewind;
     const canvas = document.createElement('canvas');
     canvas.width = r.snapshotWidth;
@@ -357,10 +391,10 @@ class OpeningPlayer {
     this.box.append(canvas, lines);
     const ctx = canvas.getContext('2d');
     this.audio.playRewind(r.seconds);
-    const start = performance.now();
+    const start = this.now();
     let raf = 0;
-    const draw = (now: number): void => {
-      const p = Math.min(1, (now - start) / (r.seconds * 1000));
+    const draw = (): void => {
+      const p = Math.min(1, (this.now() - start) / (r.seconds * 1000));
       const frame = frames[Math.min(frames.length - 1, Math.floor(p * frames.length))];
       if (ctx && frame) {
         const jitter = (Math.random() - 0.5) * 2 * r.jitterPx;
@@ -552,7 +586,7 @@ class OpeningPlayer {
     this.leaf.style.visibility = 'visible';
     this.leaf.animate(this.leafFrames(), { duration: c.leafInSeconds * 1000, fill: 'forwards' });
     await this.wait(c.leafInSeconds / 2);
-    const captionAt = performance.now();
+    const captionAt = this.now();
     this.captionIn(OPENING.lines.leaf);
     await this.wait(Math.max(0, c.leafInSeconds / 2 - c.fadeSeconds / 2));
     this.cover.style.transition = `opacity ${c.fadeSeconds}s ease-in`;
@@ -564,7 +598,7 @@ class OpeningPlayer {
     this.leaf.getAnimations().forEach((animation) => animation.cancel());
     this.leaf.style.visibility = 'hidden';
     const t = OPENING.captions;
-    await this.wait(Math.max(0, t.fadeInSeconds + t.holdSeconds - (performance.now() - captionAt) / 1000));
+    await this.wait(Math.max(0, t.fadeInSeconds + t.holdSeconds - (this.now() - captionAt) / 1000));
     this.captionOut(t.fadeOutSeconds);
     await this.wait(t.fadeOutSeconds + t.afterSeconds);
   }
@@ -642,7 +676,7 @@ class OpeningPlayer {
     this.show('s6');
     this.uncover();
     await this.play(video);
-    const limit = performance.now() + (length / Math.min(c.rateFrom, c.rateTo) + 1) * 1000;
+    const limit = this.now() + (length / Math.min(c.rateFrom, c.rateTo) + 1) * 1000;
     let frame = 0;
     const draw = (): void => {
       const progress = Math.min(1, video.currentTime / length);
@@ -660,7 +694,7 @@ class OpeningPlayer {
     };
     frame = requestAnimationFrame(draw);
     try {
-      while (!video.ended && video.currentTime < length - 0.05 && performance.now() < limit) await this.wait(0.05);
+      while (!video.ended && video.currentTime < length - 0.05 && this.now() < limit) await this.wait(0.05);
     } finally {
       cancelAnimationFrame(frame);
       canvas.remove();
@@ -718,16 +752,28 @@ class OpeningPlayer {
   private wait(seconds: number): Promise<void> {
     if (this.skipped) return Promise.reject(new Skipped());
     return new Promise((resolve, reject) => {
-      const wake = (): void => {
-        clearTimeout(timer);
+      const end = this.now() + seconds * 1000;
+      let timer = 0;
+      const clear = (): void => {
+        window.clearTimeout(timer);
         this.wakers.delete(wake);
+        this.timers.delete(run);
+      };
+      const wake = (): void => {
+        clear();
         reject(new Skipped());
       };
-      const timer = setTimeout(() => {
-        this.wakers.delete(wake);
-        resolve();
-      }, seconds * 1000);
+      const run = (held: boolean): void => {
+        window.clearTimeout(timer);
+        if (held) return;
+        timer = window.setTimeout(() => {
+          clear();
+          resolve();
+        }, Math.max(0, end - this.now()));
+      };
       this.wakers.add(wake);
+      this.timers.add(run);
+      run(this.heldAt !== null);
     });
   }
 }
@@ -746,7 +792,7 @@ class OpeningAudio {
   constructor() {
     let context: AudioContext | null = null;
     try {
-      context = new AudioContext();
+      context = openAudio();
     } catch {
       context = null;
     }

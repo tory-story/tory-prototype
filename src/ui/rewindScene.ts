@@ -5,6 +5,7 @@ import type { GameConfig } from '../config/defaults';
 import { OPENING } from '../config/opening';
 import { gainOf, userSettings } from '../config/userSettings';
 import { element } from './dom';
+import { openAudio, wasInterrupted } from './freeze';
 
 // 오프닝의 전화선을 자르는 영상(씬 5의 가위 영상)과 수화기 영상을 그대로 다시 쓴다
 const CUT_URL = Object.values(
@@ -106,10 +107,11 @@ export class RewindScene {
     this.phone.pause();
     this.phone.style.display = 'none';
     this.video.playbackRate = scene.videoRate;
-    this.video.play().catch(() => {
+    this.video.play().catch((error: unknown) => {
+      if (wasInterrupted(error)) return;
       // 소리를 낼 수 없어 막혔으면 소리 없이 다시 튼다
       this.video.muted = true;
-      this.video.play().catch(() => this.stage === 'video' && this.enter('flash'));
+      this.video.play().catch((again: unknown) => !wasInterrupted(again) && this.stage === 'video' && this.enter('flash'));
     });
   }
 
@@ -269,7 +271,7 @@ export class RewindScene {
 function playTapeSound(seconds: number, volume: number): AudioContext | null {
   if (isMuted() || volume <= 0) return null;
   try {
-    const context = new AudioContext();
+    const context = openAudio();
     const now = context.currentTime;
     const out = context.createGain();
     out.gain.setValueAtTime(0, now);
@@ -311,7 +313,7 @@ function playTapeSound(seconds: number, volume: number): AudioContext | null {
 function startTick(volume: number): { context: AudioContext; gain: GainNode; source: AudioBufferSourceNode } | null {
   if (isMuted() || volume <= 0) return null;
   try {
-    const context = new AudioContext();
+    const context = openAudio();
     const samples = render(pocketWatch(OPENING.volume.watchStep), context.sampleRate, 11);
     const buffer = context.createBuffer(1, samples.length, context.sampleRate);
     buffer.getChannelData(0).set(samples);

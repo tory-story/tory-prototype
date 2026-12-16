@@ -38,7 +38,10 @@ import { HintView } from '../view/hintView';
 import { SoulView } from '../view/soulView';
 import { BridgeView } from '../view/bridgeView';
 import { CUTSCENES } from '../config/cutscenes';
+import { isAway, onAwayChange } from '../ui/away';
 import { hasCutscene, playCutscene } from '../ui/cutscene';
+import type { Cutscene } from '../ui/cutscene';
+import { freeze, thaw } from '../ui/freeze';
 import { GuardView } from '../view/guardView';
 import { ScarecrowView } from '../view/scarecrowView';
 import { BreakableView } from '../view/breakableView';
@@ -239,6 +242,8 @@ export class RoomScene extends Phaser.Scene {
   /** 그린 때의 배경 그림 설정. 튜닝 패널에서 바꾸면 그림을 다시 그린다. */
   private drawnBackdrop = false;
   private paused = false;
+  /** 지금 화면을 덮고 도는 영상(ui/cutscene.ts) */
+  private cutscene: Cutscene | null = null;
   /** 플레이테스트 기록(src/records/). 화면에는 아무것도 띄우지 않는다 */
   private log!: PlayLog;
   private readonly onPageHide = (): void => this.log?.leave({ kind: 'closed' });
@@ -325,6 +330,7 @@ export class RoomScene extends Phaser.Scene {
       },
       toggleHelp: () => this.hud.toggleHelp(),
       restartRoom: () => {
+        this.cutscene?.remove();
         this.sim.reset();
         this.log.begin();
         this.setPaused(false);
@@ -332,10 +338,11 @@ export class RoomScene extends Phaser.Scene {
       },
       togglePause: () => (this.mapOpen ? this.closeMap() : this.setPaused(!this.paused)),
       // Esc는 전체 맵 보기를 닫고, 멈춰 있으면 풀고, 대사가 떠 있으면 대사를 닫는다(2026-12-14 팀 회의). 닫을 것이 없으면 멈춘다.
-      // 대사를 닫는 것은 끝까지 넘긴 것과 같다. 엔딩의 선택지는 대사가 아니라서 Esc로 건너뛰지 않는다
+      // 영상이 도는 동안에는 영상을 건너뛴다. 대사를 닫는 것은 끝까지 넘긴 것과 같다. 엔딩의 선택지는 대사가 아니라서 Esc로 건너뛰지 않는다
       escape: () => {
         if (this.mapOpen) this.closeMap();
         else if (this.paused) this.setPaused(false);
+        else if (this.cutscene) this.cutscene.skip();
         else if (!this.sim.closeDialogue()) this.setPaused(true);
       },
       pause: () => this.setPaused(true),
@@ -376,8 +383,11 @@ export class RoomScene extends Phaser.Scene {
     const offSettings = onSettingsChange(() => this.showStatus());
     // 전시용 주소에서 오래 입력이 없으면 첫 화면으로 돌아간다(ui/idleReset.ts)
     this.game.events.on(IDLE_EVENT, commands.toStart);
+    const offAway = onAwayChange((away) => away && this.pauseAway());
+    if (isAway()) this.pauseAway();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       offSettings();
+      offAway();
       this.game.events.off(IDLE_EVENT, commands.toStart);
       this.cleanUp();
     });
@@ -395,8 +405,9 @@ export class RoomScene extends Phaser.Scene {
     // 엔딩 화면이 뜨면 게임을 멈춘다
     const ended = this.updateFinale(deltaMs);
     // 회귀 연출이 도는 동안에는 시뮬레이션이 기다린다(ui/rewindScene.ts)
+    const sceneSeconds = this.paused ? 0 : deltaMs / 1000;
     if (this.rewindScene) {
-      this.rewindScene.update(deltaMs / 1000, this.session.config);
+      this.rewindScene.update(sceneSeconds, this.session.config);
       if (this.rewindScene.current === 'done') {
         // 연출이 끝나 꼬리 불빛이 꺼지는 것을 보여 주는 동안 째깍 소리가 잦아든다
         this.rewindScene.fadeTick(this.session.config.rewindScene.tickFadeSeconds);
@@ -413,15 +424,15 @@ export class RoomScene extends Phaser.Scene {
     }
     this.wasRewinding = rewinding;
     if (this.rewindCaption) {
-      this.rewindCaption.update(deltaMs / 1000);
+      this.rewindCaption.update(sceneSeconds);
       if (this.rewindCaption.finished) this.rewindCaption = null;
     }
     this.startBridgeLook();
     this.watchFactoryGate();
     if (this.factoryTitle) {
-      this.factoryTitle.update(deltaMs / 1000);
+      this.factoryTitle.update(sceneSeconds);
       // 화면이 검어지면 폐품공장 안(#4의 입구)으로 바로 옮긴다(2026-12-16 연출 담당)
-      this.factoryTitleSeconds += deltaMs / 1000;
+      this.factoryTitleSeconds += sceneSeconds;
       if (!this.factoryMoved && this.factoryTitleSeconds >= FACTORY_TITLE_FADE.in) {
         this.factoryMoved = true;
         const entry = findScene(this.sim.roomData, FACTORY_SCENES.from)?.entry;
@@ -440,8 +451,8 @@ export class RoomScene extends Phaser.Scene {
     }
     if (!this.factoryLine && this.lineQueue.length > 0) this.factoryLine = new LineCaption(document.body, this.lineQueue.shift() ?? '');
     if (this.bridgeLook) {
-      this.bridgeLook.time += deltaMs / 1000;
-      this.bridgeLook.caption.update(deltaMs / 1000, this.session.config);
+      this.bridgeLook.time += sceneSeconds;
+      this.bridgeLook.caption.update(sceneSeconds, this.session.config);
       const { moveSeconds, holdSeconds } = this.session.config.bridgeLook;
       if (this.bridgeLook.time >= moveSeconds * 2 + holdSeconds) {
         this.bridgeLook.caption.destroy();
@@ -991,7 +1002,10 @@ export class RoomScene extends Phaser.Scene {
   private playBridgeScene(): void {
     const fall = this.sim.bridgeFall;
     fall.held = true;
-    void playCutscene(CUTSCENES.bridgeFall).then(() => {
+    const cutscene = playCutscene(CUTSCENES.bridgeFall);
+    this.cutscene = cutscene;
+    void cutscene.done.then(() => {
+      if (this.cutscene === cutscene) this.cutscene = null;
       if (!fall.active) return;
       fall.held = false;
       fall.ended = true;
@@ -1041,12 +1055,25 @@ export class RoomScene extends Phaser.Scene {
     return ended;
   }
 
-  private setPaused(paused: boolean): void {
+  /** atOnce면 소리를 서서히 줄이지 않고 바로 끊는다(창이 포커스를 잃었을 때, view/musicPlayer.ts) */
+  private setPaused(paused: boolean, atOnce = false): void {
     if (this.paused === paused) return;
     this.paused = paused;
+    // 회귀 연출과 영상처럼 Phaser 밖에서 도는 것도 함께 멈춘다
+    if (paused) freeze();
+    else thaw();
     this.hud.setPaused(paused);
-    this.soundPlayer.pause(paused || this.mapOpen);
-    this.musicPlayer.pause(paused || this.mapOpen);
+    this.soundPlayer.pause(paused || this.mapOpen, atOnce);
+    this.musicPlayer.pause(paused || this.mapOpen, atOnce);
+  }
+
+  /**
+   * 창이 포커스를 잃으면 일시정지 창을 띄운다(2026-12-16 개발 담당). 돌아와도 저절로 풀지 않고 Esc나 계속하기를 기다린다.
+   * 이미 멈춘 전체 맵 보기와, 더 움직일 것이 없는 엔딩 화면에는 띄우지 않는다. 그때의 소리는 Phaser가 멈춘다(pauseOnBlur).
+   */
+  private pauseAway(): void {
+    const ended = this.sim.eliminated || (this.finaleFor !== null && this.finaleFor >= FINALE_DELAY_MS);
+    if (!this.mapOpen && !ended) this.setPaused(true, true);
   }
 
   /**
@@ -1346,6 +1373,8 @@ export class RoomScene extends Phaser.Scene {
     this.introCaption = null;
     this.introWake?.reset();
     this.introWake = null;
+    this.cutscene?.remove();
+    this.cutscene = null;
     this.rewindScene?.fadeTick(0.05);
     this.rewindScene?.finish();
     this.rewindScene = null;
@@ -1357,6 +1386,8 @@ export class RoomScene extends Phaser.Scene {
     this.factoryTitle = null;
     this.factoryLine?.destroy();
     this.factoryLine = null;
+    // 멈춘 채 첫 화면으로 나가도 다음 판에서 다시 멈출 수 있게 푼다
+    thaw();
     this.lineQueue = [];
     this.trapScene?.destroy();
     this.trapScene = null;

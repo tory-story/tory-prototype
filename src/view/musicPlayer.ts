@@ -92,9 +92,16 @@ export class MusicPlayer {
     }
   }
 
-  /** 멈춤 화면과 전체 맵 보기에서 소리를 멈춘다 */
-  pause(paused: boolean): void {
-    if (this.out && this.context) this.out.gain.setTargetAtTime(paused ? 0 : 1, this.context.currentTime, 0.1);
+  /**
+   * 멈춤 화면과 전체 맵 보기에서 소리를 멈춘다. 창이 포커스를 잃으면 Phaser가 소리 장치째 멈추므로, 서서히 줄이면 돌아왔을 때 남은 소리가 난다.
+   * 그때는 atOnce로 바로 끊는다
+   */
+  pause(paused: boolean, atOnce = false): void {
+    if (!this.out || !this.context) return;
+    const { gain } = this.out;
+    gain.cancelScheduledValues(0);
+    if (atOnce) gain.setValueAtTime(paused ? 0 : 1, this.context.currentTime);
+    else gain.setTargetAtTime(paused ? 0 : 1, this.context.currentTime, 0.1);
   }
 
   destroy(): void {

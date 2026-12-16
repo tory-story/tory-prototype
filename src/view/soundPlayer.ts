@@ -132,14 +132,18 @@ export class SoundPlayer {
     }
   }
 
-  /** 멈춤 화면과 전체 맵 보기에서 소리를 멈추고, 닫으면 이어서 낸다 */
-  pause(paused: boolean): void {
+  /** 멈춤 화면과 전체 맵 보기에서 소리를 멈추고, 닫으면 이어서 낸다. atOnce는 musicPlayer.ts의 pause와 같다 */
+  pause(paused: boolean, atOnce = false): void {
     if (this.paused === paused) return;
     this.paused = paused;
     try {
       if (paused) this.scene.sound.pauseAll();
       else this.scene.sound.resumeAll();
-      if (this.bus && this.context) this.bus.gain.setTargetAtTime(paused ? 0 : 1, this.context.currentTime, 0.02);
+      if (!this.bus || !this.context) return;
+      const { gain } = this.bus;
+      gain.cancelScheduledValues(0);
+      if (atOnce) gain.setValueAtTime(paused ? 0 : 1, this.context.currentTime);
+      else gain.setTargetAtTime(paused ? 0 : 1, this.context.currentTime, 0.02);
     } catch (error) {
       console.warn('소리를 멈추지 못했다', error);
     }

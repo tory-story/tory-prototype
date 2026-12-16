@@ -104,6 +104,8 @@ kbd {
 
 .hud-pause {
   position: fixed;
+  /* 회귀 연출과 영상(45~50) 위에 뜬다 */
+  z-index: 52;
   top: 50%;
   left: 50%;
   display: flex;
