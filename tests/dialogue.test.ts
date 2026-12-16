@@ -185,6 +185,12 @@ describe('대사의 분량과 말투', () => {
     for (const word of ['드라코 게임', '우승', '날개']) expect(early).toContain(word);
   });
 
+  it('경기 진행자는 공식 행사를 진행하는 사람이라 모든 문장을 합쇼체로 끝낸다', () => {
+    const spoken = CONVERSATIONS.filter(([key]) => key.startsWith('scene-10-host')).flatMap(([, lines]) => lines.flatMap(({ text }) => sentencesOf(text)));
+    expect(spoken.length).toBeGreaterThan(0);
+    expect(spoken.filter((sentence) => !/(니다|니까|십시오)[.?]$/.test(sentence))).toEqual([]);
+  });
+
   it('기계가 쓴 티가 나는 말버릇이 없다', () => {
     const texts = [
       ...OPENING_LINES,
