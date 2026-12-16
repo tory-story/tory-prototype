@@ -9,7 +9,7 @@ import type { EventPhase } from '../src/sim/scripted';
 import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
 import { wakeTotal } from '../src/state/rewind';
-import { Duelist, duelRoom, mashE, PASSIVE, START } from './duelist';
+import { Duelist, duelRoom, mashE, NO_FREEZE, PASSIVE, START } from './duelist';
 import { linkCount } from '../src/tori/sections';
 
 beforeAll(() => initPhysics());
@@ -87,7 +87,7 @@ describe('대본 사건', () => {
   });
 
   it('토리의 체력이 계기의 비율 밑으로 내려가면 예고가 오고, 예고와 낙하 동안 상대는 공격하지 않고 물러난다', () => {
-    const quick = { 'foe1.measureMinSeconds': 0.2, 'foe1.measureMaxSeconds': 0.3 };
+    const quick = { 'foe1.measureMinSeconds': 0.2, 'foe1.measureMaxSeconds': 0.3, ...NO_FREEZE };
     const run = fight('B', { config: quick, event: { ...DROP, trigger: { toriHealthBelow: 0.5 } } });
     const event = run.sim.scripted[0];
     let warnedAt: number | null = null;

@@ -6,7 +6,7 @@ import { initPhysics } from '../src/physics/world';
 import { LEARNED } from '../src/state/memory';
 import type { FoeHitRules } from '../src/sim/opponent';
 import { ARRIVED, AT_10, collect, FAR_ONLY, fighting, hanging, NO_ROCKS, QUIET } from './bossRun';
-import { Duelist } from './duelist';
+import { Duelist, NO_FREEZE } from './duelist';
 
 beforeAll(() => initPhysics());
 
@@ -24,7 +24,7 @@ const bare = weaponStats(DEFAULTS, null);
 /** 한 패턴만 쓰게 하고 싸움을 시작해 그 패턴의 예고가 시작될 때까지 돌린다 */
 function only(group: 'bossShot' | 'bossTrap' | 'bossVolley', extra: Record<string, ParamValue> = {}): Duelist {
   const weights = { ...FAR_ONLY, 'bossShot.weight': 0, 'bossTrap.weight': 0, 'bossVolley.weight': 0, [`${group}.weight`]: 1 };
-  const run = fighting(new Duelist('B', AT_10, { ...weights, ...extra }, ARRIVED));
+  const run = fighting(new Duelist('B', AT_10, { ...weights, ...NO_FREEZE, ...extra }, ARRIVED));
   run.until(() => run.foe.phase === 'windup', 5);
   expect(run.foe.attack?.group).toBe(group);
   return run;

@@ -89,7 +89,8 @@ describe('#10의 보스전', () => {
     expect(run.events).toContain('tori-hurt');
     expect(run.duel.toriHealth).toBe(run.duel.toriMaxHealth - DEFAULTS.bossVine.damage);
     expect(run.duel.bound).toBe(true);
-    run.seconds(DEFAULTS.bossVine.bindSeconds + FIXED_DT);
+    // 맞은 순간 세상이 멈춘 동안(hurt.freezeBig까지)에는 묶인 시간이 흐르지 않는다
+    run.seconds(DEFAULTS.hurt.freezeBig + DEFAULTS.bossVine.bindSeconds + FIXED_DT);
     expect(run.duel.bound).toBe(false);
   });
 
