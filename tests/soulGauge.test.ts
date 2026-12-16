@@ -25,7 +25,7 @@ const AFTER_CUT: Partial<GameState> = { rewinds: 1, lights: FULL - 1, gauge: 0, 
 /** 몬스터 무리. tests/guards.test.ts의 GROUPS와 같은 자리다 */
 const GROUPS = [
   { name: '큰 방 아래층(#4)', ids: ['scene-4-guard-first'], at: { x: m(1400), y: m(719) - 0.5 }, ground: [m(1342), m(2460)] as const },
-  { name: '큰 방 고리(#4)', ids: ['scene-4-guard-1', 'scene-4-guard-2', 'scene-4-guard-3'], at: { x: m(4020), y: m(-1470) - 0.5 }, ground: [m(3940), m(5080)] as const },
+  { name: '큰 방 고리(#4)', ids: ['scene-4-guard-1', 'scene-4-guard-2'], at: { x: m(4020), y: m(-1470) - 0.5 }, ground: [m(3940), m(5080)] as const },
   { name: '등이 달린 방(#5)', ids: ['scene-5-guard'], at: { x: m(5760), y: m(206) - 0.5 }, ground: [m(5686), m(6926)] as const },
   { name: '위층 왼쪽 방(#7)', ids: ['scene-7-guard', 'scene-7-guard-2'], at: { x: m(6640), y: m(-2590) - 0.5 }, ground: [m(4835), m(6672)] as const },
 ];

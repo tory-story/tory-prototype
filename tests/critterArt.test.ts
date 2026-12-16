@@ -7,13 +7,14 @@ import type { GuardData } from '../src/rooms/rooms';
 import type { Paint } from '../src/tori/paint';
 import { GUARD_FALL, critterCanvasCenter } from '../src/view/guardView';
 import { bounds, gap } from './paintMeasure';
+import { SPITTER } from './spitter';
 
 /**
  * 작은 몬스터 셋(돌진, 뛰어들기, 침)의 자리표시 그림(src/art/critter.ts)을 숫자로 본다. 보기에 좋은지는 npm run props -- critter로
  * 찍은 그림에서 직접 본다. 여기서는 캔버스에서 잘리지 않는지, 땅 밑으로 들어가지 않는지, 움직임이 끊기지 않는지(known-issues 94번)를 본다.
  */
 
-const CRITTERS: readonly GuardData[] = (GI_SECTION.guards ?? []).filter(({ kind }) => kind === 'charger' || kind === 'leaper' || kind === 'spitter');
+const CRITTERS: readonly GuardData[] = [...(GI_SECTION.guards ?? []).filter(({ kind }) => kind === 'charger' || kind === 'leaper'), SPITTER];
 
 function pose(data: GuardData, over: Partial<CritterPose>): CritterPose {
   return { kind: data.kind as CritterKind, x: data.x, y: data.y, height: data.height, facing: data.facing, phase: 'idle', progress: 0, stride: 0, pace: 0, hurt: 0, time: 0, fall: 0, ...over };
@@ -38,7 +39,7 @@ function moments(data: GuardData, count = 40): CritterPose[] {
 const label = (each: CritterPose): string => `${each.kind} ${each.phase} ${each.progress.toFixed(2)} fall ${each.fall.toFixed(2)} pace ${each.pace} facing ${each.facing}`;
 
 describe('작은 몬스터의 그림', () => {
-  it('방 데이터에 세 종류가 다 있다', () => {
+  it('세 종류를 다 본다', () => {
     expect([...new Set(CRITTERS.map((data) => data.kind))].sort()).toEqual(['charger', 'leaper', 'spitter']);
   });
 

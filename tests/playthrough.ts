@@ -499,7 +499,7 @@ function* climbLoop(play: Playthrough): Walk {
     yield* play.walkTo(lift.right - 1, 4);
     if (!(yield* play.leap(DECK, lift.right - 0.2, 1))) return;
   }
-  if (!(yield* play.clear(['scene-4-guard-1', 'scene-4-guard-2', 'scene-4-guard-3'], [DECK.left, DECK.right], DECK.top + 1, has('hidden')(play) ? 'hidden' : bestWeapon(play)))) return;
+  if (!(yield* play.clear(['scene-4-guard-1', 'scene-4-guard-2'], [DECK.left, DECK.right], DECK.top + 1, has('hidden')(play) ? 'hidden' : bestWeapon(play)))) return;
   yield* play.walkTo((CHUTE[0].left + CHUTE[0].right) / 2, 5);
   for (const to of [...CHUTE, LID]) if (!(yield* play.leap(to, 0, 0))) return;
   yield* play.rest(0.2);

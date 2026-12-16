@@ -988,13 +988,16 @@ const FOREGROUNDS: readonly ForegroundData[] = [
  * 비추지 않으려고 이 구역을 만들었다. 디자인 담당이 큰 방을 한 장으로 그려 주면 지운다.
  */
 const GIANT_ROOM = { left: 1426, right: 4482, top: FAR_WEST_BOTTOM, bottom: 973 };
-/** 고리의 긴 판 위에서 화면이 갈 수 있는 오른쪽 끝(피그마 x) */
-const DECK_VIEW_RIGHT = LID.right + 600;
+/**
+ * 고리의 긴 판 위에서 화면이 갈 수 있는 오른쪽 끝(피그마 x). 판 끝(5080)의 0.7m 너머다. 판(7.6m)이 화면(12.8m)에 다 들어와, 싸우는 동안 화면이
+ * 옆으로 움직이지 않는다. 600 너머까지 열었더니 화면의 절반이 그림 없는 검은 자리였다(2026-12-16).
+ */
+const DECK_VIEW_RIGHT = LID.right + 80;
 const CAMERA_AREAS: readonly CameraAreaData[] = [
   { x: m(4138), y: m(-268), width: m(5076 - 4138), height: m(973 + 268) },
   // 큰 방 고리의 긴 판이 윗부분의 오른쪽 바깥(검은 자리)을 지나 뚜껑 밑의 겹친 판으로 오르는 곳(10절 6단계). 위는 위층 왼쪽 방 그림의 아래 끝이고,
   // 아래는 긴 판(LOOP_TOP)보다 1.13m 아래다
-  { x: m(4482), y: m(WEST_BOTTOM), width: m(DECK_VIEW_RIGHT - 4482), height: m(LOOP_TOP + 170 - WEST_BOTTOM) },
+  { x: m(4482), y: m(WEST_BOTTOM), width: m(LID.right + 600 - 4482), height: m(LOOP_TOP + 170 - WEST_BOTTOM) },
   {
     x: m(GIANT_ROOM.left),
     y: m(GIANT_ROOM.top),

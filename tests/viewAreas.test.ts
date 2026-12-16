@@ -139,14 +139,13 @@ describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다'
   });
 
   it('큰 방의 바닥에서 뛰면 화면이 바로 위에 붙은 윗부분 그림으로 따라 올라가고, 임시 발판에 올라서면 윗부분 그림의 가로 범위와 위 끝 안에서 따라 올라간다', () => {
-    // 인물이 선 두 칸, 덤불 너머의 승강장, 독니의 곁 발판, 리프트가 오르는 길(여섯 도막), 긴 판의 그림 안쪽(새 계획 7.4). 판의 가운데에 선다
-    const { lift, deck } = GI_LOOP;
+    // 인물이 선 두 칸, 덤불 너머의 승강장, 독니의 곁 발판, 리프트가 오르는 길 가운데 오른쪽이 열리기 전까지(새 계획 7.4). 판의 가운데에 선다
+    const { lift } = GI_LOOP;
     const rungs = [
       ...[...GI_LOOP.talkRungs, GI_LOOP.landing, GI_LOOP.fang].map(([l, r, y]) => [(l + r) / 2, y] as const),
-      [(deck[0] + 4482) / 2, deck[2]] as const,
     ];
     // 리프트 위(땅이 아니라 standing으로 찾지 않는다)
-    const riding = Array.from({ length: 7 }, (_, i) => ({ x: px((lift.left + lift.right) / 2), y: px(lift.low + ((lift.high - lift.low) * i) / 6) - LIFT }));
+    const riding = Array.from({ length: 7 }, (_, i) => ({ x: px((lift.left + lift.right) / 2), y: px(lift.low + ((lift.high + 600 - lift.low) * i) / 6) - LIFT }));
     for (const facing of [1, -1] as const) {
       // 윗부분 그림(1426~4482, -2058~-268)은 복도 그림(위 끝 -268) 바로 위에 붙어 있다. 바닥에서 뛰면 화면이 복도 그림의 위 끝을 넘어
       // 윗부분의 아래쪽을 비춘다. 발판 밑(2640)과 발판 옆(2400, 3000)에서는 화면의 가로가 윗부분 그림 안이라 그림 없는 자리가 들어오지 않는다
@@ -176,6 +175,35 @@ describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다'
       expect(top(restView(summit, facing))).toBeGreaterThanOrEqual(px(-2058) - 1e-9);
       expect(top(restView(summit, facing, JUMP))).toBeCloseTo(px(-2058), 9);
     }
+  });
+
+  it('고리의 긴 판에서는 어디에 서도 그 위의 몬스터가 오가는 구역이 다 보인다(2026-12-16 "적이 안 보여서 너무 불편하고 불쾌하다")', () => {
+    const { lift, deck } = GI_LOOP;
+    const foes = (GI_SECTION.guards ?? []).filter(({ y }) => Math.abs(y - px(deck[2])) < 1e-6);
+    expect(foes.length).toBeGreaterThan(0);
+    const [from, to] = [Math.min(...foes.map(({ zone }) => zone![0])), Math.max(...foes.map(({ zone }) => zone![1]))];
+    // 리프트가 꼭대기에 닿았을 때부터 판의 오른쪽 끝까지. 토리는 몬스터 쪽(오른쪽)을 본다
+    const top4 = { x: px((lift.left + lift.right) / 2), y: px(lift.high) - LIFT };
+    for (const torso of [top4, ...[deck[0] + 20, 4100, 4290, 4310, 4480, 4700].map((x) => standing(x, deck[2]))]) {
+      const view = restView(torso, 1);
+      expect(right(view), `x ${Math.round(torso.x * 150)}`).toBeGreaterThan(to);
+      expect(left(view), `x ${Math.round(torso.x * 150)}`).toBeLessThan(Math.min(from, torso.x - 1));
+    }
+  });
+
+  it('리프트가 꼭대기에 닿기 전 4m 동안 화면이 오른쪽으로 고르게 열려, 긴 판으로 건너갈 때 옆으로 크게 밀리지 않는다', () => {
+    const { lift, deck } = GI_LOOP;
+    const x = px((lift.left + lift.right) / 2);
+    // 0.1m 오를 때(리프트로 0.03초)마다 움직인 거리
+    let last = restView({ x, y: px(lift.high) - LIFT + 5 }, 1).x;
+    for (let up = 5; up >= 0; up -= 0.1) {
+      const now = restView({ x, y: px(lift.high) - LIFT + up }, 1).x;
+      expect(now - last, `꼭대기까지 ${up.toFixed(1)}m`).toBeLessThan(0.5);
+      last = now;
+    }
+    const stepped = restView(standing(deck[0] + 10, deck[2]), 1);
+    expect(stepped.x - last).toBeLessThan(px(deck[0] + 10) - x + 0.01);
+    expect(stepped.y).toBeCloseTo(restView({ x, y: px(lift.high) - LIFT }, 1).y, 2);
   });
 
   it('등이 달린 방의 임시 계단과 긴 발판은 큰 방의 잠금 구역 밖이라, 화면이 가는 쪽(오른쪽)을 그대로 보여 준다', () => {

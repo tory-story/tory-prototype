@@ -18,6 +18,7 @@ import type { PicturePlace } from '../src/art/propPictures';
 import type { PlantPose } from '../src/art/plant';
 import { DEFAULTS, PPM } from '../src/config/defaults';
 import { GI_SECTION } from '../src/rooms/giSection';
+import { SPITTER } from '../tests/spitter';
 import { surfacesAt } from '../src/rooms/mapSheet';
 import type { Point } from '../src/rooms/rooms';
 import type { Paint, Stop } from '../src/tori/paint';
@@ -226,8 +227,8 @@ const guardOf = (id: string) => GI_SECTION.guards!.find((guard) => guard.id === 
 /** 등이 달린 방의 목도리 방패(#5)와 위층 왼쪽 방의 목도리 방패(#7). 둘 다 큰 몬스터다. */
 const GUARD_1 = guardOf('scene-5-guard');
 const GUARD_2 = guardOf('scene-7-guard');
-/** 큰 방 고리의 작은 몬스터 셋(#4) */
-const CRITTERS = (['scene-4-guard-1', 'scene-4-guard-2', 'scene-4-guard-3'] as const).map(guardOf);
+/** 큰 방 고리의 작은 몬스터 둘(#4)과, 길에서 뺀 침 몬스터 */
+const CRITTERS = [...(['scene-4-guard-1', 'scene-4-guard-2'] as const).map(guardOf), SPITTER];
 /** 위층 복도 바닥(#9) */
 const UPPER = { x: m(10350), y: m(-1889) };
 const ARENA = GI_SECTION.duels?.find((duel) => duel.finale) ?? GI_SECTION.duels?.[0];
