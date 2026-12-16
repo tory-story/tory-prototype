@@ -81,6 +81,8 @@ export class RecallView {
   private wasActive = false;
   /** 밝은 토리가 달려가는 중인 잔상과, 떠난 순간(기록의 번호), 떠난 뒤 지난 시간 */
   private run: { selected: number; from: number; age: number } = { selected: -1, from: 0, age: 0 };
+  /** 켜면 배경만 어두워진 채 잔상을 켜지 않고 기다린다. 맨 처음 위기에 연출 담당의 장면이 나오는 동안이다(RoomScene의 updateGift) */
+  waiting = false;
   /** 불빛을 쓴 뒤 지난 시간(초). 왼쪽 위 꼬리 그림에서 불빛이 꺼지는 것을 보이는 동안만 있다 */
   spentFor: number | null = null;
 
@@ -104,7 +106,7 @@ export class RecallView {
     if (recall.active && !this.wasActive) this.begin();
     if (!recall.active && this.wasActive) this.end();
     this.wasActive = recall.active;
-    this.time += dt;
+    this.time = this.waiting ? Math.min(this.time + dt, PULL.from * 0.99) : this.time + dt;
     this.flow += dt;
     if (this.spentFor !== null) this.spentFor += dt;
     this.dark = approach(this.dark, recall.active ? 1 : 0, dt / (recall.active ? SHADE.inSeconds : SHADE.outSeconds));

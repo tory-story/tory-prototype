@@ -110,7 +110,8 @@ export class CaterpillarView {
     this.worms.clear();
   }
 
-  update(dt: number): void {
+  /** dt는 세상의 시간이고, real은 실제 시간이다. 잔상을 고르는 위기에는 세상이 거의 멈추지만 눈을 가린 그림은 제때 걷힌다 */
+  update(dt: number, real = dt): void {
     this.time += dt;
     const g = this.graphics.clear();
     const seen = new Set<Caterpillar>();
@@ -121,7 +122,9 @@ export class CaterpillarView {
         this.drawWorm(worm, caterpillars.floorY);
       }
     }
-    this.drawCover(this.sim.caterpillars.some(({ blinding }) => blinding), dt);
+    // 눈이 가려진 채 위기를 맞으면 큰 그림이 잔상을 덮으므로, 고르고 돌아가는 동안에는 날려 보낸다
+    const { recall } = this.sim;
+    this.drawCover(!recall.active && this.sim.caterpillars.some(({ blinding }) => blinding), recall.active ? real : dt);
     for (const [worm, { image, smokes }] of this.worms) {
       if (seen.has(worm)) continue;
       for (const object of [image, ...smokes]) object.destroy();

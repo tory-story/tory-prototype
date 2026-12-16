@@ -40,6 +40,8 @@ export interface DownRecord extends SpotRecord {
   /** 꼬리를 자르고 회귀한 뒤 남은 불빛 수. 아직 회귀하지 않았거나 탈락했으면 null이다 */
   lightsLeft: number | null;
   eliminated: boolean;
+  /** 쓰러지기 직전에 잔상을 골라 돌아갔으면(sim/recall.ts) 몇 초 전의 잔상이었는지. 꼬리를 잘랐거나 탈락했으면 없다 */
+  echo?: number;
 }
 
 export interface WeaponRecord {
@@ -97,6 +99,8 @@ export interface Snapshot {
   duels: readonly { id: string; phase: string }[];
   eliminated: 'road' | 'duel' | null;
   finale: 'won' | 'lost' | null;
+  /** 마지막으로 고른 잔상이 몇 초 전의 것이었는지(sim/recall.ts). 아직 고른 적이 없으면 없다 */
+  echo?: number;
 }
 
 /** 시뮬레이션의 사건 가운데 쓰러진 원인을 알려 주는 것 */
@@ -198,6 +202,20 @@ export class PlayRecorder {
       const cause = CAUSE_EVENTS[event];
       if (cause) this.lastCause = { cause, t };
       if (event === 'down' && t - this.lastDownT >= DOWN_GAP_MS) this.noteDown(snap, t, live);
+      // 쓰러질 타가 닿기 직전에 열리는 위기도 쓰러진 것과 같이 적는다. 잔상을 골라 돌아가면 남은 불빛과 거리를 적고, 고르지 않고 흘려보냈으면
+      // 적은 것을 거둔다. 그 타에 정말 쓰러지면 바로 뒤의 'down'이 다시 적고, 빗나갔으면 쓰러진 적이 없는 것이다
+      else if (event === 'recall-open') this.noteDown(snap, t, live);
+      else if (event === 'recall-arrive' && this.pendingDown) {
+        this.pendingDown.lightsLeft = snap.lights;
+        if (snap.echo !== undefined) this.pendingDown.echo = snap.echo;
+        this.pendingDown = null;
+        this.changed = true;
+      } else if (event === 'recall-lapse' && this.pendingDown) {
+        record.downs.pop();
+        this.pendingDown = null;
+        this.lastDownT = -Infinity;
+        this.changed = true;
+      }
       else if (event === 'bridge-fall') {
         record.bridgeFalls.push({ t, map: spot.map, x: round2(spot.x), y: round2(spot.y) });
         this.changed = true;

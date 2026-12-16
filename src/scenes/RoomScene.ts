@@ -61,13 +61,13 @@ import { IntroWake, IntroZoom, introBounds } from '../view/introView';
 import { resetNaruActs } from '../view/naruTalk';
 import { IntroCaption, LineCaption } from '../ui/introCaption';
 import { sceneAt } from '../rooms/scenes';
-import { BRIDGE_MONOLOGUE, FACTORY_MONOLOGUE, FACTORY_TITLE, FANG_GATE_LINES, LAST_CHANCE_LINES, LOCKED_DOOR_LINES, REWIND_LINES, TRAP_LINES } from '../config/dialogue';
+import { BRIDGE_MONOLOGUE, CHANCE_LINES, FACTORY_MONOLOGUE, FACTORY_TITLE, FANG_GATE_LINES, LAST_CHANCE_LINES, LOCKED_DOOR_LINES, REWIND_LINES, TRAP_LINES } from '../config/dialogue';
 import { OPENING } from '../config/opening';
 import { TrapScene } from '../ui/trapScene';
 import { FactoryFog } from '../view/factoryFog';
 import { NaruTalkView } from '../view/naruTalk';
 import type { FogTile } from '../view/factoryFog';
-import { RewindCaption } from '../ui/rewindCaption';
+import { CrisisCaption, RewindCaption } from '../ui/rewindCaption';
 import { fadeTick, RewindScene, startTick } from '../ui/rewindScene';
 import type { Tick } from '../ui/rewindScene';
 import { TAIL_TIP_KEY, TAIL_TIP_WIDTH } from '../view/tailTip';
@@ -108,6 +108,8 @@ let lockedDoorShown = false;
 const FANG_GATE_NEAR = { x: 3, y: 2 };
 /** #2의 첫 덩굴 연출을 이번 판에 보였는지 */
 let trapShown = false;
+/** 시간을 돌리는 힘을 받는 장면(가위 영상과 글)을 이 판에 틀었는지. 잔상을 고르는 회귀의 첫 위기나, 꼬리를 자르는 회귀의 첫 번째에 튼다 */
+let giftShown = false;
 /** 첫 덩굴 연출이 비추는 덫과 바위 */
 const TRAP_SCENE = { trap: 'scene-2-trap', boulder: 'scene-2-boulder' };
 /** 폐품공장의 장면 번호(#4~#9). 결투장(#10)은 들지 않는다 */
@@ -159,6 +161,8 @@ export class RoomScene extends Phaser.Scene {
   private rewindScene: RewindScene | null = null;
   /** 회귀한 뒤 눈을 뜨기 전 검은 화면의 글(ui/rewindCaption.ts)과, 지난 프레임에 회귀 연출 중이었는지 */
   private rewindCaption: RewindCaption | null = null;
+  /** 잔상을 고르는 회귀의 맨 처음 위기에 끼어드는 장면(updateGift). 멈춘 화면, 가위 영상, 글의 차례다 */
+  private gift: { stage: 'stop' | 'scene' | 'words'; time: number } | null = null;
   /** #3에 처음 들어설 때 부서진 다리를 비추는 카메라(지난 시간, 초)와 그동안의 속말. 끝나면 null이다 */
   private bridgeLook: { time: number; caption: LineCaption } | null = null;
   /** 폐품공장 입구를 지날 때의 검은 화면과 이름, 그 뒤의 속말 */
@@ -234,6 +238,8 @@ export class RoomScene extends Phaser.Scene {
   private recallView?: RecallView;
   private tape: TapeOverlay | null = null;
   private recallTick: Tick | null = null;
+  /** 꼬리 불빛이 하나 남은 위기에 뜨는 글 */
+  private crisisCaption: CrisisCaption | null = null;
   private duelView?: DuelView;
   private caterpillarView?: CaterpillarView;
   /** 보스전 결투장의 장치와 분위기(2026-12-16) */
@@ -306,6 +312,7 @@ export class RoomScene extends Phaser.Scene {
       bridgeLooked = false;
       factoryShown = false;
       trapShown = false;
+      giftShown = false;
       fangGateShown = false;
       lockedDoorShown = false;
     }
@@ -433,7 +440,8 @@ export class RoomScene extends Phaser.Scene {
     // 세 번째 회귀(남은 불빛이 없을 때)에는 마지막 기회라는 글을 띄운다(2026-12-16 연출 담당)
     if (this.wasRewinding && !rewinding && this.sim.waking && this.session.config.rewindScene.captions && !this.rewindCaption) {
       const lights = this.sim.state.lights;
-      if (lights === 2) this.rewindCaption = new RewindCaption(REWIND_LINES);
+      // 잔상을 고르는 회귀에서는 시간을 돌리는 힘을 싸움의 첫 위기에서 받는다(updateGift). 끊긴 다리에서 먼저 회귀했으면 남은 횟수만 말한다
+      if (lights === 2) this.rewindCaption = new RewindCaption(this.session.config.recall.enabled && !giftShown ? REWIND_LINES.slice(1) : REWIND_LINES);
       else if (lights === 0) this.rewindCaption = new RewindCaption(LAST_CHANCE_LINES);
     }
     this.wasRewinding = rewinding;
@@ -441,6 +449,7 @@ export class RoomScene extends Phaser.Scene {
       this.rewindCaption.update(sceneSeconds);
       if (this.rewindCaption.finished) this.rewindCaption = null;
     }
+    this.updateGift(sceneSeconds);
     this.startBridgeLook();
     this.watchFactoryGate();
     if (this.factoryTitle) {
@@ -472,7 +481,7 @@ export class RoomScene extends Phaser.Scene {
     this.updateTrapScene(this.paused ? 0 : deltaMs / 1000);
     this.watchNaruBomb();
     this.updateNaruBomb(this.paused ? 0 : deltaMs / 1000);
-    if (!this.paused && !ended && !this.rewindScene && !this.rewindCaption && !this.bridgeLook && !this.factoryTitle && !this.trapScene?.frozen && (!this.naruBomb || this.naruBomb.stage === 'talk')) this.sim.advance(deltaMs / 1000, this.reader.state);
+    if (!this.paused && !ended && !this.rewindScene && !this.rewindCaption && !this.gift && !this.bridgeLook && !this.factoryTitle && !this.trapScene?.frozen && (!this.naruBomb || this.naruBomb.stage === 'talk')) this.sim.advance(deltaMs / 1000, this.reader.state);
     // 회귀하면 바닥에 남은 꼬리 끝을 치운다
     if (this.tailTip && !this.rewindScene && !this.sim.rewinding) {
       this.tailTip.destroy();
@@ -506,7 +515,7 @@ export class RoomScene extends Phaser.Scene {
     const viewDt = this.paused ? 0 : dt * this.sim.worldPace;
     this.roomView?.update(view.backdropShade, viewDt, this.session.config);
     this.duelView?.update(viewDt);
-    this.caterpillarView?.update(viewDt);
+    this.caterpillarView?.update(viewDt, this.paused ? 0 : dt);
     this.arenaView?.update(viewDt);
     this.eventView?.update(viewDt);
     this.hazardView?.update(viewDt);
@@ -710,6 +719,7 @@ export class RoomScene extends Phaser.Scene {
         camera.shake(CUT_SHAKE.ms, CUT_SHAKE.intensity);
         this.startRewindScene();
       }
+      else if (event === 'recall-open') this.startGift();
       else if (event === 'tori-hurt' || event === 'road-hurt') this.playHurt();
       else if (event === 'heavy-hit') camera.shake(HEAVY_HIT_SHAKE.ms, HEAVY_HIT_SHAKE.intensity);
       else if (event === 'down') camera.shake(DOWN_SHAKE.ms, DOWN_SHAKE.intensity, true);
@@ -1008,7 +1018,49 @@ export class RoomScene extends Phaser.Scene {
       this.tailTip = image;
       this.tailTipFall = { from: { x: toPx(tip.x), y: toPx(tip.y) }, to: { x: image.x, y: image.y }, spin: -facing * 0.9 };
     }
+    if (mode === 'full') giftShown = true;
     this.rewindScene = new RewindScene(this.game.canvas, config, mode);
+  }
+
+  /**
+   * 맨 처음 위기에는 연출 담당의 장면(2026-12-16)이 끼어든다. 세상이 멈추고 배경이 어두워진 뒤 가위 영상과 섬광이 나오고, 검은 화면에 시간을 돌리는
+   * 힘을 준다는 글이 뜬 다음, 멈춘 싸움으로 돌아와 잔상이 켜진다. 받은 힘을 그 자리에서 바로 써 보게 하려는 차례다. 그동안 게임은 기다린다
+   */
+  private startGift(): void {
+    if (giftShown || !this.sim.recall.patient || !this.session.config.rewindScene.enabled || !this.recallView) return;
+    giftShown = true;
+    this.gift = { stage: 'stop', time: 0 };
+    this.recallView.waiting = true;
+  }
+
+  private updateGift(dt: number): void {
+    const { gift } = this;
+    if (!gift) return;
+    const { config } = this.session;
+    const scene = config.rewindScene;
+    gift.time += dt;
+    if (gift.stage === 'stop' && gift.time >= scene.giftAfterSeconds) {
+      this.rewindScene = new RewindScene(this.game.canvas, config, 'gift');
+      gift.stage = 'scene';
+    } else if (gift.stage === 'scene' && this.rewindScene?.current === 'white') {
+      const count = CHANCE_LINES[this.sim.state.lights];
+      const lines = scene.captions ? [REWIND_LINES[0], ...(count ? [count] : [])] : [];
+      this.rewindCaption = new RewindCaption(lines, { in: scene.giftFadeInSeconds, out: scene.giftFadeOutSeconds });
+      gift.stage = 'words';
+    } else if (gift.stage === 'words') {
+      // 검은 화면이 다 덮이면 밑에 깔린 하얀 화면을 치운다. 검은 화면이 걷히면 멈춘 싸움이 보인다
+      if (this.rewindScene && this.rewindCaption?.covered) {
+        this.rewindScene.fadeTick(scene.tickFadeSeconds);
+        this.rewindScene.finish();
+        this.rewindScene = null;
+      }
+      if (!this.rewindScene && !this.rewindCaption) this.endGift();
+    }
+  }
+
+  private endGift(): void {
+    this.gift = null;
+    if (this.recallView) this.recallView.waiting = false;
   }
 
   /**
@@ -1080,6 +1132,13 @@ export class RoomScene extends Phaser.Scene {
     this.tape ??= new TapeOverlay(this.game.canvas);
     this.tape.update(recall.rewound(config), recall.returnSeconds(config.recall));
     this.musicPlayer.muffle(recall.active);
+    // 불빛이 하나 남았으면 마지막 기회라는 글이 뜬다. 맨 처음 위기에서는 장면의 글이 이미 말했다(updateGift)
+    const last = recall.phase === 'choosing' && !recall.patient && this.sim.state.lights === 1 && config.rewindScene.captions;
+    if (last) this.crisisCaption ??= new CrisisCaption(CHANCE_LINES[1]);
+    if (this.crisisCaption?.update(dt, last)) {
+      this.crisisCaption.destroy();
+      this.crisisCaption = null;
+    }
     // 시간을 재는 위기에서만 째깍거린다
     const ticking = recall.phase === 'choosing' && !recall.patient;
     if (ticking && !this.recallTick) this.recallTick = startTick(config.recall.tickVolume * withUserVolume(config.sound).volume);
@@ -1448,6 +1507,9 @@ export class RoomScene extends Phaser.Scene {
     this.rewindScene = null;
     this.rewindCaption?.finish();
     this.rewindCaption = null;
+    this.gift = null;
+    this.crisisCaption?.destroy();
+    this.crisisCaption = null;
     this.tape?.destroy();
     this.tape = null;
     if (this.recallTick) fadeTick(this.recallTick, 0.05);

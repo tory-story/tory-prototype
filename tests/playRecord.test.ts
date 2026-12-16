@@ -97,6 +97,35 @@ describe('판 기록 쌓기', () => {
     expect(causeOf(null, { cause: 'trap', t: 0 }, 3000)).toBe('trap');
   });
 
+  it('잔상을 골라 돌아가면 쓰러진 것으로 적고, 몇 초 전의 잔상이었는지를 함께 적는다', () => {
+    const rec = new PlayRecorder(0, []);
+    const fighting = snap({ duels: [{ id: 'scene-8-duel', phase: 'fighting' }] });
+    rec.observe(fighting, []);
+    rec.advance(9000);
+    rec.observe(fighting, ['recall-open']);
+    rec.advance(2000);
+    rec.observe({ ...fighting, lights: 2, echo: 20 }, ['recall-go']);
+    rec.observe({ ...fighting, lights: 2, echo: 20 }, ['recall-arrive', 'rewind']);
+    expect(rec.record.downs).toEqual([{ t: 9000, map: 'gi-a', x: 1, y: 2, cause: 'duel:scene-8-duel', lightsLeft: 2, eliminated: false, echo: 20 }]);
+    expect(describeDown(rec.record.downs[0])).toMatch(/, 20초 전으로 돌아감$/);
+  });
+
+  it('잔상을 고르지 않고 흘려보냈으면 그 타에 정말 쓰러졌을 때만 적는다', () => {
+    const rec = new PlayRecorder(0, []);
+    const fighting = snap({ duels: [{ id: 'scene-8-duel', phase: 'fighting' }] });
+    rec.observe(fighting, []);
+    rec.observe(fighting, ['recall-open']);
+    rec.advance(5000);
+    rec.observe(fighting, ['recall-lapse']);
+    expect(rec.record.downs).toHaveLength(0);
+    rec.advance(50);
+    rec.observe(fighting, ['down']);
+    rec.advance(2000);
+    rec.observe({ ...fighting, eliminated: 'duel' }, []);
+    expect(rec.record.downs).toHaveLength(1);
+    expect(rec.record.downs[0]).toMatchObject({ t: 5050, lightsLeft: null, eliminated: true });
+  });
+
   it('끊긴 다리에서 빠진 것은 쓰러짐과 따로 센다', () => {
     const rec = new PlayRecorder(0, []);
     rec.observe(snap(), ['bridge-fall']);

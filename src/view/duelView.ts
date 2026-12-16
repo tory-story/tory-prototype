@@ -786,10 +786,10 @@ export class DuelView {
 
   /**
    * 쓰러져 있는 동안 꼬리에서 잘릴 자리 위에 고리 게이지와 누를 키의 그림(E)을 띄운다. #2의 첫 절단과 같은 표시다(view/mashMark.ts).
-   * 자를 구간이 없으면 꼬리 끝 위에 빈 고리만 띄운다.
+   * 자를 구간이 없으면 꼬리 끝 위에 빈 고리만 띄운다. 잔상을 골라 돌아가는 회귀(sim/recall.ts)를 쓰면 쓰러진 뒤에 누를 키가 없으므로 띄우지 않는다.
    */
   private drawGauge(duel: Duel, dt: number): void {
-    if (duel.phase !== 'downed' && duel.phase !== 'cut') {
+    if (this.config.recall.enabled || (duel.phase !== 'downed' && duel.phase !== 'cut')) {
       this.pulses = duel.gauge.count;
       return;
     }

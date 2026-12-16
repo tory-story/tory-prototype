@@ -18,5 +18,12 @@ export function snapshotOf(sim: Simulation, config: GameConfig): Snapshot {
     duels: sim.duels.map((duel) => ({ id: duel.data.id, phase: duel.phase })),
     eliminated: sim.eliminatedOn,
     finale: sim.ending,
+    echo: lastEcho(sim, config),
   };
+}
+
+/** 마지막으로 고른 잔상이 몇 초 전의 것이었는지(sim/recall.ts). 아직 고른 적이 없으면 없다 */
+function lastEcho(sim: Simulation, { recall }: GameConfig): number | undefined {
+  const slot = sim.state.echoesUsed.at(-1);
+  return slot === undefined ? undefined : [recall.nearSeconds, recall.middleSeconds, recall.farSeconds][slot];
 }

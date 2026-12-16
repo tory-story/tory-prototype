@@ -3,6 +3,48 @@ import { element } from './dom';
 import { CAPTION_FONT, loadCaptionFont } from './opening';
 
 /**
+ * 위기에서 잔상을 고르는 동안 화면 위쪽에 뜨는 글(sim/recall.ts). 꼬리 불빛이 하나 남았을 때만 뜬다(config/dialogue.ts의 CHANCE_LINES). 싸움을 끊지
+ * 않으려고 검은 화면 없이 글만 띄운다. 글꼴과 색은 RewindCaption과 같다
+ */
+export class CrisisCaption {
+  private readonly text = element('div', 'crisis-caption');
+  private level = 0;
+
+  constructor(line: string) {
+    void loadCaptionFont();
+    const t = OPENING.captions;
+    this.text.textContent = line;
+    Object.assign(this.text.style, {
+      position: 'fixed',
+      left: '0',
+      right: '0',
+      top: '22vh',
+      textAlign: 'center',
+      pointerEvents: 'none',
+      zIndex: '45',
+      fontFamily: `${CAPTION_FONT}, serif`,
+      fontSize: `${t.size * 100}vw`,
+      color: t.color,
+      letterSpacing: '0.02em',
+      textShadow: '0 0 0.6em #000, 0 0 0.25em #000',
+      opacity: '0',
+    });
+    document.body.append(this.text);
+  }
+
+  /** shown이면 나타나고 아니면 사라진다. 다 사라졌으면 참을 준다. dt는 실제 시간(초)이다 */
+  update(dt: number, shown: boolean): boolean {
+    this.level = Math.max(0, Math.min(1, this.level + (shown ? dt : -dt) / OPENING.captions.fadeInSeconds));
+    this.text.style.opacity = this.level.toFixed(3);
+    return !shown && this.level <= 0;
+  }
+
+  destroy(): void {
+    this.text.remove();
+  }
+}
+
+/**
  * 회귀한 뒤 눈을 뜨기 전, 검은 화면 가운데에 글을 차례로 띄운다(2026-12-16 연출 담당, config/dialogue.ts의 REWIND_LINES).
  * 오프닝의 검은 화면 대사(ui/opening.ts의 captionBlack)와 같은 글꼴, 크기, 색, 나타나고 사라지는 시간이다. 그동안 게임은 기다린다.
  */
@@ -46,6 +88,11 @@ export class RewindCaption {
 
   get finished(): boolean {
     return this.done;
+  }
+
+  /** 검은 화면이 다 덮였는지. 밑에 깔린 화면을 이때 치운다 */
+  get covered(): boolean {
+    return this.time > this.fadeIn;
   }
 
   /** dt는 실제 시간(초)이다 */

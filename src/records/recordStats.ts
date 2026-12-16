@@ -147,7 +147,11 @@ export function formatDuration(ms: number): string {
   return minutes > 0 ? `${minutes}분 ${String(seconds).padStart(2, '0')}초` : `${seconds}초`;
 }
 
-/** 쓰러진 자리와 이유를 "끊긴 다리에서 경비 몬스터 (gi-hall-1:22.2,8.1)"로. 괄호는 주소의 at에 그대로 넣을 수 있다 */
+/**
+ * 쓰러진 자리와 이유를 "끊긴 다리에서 경비 몬스터 (gi-hall-1:22.2,8.1)"로. 괄호는 주소의 at에 그대로 넣을 수 있다. 잔상을 골라 돌아갔으면 뒤에
+ * "20초 전으로 돌아감"을 붙인다
+ */
 export function describeDown(down: GameRecord['downs'][number]): string {
-  return `${placeLabel(down.map)}에서 ${causeLabel(down.cause)} (${down.map}:${down.x.toFixed(1)},${down.y.toFixed(1)})`;
+  const back = down.echo === undefined ? '' : `, ${down.echo}초 전으로 돌아감`;
+  return `${placeLabel(down.map)}에서 ${causeLabel(down.cause)} (${down.map}:${down.x.toFixed(1)},${down.y.toFixed(1)})${back}`;
 }

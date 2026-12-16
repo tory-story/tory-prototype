@@ -931,8 +931,8 @@ export class Duel {
     this.hitDevices(tori);
     if (this.toriHealth < left) this.opponent.mend(false);
     if (this.toriHealth > 0) {
-      // 맞고 굳은 동안에는 새로 붙지 않는다
-      this.caterpillars?.touch(tori, this.stagger > 0);
+      // 맞고 굳은 동안과, 지난 자리로 막 돌아온 동안(recall.safeSeconds)에는 새로 붙지 않는다
+      this.caterpillars?.touch(tori, this.stagger > 0 || this.sheltered > 0);
       this.tellCaterpillars();
       this.foresee(tori);
       return;

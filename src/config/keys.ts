@@ -24,7 +24,8 @@ export const GAME_ACTIONS: readonly { action: GameAction; label: string }[] = [
   // 무기의 이름은 화면에 띄우지 않아서(CLAUDE.md 말투 표) 동작으로 적는다
   { action: 'bite', label: '깨물기' },
   { action: 'swap', label: '무기 바꾸기' },
-  { action: 'interact', label: '말 걸기, 꼬리 자르기' },
+  // E는 말을 거는 키이고, 싸움의 위기에서 잔상을 고르는 키이자 길에서 쓰러졌을 때 꼬리를 자르는 키다. 뒤의 둘은 모두 시간을 돌린다
+  { action: 'interact', label: '말 걸기, 시간 돌리기' },
 ];
 
 /**

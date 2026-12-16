@@ -597,6 +597,9 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     tickVolume: number;
     tickFadeSeconds: number;
     captions: boolean;
+    giftAfterSeconds: number;
+    giftFadeInSeconds: number;
+    giftFadeOutSeconds: number;
   };
   /** #3에 처음 들어설 때 부서진 다리를 비추는 카메라(2026-12-16 연출 담당) */
   bridgeLook: {
@@ -1025,7 +1028,7 @@ export const DEFAULTS: GameConfig = {
   // 돌아간다. 거리는 사람처럼 늦고 틀리는 봇으로 쟀다. 10초 전에는 첫 전투에서 체력이 68%, 보스전에서 20% 남아 있었고, 30초 전에는 100%와 54%였다.
   // 트레이서처럼 3초로 줄이면 보스전에서는 10%라 돌아가도 바로 다시 쓰러진다. 나머지는 모두 자리값이다
   recall: {
-    enabled: false, // 끄면 예전 회귀(쓰러진 뒤 E를 꾹 눌러 자르고 저장한 자리에서 눈을 뜬다) 그대로다
+    enabled: false, // 끄면 싸움에서도 예전 회귀(쓰러진 뒤 E를 꾹 눌러 자르고 저장한 자리에서 눈을 뜬다)를 한다. 길과 끊긴 다리는 늘 예전 회귀다
     nearSeconds: 10,
     middleSeconds: 20,
     farSeconds: 30,
@@ -1566,6 +1569,10 @@ export const DEFAULTS: GameConfig = {
     tickFadeSeconds: 1.2,
     // 회귀한 뒤 눈을 뜨기 전 검은 화면 가운데에 연출 담당의 글을 띄운다(config/dialogue.ts의 REWIND_LINES, 첫 회귀에만)
     captions: true,
+    // 잔상을 골라 돌아가는 회귀(recall)의 맨 처음 위기에서, 세상이 멈춘 뒤 이 장면이 시작될 때까지(초). 코앞에서 멈춘 공격을 알아볼 만큼 둔다
+    giftAfterSeconds: 0.9,
+    giftFadeInSeconds: 0.6, // 하얗게 찬 화면 위로 글의 검은 화면이 덮이는 시간
+    giftFadeOutSeconds: 1, // 글이 끝나고 검은 화면이 걷혀 멈춘 싸움이 다시 보이는 시간
   },
   // #3(다리)에 처음 들어서면 토리의 속말(BRIDGE_MONOLOGUE)이 뜨고, 카메라가 moveSeconds초에 걸쳐 부서진 다리로 갔다가 holdSeconds초 머물고
   // 같은 시간에 걸쳐 토리로 돌아온다. 그동안 게임은 멈춘다. 자리값이다
@@ -2279,6 +2286,9 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'rewindScene.tickVolume': { label: '째깍 소리 크기', min: 0, max: 1, step: 0.05 },
   'rewindScene.tickFadeSeconds': { label: '째깍 소리 잦아드는 시간 (초)', min: 0.1, max: 5, step: 0.1 },
   'rewindScene.captions': { label: '회귀 뒤 검은 화면의 글' },
+  'rewindScene.giftAfterSeconds': { label: '첫 위기 뒤 장면까지 (초)', min: 0, max: 5, step: 0.1 },
+  'rewindScene.giftFadeInSeconds': { label: '첫 위기의 글이 덮이는 시간 (초)', min: 0, max: 3, step: 0.1 },
+  'rewindScene.giftFadeOutSeconds': { label: '첫 위기의 글이 걷히는 시간 (초)', min: 0, max: 3, step: 0.1 },
   'bridgeLook.enabled': { label: '#3 다리 비추기' },
   'bridgeLook.moveSeconds': { label: '다리로 옮겨 가는 시간 (초)', min: 0.2, max: 4, step: 0.1 },
   'bridgeLook.carryOver': { label: '비춘 뒤 다리 너머로 넘기기' },

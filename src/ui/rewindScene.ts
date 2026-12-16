@@ -15,14 +15,16 @@ const PHONE_URL = Object.values(
   import.meta.glob<string>('../assets/opening/s5-phone.mp4', { eager: true, query: '?url&no-inline', import: 'default' }),
 )[0];
 
-/** 회귀 연출의 단계. cross는 수화기 영상과 가위 영상의 첫 장면이 점점 빠르게 오가는 교차 편집, video는 가위 영상, flash는 하얗게 터지는 섬광, reveal은 섬광이 걷히며 흐릿하게 흔들리는 게임 화면, hold는 줌인한 채 머무는 때다 */
-export type RewindStage = 'cross' | 'video' | 'flash' | 'reveal' | 'hold' | 'tape' | 'done';
+/** 회귀 연출의 단계. cross는 수화기 영상과 가위 영상의 첫 장면이 점점 빠르게 오가는 교차 편집, video는 가위 영상, flash는 하얗게 터지는 섬광, reveal은 섬광이 걷히며 흐릿하게 흔들리는 게임 화면, hold는 줌인한 채 머무는 때다. white는 하얗게 찬 채 다음 화면을 기다리는 때다(gift) */
+export type RewindStage = 'cross' | 'video' | 'flash' | 'white' | 'reveal' | 'hold' | 'tape' | 'done';
 
 /**
  * 몇 번째 회귀인지에 따른 연출(2026-12-16 연출 담당). full은 처음: 교차 편집, 가위 영상, 섬광, 잘린 꼬리. tail은 두 번째: 영상과 섬광 없이
- * 잘린 꼬리가 떨어지는 것만 비춘다. tape는 세 번째: 잘린 꼬리도 없이 오프닝의 끝처럼 지나온 화면이 거꾸로 빠르게 감긴다(frames)
+ * 잘린 꼬리가 떨어지는 것만 비춘다. tape는 세 번째: 잘린 꼬리도 없이 오프닝의 끝처럼 지나온 화면이 거꾸로 빠르게 감긴다(frames).
+ * gift는 잔상을 골라 돌아가는 회귀(sim/recall.ts)의 맨 처음 위기: full의 교차 편집, 가위 영상, 섬광까지만 틀고 하얗게 찬 채 기다린다. 그 위로 검은
+ * 화면이 덮이며 글이 나오고(RoomScene의 updateGift), 글이 걷히면 멈춘 싸움으로 돌아가 잔상이 켜진다
  */
-export type RewindMode = 'full' | 'tail' | 'tape';
+export type RewindMode = 'full' | 'tail' | 'tape' | 'gift';
 
 /**
  * 쓰러져 E를 꾹 눌러 꼬리를 자른 뒤의 회귀 연출(2026-12-16 연출 담당). 오프닝 씬 5처럼 수화기 영상과 가위 영상의 첫 장면이 점점 빠르게
@@ -43,6 +45,8 @@ export class RewindScene {
   private readonly white = element('div', '');
   /** 섬광 없이 드러내는지(tail) */
   private whiteless = false;
+  /** 섬광이 찬 뒤 게임 화면을 드러내지 않고 하얀 채로 기다리는지(gift) */
+  private readonly waits: boolean;
   private readonly canvas: HTMLCanvasElement;
   private stage: RewindStage = 'video';
   private revealT = 0;
@@ -57,6 +61,7 @@ export class RewindScene {
   constructor(canvas: HTMLCanvasElement, config: GameConfig, mode: RewindMode = 'full', frames: readonly HTMLCanvasElement[] = []) {
     this.canvas = canvas;
     this.frames = frames;
+    this.waits = mode === 'gift';
     const { rewindScene: scene } = config;
     Object.assign(this.box.style, { position: 'fixed', inset: '0', zIndex: '45', pointerEvents: 'none', cursor: 'none' });
     Object.assign(this.video.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', objectFit: 'cover', background: '#000' });
@@ -162,10 +167,11 @@ export class RewindScene {
         // 화면이 하얗게 가득 찬 뒤 영상을 치우고 게임 화면을 드러내기 시작한다
         this.video.pause();
         this.video.style.display = 'none';
-        this.enter('reveal');
+        this.enter(this.waits ? 'white' : 'reveal');
       }
       return;
     }
+    if (this.stage === 'white') return;
     if (this.stage === 'reveal') {
       const t = Math.min(1, this.time / Math.max(scene.flashOutSeconds, 1e-3));
       this.revealT = t;

@@ -59,6 +59,13 @@ export const INTRO_MONOLOGUE = '이 기억은 뭐지? 어디선가 겪은 적 �
  */
 export const REWIND_LINES = ['대가를 치렀어. 대신 너에게 시간을 돌리는 힘을 줄게.', '기회는 2번 남았어.'] as const;
 
+/**
+ * 잔상을 골라 돌아가는 회귀(sim/recall.ts)의 맨 처음 위기에 REWIND_LINES의 첫 줄 다음에 뜨는 글. 켜진 꼬리 불빛 수로 고른다. 둘과 하나의 글은 연출
+ * 담당이 준 것이고(REWIND_LINES, LAST_CHANCE_LINES), 셋의 글은 그 말투에 맞춰 개발 담당 쪽에서 썼다. 예전에는 자르고 난 뒤에만 떠서 셋일 때가 없었다.
+ * 하나의 글은 처음이 아닌 위기에서도 불빛이 하나 남았으면 화면 위쪽에 뜬다
+ */
+export const CHANCE_LINES: Readonly<Record<number, string>> = { 3: '기회는 3번이야.', 2: REWIND_LINES[1], 1: '마지막 기회야. 신중해야해.' };
+
 /** 독니로 여는 줄기 벽(중간보스로 가는 길의 문) 앞에 처음 왔을 때 차례로 뜨는 토리의 속말(2026-12-16 연출 담당이 준 글 그대로) */
 export const FANG_GATE_LINES = ['이 덩쿨은 색이 특이하네.', '독을 묻힌 공격 수단이 있으면 사라질 것 같아.'] as const;
 
