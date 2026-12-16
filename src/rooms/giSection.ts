@@ -727,8 +727,7 @@ const WEAPONS: readonly WeaponData[] = [
  *   앞에서 알아보고 달려들어 당황스럽다는 지적을 받았다(2026-12-15 저녁). 오른쪽 끝은 인물에게 오르는 첫 칸(TALK_RUNGS, 2460) 앞이다. 첫 칸은 바닥에서 1.15m라 밑에 두면 칸에 올라선 토리가 치지 못한다(143번).
  * - #4 큰 방 고리의 긴 판(LOOP_DECK): 뛰어들기를 먼저 혼자 만나고, 쓰러뜨리면 안쪽의 돌진을 만난다(2026-12-15 개발 담당, 침은 2026-12-16에 뺐다).
  *   안쪽의 돌진은 뛰어들기가 쓰러지거나 토리가 자기 구역에 들어오기 전에는 토리를 알아보지 못한다(after). 리프트에서 건너오는 토리(왼쪽)를 본다. 뛰어들기와 돌진의 구역은 판의 왼쪽 끝에서 1.4m 안쪽에서 끝나, 건너온 자리에 서 있으면
- *   공격이 코앞에서 멈춘다(예고와 쉬는 틈을 다치지 않고 본다). 돌진의 구역은 뚜껑 밑으로 오르는
- *   리프트(LID_LIFT) 앞에서 끝난다.
+ *   공격이 코앞에서 멈춘다(예고와 쉬는 틈을 다치지 않고 본다). 돌진은 뚜껑 밑으로 오르는 리프트(LID_LIFT)의 가운데에 선 토리에게 닿지 않는다.
  * - #5 등이 달린 방(경비 몬스터 1): 방패 몬스터 하나. 긴 발판 위 세로 통로 입구(6002)에서 리프트 앞(6520)까지를 오가고, 토리를 보면 통로 입구에
  *   선다. 몸의 벽이 통로 왼쪽 벽과 이어져 리프트를 막으므로, 쓰러뜨려야 세로 통로로 간다(8.2). 앞은 긴 발판 끝까지 2.1m라 더 나오지 않는다.
  *   불 무기(근접 강타 무기)를 막 얻은 자리라, 불이 목도리를 뚫는 것을 익힌다.
@@ -745,8 +744,13 @@ const LEAPER = { kind: 'leaper' as const, width: 0.62, height: 0.6, health: 2 };
 const GUARD_7_X = 5330;
 /** 피그마 x 둘로 적은 구역을 미터로 */
 const zone = (left: number, right: number): readonly [number, number] => [m(left), m(right)];
-/** 고리의 긴 판에서 돌진이 뛰어들기가 쓰러질 때까지 오가는 구역(리프트 앞의 1.9m) */
-const DECK_WAIT = { id: 'scene-4-guard-2', zone: zone(4560, LID_LIFT.left - 5) };
+/**
+ * 고리의 긴 판에서 돌진이 가는 오른쪽 끝. 몸(0.95m)이 리프트의 왼쪽 0.4m에 걸치고 가운데에는 닿지 않는다.
+ * 리프트 앞(4843)에서 끝냈더니 토리와 벌릴 거리(foeCharge.minRange)가 0.4m 더 모자라, 4547 오른쪽에 선 토리를 보고도 달려들지 못하고 서 있었다(2026-12-16).
+ */
+const DECK_FOES_RIGHT = 4905;
+/** 고리의 긴 판에서 돌진이 뛰어들기가 쓰러질 때까지 오가는 구역(안쪽의 2.3m) */
+const DECK_WAIT = { id: 'scene-4-guard-2', zone: zone(4560, DECK_FOES_RIGHT) };
 /*
  * #1에는 허수아비만 세우고 몬스터를 놓지 않는다. 적은 다리를 건너 나루를 다시 만나는 #4에서 처음 나온다(2026-12-15 개발 담당
  * "초반에는 허수아비만 나오고 적은 그 다리 건너 npc 있는 곳에서 처음으로 나오게 해줘"). 그 전에는 같은 날 팀 회의 목록의
@@ -757,7 +761,7 @@ const GUARDS: readonly GuardData[] = [
   { id: 'scene-4-guard-first', ...onGround(2250, HALL_FLOOR), ...CHARGER, facing: -1, zone: zone(1750, 2440), after: { zone: zone(2080, 2440) } },
   // 고리의 긴 판(3940~5190). 왼쪽에 뛰어들기, 오른쪽에 돌진. 침 몬스터(scene-4-guard-3)도 돌진 옆에 있었는데 2026-12-16에 개발 담당이 뺐다.
   // 길에서 여기에만 나왔다. 동작과 값은 남겼다(sim/guards.ts의 spitter)
-  { id: 'scene-4-guard-1', ...at(4660, LOOP_DECK[2]), ...CHARGER, facing: -1, zone: zone(4150, LID_LIFT.left - 5), after: DECK_WAIT },
+  { id: 'scene-4-guard-1', ...at(4660, LOOP_DECK[2]), ...CHARGER, facing: -1, zone: zone(4150, DECK_FOES_RIGHT), after: DECK_WAIT },
   { id: 'scene-4-guard-2', ...at(4480, LOOP_DECK[2]), ...LEAPER, facing: -1, zone: zone(4150, 4560) },
   // 위층 왼쪽 방의 지붕에 묶음 레-5에서 세웠던 작은 경비 몬스터(scene-8-guard-roof)는 밀도 규칙을 채우려고 놓은 것이라
   // 새 계획 3.2와 10절 1단계에서 뺐다(known-issues 119번)
