@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { Session } from '../config/share';
 import { roomByNumber } from '../rooms/rooms';
 import { queueBackdrops } from '../view/backdrops';
+import { queueCaterpillarArt } from '../view/caterpillarArt';
 import { queuePassageArt } from '../view/entranceView';
 import { queueFoe1Art } from '../view/foe1Art';
 import { queueNaruArt } from '../view/naruArt';
@@ -27,6 +28,7 @@ export class BootScene extends Phaser.Scene {
     queueToriFrames(this);
     queueNaruArt(this);
     queueFoe1Art(this);
+    queueCaterpillarArt(this);
     queueWeaponArt(this);
     queuePropPictures(this);
     queuePassageArt(this);

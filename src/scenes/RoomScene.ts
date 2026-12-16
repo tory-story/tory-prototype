@@ -30,6 +30,7 @@ import { queueBackdrops, releaseBackdrops } from '../view/backdrops';
 import { duelHold, FollowCamera } from '../view/camera';
 import { DebugDraw } from '../view/debugDraw';
 import { ArenaView } from '../view/arenaView';
+import { CaterpillarView } from '../view/caterpillarView';
 import { DuelView } from '../view/duelView';
 import { EventView } from '../view/eventView';
 import { HazardView } from '../view/hazardView';
@@ -116,6 +117,7 @@ export class RoomScene extends Phaser.Scene {
   private roomView?: RoomView;
   private toriView?: ToriView;
   private duelView?: DuelView;
+  private caterpillarView?: CaterpillarView;
   /** 보스전 결투장의 장치와 분위기(2026-12-16) */
   private arenaView?: ArenaView;
   private eventView?: EventView;
@@ -302,6 +304,7 @@ export class RoomScene extends Phaser.Scene {
     const { tori } = this.sim;
     this.roomView?.update(view.backdropShade, this.paused ? 0 : dt, this.session.config);
     this.duelView?.update(this.paused ? 0 : dt);
+    this.caterpillarView?.update(this.paused ? 0 : dt);
     this.arenaView?.update(this.paused ? 0 : dt);
     this.eventView?.update(this.paused ? 0 : dt);
     this.hazardView?.update(this.paused ? 0 : dt);
@@ -697,6 +700,7 @@ export class RoomScene extends Phaser.Scene {
   private rebuildViews(): void {
     this.roomView?.destroy();
     this.duelView?.destroy();
+    this.caterpillarView?.destroy();
     this.arenaView?.destroy();
     this.eventView?.destroy();
     this.hazardView?.destroy();
@@ -714,6 +718,7 @@ export class RoomScene extends Phaser.Scene {
     this.loadBackdrops(backdrop);
     this.roomView = new RoomView(this, this.sim, backdrop, this.session.config.look.detail);
     this.duelView = new DuelView(this, this.sim, this.session.config, this.roomView.silhouette);
+    this.caterpillarView = new CaterpillarView(this, this.sim, this.session.config);
     this.arenaView = new ArenaView(this, this.sim, this.session.config, backdrop);
     this.eventView = new EventView(this, this.sim, this.session.config, this.roomView.silhouette);
     this.hazardView = new HazardView(this, this.sim, this.session.config);
