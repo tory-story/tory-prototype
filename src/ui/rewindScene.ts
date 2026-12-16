@@ -15,7 +15,13 @@ const PHONE_URL = Object.values(
 )[0];
 
 /** 회귀 연출의 단계. cross는 수화기 영상과 가위 영상의 첫 장면이 점점 빠르게 오가는 교차 편집, video는 가위 영상, flash는 하얗게 터지는 섬광, reveal은 섬광이 걷히며 흐릿하게 흔들리는 게임 화면, hold는 줌인한 채 머무는 때다 */
-export type RewindStage = 'cross' | 'video' | 'flash' | 'reveal' | 'hold' | 'done';
+export type RewindStage = 'cross' | 'video' | 'flash' | 'reveal' | 'hold' | 'tape' | 'done';
+
+/**
+ * 몇 번째 회귀인지에 따른 연출(2026-12-16 연출 담당). full은 처음: 교차 편집, 가위 영상, 섬광, 잘린 꼬리. tail은 두 번째: 영상과 섬광 없이
+ * 잘린 꼬리가 떨어지는 것만 비춘다. tape는 세 번째: 잘린 꼬리도 없이 오프닝의 끝처럼 지나온 화면이 거꾸로 빠르게 감긴다(frames)
+ */
+export type RewindMode = 'full' | 'tail' | 'tape';
 
 /**
  * 쓰러져 E를 꾹 눌러 꼬리를 자른 뒤의 회귀 연출(2026-12-16 연출 담당). 오프닝 씬 5처럼 수화기 영상과 가위 영상의 첫 장면이 점점 빠르게
@@ -34,14 +40,22 @@ export class RewindScene {
   private showingPhone = true;
   private readonly audio: { context: AudioContext; gain: GainNode; source: AudioBufferSourceNode } | null;
   private readonly white = element('div', '');
+  /** 섬광 없이 드러내는지(tail) */
+  private whiteless = false;
   private readonly canvas: HTMLCanvasElement;
   private stage: RewindStage = 'video';
   private revealT = 0;
   /** 지금 단계에 들어선 뒤 지난 시간(초) */
   private time = 0;
 
-  constructor(canvas: HTMLCanvasElement, config: GameConfig) {
+  /** 되감을 작은 장면들(tape). 오래된 것부터다 */
+  private readonly frames: readonly HTMLCanvasElement[];
+  private tapeCanvas: HTMLCanvasElement | null = null;
+  private tapeAudio: AudioContext | null = null;
+
+  constructor(canvas: HTMLCanvasElement, config: GameConfig, mode: RewindMode = 'full', frames: readonly HTMLCanvasElement[] = []) {
     this.canvas = canvas;
+    this.frames = frames;
     const { rewindScene: scene } = config;
     Object.assign(this.box.style, { position: 'fixed', inset: '0', zIndex: '45', pointerEvents: 'none', cursor: 'none' });
     Object.assign(this.video.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', objectFit: 'cover', background: '#000' });
@@ -49,7 +63,21 @@ export class RewindScene {
     Object.assign(this.white.style, { position: 'absolute', inset: '0', background: '#fff', opacity: '0' });
     this.box.append(this.video, this.phone, this.white);
     document.body.append(this.box);
-    this.audio = startTick(scene.tickVolume);
+    this.audio = mode === 'tape' ? null : startTick(scene.tickVolume);
+    if (mode === 'tail') {
+      // 영상과 섬광 없이 잘린 꼬리가 떨어지는 것만 비춘다
+      this.phone.style.display = 'none';
+      this.video.style.display = 'none';
+      this.whiteless = true;
+      this.enter('reveal');
+      return;
+    }
+    if (mode === 'tape') {
+      this.phone.style.display = 'none';
+      this.video.style.display = 'none';
+      this.startTape();
+      return;
+    }
     if (!CUT_URL) {
       this.phone.style.display = 'none';
       this.enter('flash');
@@ -146,15 +174,58 @@ export class RewindScene {
     if (this.stage === 'reveal') {
       const t = Math.min(1, this.time / Math.max(scene.flashOutSeconds, 1e-3));
       this.revealT = t;
-      this.white.style.opacity = (1 - t).toFixed(3);
-      this.shake(1 - t, scene);
+      if (!this.whiteless) {
+        this.white.style.opacity = (1 - t).toFixed(3);
+        this.shake(1 - t, scene);
+      }
       if (t >= 1) {
         this.calm();
         this.enter('hold');
       }
       return;
     }
+    if (this.stage === 'tape') {
+      this.drawTape();
+      if (this.time >= OPENING.rewind.seconds) this.finish();
+      return;
+    }
     if (this.stage === 'hold' && this.time >= scene.holdSeconds) this.finish();
+  }
+
+  /**
+   * 오프닝의 끝처럼(ui/opening.ts의 rewind) 찍어 둔 장면을 거꾸로 넘기고, 비디오테이프를 감을 때처럼 가로줄이 지나가며,
+   * 테이프를 빠르게 감는 소리가 난다. 길이와 흔들림은 OPENING.rewind의 값을 그대로 쓴다
+   */
+  private startTape(): void {
+    const canvas = element('canvas', '');
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', filter: 'contrast(1.15) saturate(0.6)', background: '#000' });
+    const lines = element('div', '');
+    Object.assign(lines.style, {
+      position: 'absolute',
+      inset: '0',
+      pointerEvents: 'none',
+      background: 'repeating-linear-gradient(0deg, rgba(0,0,0,0.25) 0px, rgba(0,0,0,0.25) 1px, transparent 2px, transparent 4px)',
+    });
+    this.box.append(canvas, lines);
+    this.tapeCanvas = canvas;
+    this.tapeAudio = playTapeSound(OPENING.rewind.seconds, OPENING.rewind.volume);
+    this.enter('tape');
+    this.drawTape();
+  }
+
+  private drawTape(): void {
+    const canvas = this.tapeCanvas;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const r = OPENING.rewind;
+    const p = Math.min(1, this.time / Math.max(r.seconds, 1e-3));
+    const frames = [...this.frames].reverse();
+    const frame = frames[Math.min(frames.length - 1, Math.floor(p * frames.length))];
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (frame) ctx.drawImage(frame, (Math.random() - 0.5) * 2 * r.jitterPx, 0, canvas.width, canvas.height);
   }
 
   /** 게임 화면을 흐리게 흔든다. left는 남은 세기(0~1)다 */
@@ -186,6 +257,53 @@ export class RewindScene {
     this.video.pause();
     this.phone.pause();
     this.box.remove();
+    const tape = this.tapeAudio;
+    this.tapeAudio = null;
+    if (tape) window.setTimeout(() => void tape.close().catch(() => undefined), 300);
+  }
+}
+
+/**
+ * 테이프를 빠르게 감는 소리. 오프닝은 지나온 소리를 모아 거꾸로 틀지만 게임에서는 그 소리가 없어, 높아지는 윙 소리와 마찰 소리를 합성한다
+ */
+function playTapeSound(seconds: number, volume: number): AudioContext | null {
+  if (isMuted() || volume <= 0) return null;
+  try {
+    const context = new AudioContext();
+    const now = context.currentTime;
+    const out = context.createGain();
+    out.gain.setValueAtTime(0, now);
+    out.gain.linearRampToValueAtTime(volume * 0.35 * gainOf(userSettings().master), now + 0.08);
+    out.gain.setValueAtTime(volume * 0.35 * gainOf(userSettings().master), now + seconds - 0.25);
+    out.gain.linearRampToValueAtTime(0, now + seconds);
+    out.connect(context.destination);
+    const whine = context.createOscillator();
+    whine.type = 'sawtooth';
+    whine.frequency.setValueAtTime(180, now);
+    whine.frequency.exponentialRampToValueAtTime(1400, now + seconds);
+    const whineGain = context.createGain();
+    whineGain.gain.value = 0.25;
+    const lowpass = context.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.value = 2400;
+    whine.connect(whineGain).connect(lowpass).connect(out);
+    const noiseBuffer = context.createBuffer(1, Math.ceil(context.sampleRate * seconds), context.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < data.length; i += 1) data[i] = (Math.random() * 2 - 1) * (0.6 + 0.4 * Math.sin(i / 90));
+    const noise = context.createBufferSource();
+    noise.buffer = noiseBuffer;
+    const band = context.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.setValueAtTime(800, now);
+    band.frequency.exponentialRampToValueAtTime(5000, now + seconds);
+    noise.connect(band).connect(out);
+    whine.start(now);
+    noise.start(now);
+    whine.stop(now + seconds + 0.05);
+    noise.stop(now + seconds + 0.05);
+    return context;
+  } catch {
+    return null;
   }
 }
 

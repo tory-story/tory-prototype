@@ -57,7 +57,9 @@ import { IntroWake, IntroZoom, introBounds } from '../view/introView';
 import { resetNaruActs } from '../view/naruTalk';
 import { IntroCaption, LineCaption } from '../ui/introCaption';
 import { sceneAt } from '../rooms/scenes';
-import { BRIDGE_MONOLOGUE, FACTORY_MONOLOGUE, FACTORY_TITLE, REWIND_LINES, TRAP_LINES } from '../config/dialogue';
+import { backdropAt } from '../rooms/mapSheet';
+import { BRIDGE_MONOLOGUE, FACTORY_MONOLOGUE, FACTORY_TITLE, FANG_GATE_LINES, LAST_CHANCE_LINES, REWIND_LINES, TRAP_LINES } from '../config/dialogue';
+import { OPENING } from '../config/opening';
 import { TrapScene } from '../ui/trapScene';
 import { FactoryFog } from '../view/factoryFog';
 import { RewindCaption } from '../ui/rewindCaption';
@@ -78,6 +80,12 @@ const CUT_SHAKE = { ms: 150, intensity: 0.004 };
 let bridgeLooked = false;
 /** 폐품공장 입구의 이름을 이번 판에 띄웠는지 */
 let factoryShown = false;
+/** 안개를 깔 땅을 맵 그림의 아래 끝에서 이만큼(m) 위부터 찾는다 */
+const FOG_FLOOR_PROBE = 4;
+/** 독니로 여는 문 앞의 속말을 이번 판에 띄웠는지 */
+let fangGateShown = false;
+/** 그 문 앞에 왔다고 보는 거리(m, 가로와 세로) */
+const FANG_GATE_NEAR = { x: 3, y: 2 };
 /** #2의 첫 덩굴 연출을 이번 판에 보였는지 */
 let trapShown = false;
 /** 첫 덩굴 연출이 비추는 덫과 바위 */
@@ -126,6 +134,27 @@ export class RoomScene extends Phaser.Scene {
   private bridgeLook: { time: number; caption: LineCaption } | null = null;
   /** 폐품공장 입구를 지날 때의 검은 화면과 이름, 그 뒤의 속말 */
   private factoryTitle: RewindCaption | null = null;
+  /** 세 번째 회귀에 거꾸로 감을, 지나온 게임 화면을 작게 찍어 둔 것(오래된 것부터). 오프닝의 되감기와 같은 간격과 크기다 */
+  private pastFrames: HTMLCanvasElement[] = [];
+  private frameClock = 0;
+  private readonly recordFrame = (): void => {
+    const now = performance.now();
+    const r = OPENING.rewind;
+    if (now - this.frameClock < r.snapshotEvery * 1000 || this.rewindScene || this.rewindCaption || this.sim?.rewinding) return;
+    this.frameClock = now;
+    const source = this.game.canvas;
+    const canvas = document.createElement('canvas');
+    canvas.width = r.snapshotWidth;
+    canvas.height = Math.round((r.snapshotWidth * source.height) / Math.max(source.width, 1));
+    try {
+      canvas.getContext('2d')?.drawImage(source, 0, 0, canvas.width, canvas.height);
+    } catch {
+      return;
+    }
+    this.pastFrames.push(canvas);
+    // 오프닝의 되감기 길이(seconds)에 맞춰 최근 8초쯤만 둔다
+    if (this.pastFrames.length > 16) this.pastFrames.shift();
+  };
   /** #2의 첫 덩굴 연출(ui/trapScene.ts)과, 그 동안 바위에 맞은 뒤 지난 시간(초) */
   private trapScene: TrapScene | null = null;
   private trapHitSeconds: number | null = null;
@@ -135,6 +164,8 @@ export class RoomScene extends Phaser.Scene {
   private steamIn = 5;
   private factoryFog: FactoryFog | null = null;
   private factoryLine: LineCaption | null = null;
+  /** 차례로 띄울 남은 속말(독니로 여는 문 앞) */
+  private lineQueue: string[] = [];
   /** 폐품공장 철문이 닫혀 있었는지. 열리는 순간 철컥 소리를 낸다 */
   private gateWasClosed: boolean | null = null;
   private wasRewinding = false;
@@ -228,8 +259,12 @@ export class RoomScene extends Phaser.Scene {
       bridgeLooked = false;
       factoryShown = false;
       trapShown = false;
+      fangGateShown = false;
     }
     this.factoryFog = new FactoryFog(this);
+    // 그린 직후의 화면을 찍어 둔다. WebGL 화면은 그린 프레임 안에서만 읽힌다
+    this.game.events.off('postrender', this.recordFrame);
+    this.game.events.on('postrender', this.recordFrame);
     this.inFactory = false;
     this.introZoom = data?.fromOpening ? new IntroZoom(this.cameras.main, introBounds(this.sim.roomData, this.sim.tori.position)) : null;
     this.introCaption = data?.fromOpening ? new IntroCaption(document.body) : null;
@@ -319,7 +354,7 @@ export class RoomScene extends Phaser.Scene {
     // 브라우저 콘솔에서 상태를 들여다보는 용도. 팀용 주소의 빌드에는 디버그 키를 켤 때(주소 끝의 ?debug=1)만 넣는다.
     // 브랜치가 main 하나가 된 뒤로 배포된 주소에서 확인하려면 이것이 있어야 한다(known-issues 7번).
     if (!__BUILD_VERSION__.startsWith('main') || session.debug) {
-      Object.assign(window, { tori: { sim: this.sim, input: this.reader.state, sounds: this.soundPlayer.played, music: this.musicPlayer, audio: this.sound, camera: this.cameras.main } });
+      Object.assign(window, { tori: { sim: this.sim, input: this.reader.state, sounds: this.soundPlayer.played, music: this.musicPlayer, audio: this.sound, camera: this.cameras.main, frames: () => this.pastFrames, fog: () => this.factoryFog } });
     }
   }
 
@@ -340,8 +375,11 @@ export class RoomScene extends Phaser.Scene {
     }
     // 회귀를 마치고 눈을 뜨기 전, 검은 화면 가운데에 글을 띄운다(첫 회귀, 꼬리 불빛이 둘 남았을 때)
     const rewinding = this.sim.rewinding;
-    if (this.wasRewinding && !rewinding && this.sim.waking && this.session.config.rewindScene.captions && this.sim.state.lights === 2 && !this.rewindCaption) {
-      this.rewindCaption = new RewindCaption(REWIND_LINES);
+    // 세 번째 회귀(남은 불빛이 없을 때)에는 마지막 기회라는 글을 띄운다(2026-12-16 연출 담당)
+    if (this.wasRewinding && !rewinding && this.sim.waking && this.session.config.rewindScene.captions && !this.rewindCaption) {
+      const lights = this.sim.state.lights;
+      if (lights === 2) this.rewindCaption = new RewindCaption(REWIND_LINES);
+      else if (lights === 0) this.rewindCaption = new RewindCaption(LAST_CHANCE_LINES);
     }
     this.wasRewinding = rewinding;
     if (this.rewindCaption) {
@@ -357,10 +395,12 @@ export class RoomScene extends Phaser.Scene {
         this.factoryLine = new LineCaption(document.body, FACTORY_MONOLOGUE);
       }
     }
+    this.watchFangGate();
     if (this.factoryLine) {
       this.factoryLine.update(this.paused ? 0 : deltaMs / 1000, this.session.config);
       if (this.factoryLine.finished) this.factoryLine = null;
     }
+    if (!this.factoryLine && this.lineQueue.length > 0) this.factoryLine = new LineCaption(document.body, this.lineQueue.shift() ?? '');
     if (this.bridgeLook) {
       this.bridgeLook.time += deltaMs / 1000;
       this.bridgeLook.caption.update(deltaMs / 1000, this.session.config);
@@ -469,7 +509,31 @@ export class RoomScene extends Phaser.Scene {
     // 폐품공장에 들어서면 안개가 좌우에서 다가온다. 입구의 검은 화면이 걷힌 뒤에 나타난다
     const here = sceneAt(this.sim.roomData, tori.position)?.number;
     if (here !== undefined) this.inFactory = here >= FACTORY_SCENES.from && here <= FACTORY_SCENES.to;
-    this.factoryFog?.update(this.paused ? 0 : dt, this.inFactory && !this.factoryTitle, config);
+    // 안개는 토리가 있는 장면의 맵 그림을 모두 합친 네모의 바닥에 깐다. 장면에 들지 않는 그림(길목)이면 그 그림 하나다
+    const sceneData = sceneAt(this.sim.roomData, tori.position);
+    const pictures = (this.sim.roomData.backdrops ?? []).filter(({ file }) => sceneData?.pictures.includes(file));
+    const own = backdropAt(this.sim.roomData, tori.position);
+    const boxes = pictures.length > 0 ? pictures : own ? [own] : [];
+    const fogArea =
+      boxes.length > 0
+        ? (() => {
+            const left = Math.min(...boxes.map(({ x }) => x));
+            const top = Math.min(...boxes.map(({ y }) => y));
+            const right = Math.max(...boxes.map(({ x, width }) => x + width));
+            const bottom = Math.max(...boxes.map(({ y, height }) => y + height));
+            // 안개 반쪽의 바닥은 맵 그림 아래쪽의 땅이다. 그림의 아래 끝은 땅보다 1~2m 아래라 거기에 두면 화면 밖에 묻힌다
+            const fogW = (this.cameras.main.width * config.factoryMood.fogWidth) / PPM;
+            const floorAt = (x: number): number => toPx((this.sim.groundBelow(x, bottom - FOG_FLOOR_PROBE, FOG_FLOOR_PROBE) ?? bottom) + config.factoryMood.fogSink);
+            return {
+              x: toPx(left),
+              y: toPx(top),
+              width: toPx(right - left),
+              height: toPx(bottom - top),
+              floors: { left: floorAt(left + fogW / 2), right: floorAt(right - fogW / 2) },
+            };
+          })()
+        : null;
+    this.factoryFog?.update(this.paused ? 0 : dt, this.inFactory && !this.factoryTitle, config, fogArea);
     // 회귀 연출에서 섬광이 걷히는 동안 바닥에 남은 꼬리 끝을 당겨 비춘다
     if (this.rewindScene && this.tailTip && this.rewindScene.revealed > 0) {
       const t = this.rewindScene.revealed;
@@ -612,6 +676,18 @@ export class RoomScene extends Phaser.Scene {
     return events;
   }
 
+  /** 독니로 여는 줄기 벽이 닫힌 채 그 앞에 판마다 처음 오면 토리의 속말 둘을 차례로 띄운다(2026-12-16 연출 담당) */
+  private watchFangGate(): void {
+    if (fangGateShown || this.factoryLine || this.sim.waking || this.sim.rewinding) return;
+    const { x, y } = this.sim.tori.position;
+    const near = this.sim.breakables.walls.some(
+      ({ data, closed }) => closed && data.opensWith === 'hidden' && Math.abs(data.x - x) < FANG_GATE_NEAR.x && Math.abs(data.y - y) < FANG_GATE_NEAR.y,
+    );
+    if (!near) return;
+    fangGateShown = true;
+    this.lineQueue = [...FANG_GATE_LINES];
+  }
+
   /** #2의 첫 덩굴에 판마다 처음 걸렸을 때 연출을 시작하고 true를 낸다(ui/trapScene.ts, 2026-12-16 연출 담당) */
   private startTrapScene(): boolean {
     const { config } = this.session;
@@ -722,6 +798,13 @@ export class RoomScene extends Phaser.Scene {
   private startRewindScene(): void {
     const { config } = this.session;
     if (!config.rewindScene.enabled || this.sim.bridgeFall.active || this.rewindScene) return;
+    // 몇 번째 자르기인지. 첫 번째는 모든 연출, 두 번째는 잘린 꼬리만, 세 번째부터는 지나온 화면을 거꾸로 감는다(ui/rewindScene.ts)
+    const cuts = config.tail.sections - this.sim.state.lights;
+    const mode = cuts <= 1 ? 'full' : cuts === 2 ? 'tail' : 'tape';
+    if (mode === 'tape') {
+      this.rewindScene = new RewindScene(this.game.canvas, config, 'tape', this.pastFrames);
+      return;
+    }
     const look = this.sim.toriLook();
     // 그림에서 잰 꼬리 끝이 있으면 그 자리에서 떨어져 나간다
     const tip = this.toriView?.frameTailTip()?.tip ?? look.tail.at(-1) ?? look.torso;
@@ -736,7 +819,7 @@ export class RoomScene extends Phaser.Scene {
       this.tailTip = image;
       this.tailTipFall = { from: { x: toPx(tip.x), y: toPx(tip.y) }, to: { x: image.x, y: image.y }, spin: -facing * 0.9 };
     }
-    this.rewindScene = new RewindScene(this.game.canvas, config);
+    this.rewindScene = new RewindScene(this.game.canvas, config, mode);
   }
 
   /**
@@ -1078,11 +1161,14 @@ export class RoomScene extends Phaser.Scene {
     this.factoryTitle = null;
     this.factoryLine?.destroy();
     this.factoryLine = null;
+    this.lineQueue = [];
     this.trapScene?.destroy();
     this.trapScene = null;
     // 그리기 직전에 자리를 고치는 것들의 듣기를 거둔다
     this.factoryFog?.destroy();
     this.factoryFog = null;
+    this.game.events.off('postrender', this.recordFrame);
+    this.pastFrames = [];
     this.roomView?.destroy();
     this.roomView = undefined;
     this.tailTip?.destroy();

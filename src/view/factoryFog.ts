@@ -4,11 +4,20 @@ import { keyOf } from './edgePropsView';
 
 /**
  * 폐품공장의 안개(2026-12-16 연출 담당). 연출 담당의 안개 낀 산 그림을 산의 모양을 따라 왼쪽과 오른쪽 반쪽으로 나눴다
- * (assets/props/factory-fog-left.png, factory-fog-right.png). 공장에 들어서면 두 반쪽이 화면의 왼쪽 아래와 오른쪽 아래 바깥쪽에서
- * 투명했다가 나타나며 가운데로 조금 다가온 뒤 그 자리에 머문다. 화면에 붙어 있고 토리와 상대보다 앞에 그린다.
+ * (assets/props/factory-fog-left.png, factory-fog-right.png). 공장에 들어서면 두 반쪽이 토리가 있는 맵 그림의 왼쪽 아래와 오른쪽 아래 바닥에서
+ * 바깥쪽에 투명했다가 나타나며 가운데로 조금 다가온 뒤 그 자리에 머문다. 맵에 붙어 있어 화면을 움직이면 함께 지나가고(2026-12-16 연출 담당), 토리와 상대보다 앞에 그린다.
  * 공장을 나가면 같은 시간에 걸쳐 바깥으로 물러나며 사라진다. 값은 config의 factoryMood에 있다.
  */
 const DEPTH = 880;
+
+/** 안개를 까는 맵 그림의 네모와 반쪽마다 깔 바닥의 높이(화면 px) */
+export interface FogArea {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  floors: { left: number; right: number };
+}
 /**
  * 폐품공장의 맨 앞 층(2026-12-16 연출 담당, assets/props/factory-front.png). 화면 아래에 화면 폭으로 붙는 고철과 풀숲 실루엣이고,
  * 마을의 맨 앞 층(view/parallax.ts)과 같은 깊이와 놓는 법(parallax.frontScale, frontDrop)을 쓴다. 안개보다 앞이다
@@ -25,6 +34,8 @@ export class FactoryFog {
   private shown = 0;
   private readonly front: Phaser.GameObjects.Image | null = null;
   private frontShown = 0;
+  /** 안개를 까는 맵 그림의 네모(화면 px). 공장을 나가 사라지는 동안에는 마지막 것을 둔다 */
+  private area: FogArea | null = null;
   private readonly scene: Phaser.Scene;
   private config: GameConfig | null = null;
   /** 그리기 직전에 놓아 이번 프레임의 카메라 배율을 쓴다(view/parallax.ts의 맨 앞 층과 같은 까닭) */
@@ -37,7 +48,7 @@ export class FactoryFog {
     scene.events.on(Phaser.Scenes.Events.PRE_RENDER, this.placeNow);
     for (const { file, side } of SIDES) {
       if (!scene.textures.exists(keyOf(file))) continue;
-      const image = scene.add.image(0, 0, keyOf(file)).setScrollFactor(0).setDepth(DEPTH).setOrigin(side < 0 ? 0 : 1, 1).setAlpha(0).setVisible(false);
+      const image = scene.add.image(0, 0, keyOf(file)).setDepth(DEPTH).setOrigin(side < 0 ? 0 : 1, 1).setAlpha(0).setVisible(false);
       this.images.push({ image, side });
     }
     if (scene.textures.exists(keyOf(FRONT.file))) {
@@ -46,7 +57,9 @@ export class FactoryFog {
   }
 
   /** inside는 토리가 폐품공장 안에 있고 안개를 띄울 때인지다 */
-  update(dt: number, inside: boolean, config: GameConfig): void {
+  /** area는 토리가 있는 맵 그림의 네모(화면 px)다. 없으면 앞의 것을 그대로 쓴다 */
+  update(dt: number, inside: boolean, config: GameConfig, area: FogArea | null): void {
+    if (area && inside) this.area = area;
     const { factoryMood } = config;
     const on = inside && factoryMood.fog;
     this.shown = Math.max(0, Math.min(1, this.shown + (on ? 1 : -1) * (dt / Math.max(factoryMood.fogInSeconds, 1e-3))));
@@ -58,20 +71,18 @@ export class FactoryFog {
   private place(camera: Phaser.Cameras.Scene2D.Camera, { factoryMood, parallax }: GameConfig): void {
     this.placeFront(camera, parallax);
     const ease = 1 - (1 - this.shown) ** 3;
-    // 화면에 붙인 그림도 카메라 배율을 따라 화면 가운데를 중심으로 커지므로, 배율을 되돌려 화면 크기 그대로 놓는다
-    const zoom = camera.zoom || 1;
-    const { width, height } = camera;
+    const area = this.area;
     for (const { image, side } of this.images) {
-      if (this.shown <= 0) {
+      if (this.shown <= 0 || !area) {
         image.setVisible(false);
         continue;
       }
-      const w = (width * factoryMood.fogWidth) / zoom;
-      const shift = width * factoryMood.fogShift * (1 - ease);
-      // 화면 가장자리에서 시작해 shift만큼 바깥에 있다가 다가온다
-      const edge = side < 0 ? -shift : width + shift;
-      const x = width / 2 + (edge - width / 2) / zoom;
-      const y = height / 2 + (height / 2) / zoom;
+      // 크기는 화면 폭에 대한 비율로 잰다. 맵 그림보다 넓어지지 않게 한다
+      const w = Math.min(camera.width * factoryMood.fogWidth, area.width * 0.6);
+      const shift = camera.width * factoryMood.fogShift * (1 - ease);
+      // 맵 그림의 가장자리 바닥에서 shift만큼 바깥에 있다가 다가온다
+      const x = side < 0 ? area.x - shift : area.x + area.width + shift;
+      const y = side < 0 ? area.floors.left : area.floors.right;
       image
         .setVisible(true)
         .setScale(w / image.width)

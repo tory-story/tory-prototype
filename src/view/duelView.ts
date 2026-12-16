@@ -112,7 +112,10 @@ interface HitFlash {
  * 독(빠른 무기)이 든 동안 초록으로 번쩍이는 모습. 1초에 hz번, 그 가운데 share만큼 초록이다. 색은 빠른 무기의 꼬리 끝 색과 같아
  * 어느 무기의 독인지 글 없이 이어진다. 예고의 주황 깜빡임과 맞았을 때의 하양이 먼저다(PLAN 10절 "싸움의 압박과 손맛" 2단계).
  */
-const POISON = { color: 0x9dff5c, hz: 3, share: 0.4 };
+// 2026-12-16 연출 담당: 독니에 중독된 상대는 깜빡이지 않고 보라색으로 물든다(share 1). 머리 위에는 보라 나선이 돈다(SPIRAL)
+const POISON = { color: 0xb46cff, hz: 3, share: 1 };
+/** 중독된 상대의 머리 위에 도는 나선. 반지름(m), 감긴 바퀴, 1초에 도는 바퀴, 머리에서 띄운 높이(m), 선 굵기(px) */
+const SPIRAL = { radius: 0.2, turns: 2.5, spin: 0.8, lift: 0.55, width: 3, color: 0xc58bff };
 /** 근접 강타 무기의 불에 타는 동안(Opponent.burning) 독 대신 번쩍이는 색. 보스는 번쩍이는 대신 몸에 작은 불꽃이 붙는다(view/naruView.ts). 예고의 주황(colors.warn)과 헷갈리지 않게 붉은색이다. 번쩍임은 독과 같다(2026-12-12). */
 const BURN_COLOR = 0xe23b1a;
 /**
@@ -169,6 +172,8 @@ export class DuelView {
   private readonly gauge: Phaser.GameObjects.Graphics;
   /** 첫 전투 상대와 보스의 머리 위 체력바(PLAN 6.3) */
   private readonly bars: HealthBars;
+  /** 중독된 상대의 머리 위 나선 */
+  private readonly spirals: Phaser.GameObjects.Graphics;
   private time = 0;
   private readonly flash = new Map<Duel, HitFlash>();
   /** 보스가 쓰러진 뒤 실제로 지난 시간(초) */
@@ -213,6 +218,7 @@ export class DuelView {
     this.foes = scene.add.graphics().setDepth(DEPTH.foe);
     this.gauge = scene.add.graphics().setDepth(DEPTH.gauge);
     this.bars = new HealthBars(scene);
+    this.spirals = scene.add.graphics().setDepth(60);
   }
 
   /** dt는 실제로 지난 시간이다. 위기나 보스를 쓰러뜨린 뒤에는 세상이 느려지므로 그만큼 적게 움직인다(sim.timeScale) */
@@ -223,6 +229,7 @@ export class DuelView {
     this.foes.clear();
     this.gauge.clear();
     this.bars.begin();
+    this.spirals.clear();
     this.burnMarks ??= new BurnMarks(this.scene);
     this.burnMarks.begin(dt);
     this.burnFlash.clear();
@@ -246,12 +253,35 @@ export class DuelView {
         const at = this.sim.poseOf(foe.body);
         this.bars.draw(duel.data.id, at.x, at.y - foe.height / 2, foe.health / foe.maxHealth, dt, undefined, openingLeft(foe) !== null);
         this.drawCracks(duel, at, realDt);
+        if (foe.poisoned > 0) this.drawSpiral(at.x, at.y - foe.height / 2 - SPIRAL.lift);
       }
     }
     this.bars.end();
   }
 
+  /** 머리 위에 도는 보라 나선을 그린다. (x, y)는 나선 가운데(m)다 */
+  private drawSpiral(x: number, y: number): void {
+    const g = this.spirals;
+    const steps = 48;
+    const spin = this.time * SPIRAL.spin * Math.PI * 2;
+    const total = SPIRAL.turns * Math.PI * 2;
+    g.lineStyle(SPIRAL.width, SPIRAL.color, 0.95);
+    g.beginPath();
+    for (let i = 0; i <= steps; i += 1) {
+      const t = i / steps;
+      const angle = spin + t * total;
+      const r = SPIRAL.radius * t;
+      // 납작하게 눌러 머리 위에 떠 있는 고리처럼 보이게 한다
+      const px = toPx(x + Math.cos(angle) * r);
+      const py = toPx(y + Math.sin(angle) * r * 0.55);
+      if (i === 0) g.moveTo(px, py);
+      else g.lineTo(px, py);
+    }
+    g.strokePath();
+  }
+
   destroy(): void {
+    this.spirals.destroy();
     for (const object of [this.walls, this.foes, this.gauge, ...this.naru.values(), ...this.lizards.values()]) object.destroy();
     for (const { figure } of this.midBoss.values()) figure.destroy();
     this.slabs.destroy();

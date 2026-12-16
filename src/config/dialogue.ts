@@ -57,7 +57,13 @@ export const INTRO_MONOLOGUE = '이 기억은 뭐지? 어디선가 겪은 적 �
  * 첫 회귀 뒤 눈을 뜨기 전 검은 화면 가운데에 차례로 뜨는 글(2026-12-16 연출 담당이 준 글 그대로, ui/rewindCaption.ts).
  * 둘째 줄이 남은 기회를 2번으로 말하므로 꼬리 불빛이 둘 남았을 때만 띄운다
  */
-export const REWIND_LINES = ['대가를 치뤘어. 대신 너에게 시간을 돌리는 힘을 줄게.', '기회는 2번 남았어.'] as const;
+export const REWIND_LINES = ['대가를 치렀어. 대신 너에게 시간을 돌리는 힘을 줄게.', '기회는 2번 남았어.'] as const;
+
+/** 독니로 여는 줄기 벽(중간보스로 가는 길의 문) 앞에 처음 왔을 때 차례로 뜨는 토리의 속말(2026-12-16 연출 담당이 준 글 그대로) */
+export const FANG_GATE_LINES = ['이 덩쿨은 색이 특이하네.', '독을 묻힌 공격 수단이 있으면 사라질 것 같아.'] as const;
+
+/** 세 번째 회귀 뒤 눈을 뜨기 전 검은 화면 가운데에 뜨는 글(2026-12-16 연출 담당이 준 글 그대로, ui/rewindCaption.ts) */
+export const LAST_CHANCE_LINES = ['마지막 기회야. 신중해야해.'] as const;
 
 /** #3(다리)에 처음 들어설 때 뜨는 토리의 속말(2026-12-16 연출 담당이 준 글 그대로). 카메라가 부서진 다리를 비췄다가 토리로 돌아온다 */
 export const BRIDGE_MONOLOGUE = '좀 전의 지진으로 다리가 부서진 모양이야.';

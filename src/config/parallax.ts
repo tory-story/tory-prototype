@@ -72,4 +72,32 @@ export const PARALLAX_SETS: readonly ParallaxSet[] = [
       { file: 'gi-west-2-far-3', slot: 3 },
     ],
   },
+  // 아래 셋은 예전 맵 그림과 구도가 달라, 연출 담당의 뜻대로 새 그림을 예전 맵 그림 자리에 늘려 맞췄다(2026-12-16). 땅 층은 그림마다 바닥 줄을 땅 선에 맞췄다
+  {
+    id: 'gi-hall-2',
+    pictures: ['gi-hall-2', 'gi-hall-2-upper'],
+    layers: [
+      { file: 'gi-hall-2-far-1', slot: 1 },
+      { file: 'gi-hall-2-far-2', slot: 2 },
+      { file: 'gi-hall-2-far-3', slot: 3 },
+    ],
+  },
+  {
+    id: 'gi-shaft',
+    pictures: ['gi-shaft'],
+    layers: [
+      { file: 'gi-shaft-far-1', slot: 1 },
+      { file: 'gi-shaft-far-2', slot: 2 },
+      { file: 'gi-shaft-far-3', slot: 3 },
+    ],
+  },
+  {
+    id: 'gi-upper',
+    pictures: ['gi-upper-1', 'gi-upper-2', 'gi-arena'],
+    layers: [
+      { file: 'gi-upper-far-1', slot: 1 },
+      { file: 'gi-upper-far-2', slot: 2 },
+      { file: 'gi-upper-far-3', slot: 3 },
+    ],
+  },
 ];
