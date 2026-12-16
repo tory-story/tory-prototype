@@ -62,6 +62,9 @@ export const REWIND_LINES = ['대가를 치렀어. 대신 너에게 시간을 �
 /** 독니로 여는 줄기 벽(중간보스로 가는 길의 문) 앞에 처음 왔을 때 차례로 뜨는 토리의 속말(2026-12-16 연출 담당이 준 글 그대로) */
 export const FANG_GATE_LINES = ['이 덩쿨은 색이 특이하네.', '독을 묻힌 공격 수단이 있으면 사라질 것 같아.'] as const;
 
+/** #9 입구의 잠긴 문 앞에 카드키 없이 처음 왔을 때 차례로 뜨는 토리의 속말(2026-12-16 연출 담당이 준 글 그대로) */
+export const LOCKED_DOOR_LINES = ['굳게 잠겨있어.', '누가 일부러 잠근 것 같은데...'] as const;
+
 /** 세 번째 회귀 뒤 눈을 뜨기 전 검은 화면 가운데에 뜨는 글(2026-12-16 연출 담당이 준 글 그대로, ui/rewindCaption.ts) */
 export const LAST_CHANCE_LINES = ['마지막 기회야. 신중해야해.'] as const;
 

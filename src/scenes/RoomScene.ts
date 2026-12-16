@@ -58,7 +58,7 @@ import { resetNaruActs } from '../view/naruTalk';
 import { IntroCaption, LineCaption } from '../ui/introCaption';
 import { findScene, sceneAt } from '../rooms/scenes';
 import { backdropAt } from '../rooms/mapSheet';
-import { BRIDGE_MONOLOGUE, FACTORY_MONOLOGUE, FACTORY_TITLE, FANG_GATE_LINES, LAST_CHANCE_LINES, REWIND_LINES, TRAP_LINES } from '../config/dialogue';
+import { BRIDGE_MONOLOGUE, FACTORY_MONOLOGUE, FACTORY_TITLE, FANG_GATE_LINES, LAST_CHANCE_LINES, LOCKED_DOOR_LINES, REWIND_LINES, TRAP_LINES } from '../config/dialogue';
 import { OPENING } from '../config/opening';
 import { TrapScene } from '../ui/trapScene';
 import { FactoryFog } from '../view/factoryFog';
@@ -88,6 +88,8 @@ const BRIDGE_LANDING = 1.5;
 const FOG_FLOOR_PROBE = 4;
 /** 독니로 여는 문 앞의 속말을 이번 판에 띄웠는지 */
 let fangGateShown = false;
+/** 잠긴 문 앞의 속말을 이번 판에 띄웠는지 */
+let lockedDoorShown = false;
 /** 그 문 앞에 왔다고 보는 거리(m, 가로와 세로) */
 const FANG_GATE_NEAR = { x: 3, y: 2 };
 /** #2의 첫 덩굴 연출을 이번 판에 보였는지 */
@@ -266,6 +268,7 @@ export class RoomScene extends Phaser.Scene {
       factoryShown = false;
       trapShown = false;
       fangGateShown = false;
+      lockedDoorShown = false;
     }
     this.factoryFog = new FactoryFog(this);
     // 그린 직후의 화면을 찍어 둔다. WebGL 화면은 그린 프레임 안에서만 읽힌다
@@ -409,6 +412,7 @@ export class RoomScene extends Phaser.Scene {
       }
     }
     this.watchFangGate();
+    this.watchLockedDoor();
     if (this.factoryLine) {
       this.factoryLine.update(this.paused ? 0 : deltaMs / 1000, this.session.config);
       if (this.factoryLine.finished) this.factoryLine = null;
@@ -702,6 +706,19 @@ export class RoomScene extends Phaser.Scene {
     if (!near) return;
     fangGateShown = true;
     this.lineQueue = [...FANG_GATE_LINES];
+  }
+
+  /** #9 입구의 잠긴 문 앞에 카드키 없이 판마다 처음 오면 토리의 속말 둘을 차례로 띄운다(2026-12-16 연출 담당) */
+  private watchLockedDoor(): void {
+    if (lockedDoorShown || this.factoryLine || this.sim.waking || this.sim.rewinding) return;
+    const { x, y } = this.sim.tori.position;
+    const near = this.sim.keys.doors.some(
+      ({ data, closed }) =>
+        closed && !this.sim.state.keys.includes(data.key) && Math.abs(data.x - x) < FANG_GATE_NEAR.x && y <= data.y + 0.5 && y >= data.y - FANG_GATE_NEAR.y,
+    );
+    if (!near) return;
+    lockedDoorShown = true;
+    this.lineQueue = [...LOCKED_DOOR_LINES];
   }
 
   /** #2의 첫 덩굴에 판마다 처음 걸렸을 때 연출을 시작하고 true를 낸다(ui/trapScene.ts, 2026-12-16 연출 담당) */

@@ -16,7 +16,7 @@ import { ParallaxView } from './parallax';
 import { PropSurface } from './propSurface';
 import { PLATFORM_PICTURE } from '../art/propPictures';
 import { placePlatform, platformArtReady, topEdgeOf } from './platformArt';
-import { drawEdgeProps, drawSeamShades } from './edgePropsView';
+import { drawEdgeProps, drawSeamShades, keyOf } from './edgePropsView';
 import { LiftArt, liftArtReady } from './liftArt';
 import { ART_PX_PER_M, ROCK_ART, ROCK_FRONT_ART, ROCK_FRONT_AT, ROCK_SINK, ROCK_TINT } from './weaponArt';
 
@@ -107,6 +107,13 @@ const GRID_MAJOR_EVERY = 5;
 
 /** 경기 진행자가 비켜서는 모습. seconds 동안 x(m)만큼 옆으로, up(m)만큼 위로(뒤로 물러서는 것처럼) 가고 fade만큼 어두워진다. 자리값이다 */
 const HOST_ASIDE = { seconds: 0.6, x: 0.25, up: 0.18, fade: 0.35 };
+/**
+ * #9 입구의 잠긴 문과 카드키 그림(2026-12-16 연출 담당, assets/props/key-door-*.png, keycard.png). 문은 닫힌 그림(붉은 불)과 열린 그림(초록 불, 문짝 없음)을
+ * 같은 판에 맞춰 잘랐다. doorway는 그림의 문 구멍 가운데의 가로 비율, floor는 바닥 판 윗면의 세로 비율, height는 그림 전체의 키(m)다.
+ * 판정은 예전 문(위층 복도 꼭대기까지 막는 벽)을 그대로 쓴다. 카드키는 width(m) 폭으로 바닥 위에 떠서 오르내린다
+ */
+const KEY_DOOR_ART = { closed: 'key-door-closed', open: 'key-door-open', doorway: 0.502, floor: 0.967, height: 3.3 };
+const KEYCARD_ART = { file: 'keycard', width: 0.7, tilt: -0.1 };
 const DEPTH = { grid: -20, decor: -15, terrain: -10, grate: -8.5, lift: -9, talker: -8, door: -6, branch: -5, box: 5, bubble: 45 };
 
 /** 지형, 물건, 대화하는 인물과 문을 그린다. 방을 다시 만들면 새로 만든다. */
@@ -127,6 +134,10 @@ export class RoomView {
   private readonly platforms: { image: Phaser.GameObjects.Image; vanishing: boolean }[];
   /** 열쇠 문마다의 그림 */
   private readonly keyDoors: Phaser.GameObjects.Graphics[];
+  /** 열쇠 문마다의 연출 담당 그림(닫힘, 열림). 그림이 없으면 null이고 예전 그림을 쓴다 */
+  private readonly keyDoorArts: ({ closed: Phaser.GameObjects.Image; open: Phaser.GameObjects.Image } | null)[];
+  /** 놓인 카드키의 그림 */
+  private readonly keycards = new Map<string, Phaser.GameObjects.Image>();
   /** 놓인 열쇠. 프레임마다 다시 그린다. */
   private readonly keyItems: Phaser.GameObjects.Graphics;
   /** 리프트마다의 판 그림(자리만 옮긴다)과, 판이 움직이면 다시 긋는 줄 */
@@ -211,6 +222,19 @@ export class RoomView {
     this.bubble = scene.add.graphics().setDepth(DEPTH.bubble);
     this.vanishing = drawTerrain(scene, roomData.terrain.filter((terrain) => terrain.vanishWith && plainTemporary(terrain)), look ? SILHOUETTE_SURFACE : SURFACE_COLORS, look);
     this.keyDoors = sim.keys.doors.map(({ data }) => drawKeyDoor(scene, data));
+    this.keyDoorArts = sim.keys.doors.map(({ data }) => {
+      if (!scene.textures.exists(keyOf(KEY_DOOR_ART.closed)) || !scene.textures.exists(keyOf(KEY_DOOR_ART.open))) return null;
+      const make = (file: string): Phaser.GameObjects.Image => {
+        const image = scene.add.image(toPx(data.x), toPx(data.y), keyOf(file)).setOrigin(KEY_DOOR_ART.doorway, KEY_DOOR_ART.floor).setDepth(DEPTH.door);
+        return image.setScale(toPx(KEY_DOOR_ART.height) / image.height);
+      };
+      return { closed: make(KEY_DOOR_ART.closed), open: make(KEY_DOOR_ART.open) };
+    });
+    for (const item of sim.keys.items) {
+      if (!scene.textures.exists(keyOf(KEYCARD_ART.file))) break;
+      const image = scene.add.image(0, 0, keyOf(KEYCARD_ART.file)).setDepth(DEPTH.box).setRotation(KEYCARD_ART.tilt).setVisible(false);
+      this.keycards.set(item.id, image.setScale(toPx(KEYCARD_ART.width) / image.width));
+    }
     this.keyItems = scene.add.graphics().setDepth(DEPTH.box);
     this.liftRopes = scene.add.graphics().setDepth(DEPTH.lift);
     this.liftPlates = sim.lifts.items.map(({ data }) => drawLiftPlate(scene, data));
@@ -284,9 +308,23 @@ export class RoomView {
     const gone = this.sim.duels.some(({ platformsGone }) => platformsGone);
     this.vanishing.setVisible(!gone);
     for (const { image, vanishing } of this.platforms) if (vanishing) image.setVisible(!gone);
-    this.sim.keys.doors.forEach(({ closed }, i) => this.keyDoors[i].setVisible(closed));
+    this.sim.keys.doors.forEach(({ closed }, i) => {
+      const art = this.keyDoorArts[i];
+      this.keyDoors[i].setVisible(closed && !art);
+      art?.closed.setVisible(closed);
+      art?.open.setVisible(!closed);
+    });
     this.keyItems.clear();
-    for (const item of this.sim.keys.shown(this.sim.state)) drawKey(this.keyItems, item, this.time);
+    for (const image of this.keycards.values()) image.setVisible(false);
+    for (const item of this.sim.keys.shown(this.sim.state)) {
+      const card = this.keycards.get(item.id);
+      if (!card) {
+        drawKey(this.keyItems, item, this.time);
+        continue;
+      }
+      const { lift, bob, hz } = KEY_LOOK;
+      card.setPosition(toPx(item.x), toPx(item.y - lift - 0.1 - bob * Math.sin(this.time * hz * Math.PI * 2))).setVisible(true);
+    }
     this.updateLifts();
     for (const { surface, center, paints, stamp } of this.grates) surface.show(center, paints, this.detail, 1, stamp);
     // 말을 걸 수 있으면 인물의 머리 위에 빈 말풍선을 띄운다. 글은 쓰지 않는다(PLAN 2.5).
@@ -321,6 +359,11 @@ export class RoomView {
     for (const { surface } of this.grates) surface.destroy();
     for (const image of this.rocks) image.destroy();
     for (const image of this.edgeProps) image.destroy();
+    for (const art of this.keyDoorArts) {
+      art?.closed.destroy();
+      art?.open.destroy();
+    }
+    for (const image of this.keycards.values()) image.destroy();
     this.parallax?.destroy();
     this.seamShades?.destroy();
     for (const art of this.liftArts) art.destroy();
