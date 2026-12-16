@@ -19,6 +19,7 @@ import { Rock, Vine } from './vines';
 /**
  * 길의 위험(PLAN 2.3): 덩굴 덫, 구르는 바위, 덩굴을 쏘는 장치, 그리고 길의 체력이 다 깎여 쓰러졌을 때의 꼬리 자르기(PLAN 6.1).
  * 덫은 서 있는 식물 한 줄기이거나 땅에 눕은 덩굴(#2)이고, 들어서면 토리를 묶는다. 묶기만 하고 체력은 깎지 않는다.
+ * 장치가 쏜 덩굴은 보스의 덩굴처럼 길의 체력을 깎고 짧게 묶는다.
  * 바위는 토리를 밀어내 길의 체력을 깎고, 그 위험 앞의 안전한 자리(BoulderData.safe, 없으면 장면 입구)에 다시 세운다.
  * 덫과 바위는 물리 바디가 아니다. 판정은 이 파일이 하고, 바위는 땅의 윗면(방 데이터의 지형)을 따라 코드가 옮긴다(CLAUDE.md 반드시 지킬 것 4번).
  * 방을 다시 만들면 처음 배치로 돌아간다. 그래서 회귀하거나 돌려보내면 덫과 바위가 처음 자리에 있다.
@@ -371,7 +372,7 @@ export class Hazards {
   lost = false;
   /** 길의 체력이 다 깎여 쓰러져 있는지(road.health, PLAN 2.3). 시야가 좁아지는 동안 연타하면 게이지가 차서 꼬리를 자른다. */
   collapsed = false;
-  /** 이번 스텝에 바위나 바위 조각이 토리를 밀어낸 쪽과 깎을 체력. Simulation이 꺼내 간다(takeStruck). */
+  /** 이번 스텝에 바위, 바위 조각, 날아온 덩굴이 토리를 때린 쪽과 깎을 체력. Simulation이 꺼내 간다(takeStruck). */
   private struck: { side: number; damage: number } | null = null;
   /** 바위나 밀치기에 맞아 돌아갈 장면. 돌아가기 전까지 입력을 막는다. 화면은 어둡게 하지 않는다(PLAN 6.1). */
   returnScene: number | null = null;
@@ -437,7 +438,7 @@ export class Hazards {
     this.returnElapsed = 0;
   }
 
-  /** 이번 스텝에 구르는 바위나 바위 조각이 토리를 밀어냈으면 밀어낸 쪽과 깎을 길의 체력을 주고 지운다. 아니면 null이다. */
+  /** 이번 스텝에 구르는 바위, 바위 조각, 날아온 덩굴에 맞았으면 맞은 쪽과 깎을 길의 체력을 주고 지운다. 아니면 null이다. */
   takeStruck(): { side: number; damage: number } | null {
     const { struck } = this;
     this.struck = null;
@@ -586,7 +587,10 @@ export class Hazards {
     this.emit('vine-bind');
   }
 
-  /** 날아가는 덩굴이 토리의 몸통이나 머리에 닿으면 묶인다. 대시하는 동안에는 지나간다(PLAN 2.7). 길에는 체력이 없다(PLAN 2.3). */
+  /**
+   * 날아가는 덩굴이 토리의 몸통이나 머리에 닿으면 길의 체력이 road.vineDamage만큼 깎이고, 보스의 덩굴과 같은 시간(bossVine.bindSeconds)만
+   * 묶인다. 대시하는 동안에는 지나간다(PLAN 2.7). 2026-12-16까지는 1.5초 묶기만 해서, 보스의 덩굴은 아프지 않다고 거꾸로 가르쳤다(known-issues 210번).
+   */
   private hitVines(tori: Tori): void {
     if (tori.dashing || tori.downed) return;
     for (const vine of this.vines) {
@@ -594,8 +598,9 @@ export class Hazards {
       const box = vine.box(this.config.bossVine);
       if (!tori.colliders.some((collider) => boxOverlaps(collider, box))) continue;
       vine.gone = true;
-      this.vineBind = Math.max(this.vineBind, this.config.launcher.bindSeconds);
+      this.vineBind = Math.max(this.vineBind, this.config.bossVine.bindSeconds);
       tori.motion.stopDash();
+      this.struck = { side: vine.direction, damage: this.config.road.vineDamage };
       this.emit('vine-bind');
     }
     this.vines = this.vines.filter(({ gone }) => !gone);

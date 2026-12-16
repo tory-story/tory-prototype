@@ -341,6 +341,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     guardDamage: number;
     boulderDamageShare: number;
     rockDamage: number;
+    vineDamage: number;
     pitDamage: number;
     pitSafeMargin: number;
     cutWhenDown: boolean;
@@ -1160,7 +1161,7 @@ export const DEFAULTS: GameConfig = {
     lingerSeconds: 1, // 빗나간 구조물이 바닥에 남아 있다가 사라질 때까지
   },
   // 길의 위험(PLAN 2.3, 10절 묶음 타). 덫과 바위마다의 자리, 크기, 빠르기는 방 데이터(rooms.ts의 traps, boulders)에 있다. 모두 자리값이다.
-  // 덫은 묶기만 하고 길의 체력을 깎지 않는다. 바위는 밀어내고 길의 체력을 깎는다(road.boulderDamageShare)
+  // 덫은 묶기만 하고 길의 체력을 깎지 않는다. 바위는 밀어내고 길의 체력을 깎는다(road.boulderDamageShare). 날아온 덩굴은 깎고 짧게 묶는다(road.vineDamage)
   hazard: {
     trapSeconds: 2.5, // 덩굴 덫에 묶여 움직이지 못하는 시간
     trapAttackCut: 0.4, // 묶인 동안 꼬리 공격을 한 번 누를 때마다 줄어드는 시간
@@ -1208,6 +1209,9 @@ export const DEFAULTS: GameConfig = {
     boulderDamageShare: 0.3,
     // 길에 떨어지는 바위 조각에 맞으면 깎이는 양(새 계획 6.1의 한 칸). 마지막으로 디딘 안전한 자리로 돌아간다. 자리값이다
     rockDamage: 1,
+    // 장치가 쏜 덩굴에 맞으면 깎이는 양(보스 앞 위층 복도). 보스의 덩굴은 체력 100에서 14를 깎으므로, 여덟 칸에서 한 칸(12.5%)이 가장 가깝다.
+    // 0이면 묶기만 한다(2026-12-16까지의 동작). 자리값이다
+    vineDamage: 1,
     // 구덩이에 떨어지면 깎이는 양(PLAN 2.10). 마지막으로 디딘 자리로 돌아간다(할로우 나이트의 가시와 같은 규칙). 자리값이다
     pitDamage: 1,
     // m. 구덩이에서 가로로 이만큼 넘게 떨어진 땅을 디뎌야 마지막으로 디딘 자리로 적는다. 구덩이 끝에 서서 다시 떨어지지 않게 한다
@@ -1419,12 +1423,12 @@ export const DEFAULTS: GameConfig = {
     lift: 1.5,
   },
   // 저절로 덩굴을 쏘는 장치(PLAN 2.3, 10절 묶음 너). 장치마다의 자리, 쏘는 쪽, 날아가는 거리는 방 데이터(rooms.ts의 launchers)에 있다.
-  // 덩굴의 빠르기, 길이, 굵기, 높이는 보스의 덩굴(bossVine)을 그대로 읽는다. 보스 앞에서 같은 덩굴을 미리 겪게 하려는 것이라(새 계획 8.2)
-  // 따로 두지 않는다. 맞으면 묶이기만 하고 길의 체력은 깎이지 않는다. 모두 자리값이다.
+  // 덩굴의 빠르기, 길이, 굵기, 높이, 맞아서 묶이는 시간은 보스의 덩굴(bossVine)을 그대로 읽는다. 보스 앞에서 같은 덩굴을 미리 겪게 하려는
+  // 것이라(새 계획 8.2) 따로 두지 않는다. 맞으면 길의 체력이 깎인다(road.vineDamage). 모두 자리값이다.
   launcher: {
     intervalSeconds: 2.5, // 한 번 쏜 뒤 다음에 쏠 때까지. 토리가 그 장면에 들어서면 이만큼 지나 처음 쏜다
     windupSeconds: 0.75, // 쏘기 전의 예고. 보스의 덩굴 쏘기(bossShot)와 같은 시간이다. 장치가 주황으로 깜빡이고 덩굴이 날아갈 줄에 점선이 뜬다
-    bindSeconds: 1.5, // 날아온 덩굴이나 장치의 몸에 묶이는 시간. 덫(2.5초)처럼 꼬리 공격을 누를 때마다 hazard.trapAttackCut만큼 빨리 풀린다
+    bindSeconds: 1.5, // 장치의 몸에 닿아 묶이는 시간. 덫(2.5초)처럼 꼬리 공격을 누를 때마다 hazard.trapAttackCut만큼 빨리 풀린다. 다치지는 않지만, 묶인 동안 장치가 쏘면 맞는다
     health: 3, // 맨꼬리로 세 번 치면 시든다. 맞을 때마다 감긴 덩굴이 한 층씩 벗겨져 남은 수가 보인다. 본보기는 세 번 맞는 요시 시리즈의 뻐끔플라워다(2026-12-16)
     bodyWidth: 0.75, // m. 꼬리, 불, 표창에 맞는 폭. 보이는 덩굴 더미의 폭보다 조금 넓다
     bindWidth: 0.4, // m. 토리의 몸통 가운데가 이 폭 안에 들어오면 묶인다(길의 덫과 같은 폭). 한 번 칠 때마다 토리가 0.14m씩 앞으로 나가므로, 맞는 폭보다 좁아야 붙어서 치다가 묶이지 않는다
@@ -2167,7 +2171,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'foeSpit.lift': { label: '침에 맞아 튀는 속도 (m/s)', min: 0, max: 10, step: 0.5 },
   'launcher.intervalSeconds': { label: '쏘는 간격 (초)', min: 0.5, max: 10, step: 0.1 },
   'launcher.windupSeconds': { label: '쏘기 전 예고 (초)', min: 0.1, max: 3, step: 0.05 },
-  'launcher.bindSeconds': { label: '묶이는 시간 (초)', min: 0.1, max: 6, step: 0.1 },
+  'launcher.bindSeconds': { label: '장치의 몸에 묶이는 시간 (초)', min: 0.1, max: 6, step: 0.1 },
   'launcher.health': { label: '시들 때까지 치는 횟수', min: 1, max: 10, step: 1 },
   'launcher.bodyWidth': { label: '꼬리에 맞는 폭 (m)', min: 0.1, max: 2, step: 0.05 },
   'launcher.bindWidth': { label: '닿으면 묶이는 폭 (m)', min: 0.1, max: 2, step: 0.05 },
@@ -2207,6 +2211,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'road.guardDamage': { label: '밀치기에 깎이는 양', min: 0, max: 20, step: 1 },
   'road.boulderDamageShare': { label: '바위에 깎이는 체력 (전체에 견준 비율)', min: 0, max: 1, step: 0.05 },
   'road.rockDamage': { label: '바위 조각에 깎이는 양', min: 0, max: 20, step: 1 },
+  'road.vineDamage': { label: '날아온 덩굴에 깎이는 양', min: 0, max: 20, step: 1 },
   'road.pitDamage': { label: '구덩이에 깎이는 양', min: 0, max: 20, step: 1 },
   'road.pitSafeMargin': { label: '구덩이 끝에서 돌아갈 자리까지 (m)', min: 0.3, max: 4, step: 0.1 },
   'road.cutWhenDown': { label: '쓰러지면 연타로 자르기' },

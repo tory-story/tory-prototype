@@ -157,7 +157,21 @@ describe('둘째 장치와 그 앞의 덫', () => {
     }
   });
 
-  it('덫을 보지 않고 걸으면 묶이고 체력은 깎이지 않는다', () => {
+  it('덫에 묶인 채 가만히 있으면 언제 걸렸든 둘째 장치의 덩굴을 맞는다(묶기만 하는 덫은 묶인 틈을 노리는 것 곁에만 둔다, known-issues 207번)', () => {
+    for (const late of [0, 0.5, 1, 1.5, 2]) {
+      // 덩굴이 닿지 않는 곳에서 장치가 쏘기 시작할 때까지 기다렸다가 걸어 들어간다. 게임에서는 복도 입구에서 걸어오는 동안 이미 쏘고 있다
+      const run = new Run({ x: shooter.x - shooter.range - 1.5, y: FLOOR }, room);
+      run.wait(DEFAULTS.launcher.intervalSeconds + late);
+      run.input.moveX = 1;
+      expect(run.until(5, () => run.events.includes('trap-caught')), `${late}초 뒤`).toBe(true);
+      run.input.moveX = 0;
+      const before = run.sim.roadHealth;
+      run.until(4, () => run.events.includes('trap-free'));
+      expect(before - run.sim.roadHealth, `${late}초 뒤`).toBeGreaterThanOrEqual(DEFAULTS.road.vineDamage);
+    }
+  });
+
+  it('덫만으로는 묶이기만 하고 체력은 깎이지 않는다', () => {
     const run = new Run({ x: left - 1, y: FLOOR }, { ...room, launchers: [] });
     run.input.moveX = 1;
     expect(run.until(2, () => run.events.includes('trap-caught'))).toBe(true);
@@ -166,9 +180,10 @@ describe('둘째 장치와 그 앞의 덫', () => {
 });
 
 describe('장치가 쏘는 덩굴', () => {
-  it('예고 시간이 보스의 덩굴 쏘기와 같고, 날아가는 빠르기와 높이도 보스의 덩굴이다', () => {
-    const { bossVine, bossShot, launcher } = DEFAULTS;
+  it('예고 시간이 보스의 덩굴 쏘기와 같고, 날아가는 빠르기와 높이, 맞아서 깎이는 몫도 보스의 덩굴과 같다(몫은 5% 안에서)', () => {
+    const { bossVine, bossShot, duel, launcher, road } = DEFAULTS;
     expect(launcher.windupSeconds).toBe(bossShot.windupSeconds);
+    expect(Math.abs(road.vineDamage / road.health - bossVine.damage / duel.toriHealth)).toBeLessThan(0.05);
     const run = new Run({ x: LAUNCHERS[0].x + 1, y: FLOOR });
     expect(run.until(4, () => run.sim.hazards.vines.length > 0)).toBe(true);
     const [vine] = run.sim.hazards.vines;

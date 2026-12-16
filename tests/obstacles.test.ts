@@ -189,11 +189,13 @@ describe('#9의 덩굴을 쏘는 장치', () => {
     expect(run.sim.hazards.launchers.every(({ phase }) => phase === 'idle')).toBe(true);
   });
 
-  it('날아온 덩굴에 맞으면 정한 시간(launcher.bindSeconds) 동안 묶이고, 꼬리 공격을 누를 때마다 빨리 풀리며, 꼬리는 그대로다', () => {
+  it('날아온 덩굴에 맞으면 보스의 덩굴처럼 길의 체력이 깎이고 같은 시간만 묶인다. 꼬리 공격을 누를 때마다 빨리 풀리며, 꼬리는 그대로다', () => {
     const bound = (mash: boolean): number => {
       const run = Run.on(GI_SECTION, { x: m(8700), y: m(-1889) });
       expect(run.until(4, () => run.sim.hazards.bound)).toBe(true);
       expect(run.events).toContain('vine-bind');
+      expect(run.sim.hazards.vineBind).toBeCloseTo(DEFAULTS.bossVine.bindSeconds, 6);
+      expect(run.sim.roadHealth).toBe(DEFAULTS.road.health - DEFAULTS.road.vineDamage);
       let steps = 0;
       for (let i = 0; run.sim.hazards.bound && i < Math.round(5 / FIXED_DT); i += 1) {
         run.input.pressed.attack = mash && i % 15 === 0;
@@ -203,8 +205,11 @@ describe('#9의 덩굴을 쏘는 장치', () => {
       expect(run.sim.state.lights).toBe(FULL - 1);
       return steps * FIXED_DT;
     };
-    expect(Math.abs(bound(false) - DEFAULTS.launcher.bindSeconds)).toBeLessThan(FIXED_DT * 1.5);
-    expect(bound(true)).toBeLessThan(DEFAULTS.launcher.bindSeconds - 0.5);
+    // 맞은 순간 세상이 잠깐 멈추는 시간(hurt.freezeSmall~freezeBig)만큼은 더 걸린다
+    const still = bound(false);
+    expect(still).toBeGreaterThanOrEqual(DEFAULTS.bossVine.bindSeconds - FIXED_DT * 1.5);
+    expect(still).toBeLessThan(DEFAULTS.bossVine.bindSeconds + DEFAULTS.hurt.freezeBig + FIXED_DT * 2);
+    expect(bound(true)).toBeLessThan(still - 0.3);
   });
 
   it('날아오는 덩굴은 꼬리로 치면 끊기고, 대시로 지나가면 묶이지 않는다', () => {

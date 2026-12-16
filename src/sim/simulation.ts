@@ -887,7 +887,8 @@ export class Simulation {
     this.duelLines();
     if (!this.sequence.active) {
       this.room.hazards.afterStep(tori);
-      // 구르는 바위나 떨어지는 바위 조각에 맞았으면 길의 체력이 깎인다(road.boulderDamageShare, road.rockDamage). 다 깎이면 돌아가지 않고 쓰러진다
+      // 구르는 바위, 떨어지는 바위 조각, 날아온 덩굴에 맞았으면 길의 체력이 깎인다(road.boulderDamageShare, road.rockDamage, road.vineDamage).
+      // 다 깎이면 돌아가지 않고 쓰러진다
       const struck = this.room.hazards.takeStruck();
       if (struck) this.hurtOnRoad(struck.damage, struck.side);
     }
