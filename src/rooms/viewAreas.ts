@@ -90,6 +90,14 @@ function rightEnd({ x, width, opens }: CameraAreaData, y: number): number {
 }
 
 /**
+ * 토리가 선 자리(anchor, confineView의 것과 같다)에서 화면의 아래 끝이 더 올라가지 말아야 할 높이(y, m). 없으면 null이다.
+ * 그 자리가 보여 주려는 무기를 이미 지녔으면(held) 붙잡지 않는다.
+ */
+export function viewFloorAt({ viewFloors }: Pick<RoomData, 'viewFloors'>, anchor: Point, held: readonly string[]): number | null {
+  return viewFloors?.find((area) => inside(area, anchor) && !held.includes(area.weapon))?.bottom ?? null;
+}
+
+/**
  * 카메라가 가려던 화면 가운데(goal)를 보여 줄 수 있는 곳(viewAreas) 안으로 옮긴다. half는 화면의 가로 반폭과 세로 반높이(m)다.
  * anchor는 토리의 몸통 x와 마지막으로 땅에 섰던 몸통 y다. 가로는 anchor를 지나는 가로줄로, 위는 옮긴 화면의 가로 범위로 잰다.
  * anchor가 보여 줄 수 있는 곳 밖에 있으면 그 축은 그대로 둔다. minWidth(m)보다 좁게 걸친 그림은 위로 따라갈 곳으로 세지 않는다.

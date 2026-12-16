@@ -20,6 +20,8 @@ const STAND_SLACK = 0.06;
 const SINK_SLACK = 0.005;
 /** 몸통 중심이 판 끝에서 이만큼(m) 바깥까지는 판 위로 본다. 몸의 판정 상자는 몸통 중심보다 넓다. */
 const EDGE_SLACK = 0.1;
+/** 오르는 판이 토리를 구멍(LiftData.mouth) 안쪽으로 옮기는 가장 빠른 빠르기(m/s). 걷는 빠르기보다 느려 발이 끌려 보이지 않는다. */
+const MOUTH_SPEED = 0.6;
 
 /**
  * 리프트 하나(새 계획 7.4). 판은 지형과 같은 충돌 그룹의 한쪽 발판이고, 코드가 정한 빠르기 곡선으로 옮긴다(CLAUDE.md 반드시 지킬 것 4번).
@@ -112,7 +114,7 @@ export class Lift {
    * 토리가 움직일 수 없을 때(대사, 연출 중)는 still을 참으로 준다. 그때는 새로 떠나지 않고 가던 길만 간다.
    * keyLeft는 이 결투(DuelData.id)를 이겨 나온 열쇠가 아직 땅에 있는지다.
    */
-  step(tori: Tori, { lift }: GameConfig, still: boolean, keyLeft: (duel: string) => boolean): void {
+  step(tori: Tori, { lift, torso }: GameConfig, still: boolean, keyLeft: (duel: string) => boolean): void {
     const riding = this.riding(tori);
     const boarded = riding && !this.wasRiding;
     this.wasRiding = riding;
@@ -166,8 +168,20 @@ export class Lift {
     markOneWay(this.world, this.collider, this.y);
     // 결투가 붙들어 올리는 동안은 단단하지 않다. 위 끝에 닿으면 다시 단단해진다(바닥에서 닿지 않는 높이다).
     this.collider.setEnabled(!(held && this.target !== null));
-    if (riding && !held) tori.carry(dy);
+    if (riding && !held) tori.carry(dy, dy < 0 ? this.towardMouth(tori.position.x, torso.footprint / 2, step / Math.abs(left)) : 0);
     else if (!held && dy < 0) this.catchRising(tori, before);
+  }
+
+  /**
+   * 오르는 판 위의 토리를 구멍(LiftData.mouth) 안쪽으로 이번 스텝에 옮길 거리. half는 몸의 판정 상자의 반폭이고, share는 남은 길 가운데
+   * 이번 스텝에 간 몫이다. 남은 길에 고르게 나눠, 위 끝에 닿을 때 다 옮긴다.
+   */
+  private towardMouth(x: number, half: number, share: number): number {
+    const { mouth } = this.data;
+    if (!mouth) return 0;
+    const goal = Math.min(Math.max(x, mouth[0] + half), mouth[1] - half);
+    const most = MOUTH_SPEED * FIXED_DT;
+    return Math.min(most, Math.max(-most, (goal - x) * share));
   }
 
   /**

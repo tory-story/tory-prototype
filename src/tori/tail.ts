@@ -194,9 +194,11 @@ export class Tail {
   }
 
   /** 리프트가 몸을 옮긴 만큼 관절 자리를 함께 옮긴다(sim/lifts.ts). 각은 그대로라 꼬리 모양이 바뀌지 않는다. */
-  carry(dy: number): void {
-    for (const p of this.points) p.y += dy;
-    for (const p of this.previous) p.y += dy;
+  carry(dy: number, dx = 0): void {
+    for (const p of [...this.points, ...this.previous]) {
+      p.x += dx;
+      p.y += dy;
+    }
   }
 
   /** 고정 스텝 하나 */

@@ -784,6 +784,7 @@ export class Simulation {
     }
     this.stepEntrance(input);
     this.handleTalk(input);
+    this.takeTouched();
     this.handleSwap(input);
     this.holdBoss();
     const fought = this.duel;
@@ -1132,11 +1133,19 @@ export class Simulation {
       return;
     }
     // 말을 걸 인물이 없으면 길의 무기를 주워 지닌 무기에 더해 든다
-    const weapon = this.nearWeapon;
-    if (!weapon) return;
-    takeWeapon(this.state, weapon.kind);
+    if (this.nearWeapon) this.pickUp(this.nearWeapon);
+  }
+
+  private pickUp({ kind }: GroundWeapon): void {
+    takeWeapon(this.state, kind);
     this.tori.weapon = weaponStats(this.config, this.state.weapon);
     this.events.push('weapon-taken');
+  }
+
+  /** 앞에 서기만 해도 집는 무기(뚜껑 밑의 독니)를 집는다. 그 자리에 발을 디뎌야 집고, 뛰어 지나가는 동안에는 집지 않는다. */
+  private takeTouched(): void {
+    const weapon = this.tori.grounded ? this.nearWeapon : null;
+    if (weapon?.onTouch) this.pickUp(weapon);
   }
 
   /**

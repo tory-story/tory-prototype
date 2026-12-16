@@ -132,16 +132,16 @@ export class PoseRig {
   }
 
   /**
-   * 리프트가 몸을 dy만큼 옮겼다(sim/lifts.ts). 보이는 몸통, 머리, 꼬리를 같은 만큼 옮기고, 땅 높이가 바뀐 것으로 보지 않는다.
+   * 리프트가 몸을 (dx, dy)만큼 옮겼다(sim/lifts.ts). 보이는 몸통, 머리, 꼬리를 같은 만큼 옮기고, 땅 높이가 바뀌거나 걸은 것으로 보지 않는다.
    * 옮기지 않으면 판이 오르는 만큼을 턱을 오른 것처럼 lift가 받아 두어 보이는 몸통이 판보다 늦게 따라간다.
    */
-  carry(dy: number): void {
+  carry(dy: number, dx = 0): void {
     this.base += dy;
-    this.last = { x: this.last.x, y: this.last.y + dy };
-    this.previousHip = { x: this.previousHip.x, y: this.previousHip.y + dy };
-    this.torso = { ...this.torso, y: this.torso.y + dy };
-    this.head = { ...this.head, y: this.head.y + dy };
-    this.tail.carry(dy);
+    this.last = { x: this.last.x + dx, y: this.last.y + dy };
+    this.previousHip = { x: this.previousHip.x + dx, y: this.previousHip.y + dy };
+    this.torso = { ...this.torso, x: this.torso.x + dx, y: this.torso.y + dy };
+    this.head = { ...this.head, x: this.head.x + dx, y: this.head.y + dy };
+    this.tail.carry(dy, dx);
   }
 
   /** 버둥거릴 때 몸을 side 쪽으로 툭 비튼다 */

@@ -13,16 +13,16 @@ import type { StandBody } from '../rooms/mapSheet';
 import { findRoom, hasRoom, ROOMS, roomByNumber } from '../rooms/rooms';
 import { PlayLog, taintOf } from '../records/playLog';
 import { snapshotOf } from '../records/snapshot';
-import type { AreaData, Point } from '../rooms/rooms';
+import type { AreaData, LidLightData, Point } from '../rooms/rooms';
 import { toPx } from '../physics/world';
 import { clampViewX, SceneChange } from '../rooms/sceneCuts';
-import { confineView, viewAreas } from '../rooms/viewAreas';
+import { confineView, viewAreas, viewFloorAt } from '../rooms/viewAreas';
 import { WALL_WIDTH } from '../sim/duel';
 import { byStrength } from '../sim/hurt';
 import { groundRumble } from '../sim/rumble';
 import { Simulation } from '../sim/simulation';
 import type { SimEvent } from '../sim/simulation';
-import { groundWeapons } from '../sim/weapons';
+import { groundWeapons, ownsBite } from '../sim/weapons';
 import { Hud, scoreboardFor } from '../ui/hud';
 import { TuningPanel } from '../ui/tuningPanel';
 import { queueBackdrops, releaseBackdrops } from '../view/backdrops';
@@ -42,6 +42,7 @@ import { hasCutscene, playCutscene } from '../ui/cutscene';
 import type { Cutscene } from '../ui/cutscene';
 import { freeze, thaw } from '../ui/freeze';
 import { GuardView } from '../view/guardView';
+import { LidLightView } from '../view/lidLightView';
 import { ScarecrowView } from '../view/scarecrowView';
 import { BreakableView } from '../view/breakableView';
 import { InputReader } from '../view/inputReader';
@@ -61,7 +62,7 @@ import { IntroWake, IntroZoom, introBounds } from '../view/introView';
 import { resetNaruActs } from '../view/naruTalk';
 import { IntroCaption, LineCaption } from '../ui/introCaption';
 import { sceneAt } from '../rooms/scenes';
-import { BRIDGE_MONOLOGUE, CHANCE_LINES, FACTORY_MONOLOGUE, FACTORY_TITLE, FANG_GATE_LINES, LAST_CHANCE_LINES, LOCKED_DOOR_LINES, REWIND_LINES, TRAP_LINES } from '../config/dialogue';
+import { BRIDGE_MONOLOGUE, CHANCE_LINES, FACTORY_MONOLOGUE, FACTORY_TITLE, FANG_GATE_LINES, FANG_LOOK_LINE, LAST_CHANCE_LINES, LID_LINES, LOCKED_DOOR_LINES, REWIND_LINES, TRAP_LINES } from '../config/dialogue';
 import { OPENING } from '../config/opening';
 import { TrapScene } from '../ui/trapScene';
 import { FactoryFog } from '../view/factoryFog';
@@ -104,6 +105,13 @@ const FOG_OVERLAP = 0.75;
 let fangGateShown = false;
 /** 잠긴 문 앞의 속말을 이번 판에 띄웠는지 */
 let lockedDoorShown = false;
+/** 밑에 독니가 놓인 뚜껑 위의 속말을 이번 판에 띄웠는지, 덤불 앞에서 그 독니를 비췄는지 */
+let lidShown = false;
+let fangLooked = false;
+/** 덤불에 가장 가까이 간 자리에서 이만큼(m) 물러나면 돌아서서 떠나는 것으로 본다 */
+const FANG_GATE_LEAVE = 1;
+/** 뚜껑 위에 멈춰 서서 화면이 내려간 뒤 속말이 뜰 때까지(초). 속말의 검은 띠가 내려가기 전의 독니를 덮지 않게 한다 */
+const LID_LINE_DELAY = 0.5;
 /** 그 문 앞에 왔다고 보는 거리(m, 가로와 세로) */
 const FANG_GATE_NEAR = { x: 3, y: 2 };
 /** #2의 첫 덩굴 연출을 이번 판에 보였는지 */
@@ -168,6 +176,10 @@ export class RoomScene extends Phaser.Scene {
   private gift: { stage: 'stop' | 'scene' | 'words'; time: number } | null = null;
   /** #3에 처음 들어설 때 부서진 다리를 비추는 카메라(지난 시간, 초)와 그동안의 속말. 끝나면 null이다 */
   private bridgeLook: { time: number; caption: LineCaption } | null = null;
+  /** 보라 덤불에 막혔을 때 뚜껑 밑의 독니를 비추는 카메라. 덤불 앞에서 때를 기다리는 동안 time은 null이고 closest(m)는 덤불에 가장 가까이 간 거리다 */
+  private fangLook: { closest: number; time: number | null } | null = null;
+  /** 밑에 독니가 놓인 뚜껑 위에 멈춰 선 시간(초) */
+  private lidStill = 0;
   /** 폐품공장 입구를 지날 때의 검은 화면과 이름, 그 뒤의 속말 */
   private factoryTitle: RewindCaption | null = null;
   /** #4 나루의 폭탄 연출(2026-12-16 연출 담당). press는 기폭 장치를 누르는 때, pan은 문으로 옮겨 가는 때, hold는 터진 뒤 비추는 때, back은 돌아오는 때다 */
@@ -250,6 +262,7 @@ export class RoomScene extends Phaser.Scene {
   private eventView?: EventView;
   private hazardView?: HazardView;
   private guardView?: GuardView;
+  private lidLightView?: LidLightView;
   /** 보스전 접수의 거치대와 결투장 문(view/receptionView.ts) */
   private receptionView?: ReceptionView;
   private scarecrowView?: ScarecrowView;
@@ -318,7 +331,10 @@ export class RoomScene extends Phaser.Scene {
       giftShown = false;
       fangGateShown = false;
       lockedDoorShown = false;
+      lidShown = false;
+      fangLooked = false;
     }
+    this.lidStill = 0;
     // 안개 자리는 땅을 찾아야 해서 물리 세계가 한 번 돈 뒤 첫 그리기에서 만든다
     this.factoryFog = null;
     // 그린 직후의 화면을 찍어 둔다. WebGL 화면은 그린 프레임 안에서만 읽힌다
@@ -463,6 +479,8 @@ export class RoomScene extends Phaser.Scene {
       }
     }
     this.watchFangGate();
+    this.stepFangLook(sceneSeconds);
+    this.watchLid(sceneSeconds);
     this.watchLockedDoor();
     if (this.factoryLine) {
       this.factoryLine.update(this.paused ? 0 : deltaMs / 1000, this.session.config);
@@ -484,7 +502,7 @@ export class RoomScene extends Phaser.Scene {
     this.updateTrapScene(this.paused ? 0 : deltaMs / 1000);
     this.watchNaruBomb();
     this.updateNaruBomb(this.paused ? 0 : deltaMs / 1000);
-    if (!this.paused && !ended && !this.rewindScene && !this.rewindCaption && !this.gift && !this.bridgeLook && !this.factoryTitle && !this.trapScene?.frozen && (!this.naruBomb || this.naruBomb.stage === 'talk')) this.sim.advance(deltaMs / 1000, this.reader.state);
+    if (!this.paused && !ended && !this.rewindScene && !this.rewindCaption && !this.gift && !this.bridgeLook && this.fangLook?.time == null && !this.factoryTitle && !this.trapScene?.frozen && (!this.naruBomb || this.naruBomb.stage === 'talk')) this.sim.advance(deltaMs / 1000, this.reader.state);
     // 회귀하면 바닥에 남은 꼬리 끝을 치운다
     if (this.tailTip && !this.rewindScene && !this.sim.rewinding) {
       this.tailTip.destroy();
@@ -527,6 +545,7 @@ export class RoomScene extends Phaser.Scene {
     this.toriView?.update(viewDt);
     // 꼬리 끝 무기는 이번 장의 토리 그림에 붙이므로 토리 다음에 그린다
     this.guardView?.update(viewDt);
+    this.lidLightView?.update(viewDt);
     this.hintView?.update(this.paused ? 0 : dt);
     this.soulView?.update(viewDt);
     this.bridgeView?.update(view.backdropShade, viewDt);
@@ -559,10 +578,12 @@ export class RoomScene extends Phaser.Scene {
         talking: this.sim.dialogue !== null,
       });
     }
+    const floor = config.camera.confine ? this.viewFloor(anchor) : null;
     this.follow.update(dt, this.fallView ?? torso, tori.facing, config, {
       grounded: tori.grounded,
       clampX: (x, half) => clampViewX(cuts, shown, torso.y, x, half),
       hold,
+      floor,
       confine: (goal, half) => (config.camera.confine ? confineView(this.viewAreas, anchor, goal, half, config.camera.confineMinWidth, this.sim.state.wallsOpened) : goal),
     });
     // 당긴 화면이 맵 그림 밖으로 나가지 않게 민다(오프닝 뒤 첫 판)
@@ -570,16 +591,12 @@ export class RoomScene extends Phaser.Scene {
     // #3에 처음 들어서면 카메라가 부서진 다리로 갔다가 토리로 돌아온다
     const span = this.sim.roomData.brokenSpans?.[0];
     if (this.bridgeLook && span) {
-      const { moveSeconds, holdSeconds } = config.bridgeLook;
-      const t = this.bridgeLook.time;
-      const out = Math.min(1, t / Math.max(moveSeconds, 1e-3));
-      const back = Math.max(0, Math.min(1, (t - moveSeconds - holdSeconds) / Math.max(moveSeconds, 1e-3)));
-      const smooth = (v: number): number => v * v * (3 - 2 * v);
-      const share = smooth(out) * (1 - smooth(back));
-      const camera = this.cameras.main;
-      const from = { x: camera.midPoint.x, y: camera.midPoint.y };
-      const to = { x: toPx((span.left + span.right) / 2), y: toPx(span.deck) - camera.height * 0.12 };
-      camera.centerOn(from.x + (to.x - from.x) * share, from.y + (to.y - from.y) * share);
+      this.lookAway({ x: toPx((span.left + span.right) / 2), y: toPx(span.deck) - this.cameras.main.height * 0.12 }, this.bridgeLook.time, config.bridgeLook);
+    }
+    // 보라 덤불에 막히면 바닥의 뚜껑 밑에 놓인 독니로 갔다가 돌아온다
+    const lid = this.sim.roomData.lidLights?.[0];
+    if (lid && this.fangLook && this.fangLook.time !== null) {
+      this.lookAway({ x: toPx(lid.x + lid.width / 2), y: toPx(lid.ledge) }, this.fangLook.time, config.fangLook);
     }
     this.aimTrapCamera(torso);
     this.aimBombCamera(torso);
@@ -589,7 +606,8 @@ export class RoomScene extends Phaser.Scene {
     if (here !== undefined) this.inFactory = here >= FACTORY_SCENES.from && here <= FACTORY_SCENES.to;
     // 맨 앞 장식은 상대가 말을 걸 때부터 싸움이 끝날 때까지 감춘다(factoryMood.fightFront)
     // 중간보스가 있는 #8에서는 싸움 전후에도 맨 앞 장식을 늘 감춘다(2026-12-16 연출 담당)
-    const facing = here === MIDBOSS_SCENE || this.sim.duels.some(({ active, introShown, phase }) => active || (introShown && phase === 'waiting'));
+    // 뚜껑 밑의 독니를 보여 주는 동안에도 감춘다. 맨 앞 장식이 화면 아래를 덮어 독니를 가린다
+    const facing = here === MIDBOSS_SCENE || floor !== null || this.sim.duels.some(({ active, introShown, phase }) => active || (introShown && phase === 'waiting'));
     this.factoryFog ??= new FactoryFog(this, this.fogTiles());
     this.factoryFog.update(this.paused ? 0 : dt, this.inFactory && !this.factoryTitle, facing, tori.position, config);
     // 회귀 연출에서 섬광이 걷히는 동안 바닥에 남은 꼬리 끝을 당겨 비춘다
@@ -754,7 +772,82 @@ export class RoomScene extends Phaser.Scene {
     );
     if (!near) return;
     fangGateShown = true;
-    this.lineQueue = [...FANG_GATE_LINES];
+    // 독니가 없으면 둘째 속말은 독니를 비추면서 띄운다(stepFangLook)
+    const looks = this.session.config.fangLook.enabled && !ownsBite(this.sim.state) && this.sim.roomData.lidLights !== undefined;
+    this.lineQueue = looks ? [FANG_GATE_LINES[0]] : [...FANG_GATE_LINES];
+    if (looks) this.fangLook = { closest: Infinity, time: null };
+  }
+
+  /**
+   * 보라 덤불 앞에서 첫 속말이 끝나거나, 덤불을 쳐 보거나, 돌아서서 떠나면 둘째 속말을 띄우면서 카메라가 뚜껑 밑의 독니를 비추고 돌아온다(2026-12-16).
+   * 2026-12-16 플레이테스트에서 사람들이 이 덤불 앞에서 가장 많이 헤맸다. 그동안 게임은 멈추고, 판마다 한 번이다.
+   */
+  private stepFangLook(seconds: number): void {
+    const look = this.fangLook;
+    if (!look) return;
+    if (look.time !== null) {
+      look.time += seconds;
+      const { moveSeconds, holdSeconds } = this.session.config.fangLook;
+      if (look.time < moveSeconds * 2 + holdSeconds) return;
+      this.fangLook = null;
+      this.lineQueue = [FANG_LOOK_LINE];
+      return;
+    }
+    const gate = this.sim.breakables.walls.find(({ data, closed }) => closed && data.opensWith === 'hidden');
+    if (!gate || ownsBite(this.sim.state) || this.sim.rewinding) {
+      this.fangLook = null;
+      return;
+    }
+    const { position, grounded } = this.sim.tori;
+    const away = Math.abs(gate.data.x - position.x);
+    look.closest = Math.min(look.closest, away);
+    const read = this.factoryLine === null && this.lineQueue.length === 0;
+    if (!grounded || !(read || gate.flash > 0 || away > look.closest + FANG_GATE_LEAVE)) return;
+    this.factoryLine?.destroy();
+    this.factoryLine = new LineCaption(document.body, FANG_GATE_LINES[1]);
+    this.lineQueue = [];
+    look.time = 0;
+    fangLooked = true;
+  }
+
+  /** 토리가 딛고 선 뚜껑. 밑의 무기를 아직 집지 않았을 때만이다 */
+  private lidUnder(): LidLightData | null {
+    const { state, tori, roomData } = this.sim;
+    const { x, y } = tori.position;
+    const under = (lid: LidLightData): boolean => x >= lid.x && x <= lid.x + lid.width && y < lid.lidTop && y > lid.lidTop - 0.5;
+    return (tori.grounded && roomData.lidLights?.find((lid) => !state.weaponsHeld.includes(lid.weapon) && under(lid))) || null;
+  }
+
+  /** 밑에 독니가 놓인 뚜껑 위에 멈춰 선 시간을 재고, 판마다 처음 멈춰 서면 토리의 속말을 띄운다 */
+  private watchLid(seconds: number): void {
+    const still = this.lidUnder() !== null && Math.abs(this.sim.tori.motion.velocity.x) < 0.1;
+    this.lidStill = still ? this.lidStill + seconds : 0;
+    if (lidShown || this.lidStill < this.session.config.fangLook.stillSeconds + LID_LINE_DELAY) return;
+    if (this.factoryLine || this.lineQueue.length > 0 || this.sim.waking || this.sim.rewinding) return;
+    lidShown = true;
+    this.lineQueue = [fangLooked ? LID_LINES.again : LID_LINES.first];
+  }
+
+  /**
+   * 화면의 아래 끝이 더 올라가지 않을 높이(y, m). 위층 왼쪽 방에서는 바닥의 뚜껑 밑에 놓인 독니가 보이게 낮춰 두고(rooms.ts의 ViewFloorData),
+   * 뚜껑 위에 멈춰 서 있으면 더 낮춰 독니를 내려다본다. 속말이 뜨는 화면 아래의 띠가 독니를 덮지 않는 깊이다
+   */
+  private viewFloor(anchor: Point): number | null {
+    const floor = viewFloorAt(this.sim.roomData, anchor, this.sim.state.weaponsHeld);
+    const { stillSeconds, lidDepth } = this.session.config.fangLook;
+    const lid = this.lidStill >= stillSeconds ? this.lidUnder() : null;
+    return lid ? Math.max(floor ?? -Infinity, lid.lidTop + lidDepth) : floor;
+  }
+
+  /** 연출이 비추는 자리(화면 px)로 카메라가 moveSeconds초에 걸쳐 갔다가 holdSeconds초 머물고 돌아온다. t는 떠난 뒤 지난 시간(초)이다 */
+  private lookAway(to: { x: number; y: number }, t: number, { moveSeconds, holdSeconds }: { moveSeconds: number; holdSeconds: number }): void {
+    const out = Math.min(1, t / Math.max(moveSeconds, 1e-3));
+    const back = Math.max(0, Math.min(1, (t - moveSeconds - holdSeconds) / Math.max(moveSeconds, 1e-3)));
+    const smooth = (v: number): number => v * v * (3 - 2 * v);
+    const share = smooth(out) * (1 - smooth(back));
+    const camera = this.cameras.main;
+    const from = { x: camera.midPoint.x, y: camera.midPoint.y };
+    camera.centerOn(from.x + (to.x - from.x) * share, from.y + (to.y - from.y) * share);
   }
 
   /** #9 입구의 잠긴 문 앞에 카드키 없이 판마다 처음 오면 토리의 속말 둘을 차례로 띄운다(2026-12-16 연출 담당) */
@@ -1439,6 +1532,7 @@ export class RoomScene extends Phaser.Scene {
     this.eventView?.destroy();
     this.hazardView?.destroy();
     this.guardView?.destroy();
+    this.lidLightView?.destroy();
     this.receptionView?.destroy();
     this.scarecrowView?.destroy();
     this.breakableView?.destroy();
@@ -1461,6 +1555,7 @@ export class RoomScene extends Phaser.Scene {
     this.scarecrowView = new ScarecrowView(this, this.sim, this.session.config);
     this.receptionView = new ReceptionView(this, this.sim, this.session.config);
     this.guardView = new GuardView(this, this.sim, this.session.config, () => this.toriView?.frameTailTip() ?? null);
+    this.lidLightView = new LidLightView(this, this.sim, this.session.config);
     // 배경 그림이 없는 자리는 검게 둔다(PLAN 9.1). 그림이 없는 방은 게임의 기본 배경색 그대로다.
     this.cameras.main.setBackgroundColor(this.roomView.silhouette ? '#000000' : 'rgba(0,0,0,0)');
     this.toriView = new ToriView(this, this.sim, this.session.config);
@@ -1522,6 +1617,7 @@ export class RoomScene extends Phaser.Scene {
     this.recallTick = null;
     this.bridgeLook?.caption.destroy();
     this.bridgeLook = null;
+    this.fangLook = null;
     this.factoryTitle?.finish();
     this.factoryTitle = null;
     this.factoryLine?.destroy();
@@ -1565,6 +1661,7 @@ export class RoomScene extends Phaser.Scene {
     this.eventView = undefined;
     this.hazardView = undefined;
     this.guardView = undefined;
+    this.lidLightView = undefined;
     this.receptionView = undefined;
     this.breakableView = undefined;
     this.toriView = undefined;

@@ -23,9 +23,11 @@ import type {
   VineWallData,
   CrateData,
   LessonsData,
+  LidLightData,
   LiftData,
   ScarecrowData,
   PitData,
+  ViewFloorData,
 } from './rooms';
 import { surfacesAt } from './mapSheet';
 import type { PacePoint } from './pace';
@@ -170,9 +172,11 @@ type Column = { left: number; right: number };
  * 덤불 바로 뒤의 작은 승강장(LOOP_LANDING)에서 리프트(LOOP_LIFT)를 타고 윗부분의 비계 아래쪽 가로대 높이(LOOP_TOP)까지 오른다. 리프트는 그림에서
  * 천장 트러스에서 바닥까지 늘어진 줄 두 가닥(3645~3741) 자리를 지난다. 꼭대기에서 오른쪽의 긴 판(LOOP_DECK)으로 건너는데, 판의 앞쪽은 그림의
  * 비계(4150~4300)의 가로대에 맞췄고 뒤쪽은 그림 오른쪽 바깥(검은 자리)을 지나 위층 왼쪽 방(gi-west-1) 바닥의 뚜껑(LID) 밑까지 간다.
- * 긴 판 위에 작은 경비 몬스터 둘이 서고, 뚜껑 밑의 한 줄(CHUTE)에 겹친 판 일곱을 제자리에서 뛰어 뚫고 올라 뚜껑을 밀고 #7에 선다.
- * 리프트 꼭대기 왼쪽에는 숨은 무기(독니)를 놓은 곁 발판이 있었는데, 2026-12-16에 독니를 #7의 쇠 다리(CATWALK)로 옮기며 없앴다.
- * 그래서 고리는 #4와 #7을 바로 잇는 지름길로 남는다. 지나지 않아도 끝까지 갈 수 있다.
+ * 긴 판 위에 작은 경비 몬스터 둘이 서고, 긴 판의 오른쪽 끝에서 작은 리프트(LID_LIFT)를 타고 뚜껑 밑으로 오른다. 거기서 한 번 뛰면 숨은 무기(독니)가
+ * 놓인 단(LID_LEDGE)에 서고, 한 번 더 뛰면 뚜껑을 밀고 #7에 선다. 독니는 지붕의 줄기 벽(FANG_GATE)을 여는 무기라 고리는 필수 길이다.
+ * 독니의 자리는 2026-12-16에 두 번 옮겼다. 처음에는 리프트 꼭대기 왼쪽의 곁 발판이었는데, 플레이테스트에서 벽에 막힌 사람들이 어디로 가야 할지
+ * 몰라 가장 많이 헤맸다. 그날 저녁에 벽과 한 화면에 보이는 #7의 쇠 다리(CATWALK)로 옮겼더니 고리를 지날 까닭이 없어져서, 위에서도 보이고
+ * 아래에서만 닿는 뚜껑 밑으로 다시 옮겼다(개발 담당 제안).
  * 승강장과 리프트의 아래 끝은 바닥에서 2.86m 위라 점프(1.33m)로 닿지 않고, 둘째 칸에서는 덤불(4.2m)을 넘지 못한다.
  * 오른쪽 문(#4의 문, 4110)은 바닥 길만 막는다. 고리의 판은 문 위를 건너지만, 고리에 오르려면 불이 있어야 하고 불은 문 너머(#5)에 있다.
  * 2026-12-14 전에는 덤불 너머에 두 줄로 번갈아 놓은 임시 발판 12칸과 그 위 긴 칸 하나, 뚜껑 밑의 겹친 칸 다섯이 있었다(지그재그 18칸).
@@ -204,23 +208,27 @@ const LOOP_ROPE_TOP = -1740;
  * 리프트 꼭대기 오른쪽의 긴 판. 리프트에서 0.4m 띄웠고, 판의 왼쪽 끝 0.6m가 리프트의 승강장(lift.callReach 안)이라 내려간 리프트를 부를 수 있다.
  * 계단 건물(4835 왼쪽) 밑은 머리 위가 6m 비어 있다.
  */
-const LOOP_DECK: Span = [3940, 5080, LOOP_TOP];
-/**
- * 뚜껑 밑의 한 줄(CHUTE). 긴 판의 오른쪽 끝 위에 일곱 칸을 0.93m씩 겹쳐 놓아, 긴 판의 오른쪽 끝으로 걸어가 제자리에서 뛰며 한쪽 발판을 차례로
- * 뚫고 오른다. 점프를 짧게 눌러도(올라가는 높이 1.13m) 닿는 높이다. 위층 왼쪽 방의 계단 건물(4835 왼쪽) 밑에서는 머리가 걸려 그 오른쪽에 둔다.
- * 뚜껑을 왼쪽으로 붙여, 뚜껑 오른쪽 바닥에 #7의 덫과 경비 몬스터 2가 설 자리(그림 끝 6002까지)를 남긴다.
- */
-const CHUTE: Column = { left: 4910, right: LOOP_DECK[1] };
+const LOOP_DECK: Span = [3940, 5190, LOOP_TOP];
 /**
  * 위층 왼쪽 방 바닥의 뚜껑(2.10의 고리). 아래에서는 뚫고 오르고 위에서는 디디는 한쪽 발판이고, 쇠 격자 뚜껑으로 그린다(새 계획 5절, art/grate.ts).
  * 뚜껑 밑의 그림 속 땅(-2590~-2372)은 비워 검게 칠한다(HOLES). 계단 건물의 오른쪽 끝(4835)에서 덫 앞까지다.
+ * 뚜껑을 왼쪽으로 붙여, 뚜껑 오른쪽 바닥에 #7의 덫과 경비 몬스터 2가 설 자리(그림 끝 6002까지)를 남긴다.
  */
 const LID = { left: 4835, right: 5100 };
 /** 뚜껑의 위 끝. 위층 왼쪽 방의 아래층 바닥(WEST_FLOOR, 아래에서 정한다)과 같다. */
 const LID_TOP = -2590;
-const CHUTE_COUNT = 7;
-const CHUTE_TOPS = Array.from({ length: CHUTE_COUNT }, (_, i) => Math.round(LOOP_TOP - ((i + 1) * (LOOP_TOP - LID_TOP)) / (CHUTE_COUNT + 1)));
-const CHUTE_RUNGS: readonly Span[] = CHUTE_TOPS.map((top): Span => [CHUTE.left, CHUTE.right, top]);
+/**
+ * 뚜껑 밑의 단. 구멍을 채운 한쪽 발판이고 가운데에 독니가 놓여 있다. 뚜껑보다 0.95m 낮아, 점프를 짧게 눌러도(올라가는 높이 1.13m) 뚜껑을 뚫고 선다.
+ * 위층 바닥에서 1m 밑까지 보이는 화면(camera.offsetY)에 윗면이 걸치는 깊이라, 화면을 조금만 내려도(VIEW_FLOORS) 독니가 다 보인다.
+ */
+const LID_LEDGE: Span = [LID.left, LID.right, LID_TOP + 142];
+/**
+ * 긴 판의 오른쪽 끝에서 단 밑까지 오르는 작은 리프트(폭 1.6m, 오르는 높이 5.6m, 약 2초). 아래 끝에서는 긴 판 위에 겹쳐 멈춰 걸어 오면 그대로 올라서고,
+ * 위 끝에서는 단보다 0.97m 낮게 멈춰 한 번 뛰면 단에 선다. 폭은 구멍(1.77m) 안에 들어간다.
+ * 2026-12-16까지는 같은 자리에 0.93m씩 겹친 판 일곱(CHUTE)이 있어 제자리에서 여덟 번 뛰어야 했다. 다른 사다리처럼(새 계획 7.4) 리프트로 바꿨다.
+ */
+const LID_LIFT: Column = { left: 4848, right: 5088 };
+const LID_LIFT_TOP = LID_LEDGE[2] + 145;
 /** 등이 달린 방의 긴 발판(그림). 바닥(738)에서 3.55m 위다. */
 const LONG_PLATFORM = { left: 5686, right: 6926, top: 206, bottom: 236 };
 /**
@@ -273,8 +281,8 @@ const WEST_STEPS: readonly (readonly [left: number, right: number, top: number])
 ];
 /**
  * 위층 왼쪽 방(#7)의 쇠 다리(그림). 계단 건물에 붙은 계단참, 오른쪽 위로 오르는 계단, 방을 가로지르는 긴 판이다. 자리는 그림에서 쟀다.
- * 2026-12-16까지는 그림에만 있고 밟히지 않는 가짜 발판이었다. 같은 날 플레이테스트에서 사람들이 지붕의 보라 줄기 벽(FANG_GATE) 앞에서 가장
- * 많이 헤맨다고 해서, 벽 앞에서 바로 보이는 이 판의 등불 옆으로 독니를 옮기고 밟히게 만들었다(known-issues 191번).
+ * 2026-12-16까지는 그림에만 있고 밟히지 않는 가짜 발판이었다. 같은 날 밟히게 만들고 몇 시간 동안 독니를 등불 옆에 두었다가, 바로 밑의 뚜껑
+ * 아래(LID_LEDGE)로 옮겼다(known-issues 191번). 지금은 지붕에서 바닥으로 내려오는 길이다.
  * - 계단참은 건물 계단의 -2974 칸과 높이가 같아 걸어서 이어진다. 한쪽 발판이라, 그 아래 칸의 덫을 넘으려고 뛰면 뚫고 올라선다.
  * - 계단(29.9도)은 디딤판의 끝을 잇는 비탈 하나로 적는다(TerrainData.oneWay). 속이 찬 땅이면 그 밑의 칸에서 덫을 넘는 점프가 머리에 걸린다.
  * - 긴 판은 바닥에서 3.74m 위라 바닥에서는 닿지 않는다. 오른쪽 끝(end)은 부서져 끊겼고, 거기서 걸어 나가면 바닥에 내려선다.
@@ -284,8 +292,6 @@ const WEST_STEPS: readonly (readonly [left: number, right: number, top: number])
 const CATWALK = { left: 4465, stairFoot: 4560, stairTop: 4868, end: 5304, landing: -2974, deck: -3151 };
 /** 끊긴 다리 건너편, 천장에서 내려온 건물 덩어리. 다리 끝에서 뛰면 여기에 부딪혀 바닥으로 떨어진다 */
 const CATWALK_CHUNK = { left: 5545, right: 5620, bottom: -3010 };
-/** 쇠 다리의 긴 판에서 독니가 놓인 자리(피그마 x). 계단을 다 오르면 바로 앞이고, 오른쪽에 그림의 등불(5000)이 켜져 있다 */
-const FANG_X = 4915;
 
 /**
  * 세로 통로 위쪽에서 위층 왼쪽 방(#7)의 바닥으로 오르는 임시 판 셋(새 계획 7.4). 위층 복도 입구 층(-1889)에서 왼쪽 방의 바닥(-2590)까지
@@ -388,9 +394,9 @@ const TERRAIN: readonly TerrainData[] = [
   // 다리 가운데는 끊겨 있다(BRIDGE_GAP). 끊긴 자리 밑에는 아무것도 없다
   ...floor([[-1654, 690], [-1554, 669], [BRIDGE_GAP.left, BRIDGE_GAP.deck]], 1000, 'picture'),
   ...floor([[BRIDGE_GAP.right, BRIDGE_GAP.deck], [696, 669], [1342, 719], [4138, 719]], 1000, 'picture'),
-  // 큰 방(#4): 인물이 선 칸까지의 두 칸, 덤불 너머 고리의 승강장과 긴 판과 뚜껑 밑의 겹친 판, 위층 왼쪽 방 바닥의 뚜껑
+  // 큰 방(#4): 인물이 선 칸까지의 두 칸, 덤불 너머 고리의 승강장과 긴 판과 뚜껑 밑의 단, 위층 왼쪽 방 바닥의 뚜껑
   ...slabs(TALK_RUNGS, RUNG, 'added'),
-  ...slabs([LOOP_LANDING, LOOP_DECK, ...CHUTE_RUNGS], RUNG, 'added'),
+  ...slabs([LOOP_LANDING, LOOP_DECK, LID_LEDGE], RUNG, 'added'),
   platform(block(LID.left, LID.right, WEST_FLOOR, WEST_FLOOR + RUNG, 'grate')),
   // 큰 기계가 있는 복도와 등이 달린 방 사이. 2026-12-16에 연출 담당의 길목 그림(gi-gap-1)을 깔아 그림 속 바닥을 밟는다
   ...floor([[4138, 719], [5076, 738]], 1000, 'picture'),
@@ -581,7 +587,7 @@ const ARENA_8_LEFT = 895;
 const START_8 = 1550;
 
 /**
- * 방의 리프트. 세로 통로의 것은 아래 끝(긴 발판)에서, 위층 왼쪽 끝 방의 것은 위 끝(받침대)에서, 큰 방 고리의 것은 아래 끝(덤불 너머 승강장)에서
+ * 방의 리프트. 세로 통로의 것은 아래 끝(긴 발판)에서, 위층 왼쪽 끝 방의 것은 위 끝(받침대)에서, 큰 방 고리의 둘은 아래 끝(덤불 너머 승강장, 긴 판)에서
  * 시작한다. 방을 다시 만들면(회귀, 장면 건너뛰기) 처음 자리로 돌아간다. 세로 통로의 리프트가 첫째다(테스트가 그 순서로 읽는다).
  */
 const LIFTS: readonly LiftData[] = [
@@ -616,6 +622,18 @@ const LIFTS: readonly LiftData[] = [
     thickness: m(RUNG),
     ropeTop: m(LOOP_ROPE_TOP),
     start: 'low',
+  },
+  {
+    id: 'scene-4-lid-lift',
+    left: m(LID_LIFT.left),
+    right: m(LID_LIFT.right),
+    low: m(LOOP_TOP),
+    high: m(LID_LIFT_TOP),
+    thickness: m(RUNG),
+    // 줄은 위층 왼쪽 방 바닥의 밑면(WEST_BOTTOM)에 맨다
+    ropeTop: m(WEST_BOTTOM),
+    start: 'low',
+    mouth: [m(LID.left), m(LID.right)],
   },
 ];
 /**
@@ -676,9 +694,9 @@ const DUELS: readonly DuelData[] = [
 
 /**
  * 길에 놓인 무기 셋(PLAN 2.4, 2.8, 10절 묶음 거). 자리는 기획 담당이 맵 화면 위에 얹은 표시에서 어림한 값이고 모두 자리값이다.
- * - 숨은 무기(#7): 위층 왼쪽 방의 쇠 다리(CATWALK) 위, 계단을 다 오른 자리다. 독니로만 여는 지붕의 줄기 벽 앞에 서면 화면 오른쪽에 보인다.
- *   2026-12-16까지는 큰 방 고리의 리프트 꼭대기 왼쪽 곁 발판에 있었다. 벽보다 11.8m 아래의 다른 방이라, 벽에 막힌 사람들이 어디로 가야 할지
- *   몰라 헤맸다(2026-12-16 플레이테스트).
+ * - 숨은 무기(#7): 위층 왼쪽 방 바닥의 격자 뚜껑 밑, 단(LID_LEDGE)의 가운데다. 위층 바닥과 지붕의 줄기 벽 앞에서 모두 보이지만(VIEW_FLOORS),
+ *   뚜껑은 아래에서만 열려 큰 방의 고리로 올라와야 닿는다. 단에 올라서면 E를 누르지 않아도 집는다(onTouch). 모르고 뚜껑을 지나치면 고리를 처음부터
+ *   다시 돌아야 하고, 독니는 늘 지니는 무기라 집지 않을 까닭이 없다.
  * - 근접 강타 무기(#5, 불을 뿜는 스프레이): 긴 발판으로 오르는 임시 계단의 둘째 칸(PLATFORM_STEPS) 가운데다. 2026-12-12에 기획 담당이
  *   경비 몬스터 1을 만나기 전에 얻어 싸움에 쓰게 하자며 이 칸으로 옮겼다(피그마의 정리도 고쳤다고 했다). 그 전에는 바닥의 구멍 건너편(8200)에
  *   있어 대시 점프로 건너 얻었는데, 길에서 벗어난 자리라 굳이 가지 않을 것 같다고 했다.
@@ -692,7 +710,7 @@ const SPRAY_STEP = PLATFORM_STEPS[1];
 /** 표창이 놓인 자리(피그마 x). 자리값이다. */
 const CUTTER_X = 13900;
 const WEAPONS: readonly WeaponData[] = [
-  { kind: 'hidden', ...at(FANG_X, CATWALK.deck) },
+  { kind: 'hidden', ...at((LID.left + LID.right) / 2, LID_LEDGE[2]), onTouch: true },
   { kind: 'heavy', ...at((SPRAY_STEP[0] + SPRAY_STEP[1]) / 2, SPRAY_STEP[2]) },
   { kind: 'cutter', ...onGround(CUTTER_X, UPPER_FLOOR) },
 ];
@@ -709,8 +727,8 @@ const WEAPONS: readonly WeaponData[] = [
  *   앞에서 알아보고 달려들어 당황스럽다는 지적을 받았다(2026-12-15 저녁). 오른쪽 끝은 인물에게 오르는 첫 칸(TALK_RUNGS, 2460) 앞이다. 첫 칸은 바닥에서 1.15m라 밑에 두면 칸에 올라선 토리가 치지 못한다(143번).
  * - #4 큰 방 고리의 긴 판(LOOP_DECK): 뛰어들기를 먼저 혼자 만나고, 쓰러뜨리면 안쪽의 돌진을 만난다(2026-12-15 개발 담당, 침은 2026-12-16에 뺐다).
  *   안쪽의 돌진은 뛰어들기가 쓰러지거나 토리가 자기 구역에 들어오기 전에는 토리를 알아보지 못한다(after). 리프트에서 건너오는 토리(왼쪽)를 본다. 뛰어들기와 돌진의 구역은 판의 왼쪽 끝에서 1.4m 안쪽에서 끝나, 건너온 자리에 서 있으면
- *   공격이 코앞에서 멈춘다(예고와 쉬는 틈을 다치지 않고 본다). 돌진의 구역은 뚜껑 밑의 한 줄(CHUTE) 왼쪽에서 끝난다. 몬스터가
- *   한 줄 밑에 있으면 뛰어넘은 토리가 첫 발판(0.93m 위)에 올라서서 치지 못한다(known-issues 143번).
+ *   공격이 코앞에서 멈춘다(예고와 쉬는 틈을 다치지 않고 본다). 돌진의 구역은 뚜껑 밑으로 오르는
+ *   리프트(LID_LIFT) 앞에서 끝난다.
  * - #5 등이 달린 방(경비 몬스터 1): 방패 몬스터 하나. 긴 발판 위 세로 통로 입구(6002)에서 리프트 앞(6520)까지를 오가고, 토리를 보면 통로 입구에
  *   선다. 몸의 벽이 통로 왼쪽 벽과 이어져 리프트를 막으므로, 쓰러뜨려야 세로 통로로 간다(8.2). 앞은 긴 발판 끝까지 2.1m라 더 나오지 않는다.
  *   불 무기(근접 강타 무기)를 막 얻은 자리라, 불이 목도리를 뚫는 것을 익힌다.
@@ -727,8 +745,8 @@ const LEAPER = { kind: 'leaper' as const, width: 0.62, height: 0.6, health: 2 };
 const GUARD_7_X = 5330;
 /** 피그마 x 둘로 적은 구역을 미터로 */
 const zone = (left: number, right: number): readonly [number, number] => [m(left), m(right)];
-/** 고리의 긴 판에서 돌진이 뛰어들기가 쓰러질 때까지 오가는 구역(판의 오른쪽 절반, 2.3m) */
-const DECK_WAIT = { id: 'scene-4-guard-2', zone: zone(4560, CHUTE.left - 5) };
+/** 고리의 긴 판에서 돌진이 뛰어들기가 쓰러질 때까지 오가는 구역(리프트 앞의 1.9m) */
+const DECK_WAIT = { id: 'scene-4-guard-2', zone: zone(4560, LID_LIFT.left - 5) };
 /*
  * #1에는 허수아비만 세우고 몬스터를 놓지 않는다. 적은 다리를 건너 나루를 다시 만나는 #4에서 처음 나온다(2026-12-15 개발 담당
  * "초반에는 허수아비만 나오고 적은 그 다리 건너 npc 있는 곳에서 처음으로 나오게 해줘"). 그 전에는 같은 날 팀 회의 목록의
@@ -737,9 +755,9 @@ const DECK_WAIT = { id: 'scene-4-guard-2', zone: zone(4560, CHUTE.left - 5) };
 const GUARDS: readonly GuardData[] = [
   // 큰 방의 아래층. 길에서 처음 만나는 적이다
   { id: 'scene-4-guard-first', ...onGround(2250, HALL_FLOOR), ...CHARGER, facing: -1, zone: zone(1750, 2440), after: { zone: zone(2080, 2440) } },
-  // 고리의 긴 판(3940~5080). 왼쪽에 뛰어들기, 오른쪽에 돌진. 침 몬스터(scene-4-guard-3)도 돌진 옆에 있었는데 2026-12-16에 개발 담당이 뺐다.
+  // 고리의 긴 판(3940~5190). 왼쪽에 뛰어들기, 오른쪽에 돌진. 침 몬스터(scene-4-guard-3)도 돌진 옆에 있었는데 2026-12-16에 개발 담당이 뺐다.
   // 길에서 여기에만 나왔다. 동작과 값은 남겼다(sim/guards.ts의 spitter)
-  { id: 'scene-4-guard-1', ...at(4660, LOOP_DECK[2]), ...CHARGER, facing: -1, zone: zone(4150, CHUTE.left - 5), after: DECK_WAIT },
+  { id: 'scene-4-guard-1', ...at(4660, LOOP_DECK[2]), ...CHARGER, facing: -1, zone: zone(4150, LID_LIFT.left - 5), after: DECK_WAIT },
   { id: 'scene-4-guard-2', ...at(4480, LOOP_DECK[2]), ...LEAPER, facing: -1, zone: zone(4150, 4560) },
   // 위층 왼쪽 방의 지붕에 묶음 레-5에서 세웠던 작은 경비 몬스터(scene-8-guard-roof)는 밀도 규칙을 채우려고 놓은 것이라
   // 새 계획 3.2와 10절 1단계에서 뺐다(known-issues 119번)
@@ -906,7 +924,7 @@ const VINE_WALLS: readonly VineWallData[] = [
   // 큰 방의 고리 입구의 갈색 가시덤불(묶음 레-3). 둘째 칸의 오른쪽 끝에 서서 칸과 고리 첫 칸 사이를 막는다. 불 무기의 불길이 닿아야만 탄다(PLAN 2.10)
   { id: THORN_4, ...onGround(TALK_RUNGS[1][1] - 45, TALK_RUNGS[1][2]), width: 0.6, height: DOOR.height, health: 1, burnOnly: true },
   // 위층 왼쪽 방(#7)의 지붕에서 #8로 가는 길을 막는 줄기 벽(2026-12-15 팀 회의의 "독니가 필요한 구간", 새 계획 7.2). 독니로 물어야 시든다.
-  // 여기서 막히면 오른쪽 쇠 다리(CATWALK)의 등불 옆에 독니가 보이고, 계단을 조금 내려가 다리로 건너가 얻는다(2026-12-16).
+  // 여기서 막히면 화면 오른쪽 아래의 뚜껑 밑에서 독니가 빛나는 것이 보인다(VIEW_FLOORS). 큰 방의 갈색 가시덤불을 태우고 고리로 올라와 얻는다(2026-12-16).
   // 지붕(3050~3975)의 가운데쯤이라 계단을 다 오른 토리가 벽 앞에 선다. 높이는 문과 같다. 자리값이다
   { id: FANG_GATE, ...onGround(3600, WEST_STEPS[0][2]), width: 0.6, height: DOOR.height, health: 1, opensWith: 'hidden', look: 'bulb' },
   // 위층 복도 끝(#9)에서 결투장 윗단으로 가는 길을 막는 밧줄 발(2026-12-15 팀 회의의 "표창이 필요한 구간"). 표창이 닿아야 끊긴다.
@@ -972,7 +990,10 @@ const BROKEN_SPANS: readonly BrokenSpanData[] = [
   { file: 'gi-hall-1', left: m(BRIDGE_GAP.left), right: m(BRIDGE_GAP.right), top: m(BRIDGE_GAP.deck - 70), bottom: m(BRIDGE_GAP.deck + 230), deck: m(BRIDGE_GAP.deck) },
 ];
 /** 뚜껑(LID) 밑의 그림 속 땅을 비운 자리. 부딪히지 않는 검은 네모로 칠해 뚫린 것이 보이게 한다. */
-const HOLES: readonly AreaData[] = [{ x: m(LID.left), y: m(WEST_FLOOR + RUNG), width: m(LID.right - LID.left), height: m(WEST_BOTTOM - WEST_FLOOR - RUNG) }];
+const LID_HOLE: AreaData = { x: m(LID.left), y: m(WEST_FLOOR + RUNG), width: m(LID.right - LID.left), height: m(WEST_BOTTOM - WEST_FLOOR - RUNG) };
+const HOLES: readonly AreaData[] = [LID_HOLE];
+/** 뚜껑 밑의 독니가 구멍 속과 뚜껑 위로 내는 빛(view/lidLightView.ts). 지붕의 줄기 벽 앞에서도 눈에 띈다 */
+const LID_LIGHTS: readonly LidLightData[] = [{ ...LID_HOLE, weapon: 'hidden', lidTop: m(LID_TOP), ledge: m(LID_LEDGE[2]) }];
 
 /**
  * 장면이 끊기는 선(PLAN 10절 묶음 차, 2.9). 디자인 담당이 짚은 자리는 다리 그림(gi-hall-1)의 양쪽 끝이다. 왼쪽 끝은 마을 둘째 그림과
@@ -1038,21 +1059,35 @@ const FOREGROUNDS: readonly ForegroundData[] = [
  */
 const GIANT_ROOM = { left: 1426, right: 4482, top: FAR_WEST_BOTTOM, bottom: 973 };
 /**
- * 고리의 긴 판 위에서 화면이 갈 수 있는 오른쪽 끝(피그마 x). 판 끝(5080)의 0.7m 너머다. 판(7.6m)이 화면(12.8m)에 다 들어와, 싸우는 동안 화면이
+ * 고리의 긴 판 위에서 화면이 갈 수 있는 오른쪽 끝(피그마 x). 판 끝(5190)의 0.3m 너머다. 판(8.3m)이 화면(12.8m)에 다 들어와, 싸우는 동안 화면이
  * 옆으로 움직이지 않는다. 600 너머까지 열었더니 화면의 절반이 그림 없는 검은 자리였다(2026-12-16).
  */
-const DECK_VIEW_RIGHT = LID.right + 80;
+const DECK_VIEW_RIGHT = LOOP_DECK[1] + 40;
 /**
  * 위층 왼쪽 방의 지붕에서 줄기 벽(FANG_GATE)이 닫혀 있는 동안 화면이 갈 수 있는 왼쪽 끝(피그마 x). 벽(3555~3645)의 1.4m 왼쪽이다.
- * 벽을 보고 서면 화면이 장면이 끊기는 선(3110)까지 왼쪽으로 가서, 쇠 다리의 독니가 1280px 화면의 1203px 자리에 걸렸다. 여기서 멈추면 벽은
- * 137~197px에, 독니는 1043px에 와서 한눈에 함께 보인다(2026-12-16 플레이테스트).
+ * 벽을 보고 서면 화면이 장면이 끊기는 선(3110)까지 왼쪽으로 가서, 바닥의 뚜껑(4835~5100)이 화면의 오른쪽 끝에 걸렸다. 여기서 멈추면 벽은
+ * 1280px 화면의 137~197px에, 뚜껑은 990~1167px에 와서 한눈에 함께 보인다(2026-12-16 플레이테스트).
  */
 const GATE_VIEW_LEFT = 3350;
+/**
+ * 위층 왼쪽 방에서 뚜껑 밑의 독니가 놓여 있는 동안 화면의 아래 끝이 더 올라가지 않는 높이(피그마 y). 바닥과 계단과 쇠 다리에서는 바닥의 1.33m 밑이라
+ * 독니와 단이 다 보인다(바닥에서 화면이 0.33m 내려간다). 지붕에서는 바닥의 0.53m 밑이라 뚜껑과 그 위로 오르는 빛줄기가 보인다. 지붕에서도 독니까지
+ * 보이게 낮췄더니, 화면 왼쪽 위의 꼬리와 체력 표시가 토리와 보라 줄기 벽을 덮었다(2026-12-16). 그 대신 벽에 막히면 카메라가 독니를 비춘다(fangLook).
+ * 높은 데서 뛰면 화면이 따라 올라간다(camera.airTopMargin).
+ */
+const LID_VIEW_BOTTOM = WEST_FLOOR + 200;
+const ROOF_VIEW_BOTTOM = WEST_FLOOR + 80;
+/** 지붕(-3238)에 선 몸통과 바로 아래 계단(-3158)에 선 몸통 사이 */
+const ROOF_STAND = -3230;
+const VIEW_FLOORS: readonly ViewFloorData[] = [
+  { x: m(3110), y: m(-3812), width: m(5950 - 3110), height: m(ROOF_STAND + 3812), bottom: m(ROOF_VIEW_BOTTOM), weapon: 'hidden' },
+  { x: m(3110), y: m(ROOF_STAND), width: m(5950 - 3110), height: m(WEST_FLOOR - ROOF_STAND), bottom: m(LID_VIEW_BOTTOM), weapon: 'hidden' },
+];
 /** 왼쪽을 보고 걸을 때 화면의 왼쪽 끝이 몸통에서 떨어진 거리(피그마 px). 화면의 앵커(camera.anchorX)와 앞을 더 보는 거리에서 온다 */
 const VIEW_BEHIND = 696;
 const CAMERA_AREAS: readonly CameraAreaData[] = [
   { x: m(4138), y: m(-268), width: m(5076 - 4138), height: m(973 + 268) },
-  // 큰 방 고리의 긴 판이 윗부분의 오른쪽 바깥(검은 자리)을 지나 뚜껑 밑의 겹친 판으로 오르는 곳(10절 6단계). 위는 위층 왼쪽 방 그림의 아래 끝이고,
+  // 큰 방 고리의 긴 판이 윗부분의 오른쪽 바깥(검은 자리)을 지나 뚜껑 밑의 리프트로 오르는 곳(10절 6단계). 위는 위층 왼쪽 방 그림의 아래 끝이고,
   // 아래는 긴 판(LOOP_TOP)보다 1.13m 아래다
   { x: m(4482), y: m(WEST_BOTTOM), width: m(LID.right + 600 - 4482), height: m(LOOP_TOP + 170 - WEST_BOTTOM) },
   {
@@ -1067,13 +1102,23 @@ const CAMERA_AREAS: readonly CameraAreaData[] = [
   },
   // 고리의 긴 판. 2026-12-16까지는 판의 왼쪽 2.4m에 선 동안 화면이 그림 끝(4482)에서 멈춰, 그 오른쪽(4560~4905)의 몬스터가 화면 밖에서
   // 공격했다("적이 안 보여서 너무 불편하고 불쾌하다"). 판 위에서는 검은 자리가 비치더라도 판 전체와 몬스터를 보여 준다. 위 끝은 큰 방과 같아
-  // 리프트에서 건너올 때 화면 높이가 바뀌지 않는다. 뚜껑 밑의 첫 칸(0.93m 위)에 올라서면 구역 밖이라 위로 따라 올라간다
+  // 리프트에서 건너올 때 화면 높이가 바뀌지 않는다. 뚜껑 밑으로 오르는 리프트가 0.9m 오르면 아래의 구역으로 바뀌어 위로 따라 올라간다
   {
     x: m(GIANT_ROOM.left),
     y: m(GIANT_ROOM.top),
     width: m(DECK_VIEW_RIGHT - GIANT_ROOM.left),
     height: m(GIANT_ROOM.bottom - GIANT_ROOM.top),
     stand: { x: m(LOOP_DECK[0]), y: m(LOOP_TOP) - 0.9, width: m(LOOP_DECK[1] - LOOP_DECK[0]) + 0.5, height: 0.9 },
+  },
+  // 긴 판의 끝에서 뚜껑 밑으로 오르는 리프트(LID_LIFT)와 독니가 놓인 단. 오르는 동안 화면의 오른쪽 끝이 긴 판의 것에서 위층 왼쪽 방의 끝까지 고르게
+  // 열려, 화면이 옆으로 한꺼번에 밀리지 않고 뚜껑을 나섰을 때의 자리 가까이로 옮겨 간다
+  {
+    x: m(GIANT_ROOM.left),
+    y: m(-3812),
+    width: m(DECK_VIEW_RIGHT - GIANT_ROOM.left),
+    height: m(GIANT_ROOM.bottom + 3812),
+    stand: { x: m(LID.left), y: m(LID_LEDGE[2]) - 0.6, width: m(LID.right - LID.left), height: m(LOOP_TOP - LID_LEDGE[2]) - 0.3 },
+    opens: { right: m(6002), fromY: m(LOOP_TOP) - 0.9, toY: m(LID_LIFT_TOP) - 0.25 },
   },
   // 위층 왼쪽 방의 지붕, 닫힌 줄기 벽의 오른쪽. 지붕과 그 아래 첫 칸에 선 동안이고, 오른쪽 끝은 왼쪽을 보고 걷던 화면이 이 구역의 왼쪽 끝에 막
   // 닿는 자리라 들어설 때 화면이 튀지 않는다. 벽을 열면 세지 않아 왼쪽으로 나가는 길이 앞까지 보인다
@@ -1127,14 +1172,31 @@ const PATH_PX: readonly (readonly [x: number, y: number, scene: number, act?: st
   [6672, -2590, 7],
   [4850, -2590, 7],
   [4730, -2780, 7],
-  // 지붕의 줄기 벽은 독니로만 열리므로, 계단참에서 쇠 다리로 건너가 독니를 집고 돌아와 지붕으로 오른다(2026-12-16)
+  [3975, -3238, 7],
+  // 지붕의 줄기 벽은 뚜껑 밑의 독니로만 열린다. 쇠 다리로 내려와 세로 통로의 리프트로 되돌아가, 큰 방의 가시덤불을 태우고 고리로 뚜껑 밑에 오른다
+  // (2026-12-16). 장면 번호는 이야기 순서라 #7로 적는다. 벽에 막히기 전에 불을 얻자마자 고리로 가면 이 앞의 #6을 지나지 않는다
   [4400, -2974, 7],
   [4550, -2974, 7],
   [4880, -3151, 7],
-  [4915, -3151, 7],
-  [4880, -3151, 7],
-  [4550, -2974, 7],
-  [4400, -2974, 7],
+  [5290, -3151, 7],
+  [5420, -2590, 7],
+  [6672, -2590, 7],
+  [6880, -2451, 7],
+  [7466, -2313, 7],
+  [7300, -1889, 7],
+  [6730, 206, 7],
+  [5686, 206, 7],
+  [4546, 728, 7],
+  [4138, 719, 7],
+  [2950, 719, 7],
+  [2640, 547, 7],
+  [3130, 375, 7],
+  [3460, 290, 7],
+  [4000, LOOP_TOP, 7],
+  [4967, LOOP_TOP, 7],
+  [4967, LID_LEDGE[2], 7],
+  [4967, LID_TOP, 7],
+  [4730, -2780, 7],
   [3975, -3238, 7],
   [3050, -3238, 8],
   [2450, -3160, 8],
@@ -1171,12 +1233,14 @@ export const GI_LOOP = {
   landing: LOOP_LANDING,
   lift: { ...LOOP_LIFT, low: LOOP_LANDING[2], high: LOOP_TOP },
   deck: LOOP_DECK,
-  chute: CHUTE_RUNGS,
+  lidLift: { ...LID_LIFT, low: LOOP_TOP, high: LID_LIFT_TOP },
+  ledge: LID_LEDGE,
   lid: { ...LID, top: LID_TOP },
+  viewBottom: { floor: LID_VIEW_BOTTOM, roof: ROOF_VIEW_BOTTOM },
   rungThickness: RUNG,
 };
-/** #7의 쇠 다리와 그 위의 독니(피그마 px). 테스트가 읽는다. */
-export const GI_CATWALK = { ...CATWALK, fang: FANG_X };
+/** #7의 쇠 다리(피그마 px). 테스트가 읽는다. */
+export const GI_CATWALK = CATWALK;
 /** #3 다리의 끊긴 자리(피그마 px). 테스트가 읽는다. */
 export const GI_BRIDGE_GAP = BRIDGE_GAP;
 export const GI_PATH: readonly PacePoint[] = PATH_PX.map(([x, y, scene, act]) => ({ ...at(x, y), scene, ...(act ? { act } : {}) }));
@@ -1201,6 +1265,7 @@ export const GI_SECTION: RoomData = {
   crates: CRATES,
   scarecrows: SCARECROWS,
   holes: HOLES,
+  lidLights: LID_LIGHTS,
   pits: PITS,
   lessons: LESSONS,
   keys: KEYS,
@@ -1217,4 +1282,5 @@ export const GI_SECTION: RoomData = {
   foregrounds: FOREGROUNDS,
   brokenSpans: BROKEN_SPANS,
   cameraAreas: CAMERA_AREAS,
+  viewFloors: VIEW_FLOORS,
 };

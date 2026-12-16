@@ -138,7 +138,7 @@ const KEYCARD_ART = { file: 'keycard', width: 0.7, level: 0.127, size: { x: 0.69
  */
 const KEYCARD_GLOW = { color: 0xa8ff5a, width: 1.5, height: 0.62, alpha: { low: 0.22, high: 0.5 }, hz: 0.6, inSeconds: 0.5 };
 /** keycard는 폐품공장의 안개(view/factoryFog.ts의 880)보다 앞이다. 이긴 뒤 바닥에 깔리는 안개가 바닥에 놓인 카드키를 흐리게 덮었다(2026-12-16) */
-const DEPTH = { grid: -20, decor: -15, terrain: -10, grate: -8.5, lift: -9, talker: -8, door: -6, branch: -5, box: 5, bubble: 45, keycard: 881 };
+const DEPTH = { grid: -20, decor: -15, hole: -10.8, terrain: -10, grate: -8.5, lift: -9, talker: -8, door: -6, branch: -5, box: 5, bubble: 45, keycard: 881 };
 
 interface Keycard {
   readonly card: Phaser.GameObjects.Container;
@@ -253,6 +253,7 @@ export class RoomView {
       drawTalkers(scene, sim.talkers.filter(({ data }) => data.role !== 'host' && !drawsNaruTalk(scene, data)).map(({ data }) => data)),
       drawNpcs(scene, sim.npcs),
       drawDecor(scene, roomData.decor, look),
+      drawHoles(scene, roomData),
       drawPits(scene, roomData),
       ...drawSideDoors(scene, roomData),
     ];
@@ -504,13 +505,18 @@ function drawLiftRopes(g: Phaser.GameObjects.Graphics, data: LiftData, top: numb
  */
 const PIT_LOOK = { fill: 0x07080a, spike: 0xa9b2bc, edge: 0x2b3036, width: 0.3, height: 0.45, spikeSink: SPIKE_SINK };
 
-function drawPits(scene: Phaser.Scene, { pits, holes }: RoomData): Phaser.GameObjects.Graphics {
-  const g = scene.add.graphics().setDepth(DEPTH.terrain + 1);
-  // 그림 속 땅을 비운 자리(뚜껑 밑)는 검게 칠한다
+/** 그림 속 땅을 비운 자리(뚜껑 밑)를 검게 칠한다. 구멍 속으로 오르는 리프트의 칸(view/liftArt.ts)과 단이 그 앞에 보인다 */
+function drawHoles(scene: Phaser.Scene, { holes }: RoomData): Phaser.GameObjects.Graphics {
+  const g = scene.add.graphics().setDepth(DEPTH.hole);
   for (const { x, y, width, height } of holes ?? []) {
     g.fillStyle(PIT_LOOK.fill, 1);
     g.fillRect(toPx(x), toPx(y), toPx(width), toPx(height));
   }
+  return g;
+}
+
+function drawPits(scene: Phaser.Scene, { pits }: RoomData): Phaser.GameObjects.Graphics {
+  const g = scene.add.graphics().setDepth(DEPTH.terrain + 1);
   // 끊긴 다리(collapse)는 칠하지 않는다. 그림 속 다리를 지운 자리가 보인다(view/bridgeView.ts)
   for (const { x, y, width, height, spikes } of (pits ?? []).filter(({ collapse }) => !collapse)) {
     // 땅 위의 가시 띠는 땅 윗면(네모의 아래 끝에서 spikeSink 위)에 가시만 세운다

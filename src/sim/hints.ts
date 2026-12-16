@@ -183,7 +183,7 @@ export class Hints {
     // 애벌레를 터는 키가 먼저다. 같은 자리에 뜨는 바꾸기 키는 털 때까지 미룬다
     if (clungFor !== null && dashUnlocked && (!state.memory[LEARNED.shakeOff] || clungFor >= this.config.cling.hintSeconds)) {
       marks.push({ keys: ['dash'], at: { kind: 'tori' } });
-    } else if (nearWeapon) marks.push({ keys: ['interact'], at: { kind: 'above', x: nearWeapon.x, y: nearWeapon.y - hint.weaponLift } });
+    } else if (nearWeapon && !nearWeapon.onTouch) marks.push({ keys: ['interact'], at: { kind: 'above', x: nearWeapon.x, y: nearWeapon.y - hint.weaponLift } });
     else if (context.nudge) marks.push({ keys: [context.nudge], at: { kind: 'tori' } });
     // 독니를 집으면 한 번 깨물어 볼 때까지, 꼬리 무기를 둘 이상 지니면 한 번 바꿔 볼 때까지 토리 위에 그 키를 띄운다. 주울 무기 앞에서는 E를 먼저 띄운다
     else if (context.canBite && !state.memory[LEARNED.bite]) marks.push({ keys: ['bite'], at: { kind: 'tori' } });

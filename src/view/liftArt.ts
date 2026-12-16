@@ -22,6 +22,16 @@ const BASE = { width: 599, deck: 492.5, centerX: 301 };
 const FLOOR_UNDER: Readonly<Record<string, number>> = { 'scene-4-lift': 719 / 150 };
 /** 기초 구조물의 발이 끝나는 y(그림 px). 밑의 지지대를 이만큼에서 조금 겹쳐 시작한다 */
 const BASE_FOOT = { y: 649, overlap: 12 };
+/**
+ * 지지대가 닿는 천장의 높이(y, m). 지지대를 여기서 자르고 윗단은 얹지 않아, 천장을 받치고 선 것으로 보인다. 큰 방의 두 리프트 위는 위층 왼쪽 방의
+ * 바닥(gi-west-1의 아래 끝)이다. 자르지 않으면 윗단이 4.7m 더 솟아, 위층의 보라 덤불 앞에서 화면 왼쪽 아래에 떠 보였다(2026-12-16).
+ */
+const CEILING: Readonly<Record<string, number>> = { 'scene-4-lift': -2372 / 150, 'scene-4-lid-lift': -2372 / 150 };
+/**
+ * 기초 구조물의 발을 승강장 발판 위에 딛고 서는 리프트. 여느 리프트는 기초의 발이 승강장보다 낮은데, 허공에 걸린 얇은 판 위에 그렇게 놓으면 발이
+ * 판 밑에 떠 보인다(2026-12-16).
+ */
+const STANDS_ON_DECK: ReadonlySet<string> = new Set(['scene-4-lid-lift']);
 /** 철골 지지대: 높이와, 기초 구조물의 왼쪽 끝에서 잰 지지대 그림의 왼쪽 끝(기둥 자리를 맞춘다) */
 const RAIL = { height: 766, offsetX: 16.6 };
 /** 지지대 맨 위에 얹는 윗단(그림 px). 기둥 자리가 기초 구조물과 같다(왼쪽 끝이 기초 구조물의 왼쪽 끝에서 TOP.offsetX) */
@@ -62,7 +72,7 @@ export class LiftArt {
     const k = this.k;
     const scale = toPx(k);
     const baseLeft = this.centerX - BASE.centerX * k;
-    const baseTop = data.low - BASE.deck * k;
+    const baseTop = data.low - (STANDS_ON_DECK.has(data.id) ? BASE_FOOT.y : BASE.deck) * k;
     const base = scene.add.image(toPx(baseLeft), toPx(baseTop), KEYS.base).setOrigin(0, 0).setScale(scale).setDepth(DEPTH.frame).setTint(LIFT_TINT);
     this.frame.push(base);
     // 바닥 위에 떠 있는 기초 구조물은 지지대로 방 바닥까지 받친다. 바닥 밑으로 내려가는 부분은 잘라 낸다
@@ -75,20 +85,24 @@ export class LiftArt {
       }
     }
     // 기초 구조물 위로, 판이 위 끝에 섰을 때 칸의 지붕과 줄을 매단 높이를 넘을 때까지 지지대를 쌓는다
-    const top = Math.min(data.ropeTop, data.high - CAB_ROOF * k);
+    const ceiling = CEILING[data.id];
+    const top = ceiling ?? Math.min(data.ropeTop, data.high - CAB_ROOF * k);
     let bottom = baseTop;
     for (; bottom > top; bottom -= RAIL.height * k) {
-      this.frame.push(
-        scene.add
-          .image(toPx(baseLeft + RAIL.offsetX * k), toPx(bottom), KEYS.rail)
-          .setOrigin(0, 1)
-          .setScale(scale)
-          .setDepth(DEPTH.frame - 0.01)
-          .setTint(LIFT_TINT),
-      );
+      const rail = scene.add
+        .image(toPx(baseLeft + RAIL.offsetX * k), toPx(bottom), KEYS.rail)
+        .setOrigin(0, 1)
+        .setScale(scale)
+        .setDepth(DEPTH.frame - 0.01)
+        .setTint(LIFT_TINT);
+      if (ceiling !== undefined) {
+        const over = Math.max(0, RAIL.height - (bottom - top) / k);
+        rail.setCrop(0, over, rail.width, RAIL.height - over);
+      }
+      this.frame.push(rail);
     }
     // 맨 위 지지대 위에 윗단을 얹는다(2026-12-16 연출 담당)
-    if (scene.textures.exists(KEYS.top)) {
+    if (ceiling === undefined && scene.textures.exists(KEYS.top)) {
       this.frame.push(
         scene.add.image(toPx(baseLeft + TOP.offsetX * k), toPx(bottom), KEYS.top).setOrigin(0, 1).setScale(scale).setDepth(DEPTH.frame).setTint(LIFT_TINT),
       );

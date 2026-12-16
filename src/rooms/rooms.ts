@@ -283,6 +283,11 @@ export interface LiftData {
   /** 방을 만들 때 판이 있는 쪽 */
   start: 'low' | 'high';
   /**
+   * 위 끝의 바로 위가 천장에 뚫린 좁은 구멍이면 그 구멍의 왼쪽과 오른쪽 끝(m). 오르는 동안 판 위의 토리를 구멍 안쪽으로 천천히 옮겨,
+   * 내려서 뛰었을 때 구멍 둘레의 천장에 걸리지 않게 한다(2026-12-16). 없으면 옮기지 않는다.
+   */
+  mouth?: readonly [left: number, right: number];
+  /**
    * 결투가 붙드는 동안 판이 서는 높이(판 윗면의 y). 없으면 위 끝(high)이다. 위 끝이 결투 화면의 위 끝에 걸치면 판의 아랫부분이
    * 싸우는 내내 보이며 화면과 함께 흔들리므로(known-issues 131번), 그보다 높이 둔다.
    */
@@ -302,6 +307,8 @@ export interface WeaponData {
   kind: WeaponId;
   x: number;
   y: number;
+  /** 참이면 앞에 서기만 해도 집는다(2026-12-16). 다시 돌아오기 먼 자리의 무기를 모르고 지나치지 않게 한다. 늘 지니는 독니에만 쓴다. */
+  onTouch?: boolean;
 }
 
 /**
@@ -663,6 +670,8 @@ export interface RoomData {
   scarecrows?: readonly ScarecrowData[];
   /** 그림 속 땅을 비운 자리(뚜껑 밑, PLAN 2.10). 부딪히지 않고 검게 칠하기만 한다. */
   holes?: readonly AreaData[];
+  /** 뚜껑 밑에 놓인 무기가 구멍 속과 뚜껑 위로 내는 빛. 그 무기를 집으면 꺼진다. */
+  lidLights?: readonly LidLightData[];
   /** 떨어지면 마지막으로 디딘 자리로 돌아가는 구덩이(PLAN 2.10). 없으면 구덩이가 없는 방이다. */
   pits?: readonly PitData[];
   /** 조작을 알려 주는 자리(PLAN 2.5). 없으면 인물과 무기 앞의 상호작용 키만 뜬다. */
@@ -686,6 +695,8 @@ export interface RoomData {
    * 그림 사이의 빈자리에 임시 땅을 놓은 곳에 적는다. 디자인 담당이 그 자리를 그려 주면 지운다.
    */
   cameraAreas?: readonly CameraAreaData[];
+  /** 바닥 밑의 물건을 보여 주려고 화면의 아래 끝을 붙잡아 두는 자리(rooms/viewAreas.ts의 viewFloorAt) */
+  viewFloors?: readonly ViewFloorData[];
 }
 
 /** 방 좌표의 네모. (x, y)는 왼쪽 위이고 크기와 함께 미터다. */
@@ -694,6 +705,26 @@ export interface AreaData {
   y: number;
   width: number;
   height: number;
+}
+
+/**
+ * 뚜껑 밑 구멍(네모, 뚜껑의 밑면에서 땅의 밑면까지)의 단에 놓인 무기의 빛(view/lidLightView.ts). 무기의 색으로 구멍 속을 밝히고, 뚜껑의 살 사이로
+ * 빛줄기를 올린다. lidTop은 뚜껑의 윗면, ledge는 무기가 놓인 단의 윗면이다(y, 미터).
+ */
+export interface LidLightData extends AreaData {
+  weapon: WeaponId;
+  lidTop: number;
+  ledge: number;
+}
+
+/**
+ * 화면의 아래 끝을 붙잡아 두는 자리(2026-12-16). 토리의 몸통 x와 마지막으로 땅에 섰던 몸통 y가 네모 안이고 weapon이 아직 길에 놓여 있는 동안,
+ * 화면의 아래 끝이 bottom(y, 미터)보다 위로 올라가지 않는다. 바닥 밑에 놓인 것을 위에서 먼저 보게 하는 자리에 쓴다.
+ * 높은 데 올라도 화면이 따라 올라가지 않아, 위의 막힌 길과 바닥 밑의 무기가 한 화면에 들어온다.
+ */
+export interface ViewFloorData extends AreaData {
+  bottom: number;
+  weapon: WeaponId;
 }
 
 /**

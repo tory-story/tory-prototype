@@ -274,14 +274,15 @@ export class Tori {
 
   /**
    * 디딘 리프트가 이번 스텝에 dy(m, 아래가 +)만큼 움직였다. 몸을 같은 만큼 옮긴다(sim/lifts.ts). step 뒤, 물리 스텝 전에 부른다.
+   * dx는 리프트가 위의 좁은 구멍에 맞추려고 옆으로 옮기는 거리다(LiftData.mouth).
    * 판과 몸이 같은 물리 스텝에 함께 옮겨져, 다음 스텝의 질의에서도 몸이 판 위에 선 채로 있다.
    */
-  carry(dy: number): void {
-    if (dy === 0) return;
-    this.at = { x: this.at.x, y: this.at.y + dy };
+  carry(dy: number, dx = 0): void {
+    if (dy === 0 && dx === 0) return;
+    this.at = { x: this.at.x + dx, y: this.at.y + dy };
     this.torso.setNextKinematicTranslation(this.at);
     if (this.groundY !== null) this.groundY += dy;
-    this.rig.carry(dy);
+    this.rig.carry(dy, dx);
     this.placeSensors();
     this.looks.current = this.rig.look();
   }

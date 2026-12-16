@@ -58,6 +58,8 @@ export interface FollowOptions {
   clampX?: (centerX: number, halfWidth: number) => number;
   /** 결투 중이면 결투장(duelHold) */
   hold?: CameraHold | null;
+  /** 화면의 아래 끝이 이 높이(y, m)보다 위로 올라가지 않는다(rooms/viewAreas.ts의 viewFloorAt). 결투 중에는 보지 않는다 */
+  floor?: number | null;
   /** 가려던 화면 가운데와 화면의 반폭, 반높이(m)를 받아 맵 그림이 끝나는 쪽으로 밀지 않은 자리를 준다(rooms/viewAreas.ts의 confineView) */
   confine?: (goal: Point, half: Point) => Point;
 }
@@ -102,7 +104,7 @@ export class FollowCamera {
    * 몸통이 더 내려가는데, 공중에서만 지켰더니 #8의 받침대에서 떨어질 때 몸통이 화면 아래 끝에서 0.67m까지 내려갔다.
    */
   update(dt: number, target: Point, facing: number, { camera }: GameConfig, options: FollowOptions = {}): void {
-    const { grounded = true, clampX = (x: number) => x, hold = null, confine = (goal: Point) => goal } = options;
+    const { grounded = true, clampX = (x: number) => x, hold = null, floor = null, confine = (goal: Point) => goal } = options;
     const step = (seconds: number): number => (this.placed ? 1 - Math.exp(-dt / Math.max(seconds, 1e-3)) : 1);
     const halfWidth = toMeters(this.camera.width / this.camera.zoom / 2);
     const halfHeight = toMeters(this.camera.height / this.camera.zoom / 2);
@@ -110,6 +112,8 @@ export class FollowCamera {
     // 공중에서 방에 들어오거나 장면이 바뀌면(placed가 아니면) 붙잡을 높이가 없어 지금 높이에서 시작한다
     if (!air || !this.placed) this.groundY = target.y;
     let goalY = (hold?.standY ?? this.groundY) - viewOffsetY(camera.offsetY, halfHeight);
+    // 바닥 밑의 물건을 보여 주는 자리에서는 높은 데 올라도 화면의 아래 끝을 붙잡아 둔다. 뛰어서 화면 위 끝에 가까워지면 아래의 줄이 따라 올린다
+    if (floor !== null && !hold) goalY = Math.max(goalY, floor - halfHeight);
     if (air && !hold) goalY = Math.min(goalY, target.y + halfHeight - camera.airTopMargin);
     this.look += (facing * camera.lookAhead - this.look) * step(camera.lookSeconds);
     const goal = confine(

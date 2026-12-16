@@ -17,11 +17,13 @@ export interface GroundWeapon {
   kind: WeaponId;
   x: number;
   y: number;
+  /** 앞에 서기만 해도 집는지(rooms.ts의 WeaponData) */
+  onTouch?: boolean;
 }
 
 /** 지금 방의 땅에 놓인 무기. 방 데이터의 무기 가운데 지니지 않은 것이다. 지닌 무기는 회귀해도 남으므로 한 번 집은 것은 다시 놓이지 않는다. */
 export function groundWeapons(room: RoomData, state: GameState): GroundWeapon[] {
-  return (room.weapons ?? []).filter(({ kind }) => !state.weaponsHeld.includes(kind)).map(({ kind, x, y }) => ({ kind, x, y }));
+  return (room.weapons ?? []).filter(({ kind }) => !state.weaponsHeld.includes(kind)).map(({ kind, x, y, onTouch }) => ({ kind, x, y, onTouch }));
 }
 
 // ---- 보스전 접수: 진행자에게 무기 맡기기(2026-12-15 개발 담당, 새 계획 8.2의 #10) ----

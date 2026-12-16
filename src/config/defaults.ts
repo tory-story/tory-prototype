@@ -608,6 +608,14 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     holdSeconds: number;
     carryOver: boolean;
   };
+  /** 위층 왼쪽 방의 보라 덤불에 막혔을 때 바닥의 뚜껑 밑에 놓인 독니를 비추는 카메라(2026-12-16) */
+  fangLook: {
+    enabled: boolean;
+    moveSeconds: number;
+    holdSeconds: number;
+    stillSeconds: number;
+    lidDepth: number;
+  };
   /** #2의 첫 덩굴에 처음 걸렸을 때의 연출(ui/trapScene.ts, 2026-12-16 연출 담당) */
   trapScene: {
     enabled: boolean;
@@ -1582,6 +1590,15 @@ export const DEFAULTS: GameConfig = {
     holdSeconds: 1.8,
     carryOver: false, // 켜면 비춘 뒤 끊긴 다리 너머로 바로 옮긴다. 연출 담당이 순간이동은 원하지 않아 껐다(2026-12-16)
   },
+  // 보라 덤불 앞의 속말 사이에 카메라가 moveSeconds초에 걸쳐 바닥의 뚜껑 밑에 놓인 독니로 갔다가 holdSeconds초 머물고 같은 시간에 걸쳐 돌아온다.
+  // 그동안 게임은 멈춘다. 뚜껑 위에 stillSeconds초 멈춰 서 있으면 화면을 낮춰 뚜껑 윗면에서 lidDepth(m) 밑까지 내려다본다. 자리값이다(2026-12-16)
+  fangLook: {
+    enabled: true,
+    moveSeconds: 1,
+    holdSeconds: 2.2,
+    stillSeconds: 0.4,
+    lidDepth: 2.2,
+  },
   // #2의 첫 덩굴 연출(2026-12-16 연출 담당). 시간과 배율은 자리값이다
   trapScene: {
     enabled: true,
@@ -2293,6 +2310,11 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'bridgeLook.moveSeconds': { label: '다리로 옮겨 가는 시간 (초)', min: 0.2, max: 4, step: 0.1 },
   'bridgeLook.carryOver': { label: '비춘 뒤 다리 너머로 넘기기' },
   'bridgeLook.holdSeconds': { label: '다리를 비추는 시간 (초)', min: 0, max: 6, step: 0.1 },
+  'fangLook.enabled': { label: '보라 덤불 앞에서 독니 비추기' },
+  'fangLook.moveSeconds': { label: '독니로 옮겨 가는 시간 (초)', min: 0.2, max: 4, step: 0.1 },
+  'fangLook.holdSeconds': { label: '독니를 비추는 시간 (초)', min: 0, max: 6, step: 0.1 },
+  'fangLook.stillSeconds': { label: '뚜껑 위에서 내려다보기 전 (초)', min: 0, max: 3, step: 0.1 },
+  'fangLook.lidDepth': { label: '뚜껑 밑으로 보여 주는 깊이 (m)', min: 1, max: 4, step: 0.1 },
   'trapScene.enabled': { label: '#2 첫 덩굴 연출' },
   'trapScene.zoom': { label: '토리에게 다가간 배율', min: 1, max: 3.5, step: 0.05 },
   'trapScene.zoomSeconds': { label: '다가가는 시간 (초)', min: 0.1, max: 3, step: 0.05 },
@@ -2478,6 +2500,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   intro: '오프닝 뒤 첫 화면',
   rewindScene: '꼬리 자른 뒤 회귀 연출',
   bridgeLook: '#3 다리 비추기',
+  fangLook: '#7 독니 비추기',
   trapScene: '#2 첫 덩굴 연출',
   naruBomb: '#4 나루 폭탄 연출',
   factoryMood: '폐품공장 분위기',
