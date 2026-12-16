@@ -85,6 +85,8 @@ let factoryShown = false;
 const FACTORY_TITLE_FADE = { in: 0.6, out: 0.9 };
 /** 다리를 비춘 뒤 끊긴 자리의 오른쪽 끝에서 이만큼(m) 너머에 세운다 */
 const BRIDGE_LANDING = 1.5;
+/** 중간보스(첫 전투)가 있는 장면. 여기서는 맨 앞 장식을 띄우지 않는다 */
+const MIDBOSS_SCENE = 8;
 /** #4에서 기폭 장치로 문을 부수는 나루 */
 const BOMB_TALKER = 'scene-4-boss';
 /** 부서진 문 조각과 연기. 조각 수, 조각 크기(m), 튀는 빠르기(m/s), 떨어지는 가속(m/s²), 연기 덩이 수 */
@@ -552,7 +554,8 @@ export class RoomScene extends Phaser.Scene {
     const here = sceneAt(this.sim.roomData, tori.position)?.number;
     if (here !== undefined) this.inFactory = here >= FACTORY_SCENES.from && here <= FACTORY_SCENES.to;
     // 맨 앞 장식은 상대가 말을 걸 때부터 싸움이 끝날 때까지 감춘다(factoryMood.fightFront)
-    const facing = this.sim.duels.some(({ active, introShown, phase }) => active || (introShown && phase === 'waiting'));
+    // 중간보스가 있는 #8에서는 싸움 전후에도 맨 앞 장식을 늘 감춘다(2026-12-16 연출 담당)
+    const facing = here === MIDBOSS_SCENE || this.sim.duels.some(({ active, introShown, phase }) => active || (introShown && phase === 'waiting'));
     this.factoryFog ??= new FactoryFog(this, this.fogTiles());
     this.factoryFog.update(this.paused ? 0 : dt, this.inFactory && !this.factoryTitle, facing, config);
     // 회귀 연출에서 섬광이 걷히는 동안 바닥에 남은 꼬리 끝을 당겨 비춘다
