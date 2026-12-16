@@ -31,7 +31,7 @@ export interface PlantPose {
   grow: number;
   /** 말린 정도. 1이면 다 말려 있고 0이면 풀려 있다. */
   coil: number;
-  /** 꼭대기가 옆으로 비킨 거리(m). 숨 쉬듯 흔들리고, 토리가 다가오면 그쪽으로 기운다. */
+  /** 꼭대기가 옆으로 비킨 거리(m). 바람에 흔들린다. */
   lean: number;
   /** 싹의 빛(0~1) */
   glow: number;

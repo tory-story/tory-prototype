@@ -156,8 +156,8 @@ export function scarecrowPlace(pose: { x: number; y: number; height: number; ang
   };
 }
 
-/** 줄기 벽 하나. wither는 시든 정도(0~1), hit은 맞아 번쩍이는 정도(0~1), shake는 옆으로 흔들린 거리(m)다. */
-export function stemWallPlace(wall: { x: number; y: number }, wither: number, hit: number, shake: number): PicturePlace {
+/** 줄기 벽 하나. wither는 시든 정도(0~1), hit은 맞아 번쩍이는 정도(0~1), shake는 옆으로 흔들린 거리(m), lean은 바람에 기운 각(라디안)이다. */
+export function stemWallPlace(wall: { x: number; y: number }, wither: number, hit: number, shake: number, lean = 0): PicturePlace {
   const picture = STEM_WALL_PICTURE;
   return {
     picture,
@@ -166,7 +166,7 @@ export function stemWallPlace(wall: { x: number; y: number }, wither: number, hi
     pivot: picture.foot,
     scaleX: 1,
     scaleY: 1 - WITHER.sink * wither,
-    rotation: 0,
+    rotation: lean,
     alpha: 1 - wither * wither,
     tint: pictureTint(FLASH.stem * hit, wither, WITHER.color),
   };

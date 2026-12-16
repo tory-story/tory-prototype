@@ -278,7 +278,6 @@ function plantSheet(): Sheet {
   });
   const cells: Cell[] = [
     { title: '서 있는 줄기 기다림 (2배)', ...view2, zoom: 2, back: plantPaints(plant(root2, visible2, { slope: SLOPE_2 })) },
-    { title: '서 있는 줄기 토리가 다가옴: 기울고 밝아짐 (2배)', ...view2, zoom: 2, tori: { x: root2.x - 1.3, y: root2.y + 0.5 - 0.255 }, back: plantPaints(plant(root2, visible2, { slope: SLOPE_2, lean: -0.1, glow: 1, coil: 1.08 })) },
     { title: '서 있는 줄기 솟는 중 (2배)', ...view2, zoom: 2, back: plantPaints(plant(root2, visible2, { slope: SLOPE_2, grow: 0.5, coil: 0.7 })) },
     { title: '서 있는 줄기 묶음: 감아 오르는 중 (2배)', ...view2, zoom: 2, tori: held, ...wrap(0.55, 1) },
     { title: '서 있는 줄기 묶음 (2배)', ...view2, zoom: 2, tori: held, ...wrap(1) },
