@@ -310,18 +310,22 @@ describe('기 구간(방 5)', () => {
 
   it('리프트로 오르내리는 동안 그림이 재는 바닥은 프레임마다 그려진 발과 판의 높이에 있다(덜덜 떨리지 않는다)', () => {
     // 144Hz 화면처럼 고정 스텝보다 짧은 프레임으로 진행해, 스텝 사이로 보간한 그림의 자리에서 잰다(known-issues 124번).
-    // 세 리프트를 모두 잰다. 처음 자리에서 올라서 반대쪽 끝까지 가고, 그 끝의 승강장(off)으로 내렸다가 다시 올라서 돌아온다.
+    // 리프트를 모두 잰다. 처음 자리에서 올라서 반대쪽 끝까지 가고, 그 끝의 승강장(off)으로 내렸다가 다시 올라서 돌아온다.
+    // 뚜껑 밑으로 오르는 리프트는 위 끝에 승강장이 없어 오르는 쪽만 잰다(off가 없다). 판 끝에 서서 구멍 안쪽으로 옮겨지며 오르는 것(from)도 잰다.
     // 큰 방 고리의 리프트는 승강장이 가까워 걸어 올라선 토리가 멈춰 서는 자세를 다 잡기 전에 떠난다. 걸음을 멈춘 뒤 0.3초 동안은
     // 그 자세 때문에 발이 판에서 1px 안쪽으로 벌어졌다가 매끄럽게 붙으므로, 그동안은 프레임 사이에 벌어진 폭이 튀지 않는지만 잰다
     const deck = box(...GI_LOOP.deck);
-    const lifts = [
+    const lid = liftOf('scene-4-lid-lift');
+    const lifts: { lift: typeof LIFT; off?: number; from?: number }[] = [
       { lift: LIFT, off: ENTRANCE_X },
       { lift: liftOf('scene-8-lift'), off: liftOf('scene-8-lift').right + 0.8 },
       { lift: liftOf('scene-4-lift'), off: deck.left + 0.5 },
+      { lift: lid },
+      { lift: lid, from: lid.left + 0.05 },
     ];
     const settle = Math.round(144 * 0.3);
-    for (const { lift: data, off } of lifts) {
-      const run = new Walker({ ...WAY, spawn: { x: (data.left + data.right) / 2, y: data[data.start] - 0.6 } }, DOOR_OPEN);
+    for (const { lift: data, off, from = (data.left + data.right) / 2 } of lifts) {
+      const run = new Walker({ ...WAY, spawn: { x: from, y: data[data.start] - 0.6 } }, DOOR_OPEN);
       const lift = liftIn(run, data.id);
       const ride = (data.low - data.high) / DEFAULTS.lift.speed;
       const half = Math.ceil(144 * (ride + 2.5));
@@ -329,9 +333,10 @@ describe('기 구간(방 5)', () => {
       let worst = 0;
       let jump = 0;
       let last: number | null = null;
-      for (let i = 0; i < half * 2; i += 1) {
+      const ways = off === undefined ? 1 : 2;
+      for (let i = 0; i < half * ways; i += 1) {
         run.sim.advance(1 / 144, run.input);
-        if (i === half) {
+        if (i === half && off !== undefined) {
           expect({ id: data.id, off: walkTo(run, off) }).toEqual({ id: data.id, off: true });
           expect({ id: data.id, on: walkTo(run, (data.left + data.right) / 2) }).toEqual({ id: data.id, on: true });
           last = null;
@@ -348,7 +353,7 @@ describe('기 구간(방 5)', () => {
         if (i > half && i <= half + settle) continue;
         worst = Math.max(worst, Math.abs((ground ?? Infinity) - feet), Math.abs(plate - feet));
       }
-      expect({ id: data.id, rode: frames > 144 * ride * 2 * 0.9 }).toEqual({ id: data.id, rode: true });
+      expect({ id: data.id, rode: frames > 144 * ride * ways * 0.9 }).toEqual({ id: data.id, rode: true });
       expect({ id: data.id, still: worst < 0.002, steady: jump < 0.002 }).toEqual({ id: data.id, still: true, steady: true });
     }
   });
@@ -396,9 +401,9 @@ describe('기 구간(방 5)', () => {
     expect(jumpWindow({ x: m(3500), y: m(719) - 0.5 }, rung, -1, m(3490), rung.right)).toBeGreaterThan(1.4);
   });
 
-  it('큰 방에서 두 칸과 덤불 너머의 승강장에 올라 리프트로 윗부분까지 가고, 긴 판을 지나 뚜껑을 뚫고 위층 왼쪽 방에 서면 #7에 저장된다', () => {
-    const lid = box(GI_LOOP.lid.left, GI_LOOP.lid.right, GI_LOOP.lid.top);
+  it('큰 방에서 두 칸과 덤불 너머의 승강장에 올라 리프트로 윗부분까지 가고, 긴 판 끝의 작은 리프트로 올라 독니를 집고 뚜껑을 밀고 서면 #7에 저장된다', () => {
     const lift = liftOf('scene-4-lift');
+    const lidLift = liftOf('scene-4-lid-lift');
     for (const lead of LEADS) {
       for (const release of [true, false]) {
         const run = new Walker({ ...WAY, spawn: { x: m(1800), y: m(719) - 0.5 } }, { ...DOOR_OPEN, checkpoints: [2] });
@@ -408,18 +413,113 @@ describe('기 구간(방 5)', () => {
         expect(walkTo(run, (lift.left + lift.right) / 2)).toBe(true);
         expect(waitForLift(run, 10, lift.id)).toBe(true);
         expect({ lead, release, top: run.center.y < lift.high && run.center.y > lift.high - 1 }).toEqual({ lead, release, top: true });
-        // 오른쪽의 긴 판으로 뛰어 건너고, 한 줄로 겹친 판 밑으로 걸어가 제자리에서 곧장 뛰어 하나씩 뚫고 오른다
+        // 오른쪽의 긴 판으로 뛰어 건너고, 걸어서 작은 리프트에 올라선다
         expect({ lead, release, deck: leap(run, LOOP_DECK, lift.right - lead, 1, release) }).toEqual({ lead, release, deck: true });
-        const middle = (CHUTE_UP[0].left + CHUTE_UP[0].right) / 2;
-        expect(run.walk(1, 3, () => run.center.x >= middle)).toBe(true);
-        run.walk(0, 0.3, () => false);
-        for (const [i, to] of [...CHUTE_UP, lid].entries()) {
-          expect({ lead, release, chute: i, landed: leap(run, to, -Infinity, 0, release) }).toEqual({ lead, release, chute: i, landed: true });
-        }
-        expect(run.center.y).toBeLessThan(lid.top);
-        expect(run.sim.state.checkpoints).toEqual([2, 7]);
+        expect(run.walk(1, 4, () => run.center.x >= lidLift.left + lead)).toBe(true);
+        expect({ lead, release, up: waitForLift(run, 6, lidLift.id) }).toEqual({ lead, release, up: true });
+        expect(run.sim.state.weaponsHeld).toEqual([]);
+        expect(run.sim.state.checkpoints).toEqual([2]);
+        // 제자리에서 뛰어 단에 서면 E를 누르지 않아도 독니를 집는다. 뛰어오르며 뚜껑의 저장 띠(바닥 밑 0.5m까지)에 닿아 #7이 저장된다
+        expect({ lead, release, ledge: leap(run, LID_LEDGE, -Infinity, 0, release) }).toEqual({ lead, release, ledge: true });
+        run.walk(0, 0.1, () => false);
+        expect(run.sim.state).toMatchObject({ weaponsHeld: ['hidden'], checkpoints: [2, 7] });
+        // 독니를 무는 동작이 끝난 뒤 한 번 더 뛰면 뚜껑을 밀고 선다
+        run.walk(0, 3, () => !run.sim.stowing);
+        expect({ lead, release, lid: leap(run, LID, -Infinity, 0, release) }).toEqual({ lead, release, lid: true });
+        expect(run.center.y).toBeLessThan(LID.top);
       }
     }
+  });
+
+  it('뚜껑 밑으로 오르는 리프트는 판의 어느 끝에 서서 타도 머리가 천장에 걸리지 않고, 점프를 짧게 눌러도 단과 뚜껑에 선다', () => {
+    const { left, right, id } = liftOf('scene-4-lid-lift');
+    for (const x of [left - 0.05, left + 0.2, (left + right) / 2, right - 0.2, right + 0.05]) {
+      for (const hold of [true, false]) {
+        const run = new Walker({ ...WAY, spawn: { x, y: LOOP_DECK.top - 0.5 } }, DOOR_OPEN);
+        expect({ x, up: waitForLift(run, 6, id) }).toEqual({ x, up: true });
+        // 구멍 안쪽으로 다 옮겨져, 뛰어도 구멍의 옆면에 부딪히지 않는다
+        const half = DEFAULTS.torso.footprint / 2;
+        expect(run.center.x - half).toBeGreaterThan(LID_LEDGE.left - 0.01);
+        expect(run.center.x + half).toBeLessThan(LID_LEDGE.right + 0.01);
+        for (const to of [LID_LEDGE, LID]) {
+          run.walk(0, 3, () => !run.sim.stowing);
+          run.input.pressed.jump = true;
+          run.input.held.jump = hold;
+          run.walk(0, 1.5, () => false);
+          run.input.held.jump = false;
+          const { y } = run.center;
+          expect({ x, hold, top: to.top, landed: run.sim.tori.grounded && y < to.top && y > to.top - 0.6 }).toEqual({ x, hold, top: to.top, landed: true });
+        }
+      }
+    }
+  });
+
+  it('작은 리프트를 타고 오르내리는 동안 마구 걷고 뛰고 대시하고 쳐도 끼이거나 갇히지 않는다', () => {
+    const lidLift = liftOf('scene-4-lid-lift');
+    const middle = (lidLift.left + lidLift.right) / 2;
+    let seed = 11;
+    const roll = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    let reached = 0;
+    for (let round = 0; round < 24; round += 1) {
+      const run = new Walker({ ...WAY, spawn: { x: middle, y: LOOP_DECK.top - 0.5 } }, DOOR_OPEN);
+      run.walk(0, 0.4 + roll() * 2, () => false);
+      for (let i = 0; i < Math.round(6 / FIXED_DT); i += 1) {
+        if (roll() < 0.06) run.input.moveX = [-1, 0, 1][Math.floor(roll() * 3)];
+        if (run.center.x < lidLift.left - 1) run.input.moveX = 1;
+        if (run.center.x > lidLift.right + 0.5) run.input.moveX = -1;
+        if (roll() < 0.02) run.input.pressed.jump = true;
+        if (roll() < 0.01) run.input.pressed.dash = true;
+        if (roll() < 0.02) run.input.pressed.attack = true;
+        run.input.held.jump = roll() < 0.7;
+        run.sim.step(run.input);
+      }
+      run.input.held.jump = false;
+      // 어디에 있든 길을 이어 간다. 판에서 떨어졌으면 걸어가 다시 타고, 단이나 뚜껑 위면 그 자리에서 뛴다
+      const up = (): boolean => run.sim.tori.grounded && run.center.y < LID.top;
+      for (let i = 0; i < 12 && !up(); i += 1) {
+        run.walk(0, 1.2, () => false);
+        if (run.center.y > LOOP_DECK.top + 1) break;
+        if (run.center.y > LID_LEDGE.top + 1.2) {
+          walkTo(run, middle);
+          waitForLift(run, 6, lidLift.id);
+        } else leap(run, run.center.y > LID_LEDGE.top ? LID_LEDGE : LID, -Infinity, 0);
+      }
+      // 긴 판의 오른쪽 끝으로 걸어 나가면 아래층으로 떨어진다(길은 거기서 이어진다)
+      const fell = run.center.y > LOOP_DECK.top + 1;
+      if (up()) reached += 1;
+      expect({ round, out: up() || fell }).toEqual({ round, out: true });
+    }
+    expect(reached).toBeGreaterThan(16);
+  });
+
+  it('뚜껑 위에서는 걷고 서고 E를 눌러도 밑의 독니가 집히지 않고, 독니를 집은 뒤에는 아무것도 놓여 있지 않다', () => {
+    const run = new Walker({ ...WAY, spawn: { x: LID.left + 0.3, y: LID.top - 1.5 } }, DOOR_OPEN);
+    for (const x of [LID.right - 0.3, (LID.left + LID.right) / 2]) {
+      expect(walkTo(run, x)).toBe(true);
+      run.walk(0, 1, () => false);
+      expect(run.sim.nearWeapon).toBeNull();
+      run.talk();
+      run.walk(0, 0.5, () => false);
+    }
+    expect(run.sim.state.weaponsHeld).toEqual([]);
+    expect(run.center.y).toBeLessThan(LID.top);
+    const taken = new Walker({ ...WAY, spawn: { x: (LID.left + LID.right) / 2, y: LID_LEDGE.top - 0.3 } }, DOOR_OPEN);
+    taken.walk(0, 0.5, () => false);
+    expect(taken.sim.state.weaponsHeld).toEqual(['hidden']);
+    expect(taken.sim.nearWeapon).toBeNull();
+  });
+
+  it('꼭대기에 있는 작은 리프트는 긴 판에서 그 자리에 다가서면 내려온다', () => {
+    const lift = liftOf('scene-4-lid-lift');
+    const high = { ...WAY, lifts: GI_SECTION.lifts!.map((each) => (each.id === lift.id ? { ...each, start: 'high' as const } : each)) };
+    const run = new Walker({ ...high, spawn: { x: lift.left - 2, y: LOOP_DECK.top - 0.5 } }, DOOR_OPEN);
+    expect(walkTo(run, lift.left + 0.5)).toBe(true);
+    expect(waitForLift(run, 10, lift.id)).toBe(true);
+    expect(liftIn(run, lift.id).top).toBeCloseTo(lift.low, 6);
+    // 서서 기다리면 그대로 태우고 다시 오른다
+    expect(waitForLift(run, 10, lift.id)).toBe(true);
+    expect(liftIn(run, lift.id).top).toBeCloseTo(lift.high, 6);
+    expect(run.center.y).toBeLessThan(lift.high);
   });
 
   it('큰 방 고리의 리프트가 꼭대기에 있으면 승강장에서 부르고, 긴 판에서도 부른다', () => {
@@ -1047,13 +1147,15 @@ function climbShaft(run: Walker): void {
 
 /**
  * 큰 방의 판(새 계획 7.4). 바닥에서 인물이 선 두 칸에 오르고, 덤불 너머의 승강장으로 뛰어 오른다(GIANT_UP). 승강장 오른쪽의 리프트로
- * 윗부분까지 올라 긴 판(LOOP_DECK)으로 건너가고, 그 오른쪽 끝 위에 한 줄로 겹친 다섯 판(CHUTE_UP)을 곧장 뛰어 뚫고 올라 뚜껑을 뚫고 선다.
+ * 윗부분까지 올라 긴 판(LOOP_DECK)으로 건너가고, 그 오른쪽 끝에서 작은 리프트(scene-4-lid-lift)를 타고 올라 독니가 놓인 단(LID_LEDGE)과 그 위의
+ * 뚜껑(LID)을 차례로 뛰어 뚫고 선다.
  */
 const LANDING = box(...GI_LOOP.landing);
 /** 승강장(폭 0.8m)으로 뛴 토리는 바로 옆에 같은 높이로 멈춘 리프트까지 미끄러져 내려앉기도 해서, 둘을 한 판으로 본다 */
 const GIANT_UP = [...GI_LOOP.talkRungs.map(([left, right, top]) => box(left, right, top)), { ...LANDING, right: GI_LOOP.lift.right / 150 }];
 const LOOP_DECK = box(...GI_LOOP.deck);
-const CHUTE_UP = GI_LOOP.chute.map(([left, right, top]) => box(left, right, top));
+const LID_LEDGE = box(...GI_LOOP.ledge);
+const LID = box(GI_LOOP.lid.left, GI_LOOP.lid.right, GI_LOOP.lid.top);
 /** 큰 방에서 걸어 나가면 바닥으로 내려서는 판. 인물이 선 두 칸, 승강장, 긴 판이다. */
 const HALL_RUNGS = [...GIANT_UP.slice(0, 2), LANDING, LOOP_DECK];
 

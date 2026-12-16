@@ -97,7 +97,9 @@ describe('한쪽 발판', () => {
  * 위층 왼쪽 방(#7)의 쇠 다리(2026-12-16). 계단을 비탈인 한쪽 발판으로 적어, 위에서는 걸어 오르내리고 아래에서는 뚫고 오른다.
  */
 describe('쇠 다리의 계단(비탈인 한쪽 발판)', () => {
-  const { landing, deck, stairFoot, stairTop, end, left, fang } = GI_CATWALK;
+  const { landing, deck, stairFoot, stairTop, end, left } = GI_CATWALK;
+  /** 긴 판의 오른쪽 끝 가까이 */
+  const far = end - 100;
   const feet = (sim: Simulation): number => sim.tori.position.y + sim.tori.standDistance;
   const run = (sim: Simulation, input: InputState, seconds: number, each: (step: number) => void = () => {}): void => {
     for (let step = 0; step < Math.round(seconds / FIXED_DT); step += 1) {
@@ -108,16 +110,16 @@ describe('쇠 다리의 계단(비탈인 한쪽 발판)', () => {
   /** 계단에서 x의 윗면 */
   const stair = (x: number): number => m(landing) + ((m(deck) - m(landing)) * (x - m(stairFoot))) / (m(stairTop) - m(stairFoot));
 
-  it('건물 계단의 칸에서 오른쪽으로 걷기만 하면 계단참과 계단을 지나 긴 판의 독니 앞에 서고, 왼쪽으로 걸으면 되돌아온다', () => {
+  it('건물 계단의 칸에서 오른쪽으로 걷기만 하면 계단참과 계단을 지나 긴 판의 끝까지 가고, 왼쪽으로 걸으면 되돌아온다', () => {
     const { sim, input } = start({ x: m(4400), y: m(landing) - 0.5 });
     run(sim, input, 0.5);
     input.moveX = 1;
     let airborne = 0;
     run(sim, input, 6, () => {
-      if (sim.tori.position.x >= m(fang)) input.moveX = 0;
+      if (sim.tori.position.x >= m(far)) input.moveX = 0;
       if (!sim.tori.grounded) airborne += 1;
     });
-    expect(sim.tori.position.x).toBeGreaterThan(m(fang) - 0.1);
+    expect(sim.tori.position.x).toBeGreaterThan(m(far) - 0.1);
     expect(feet(sim)).toBeCloseTo(m(deck), 1);
     expect(airborne).toBeLessThan(3);
     input.moveX = -1;

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS } from '../src/config/defaults';
 import type { GameConfig } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
-import { GI_SECTION, THORN_4 } from '../src/rooms/giSection';
+import { GI_SECTION } from '../src/rooms/giSection';
 import { Simulation } from '../src/sim/simulation';
 import { Playthrough } from './playthrough';
 import type { PlayOptions } from './playthrough';
@@ -56,40 +56,33 @@ describe('처음부터 엔딩까지(새 계획 10절 9단계)', () => {
     expect(sim.state.weaponsHeld).toEqual(['heavy', 'hidden', 'cutter']);
   }, 120_000);
 
-  it('독니를 지나쳐 줄기 벽에 먼저 막혀도, 쇠 다리로 되돌아가거나 불을 집으러 내려갔다 큰 방의 위쪽으로 다시 올라 엔딩에 닿는다', () => {
-    for (const detour of ['wall', 'loop'] as const) {
+  it('불이나 독니 없이 #7까지 먼저 올라 줄기 벽에 막혀도, 세로 통로로 되돌아 내려와 큰 방의 갈색 덤불 너머에서 독니를 얻고 엔딩에 닿는다', () => {
+    for (const detour of ['heavy', 'thorn'] as const) {
       const { sim, play } = playAll({ detour });
       expect({ detour, turnedBack: play.turnedBack, ending: sim.ending }).toEqual({ detour, turnedBack: true, ending: 'won' });
-      // 큰 방의 위쪽은 불로 갈색 덤불을 태운 사람만 지나는 지름길이다
-      expect(sim.state.wallsOpened.includes(THORN_4)).toBe(detour === 'loop');
     }
   }, 120_000);
 
-  it('불 무기를 끝까지 집지 않아도 엔딩에 닿는다', () => {
-    const { sim } = playAll({ detour: 'fire' });
-    expect(sim.ending).toBe('won');
-    expect(sim.state.weaponsHeld).toEqual(['hidden', 'cutter']);
-  }, 120_000);
-
   it('길과 싸움의 어디에서 쓰러져 회귀해도 갇히지 않고 엔딩에 닿는다', () => {
-    const places: [string, number][] = [
-      ['#3 나무상자 더미 부수기', 1],
-      ['#5에서 세로 통로를 지나 #7로 오르기', 12],
-      ['#7 쇠 다리에서 독니 얻기', 2],
-      ['#7 지붕의 줄기 벽을 독니로 열기', 1.5],
-      ['#8 첫 전투', 12],
-      ['#7의 몬스터를 지나 세로 통로로', 2],
-      ['#9 복도를 지나 표창 얻기', 5],
-      ['#10 보스전', 18],
+    const places: [string, (play: Playthrough) => boolean][] = [
+      ['#3의 상자 더미', at('#3 나무상자 더미 부수기', 1)],
+      ['#4 덤불 너머의 긴 판', ({ center, sim }) => sim.tori.grounded && center.x > 27 && center.x < 32 && center.y < -9.8 && center.y > -10.2],
+      ['#4 뚜껑 밑으로 오르는 리프트', ({ center, sim }) => sim.tori.grounded && center.x > 32.3 && center.x < 34 && center.y < -12 && center.y > -15],
+      ['#4 독니를 집은 단', ({ sim }) => sim.tori.grounded && sim.state.weaponsHeld.includes('hidden')],
+      ['#7의 지붕', at('#7 지붕의 줄기 벽을 독니로 열기', 1.5)],
+      ['#8의 첫 전투', at('#8 첫 전투', 12)],
+      ['#7로 되돌아온 길', at('#7의 몬스터를 지나 세로 통로로', 2)],
+      ['#9의 복도', at('#9 복도를 지나 표창 얻기', 5)],
+      ['#10의 보스전', at('#10 보스전', 18)],
     ];
-    for (const [goal, after] of places) {
-      const { sim } = playAll({}, at(goal, after));
-      expect({ goal, rewinds: sim.state.rewinds, ending: sim.ending }).toEqual({ goal, rewinds: 1, ending: 'won' });
+    for (const [place, downAt] of places) {
+      const { sim } = playAll({}, downAt);
+      expect({ place, rewinds: sim.state.rewinds, ending: sim.ending }).toEqual({ place, rewinds: 1, ending: 'won' });
     }
   }, 120_000);
 
   it('#7의 줄기 벽에 먼저 막힌 채 쓰러져도, 독니를 얻고 엔딩에 닿는다', () => {
-    for (const detour of ['wall', 'loop'] as const) {
+    for (const detour of ['heavy', 'thorn'] as const) {
       const { sim } = playAll({ detour }, (play) => play.turnedBack);
       expect({ detour, ending: sim.ending }).toEqual({ detour, ending: 'won' });
     }

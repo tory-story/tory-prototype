@@ -217,26 +217,41 @@ describe('#4 큰 방(레-3): 인물, 가시덤불, 고리', () => {
   });
 });
 
-describe('#7 위층 왼쪽 방: 지붕의 줄기 벽과 쇠 다리의 독니(2026-12-16)', () => {
+describe('#7 위층 왼쪽 방: 지붕의 줄기 벽과 뚜껑 밑의 독니(2026-12-16)', () => {
   const gate = byId(GI_SECTION.vineWalls, FANG_GATE);
   const fang = byId(GI_SECTION.weapons?.map((weapon) => ({ ...weapon, id: weapon.kind })), 'hidden');
+  const { lid, ledge } = GI_LOOP;
 
-  it('벽 앞에서 오른쪽으로 걷기만 하면 독니에 닿고, 집어서 돌아와 깨물면 벽이 열린다', () => {
+  it('독니는 바닥의 격자 뚜껑 바로 밑의 단에 놓여 있고, 벽 앞에서 걸어 내려와 뚜껑 위에 서도 집히지 않는다', () => {
+    expect(fang).toMatchObject({ x: m((lid.left + lid.right) / 2), y: m(ledge[2]), onTouch: true });
+    expect(fang.y - m(lid.top)).toBeLessThan(1);
     const run = Run.on({ x: gate.x + 1.2, y: gate.y }, { ...AFTER_CUT, checkpoints: [2, 7] });
-    // 독니가 없으면 쳐도 깨물어도 열리지 않는다
+    // 독니가 없으면 쳐도 깨물어도 벽이 열리지 않는다
     run.input.moveX = -1;
     run.until(2, () => run.x < gate.x + gate.width / 2 + 0.75);
     run.hammer(2, () => false);
     run.input.pressed.bite = true;
     run.wait(1);
     expect(run.sim.state.wallsOpened).toEqual([]);
+    // 지붕에서 오른쪽으로 걷기만 하면 쇠 다리를 지나 바닥에 내려서고, 되돌아와 뚜껑 위에 선다
+    expect(run.walkTo(m(5450), 12)).toBe(true);
     expect(run.walkTo(fang.x, 6)).toBe(true);
     run.input.moveX = 0;
-    run.wait(0.3);
+    run.wait(0.5);
     run.input.pressed.interact = true;
+    run.wait(0.5);
+    expect(run.sim.tori.position.y).toBeLessThan(m(lid.top));
+    expect(run.sim.state.weaponsHeld).toEqual([]);
+  });
+
+  it('뚜껑 밑의 단에 서면 독니를 집고, 뚜껑을 밀고 나와 지붕으로 가서 깨물면 벽이 열린다', () => {
+    const run = Run.on({ x: fang.x, y: fang.y }, { ...AFTER_CUT, checkpoints: [2, 7] });
     run.wait(0.3);
     expect(run.sim.state.weaponsHeld).toEqual(['hidden']);
-    // 돌아가는 길의 건물 계단은 막히면 뛰어오른다
+    run.until(3, () => !run.sim.stowing);
+    run.leap(false);
+    expect(run.sim.tori.position.y).toBeLessThan(m(lid.top));
+    // 벽까지의 건물 계단은 막히면 뛰어오른다
     let stuck = 0;
     let last = run.x;
     const back = run.until(12, () => {

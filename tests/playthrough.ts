@@ -1,6 +1,6 @@
 import { DEFAULTS } from '../src/config/defaults';
 import { BITE_WEAPON, tailWeapons } from '../src/config/weapons';
-import { GI_BRIDGE_GAP, GI_CATWALK, GI_LOOP, GI_SECTION } from '../src/rooms/giSection';
+import { GI_BRIDGE_GAP, GI_LOOP, GI_SECTION } from '../src/rooms/giSection';
 import type { Point } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import type { Action, InputState } from '../src/sim/inputState';
@@ -25,11 +25,10 @@ export interface PlayOptions {
   /** 할 일을 시작하기 전에 서서 둘러보는 시간(초) */
   lookSeconds?: number;
   /**
-   * 길을 어긋난 차례로 간다(2026-12-16에 독니를 #7의 쇠 다리로 옮기며 다시 나눴다).
-   * wall은 쇠 다리의 독니를 지나쳐 줄기 벽에 먼저 막힌 뒤 되돌아와 집는다. fire는 불 무기를 끝까지 집지 않는다.
-   * loop는 불을 지나쳐 줄기 벽에 막힌 뒤 #5까지 되돌아 내려가 불을 집고, 갈색 덤불을 태워 큰 방의 위쪽으로 #7에 다시 오른다.
+   * 길을 어긋난 차례로 간다. 어느 쪽이든 #7의 줄기 벽에 먼저 막혀 본 뒤 되돌아 내려와 뚜껑 밑의 독니를 얻는다(2026-12-16에 독니를 뚜껑 밑으로
+   * 옮기며 다시 나눴다). heavy는 불 무기도 집지 않고, thorn은 불 무기를 집고 나서 큰 방의 갈색 덤불을 태우지 않고 올라간다.
    */
-  detour?: 'wall' | 'fire' | 'loop';
+  detour?: 'heavy' | 'thorn';
   /** 보스전에 맡길 무기. 꼬리에 다는 무기 하나다(weapon.bossPicks) */
   picks?: readonly string[];
   /** 몬스터의 예고를 놓칠 확률과 반응하는 데 걸리는 시간(tests/foeBot.ts) */
@@ -87,11 +86,9 @@ const weaponSpot = (kind: string): Point => (GI_SECTION.weapons ?? []).find((eac
 const RUNGS = GI_LOOP.talkRungs.map(([left, right, top]) => box(left, right, top));
 const LANDING: Box = { ...box(...GI_LOOP.landing), right: m(GI_LOOP.lift.right) };
 const DECK = box(...GI_LOOP.deck);
-const CHUTE = GI_LOOP.chute.map(([left, right, top]) => box(left, right, top));
+/** 독니가 놓인 뚜껑 밑의 단 */
+const LEDGE = box(...GI_LOOP.ledge);
 const LID = box(GI_LOOP.lid.left, GI_LOOP.lid.right, GI_LOOP.lid.top);
-/** #7의 건물 계단에서 쇠 다리의 계단참과 높이가 같은 칸. 여기서 오른쪽으로 걸으면 다리로 올라선다 */
-const CATWALK_STEP = m(GI_CATWALK.left - 65);
-const CATWALK_DECK = box(GI_CATWALK.stairTop, GI_CATWALK.end, GI_CATWALK.deck);
 const STEPS_5 = [box(4546, 4906, 551), box(5116, 5476, 379), box(5686, 6926, 206)];
 const SHAFT_UP = [box(7297, 7636, -2020), box(6550, 7087, -2174), box(7297, 7636, -2313), box(6672, 7087, -2451), box(4835, 6672, -2590)];
 const [DUEL_8] = GI_SECTION.duels;
@@ -543,18 +540,19 @@ function* toLoop(play: Playthrough): Walk {
   throw play.stuck('큰 방 고리에 오르지 못했다');
 }
 
-/** 큰 방의 위쪽에서 긴 판의 몬스터를 쓰러뜨리고 뚜껑을 뚫어 #7의 바닥에 선다 */
-function* climbLoop(play: Playthrough): Walk {
-  const lift = byId(GI_SECTION.lifts, 'scene-4-lift');
+/** 큰 방의 위쪽에서 긴 판의 몬스터를 쓰러뜨리고, 판 끝의 작은 리프트를 타고 올라 뚜껑 밑의 단에 선다. 단에 서면 독니를 집는다 */
+function* climbToLedge(play: Playthrough): Walk {
+  if (play.on(LEDGE)) return;
+  const [lift, lidLift] = ['scene-4-lift', 'scene-4-lid-lift'].map((id) => byId(GI_SECTION.lifts, id));
+  if (!onLoop(play)) yield* goDown(play);
   yield* toLoop(play);
   if (!play.on(DECK)) {
     yield* play.walkTo(lift.right - 1, 4);
     if (!(yield* play.leap(DECK, lift.right - 0.2, 1))) return;
   }
-  if (!(yield* play.clear(['scene-4-guard-1', 'scene-4-guard-2'], [DECK.left, DECK.right], DECK.top + 1, bestWeapon(play)))) return;
-  yield* play.walkTo((CHUTE[0].left + CHUTE[0].right) / 2, 5);
-  for (const to of [...CHUTE, LID]) if (!(yield* play.leap(to, 0, 0))) return;
-  yield* play.rest(0.2);
+  if (!(yield* play.clear(['scene-4-guard-1', 'scene-4-guard-2'], [DECK.left, lidLift.left], DECK.top + 1, bestWeapon(play)))) return;
+  if (!(yield* play.ride('scene-4-lid-lift'))) throw play.stuck('뚜껑 밑으로 오르는 리프트가 올라가지 않는다');
+  yield* play.leap(LEDGE, 0, 0);
 }
 
 const GOALS: readonly Goal[] = [
@@ -634,14 +632,13 @@ const GOALS: readonly Goal[] = [
     },
   },
   {
-    name: '#7의 줄기 벽에 먼저 막히기(불도 독니도 없이)',
-    done: (play) => play.options.detour !== 'loop' || play.turnedBack,
+    name: '#7의 줄기 벽에 먼저 막히기(불 없이)',
+    done: (play) => play.options.detour !== 'heavy' || play.turnedBack,
     go: tryFangWall,
   },
   {
     name: '#5 불 무기 얻기',
-    // 불이 없어도 길은 이어진다. 불로 태우는 갈색 덤불은 큰 방 위쪽의 지름길만 막는다
-    done: (play) => play.options.detour === 'fire' || has('heavy')(play),
+    done: has('heavy'),
     *go(play) {
       yield* goDown(play);
       if (play.center.x > 29) yield* play.walk(-1, 20, () => play.center.x < STEPS_5[0].left - 1.6);
@@ -651,8 +648,13 @@ const GOALS: readonly Goal[] = [
     },
   },
   {
+    name: '#7의 줄기 벽에 먼저 막히기(덤불을 태우지 않고)',
+    done: (play) => play.options.detour !== 'thorn' || play.turnedBack,
+    go: tryFangWall,
+  },
+  {
     name: '#4 가시덤불 태우기',
-    done: (play) => play.options.detour !== 'loop' || opened(THORN.id)(play),
+    done: opened(THORN.id),
     *go(play) {
       yield* goDown(play);
       if (play.center.x > 27) yield* play.walk(-1, 25, () => play.center.x < RUNGS[0].left - 1.9);
@@ -663,37 +665,23 @@ const GOALS: readonly Goal[] = [
     },
   },
   {
-    name: '#4 덤불 너머 큰 방의 위쪽을 지나 #7로 오르기',
-    done: (play) => play.options.detour !== 'loop' || has('hidden')(play) || inWest(play),
-    go: climbLoop,
-  },
-  {
-    name: '#5에서 세로 통로를 지나 #7로 오르기',
-    done: (play) => has('hidden')(play) || inWest(play),
-    go: climbShaft,
-  },
-  {
-    name: '#7의 줄기 벽에 먼저 막히기(독니를 지나쳐)',
-    done: (play) => play.options.detour !== 'wall' || play.turnedBack,
-    go: tryFangWall,
-  },
-  {
-    name: '#7 쇠 다리에서 독니 얻기',
+    name: '#4 덤불 너머로 올라 뚜껑 밑의 독니 얻기',
     done: has('hidden'),
+    go: climbToLedge,
+  },
+  {
+    name: '#4 뚜껑을 밀고 #7로 오르기',
+    done: (play) => opened(FANG_WALL.id)(play) || inWest(play),
     *go(play) {
-      if (play.center.x > 33 && !play.on(CATWALK_DECK) && !(yield* clearWest(play))) return;
-      // 오른쪽 바닥에서 왔으면 계단을 올라, 지붕에서 왔으면 내려서서 계단참과 높이가 같은 칸에 선 뒤, 오른쪽으로 걸어 다리에 오른다
-      if (!play.on(CATWALK_DECK) && !(yield* play.walkTo(CATWALK_STEP, 15))) throw play.stuck('쇠 다리의 계단참에 닿지 못했다');
-      yield* play.take('hidden');
+      yield* climbToLedge(play);
+      if (play.on(LEDGE)) yield* play.leap(LID, 0, 0);
     },
   },
   {
     name: '#7 지붕의 줄기 벽을 독니로 열기',
     done: opened(FANG_WALL.id),
     *go(play) {
-      if (!inWest(play)) yield* climbShaft(play);
-      if (!inWest(play)) return;
-      if (play.center.x > 33 && !play.on(CATWALK_DECK) && !(yield* clearWest(play))) return;
+      if (play.center.x > 33 && !(yield* clearWest(play))) return;
       if (!(yield* play.walk(-1, 30, () => play.center.x < FANG_WALL.x + 1.1))) throw play.stuck('#7의 지붕에 닿지 못했다');
       yield* play.walkTo(FANG_WALL.x + 0.6 + 0.3, 2);
       yield* play.equip('hidden');

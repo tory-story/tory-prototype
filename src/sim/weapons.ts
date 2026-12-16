@@ -122,13 +122,19 @@ export function handOver(room: RoomData, state: GameState, config: GameConfig): 
   return true;
 }
 
+/**
+ * 앞에 서기만 해도 집는 무기(onTouch)는 같은 바닥에 선 토리만 집는다. 몸통 중심에서 무기가 놓인 바닥까지의 거리(m)이고, 같은 바닥에 서면 0.26이다.
+ * weapon.height(1.2)로 재면 격자 뚜껑 위(1.2017)에서 2mm만 낮아져도 뚜껑 밑의 독니가 집혔다(2026-12-16)
+ */
+const TOUCH_HEIGHT = 0.6;
+
 /** 토리의 몸통 중심에서 주울 수 있는 가장 가까운 길의 무기. 없으면 null이다. */
 export function reachableWeapon(room: RoomData, state: GameState, center: Point, config: GameConfig): GroundWeapon | null {
   const { weapon } = config;
   let best: GroundWeapon | null = null;
   for (const item of groundWeapons(room, state)) {
     const dx = Math.abs(center.x - item.x);
-    if (dx > weapon.range || center.y > item.y + 0.3 || item.y - center.y > weapon.height) continue;
+    if (dx > weapon.range || center.y > item.y + 0.3 || item.y - center.y > (item.onTouch ? TOUCH_HEIGHT : weapon.height)) continue;
     if (!best || dx < Math.abs(center.x - best.x)) best = item;
   }
   return best;

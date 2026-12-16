@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULTS, PPM, VIEW_HEIGHT, VIEW_WIDTH } from '../src/config/defaults';
-import { FANG_GATE, GI_CATWALK, GI_LOOP, GI_SECTION } from '../src/rooms/giSection';
+import { FANG_GATE, GI_LOOP, GI_SECTION } from '../src/rooms/giSection';
 import { bodyFits, standBody, standDistance, surfacesAt } from '../src/rooms/mapSheet';
 import { MAP_VIEW } from '../src/config/mapView';
 import type { AreaData, CameraAreaData, Point } from '../src/rooms/rooms';
 import { clampViewX, sideOf } from '../src/rooms/sceneCuts';
-import { confineView, spanThrough, viewAreas } from '../src/rooms/viewAreas';
+import { confineView, spanThrough, viewAreas, viewFloorAt } from '../src/rooms/viewAreas';
 import { WALL_WIDTH } from '../src/sim/duel';
 import { fitView } from '../src/ui/viewFit';
 import { cameraGoalX, FollowCamera, viewOffsetY } from '../src/view/camera';
@@ -206,18 +206,39 @@ describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다'
     expect(stepped.y).toBeCloseTo(restView({ x, y: px(lift.high) - LIFT }, 1).y, 2);
   });
 
-  it('지붕의 줄기 벽 앞에서 벽 쪽을 보고 서면 벽과 쇠 다리의 독니가 한 화면에 들어오고, 벽을 열면 왼쪽 길이 앞까지 보인다', () => {
+  it('지붕의 줄기 벽 앞에서 벽 쪽을 보고 서면 벽과 바닥의 뚜껑이 한 화면에 들어오고, 벽을 열면 왼쪽 길이 앞까지 보인다', () => {
     const gate = GI_SECTION.vineWalls!.find(({ id }) => id === FANG_GATE)!;
-    const fang = px(GI_CATWALK.fang);
+    const { lid } = GI_LOOP;
     // 벽에 코가 닿는 자리(3645 + 몸 길이의 반)부터 지붕 위 1.5m를 물러선 자리까지
     for (const x of [3760, 3850, 3960]) {
       const torso = standing(x, -3238);
       const shut = restView(torso, -1);
-      // 벽은 화면의 왼쪽 끝에서 1m 넘게, 독니는 오른쪽 끝에서 2m 넘게 안쪽이다
+      // 벽은 화면의 왼쪽 끝에서 1m 넘게, 뚜껑은 오른쪽 끝에서 1m 넘게 안쪽이다
       expect(gate.x - gate.width / 2 - left(shut), `x ${x}`).toBeGreaterThan(1);
-      expect(right(shut) - fang, `x ${x}`).toBeGreaterThan(2);
+      expect(right(shut) - px(lid.right), `x ${x}`).toBeGreaterThan(1);
       expect(left(restView(torso, -1, 0, HALF, [FANG_GATE])), `x ${x}`).toBeLessThan(left(shut) - 0.5);
     }
+  });
+
+  it('위층 왼쪽 방에서는 독니를 집을 때까지 화면이 낮게 머물러, 바닥에서는 뚜껑 밑의 독니가, 지붕에서는 뚜껑이 보인다(2026-12-16)', () => {
+    const { lid, ledge } = GI_LOOP;
+    const bottom = (torso: Point, held: readonly string[] = []): number | null => viewFloorAt(GI_SECTION, torso, held);
+    // 바닥, 건물 계단, 쇠 다리. 독니가 놓인 단의 윗면과 그 밑 0.3m까지 보인다
+    for (const spot of [standing(5800, -2590), standing(4967, -2590), standing(4400, -2974), standing(5000, -3151)]) {
+      expect(bottom(spot)! - px(ledge[2])).toBeGreaterThan(0.3);
+      expect(bottom(spot, ['heavy', 'hidden'])).toBeNull();
+      // 화면을 낮춰도 토리의 등은 화면 왼쪽 위의 꼬리와 체력 표시(위 끝에서 약 1.5m)보다 아래에 있다
+      expect(spot.y - 0.3 - (bottom(spot)! - HALF.y * 2)).toBeGreaterThan(1.5);
+    }
+    // 지붕. 뚜껑 윗면이 화면 아래 끝에서 0.5m 안쪽이고, 벽 앞의 토리는 표시보다 아래에 있다
+    for (const x of [3760, 3960]) {
+      const spot = standing(x, -3238);
+      expect(bottom(spot)! - px(lid.top)).toBeGreaterThan(0.5);
+      expect(spot.y - 0.3 - (bottom(spot)! - HALF.y * 2)).toBeGreaterThan(1.5);
+    }
+    // 다른 방은 그대로다
+    expect(bottom(standing(4500, GI_LOOP.deck[2]))).toBeNull();
+    expect(bottom(standing(9000, -1889))).toBeNull();
   });
 
   it('등이 달린 방의 임시 계단과 긴 발판은 큰 방의 잠금 구역 밖이라, 화면이 가는 쪽(오른쪽)을 그대로 보여 준다', () => {
@@ -287,5 +308,29 @@ describe('따라가는 카메라', () => {
     for (let i = 0; i < 180; i += 1) follow.update(1 / 60, torso, 1, DEFAULTS, { confine });
     expect(right(placed[0])).toBeLessThanOrEqual(px(8459) + 1e-9);
     expect(right(placed[placed.length - 1])).toBeCloseTo(px(8459), 6);
+  });
+
+  it('floor를 주면 화면의 아래 끝이 그 높이보다 올라가지 않게 낮춰 두고, 거두면 부드럽게 되돌아간다', () => {
+    const placed: Point[] = [];
+    const camera = {
+      width: VIEW_WIDTH,
+      height: VIEW_HEIGHT,
+      zoom: 1,
+      setBounds: () => camera,
+      centerOn: (x: number, y: number) => placed.push({ x: x / PPM, y: y / PPM }),
+    };
+    const follow = new FollowCamera(camera as never);
+    const torso = standing(5800, -2590);
+    const floor = viewFloorAt(GI_SECTION, torso, [])!;
+    const run = (seconds: number, value: number | null): void => {
+      for (let i = 0; i < seconds * 60; i += 1) follow.update(1 / 60, torso, 1, DEFAULTS, { floor: value });
+    };
+    run(4, floor);
+    const low = placed.at(-1)!.y;
+    expect(low + HALF.y).toBeCloseTo(floor, 2);
+    const count = placed.length;
+    run(4, null);
+    expect(placed.at(-1)!.y).toBeLessThan(low - 0.2);
+    for (let i = count; i < placed.length; i += 1) expect(Math.abs(placed[i].y - placed[i - 1].y)).toBeLessThan(0.05);
   });
 });
