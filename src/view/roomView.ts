@@ -4,7 +4,8 @@ import type { TalkerRole } from '../config/dialogue';
 import { SIDE_DOOR } from '../config/entranceLook';
 import { toPx } from '../physics/world';
 import { SPIKE_SINK } from '../rooms/pits';
-import type { BoxData, DecorData, DoorData, KeyData, LiftData, NpcData, Point, RoomData, Surface, TalkerData, TerrainData } from '../rooms/rooms';
+import type { BoxData, DecorData, DoorData, LiftData, NpcData, Point, RoomData, Surface, TalkerData, TerrainData } from '../rooms/rooms';
+import type { LooseKey } from '../sim/keys';
 import type { Simulation } from '../sim/simulation';
 import { grateLidPaints } from '../art/grate';
 import { DOORWAY_PICTURE, PICTURE_PX_PER_M } from '../art/propPictures';
@@ -17,6 +18,7 @@ import { PropSurface } from './propSurface';
 import { PLATFORM_PICTURE } from '../art/propPictures';
 import { placePlatform, platformArtReady, topEdgeOf } from './platformArt';
 import { drawEdgeProps, drawSeamShades, keyOf } from './edgePropsView';
+import { glowTexture } from './guardView';
 import { LiftArt, liftArtReady } from './liftArt';
 import { ART_PX_PER_M, ROCK_ART, ROCK_FRONT_ART, ROCK_FRONT_AT, ROCK_SINK, ROCK_TINT } from './weaponArt';
 
@@ -60,10 +62,10 @@ const SILHOUETTE_SURFACE: Record<Surface, number> = { normal: SILHOUETTE.ground,
 const SILHOUETTE_DOOR = { panel: SILHOUETTE.panel, frame: SILHOUETTE.frame };
 const BUBBLE_COLOR = 0xe8ecf0;
 /**
- * 열쇠의 자리표시 그림(PLAN 2.4). 그림이 올 때까지 금색 고리와 자루로 그린다. 배경의 초록과 어두운 실루엣 어디서나 보이게 밝은 금색에 어두운 테를 두른다.
- * 크기는 m다. 발밑에서 lift만큼 떠서 위아래로 bob만큼 1초에 hz번 오르내린다.
+ * 열쇠의 자리표시 그림(PLAN 2.4). 카드키 그림을 불러오지 못했을 때 금색 고리와 자루로 그린다. 배경의 초록과 어두운 실루엣 어디서나 보이게
+ * 밝은 금색에 어두운 테를 두른다. 크기는 m다. 바닥에 놓인 것으로 그린다.
  */
-const KEY_LOOK = { fill: 0xf2c14e, edge: 0x3a2a08, ring: 0.13, hole: 0.055, shaft: 0.34, thick: 0.07, lift: 0.55, bob: 0.06, hz: 0.8 };
+const KEY_LOOK = { fill: 0xf2c14e, edge: 0x3a2a08, ring: 0.13, hole: 0.055, shaft: 0.34, thick: 0.07 };
 /** 열쇠 문의 색. 말을 걸어 여는 문과 갈리게 금색 띠를 두른다. */
 const KEY_DOOR_COLORS = { panel: 0x5a4a3a, frame: 0x2e241b, band: 0xf2c14e };
 /**
@@ -110,15 +112,32 @@ const HOST_ASIDE = { seconds: 0.6, x: 0.25, up: 0.18, fade: 0.35 };
 /**
  * #9 입구의 잠긴 문과 카드키 그림(2026-12-16 연출 담당, assets/props/key-door-*.png, keycard.png). 문은 닫힌 그림(붉은 불)과 열린 그림(초록 불, 문짝 없음)을
  * 같은 판에 맞춰 잘랐다. doorway는 그림의 문 구멍 가운데의 가로 비율, floor는 바닥 판 윗면의 세로 비율, height는 그림 전체의 키(m)다.
- * 판정은 예전 문(위층 복도 꼭대기까지 막는 벽)을 그대로 쓴다. 카드키는 width(m) 폭으로 바닥 위에 떠서 오르내린다
+ * 판정은 예전 문(위층 복도 꼭대기까지 막는 벽)을 그대로 쓴다
  */
 const KEY_DOOR_ART = { closed: 'key-door-closed', open: 'key-door-open', doorway: 0.502, floor: 0.967, height: 3.3, openDepth: 30 };
 /** 새 층 그림을 예전 자리에 늘려 맞춰 예전 그림의 발판이 사라진 맵 그림(2026-12-16) */
 const REDRAWN_PICTURES: readonly string[] = ['gi-shaft'];
 /** 나루가 폭탄으로 부수는 문과 함께 사라지는 맵 끝 구조물 */
 const BOMB_DOOR = { talker: 'scene-4-boss', prop: 'edge-pillar' };
-const KEYCARD_ART = { file: 'keycard', width: 0.7, tilt: -0.1 };
+/**
+ * 카드키 그림. width는 그림 판의 폭(m)이고, 기울게 그려진 카드를 level(rad)만큼 돌려 수평으로 맞춘 카드의 폭과 높이가 size(m)다.
+ * 상대의 몸에서 튀어나와 돌면서 떨어지고(sim/keys.ts), 마지막 flattenTurn(rad)을 도는 동안 위아래가 lie배로 눌려 바닥에 누운 모습이 된다.
+ * 누우면 아랫변이 발이 닿는 줄보다 sink(m) 아래에 온다. 바닥 윗면이 보이는 그림이라, 줄 위에 세우면 서 있는 카드로 보인다.
+ * 처음에는(2026-12-16 연출 담당) 바닥 위 0.65m에 떠서 오르내렸고, 같은 날 개발 담당이 바닥에 떨어지게 바꿨다.
+ */
+const KEYCARD_ART = { file: 'keycard', width: 0.7, level: 0.127, size: { x: 0.69, y: 0.385 }, lie: 0.6, flattenTurn: Math.PI / 2, sink: 0.08 };
+/**
+ * 바닥에 놓인 카드키 둘레에 번지는 빛. 카드 그림의 켜진 초록 불과 같은 색이다. 바닥과 리프트의 기둥이 카드와 비슷하게 어두워, 움직이지 않으면
+ * 지나치기 쉬웠다(안개가 깔린 왼쪽 끝에서는 거의 보이지 않았다). 크기는 m이고, 놓인 뒤 inSeconds 동안 켜져 1초에 hz번 alpha의 두 값 사이를 오간다.
+ */
+const KEYCARD_GLOW = { color: 0xa8ff5a, width: 1.5, height: 0.62, alpha: { low: 0.22, high: 0.5 }, hz: 0.6, inSeconds: 0.5 };
 const DEPTH = { grid: -20, decor: -15, terrain: -10, grate: -8.5, lift: -9, talker: -8, door: -6, branch: -5, box: 5, bubble: 45 };
+
+interface Keycard {
+  readonly card: Phaser.GameObjects.Container;
+  readonly glow: Phaser.GameObjects.Image;
+  lit: number;
+}
 
 /** 지형, 물건, 대화하는 인물과 문을 그린다. 방을 다시 만들면 새로 만든다. */
 export class RoomView {
@@ -142,8 +161,8 @@ export class RoomView {
   private readonly keyDoorArts: ({ closed: Phaser.GameObjects.Image; open: Phaser.GameObjects.Image } | null)[];
   /** 문이 열렸어도 아직 그려 둘 인물의 문(폭탄으로 부수기 전, 2026-12-16 연출 담당) */
   readonly heldDoors = new Set<string>();
-  /** 놓인 카드키의 그림 */
-  private readonly keycards = new Map<string, Phaser.GameObjects.Image>();
+  /** 나온 카드키의 그림과 그 밑에 번지는 빛. 카드는 수평으로 맞춘 그림을 담은 채로 돌리고 누른다. lit은 빛이 켜진 정도(0~1)다 */
+  private readonly keycards = new Map<string, Keycard>();
   /** 놓인 열쇠. 프레임마다 다시 그린다. */
   private readonly keyItems: Phaser.GameObjects.Graphics;
   /** 리프트마다의 판 그림(자리만 옮긴다)과, 판이 움직이면 다시 긋는 줄 */
@@ -259,8 +278,11 @@ export class RoomView {
     });
     for (const item of sim.keys.items) {
       if (!scene.textures.exists(keyOf(KEYCARD_ART.file))) break;
-      const image = scene.add.image(0, 0, keyOf(KEYCARD_ART.file)).setDepth(DEPTH.box).setRotation(KEYCARD_ART.tilt).setVisible(false);
-      this.keycards.set(item.id, image.setScale(toPx(KEYCARD_ART.width) / image.width));
+      const image = scene.add.image(0, 0, keyOf(KEYCARD_ART.file)).setRotation(KEYCARD_ART.level);
+      image.setScale(toPx(KEYCARD_ART.width) / image.width);
+      const glow = scene.add.image(0, 0, glowTexture(scene)).setDepth(DEPTH.box - 0.1).setTint(KEYCARD_GLOW.color).setBlendMode('ADD').setVisible(false);
+      glow.setDisplaySize(toPx(KEYCARD_GLOW.width), toPx(KEYCARD_GLOW.height));
+      this.keycards.set(item.id, { card: scene.add.container(0, 0, [image]).setDepth(DEPTH.box).setVisible(false), glow, lit: 0 });
     }
     this.keyItems = scene.add.graphics().setDepth(DEPTH.box);
     this.liftRopes = scene.add.graphics().setDepth(DEPTH.lift);
@@ -345,15 +367,14 @@ export class RoomView {
       art?.open.setVisible(!closed);
     });
     this.keyItems.clear();
-    for (const image of this.keycards.values()) image.setVisible(false);
+    for (const { card, glow } of this.keycards.values()) {
+      card.setVisible(false);
+      glow.setVisible(false);
+    }
     for (const item of this.sim.keys.shown(this.sim.state)) {
-      const card = this.keycards.get(item.id);
-      if (!card) {
-        drawKey(this.keyItems, item, this.time);
-        continue;
-      }
-      const { lift, bob, hz } = KEY_LOOK;
-      card.setPosition(toPx(item.x), toPx(item.y - lift - 0.1 - bob * Math.sin(this.time * hz * Math.PI * 2))).setVisible(true);
+      const keycard = this.keycards.get(item.id);
+      if (keycard) placeCard(keycard, item, this.time, dt);
+      else drawKey(this.keyItems, item);
     }
     this.updateLifts();
     for (const { surface, center, paints, stamp } of this.grates) surface.show(center, paints, this.detail, 1, stamp);
@@ -398,7 +419,10 @@ export class RoomView {
       art?.closed.destroy();
       art?.open.destroy();
     }
-    for (const image of this.keycards.values()) image.destroy();
+    for (const { card, glow } of this.keycards.values()) {
+      card.destroy();
+      glow.destroy();
+    }
     this.parallax?.destroy();
     this.seamShades?.destroy();
     for (const art of this.liftArts) art.destroy();
@@ -682,10 +706,27 @@ function drawPadlock(g: Phaser.GameObjects.Graphics, x: number, y: number): void
   g.fillTriangle(cx, holeY - toPx(hole * 0.4), cx - toPx(hole * 0.8), holeY + toPx(hole * 2.2), cx + toPx(hole * 0.8), holeY + toPx(hole * 2.2));
 }
 
-/** 놓인 열쇠 하나. 고리와 자루, 이 둘로 그리고 위아래로 오르내린다. */
-function drawKey(g: Phaser.GameObjects.Graphics, { x, y }: KeyData, time: number): void {
-  const { fill, edge, ring, hole, shaft, thick, lift, bob, hz } = KEY_LOOK;
-  const cy = y - lift - bob * Math.sin(time * hz * Math.PI * 2);
+/**
+ * 나온 카드키 하나. 떨어지는 동안에는 돌고, 바닥에 놓이면 누운 모습으로 가만히 있으며 둘레에 빛이 번진다. 도는 동안에도 가장 낮은 모서리가
+ * 발밑(y)에 오게 놓아 바닥에 파묻히지 않는다.
+ */
+function placeCard(keycard: Keycard, { x, y, turn, landed }: LooseKey, time: number, dt: number): void {
+  const { size, lie, flattenTurn, sink } = KEYCARD_ART;
+  const flat = Math.max(0, 1 - Math.abs(turn) / flattenTurn);
+  const squash = 1 - (1 - lie) * flat;
+  const half = (size.x * Math.abs(Math.sin(turn)) + size.y * squash * Math.abs(Math.cos(turn))) / 2;
+  const middle = y - half + sink * flat;
+  keycard.card.setPosition(toPx(x), toPx(middle)).setRotation(turn).setScale(1, squash).setVisible(true);
+  const { alpha, hz, inSeconds } = KEYCARD_GLOW;
+  keycard.lit = landed ? Math.min(1, keycard.lit + dt / inSeconds) : 0;
+  const pulse = 0.5 + 0.5 * Math.sin(time * hz * Math.PI * 2);
+  keycard.glow.setPosition(toPx(x), toPx(middle)).setAlpha(keycard.lit * (alpha.low + (alpha.high - alpha.low) * pulse)).setVisible(landed);
+}
+
+/** 카드키 그림이 없을 때 대신 그리는 열쇠 하나. 고리와 자루, 이 둘로 그린다. */
+function drawKey(g: Phaser.GameObjects.Graphics, { x, y }: LooseKey): void {
+  const { fill, edge, ring, hole, shaft, thick } = KEY_LOOK;
+  const cy = y - ring;
   const ringX = x - shaft / 2;
   const pieces = (grow: number): void => {
     g.fillCircle(toPx(ringX), toPx(cy), toPx(ring + grow));

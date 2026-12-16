@@ -856,7 +856,8 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
     expect(run.sim.state.keys).toEqual([]);
     expect(lift.moving).toBe(false);
     expect(lift.top).toBeCloseTo(lift.data.low, 6);
-    expect(walkTo(run, key.x)).toBe(true);
+    // 열쇠는 상대가 쓰러진 자리의 바닥에 놓여 있다
+    expect(walkTo(run, run.sim.keys.shown(run.sim.state)[0].x)).toBe(true);
     expect(run.sim.state.keys).toEqual([key.id]);
     expect(walkTo(run, middle)).toBe(true);
     expect(run.walk(0, 8, () => !lift.moving && run.center.y < lift.data.high)).toBe(true);
@@ -879,6 +880,64 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
     fightOnce();
   });
 
+  it('이기면 열쇠가 쓰러진 상대의 몸에서 튀어나와 토리 쪽 바닥에 떨어지고, 놓인 뒤에는 움직이지 않는다(2026-12-16 개발 담당)', () => {
+    const run = new Walker({ ...PATH_ONLY, spawn: { x: duel.startX + 0.5, y: duel.floorY - 0.5 } }, AFTER_CUT);
+    run.closeIntro();
+    run.walk(0, DEFAULTS.duel.startSeconds + 0.2, () => false);
+    const foe = run.sim.duels[0].opponent;
+    foe.hurt(1000, 0, run.center.x);
+    expect(run.walk(0, 0.1, () => run.sim.duels[0].phase === 'won')).toBe(true);
+    const shown = () => run.sim.keys.shown(run.sim.state)[0];
+    const from = foe.body.translation();
+    expect(shown()).toMatchObject({ landed: false });
+    expect(shown().x).toBeCloseTo(from.x, 1);
+    expect(shown().y).toBeCloseTo(from.y, 1);
+    // 위로 조금 튀었다가 떨어지고, 바닥 밑으로 내려가지 않는다
+    let highest = Infinity;
+    let seconds = 0;
+    while (!shown().landed && seconds < 2) {
+      run.walk(0, FIXED_DT, () => false);
+      seconds += FIXED_DT;
+      highest = Math.min(highest, shown().y);
+      expect(shown().y).toBeLessThanOrEqual(key.y + 1e-9);
+    }
+    expect(seconds).toBeLessThan(1);
+    expect(highest).toBeLessThan(from.y - 0.1);
+    const rest = shown();
+    expect(rest).toMatchObject({ y: key.y, turn: 0, landed: true });
+    // 토리가 왼쪽에 서 있었으므로 상대의 왼쪽에 놓인다
+    expect(rest.x).toBeCloseTo(from.x - DEFAULTS.key.dropSide, 1);
+    for (let i = 0; i < Math.round(2 / FIXED_DT); i += 1) {
+      run.walk(0, FIXED_DT, () => false);
+      expect(shown()).toEqual(rest);
+    }
+  });
+
+  it('토리 바로 앞에서 이겨도 열쇠가 바닥에 놓인 뒤에 줍는다', () => {
+    const run = new Walker({ ...PATH_ONLY, spawn: { x: duel.startX + 0.5, y: duel.floorY - 0.5 } }, AFTER_CUT);
+    run.closeIntro();
+    run.walk(0, DEFAULTS.duel.startSeconds + 0.2, () => false);
+    const foe = run.sim.duels[0].opponent;
+    foe.body.setTranslation({ x: run.center.x + DEFAULTS.key.dropSide, y: foe.body.translation().y }, true);
+    foe.hurt(1000, 0, run.center.x);
+    let flying = 0;
+    expect(
+      run.walk(0, 2, () => {
+        if (run.sim.keys.shown(run.sim.state).some(({ landed }) => !landed)) flying += FIXED_DT;
+        return run.sim.state.keys.includes(key.id);
+      }),
+    ).toBe(true);
+    expect(flying).toBeGreaterThan(0.4);
+  });
+
+  it('이긴 채로 다시 만든 방에는 상대가 없어, 열쇠가 방 데이터의 자리에 놓여 있다', () => {
+    const run = new Walker({ ...PATH_ONLY, spawn: { x: duel.startX + 0.5, y: duel.floorY - 0.5 } }, { ...AFTER_CUT, duelsWon: [duel.id] });
+    run.walk(0, 0.2, () => false);
+    expect(run.sim.keys.shown(run.sim.state)).toEqual([{ ...key, turn: 0, landed: true }]);
+    expect(walkTo(run, key.x)).toBe(true);
+    expect(run.sim.state.keys).toEqual([key.id]);
+  });
+
   it('이기면 리프트가 바닥으로 내려오고 열쇠가 나온다. 열쇠를 얻고 리프트로 받침대에 올라 위층 복도의 문을 열고 #9의 입구를 지나면 저장된다', () => {
     const run = new Walker({ ...PATH_ONLY, spawn: { x: duel.startX + 0.5, y: duel.floorY - 0.5 } }, { ...AFTER_CUT, checkpoints: [2, 7] });
     run.closeIntro();
@@ -898,9 +957,11 @@ describe('기 구간(방 5)의 첫 전투와 열쇠(묶음 파)', () => {
       before = lift.top;
     }
     expect(lift.top).toBeCloseTo(lift.data.low, 6);
-    expect(run.sim.keys.shown(run.sim.state).map(({ id }) => id)).toEqual([key.id]);
+    const [loose, ...rest] = run.sim.keys.shown(run.sim.state);
+    expect(rest).toEqual([]);
+    expect(loose).toMatchObject({ id: key.id, landed: true });
     // 열쇠 쪽으로 걸어가 닿으면 얻는다
-    const dir = key.x > run.center.x ? 1 : -1;
+    const dir = loose.x > run.center.x ? 1 : -1;
     expect(run.walk(dir, 5, () => run.sim.state.keys.includes(key.id))).toBe(true);
     expect(run.sim.drainEvents()).toContain('key-taken');
     // 리프트로 걸어가 받침대에 오르고, 오른쪽으로 걸어 지붕과 #7을 지나 위층 복도로 간다

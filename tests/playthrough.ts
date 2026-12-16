@@ -684,7 +684,9 @@ const GOALS: readonly Goal[] = [
     *go(play) {
       const key = byId(GI_SECTION.keys, 'scene-8-key');
       yield* play.rest(1);
-      if (!play.sim.state.keys.includes(key.id)) yield* play.walk(key.x > play.center.x ? 1 : -1, 10, () => play.sim.state.keys.includes(key.id));
+      // 열쇠는 상대가 쓰러진 자리의 바닥에 놓여 있다(sim/keys.ts)
+      const x = play.sim.keys.shown(play.sim.state)[0]?.x ?? key.x;
+      if (!play.sim.state.keys.includes(key.id)) yield* play.walk(x > play.center.x ? 1 : -1, 10, () => play.sim.state.keys.includes(key.id));
       if (!play.sim.state.keys.includes(key.id)) throw play.stuck('열쇠를 얻지 못했다');
       if (!(yield* play.ride('scene-8-lift'))) throw play.stuck('#8에서 올라가지 못했다');
     },
