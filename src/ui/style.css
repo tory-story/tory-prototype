@@ -150,6 +150,11 @@ kbd {
   left: calc(var(--game-left, 0px) + var(--weapon-hud-width) + 14px);
 }
 
+/* 맵 보기에서는 무기 칸이 없고, 그 자리에 맵의 안내 글이 가운데로 놓인다 */
+.map-open > .hud-status {
+  left: 12px;
+}
+
 .hud-toast {
   position: fixed;
   bottom: 40px;
@@ -464,7 +469,7 @@ kbd {
   opacity: 0.3;
 }
 
-/* 쓰러져 회귀하는 동안과 탈락한 뒤, 대사와 장면을 보여 주는 동안에는 감춘다 */
+/* 쓰러져 회귀하는 동안과 탈락한 뒤, 대사와 장면을 보여 주는 동안, 펴 둔 도움말이 칸까지 내려왔을 때는 감춘다 */
 .weapon-hud.quiet,
 :is(.talking, .cinema) > .weapon-hud {
   opacity: 0;
