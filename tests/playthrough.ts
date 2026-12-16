@@ -108,6 +108,12 @@ export class Playthrough {
   /** 막힌 줄기 벽을 보고 왔는지(detour) */
   turnedBack = false;
   private rewinds = 0;
+  /** 지난 스텝의 방(Simulation.generation). 방을 다시 만든 회귀면 바뀌고, 잔상으로 돌아간 회귀면 그대로다 */
+  private generation = 0;
+  /** 위기에서 고를 잔상과, 그것을 정하는 때. 위기가 아니면 null이다 */
+  private choice: { at: number; index: number } | null = null;
+  /** 조작이 막힌 동안 넣을 좌우 입력. 잔상을 옮길 때만 쓴다 */
+  private steer = 0;
   private line: object | null = null;
   private lineAt = 0;
   private lastMash = 0;
@@ -149,6 +155,7 @@ export class Playthrough {
 
   *run(): Walk {
     this.rewinds = this.sim.state.rewinds;
+    this.generation = this.sim.generation;
     for (let tries = 0; tries < 400; tries += 1) {
       const goal = GOALS.find((each) => !each.done(this));
       if (!goal) return;
@@ -174,7 +181,7 @@ export class Playthrough {
     return new Stuck(`${why} (${x.toFixed(2)}, ${y.toFixed(2)}) ${this.time.toFixed(1)}초, 상태 ${JSON.stringify({ w: state.weapon, held: state.weaponsHeld, talked: state.talkedTo, walls: state.wallsOpened, saved: state.checkpoints, keys: state.keys, lights: state.lights, gauge: state.gauge, rewinds: state.rewinds })}`);
   }
 
-  /** 한 스텝 넘긴다. 대사는 읽고 넘기고, 쓰러졌으면 E를 눌러 꼬리를 자르고, 묶였으면 연타한다 */
+  /** 한 스텝 넘긴다. 대사는 읽고 넘기고, 위기면 잔상을 고르고, 쓰러졌으면 E를 눌러 꼬리를 자르고, 묶였으면 연타한다 */
   *step(): Walk {
     pressBite(this.out, this.biting);
     yield;
@@ -182,16 +189,20 @@ export class Playthrough {
     for (const action of Object.keys(this.out.pressed) as Action[]) this.out.pressed[action] = false;
     for (let i = 0; this.blocked(); i += 1) {
       if (i > 120 / DT) throw this.stuck('조작이 2분 동안 막혔다');
-      this.out.moveX = 0;
+      this.out.moveX = this.steer;
       this.out.held.jump = false;
       yield;
       this.time += DT;
       for (const action of Object.keys(this.out.pressed) as Action[]) this.out.pressed[action] = false;
     }
     this.out.held.interact = false;
-    if (this.sim.state.rewinds !== this.rewinds) {
-      this.rewinds = this.sim.state.rewinds;
-      throw new Rewound();
+    const { rewinds } = this.sim.state;
+    const rebuilt = this.sim.generation !== this.generation;
+    this.generation = this.sim.generation;
+    if (rewinds !== this.rewinds) {
+      this.rewinds = rewinds;
+      // 잔상으로 돌아갔으면 싸움이 그대로 이어지므로 하던 일을 계속한다
+      if (rebuilt) throw new Rewound();
     }
   }
 
@@ -199,6 +210,12 @@ export class Playthrough {
   private blocked(): boolean {
     const { sim } = this;
     if (sim.eliminated) throw this.stuck('탈락했다');
+    this.steer = 0;
+    if (sim.recall.active) {
+      this.chooseEcho();
+      return true;
+    }
+    this.choice = null;
     const down = sim.hazards.collapsed || sim.duels.some((duel) => duel.phase === 'downed');
     this.out.held.interact = down;
     if (down) return true;
@@ -220,6 +237,23 @@ export class Playthrough {
       return sim.hazards.bound;
     }
     return sim.rewinding || sim.waking || sim.bridgeFall.active || sim.hazards.holdsTori || sim.stowing;
+  }
+
+  /** 위기에 뜬 잔상을 둘러본 뒤 하나로 옮겨 가서 E를 누른다. 사람이 없으면(human) 가장 가까운 것을 바로 고른다 */
+  private chooseEcho(): void {
+    const { recall, duel } = this.sim;
+    if (recall.phase !== 'choosing') return;
+    const { human } = this.options;
+    const most = duel?.toriMaxHealth ?? 1;
+    this.choice ??= {
+      at: this.time + (human ? 0.6 + 2 * human.react() : 0.5),
+      index: human ? human.pickEcho(recall.echoes.map(({ health }) => health / most)) : 0,
+    };
+    if (this.time < this.choice.at) return;
+    const away = this.choice.index - recall.selected;
+    if (away === 0) this.out.pressed.interact = true;
+    // 키를 새로 눌러야 한 칸 옮겨 간다. 왼쪽이 먼 때다
+    else if (this.out.moveX === 0) this.steer = away > 0 ? -1 : 1;
   }
 
   *rest(seconds: number): Walk {

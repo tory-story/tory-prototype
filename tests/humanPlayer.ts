@@ -107,6 +107,17 @@ export class Human {
     return 0.4 - 0.15 * this.skill + 0.25 * this.roll();
   }
 
+  /**
+   * 위기에서 고를 잔상의 번호(sim/recall.ts). 가까운 때부터 적힌 체력의 몫(0~1)을 보고 고른다. 거리마다 한 번씩만 쓸 수 있으므로 넉넉한(60%) 것
+   * 가운데 가장 가까운 것을, 넉넉한 것이 없으면 체력이 가장 많은 것을 고른다. 서툰 사람은 막대를 읽지 못하고 처음 켜진 가장 가까운 잔상을 그대로
+   * 고르는 일이 잦다. 모두 어림이다
+   */
+  pickEcho(shares: readonly number[]): number {
+    if (this.roll() < 0.35 - 0.25 * this.skill) return 0;
+    const best = Math.max(...shares);
+    return Math.max(0, shares.findIndex((share) => share >= Math.min(0.6, best - 0.02)));
+  }
+
   /** 보스의 낮은 덩굴을 뛰어넘는 사람과 대시로 지나가는 사람이 반씩이다 */
   vineWay(): 'jump' | 'dash' {
     return this.roll() < 0.5 ? 'jump' : 'dash';
