@@ -11,6 +11,8 @@ import type { Weakness } from '../sim/opponent';
  *
  * 근접 강타 무기(#5)는 스프레이 통으로, 덩굴을 끊는 무기(#9의 끝)는 표창으로 꼬리 끝과 길에 그린다. 근접 강타 무기로 치는 동안에는
  * 노즐에서 불 그림 세 장을 차례로 띄운다. 보스가 깐 덫은 덤불 두 장을 나란히 놓아 걸리는 폭을 채운다(view/hazardView.ts).
+ * 숨은 무기(독니)는 2026-12-16에 개발 담당이 제미나이로 뽑은 송곳니 그림이다. 입으로 물어 쓰므로 꼬리 끝에는 그리지 않고,
+ * 길에 놓인 것과 보스전에 떨어지는 것, 접수의 거치대에 걸린 것(view/receptionView.ts)에 쓴다.
  * 그림이 없는 무기는 지금처럼 코드로 그린 도형이다(view/guardView.ts). 설정의 frames.weaponArt와 frames.bushArt를 끄면 예전 도형으로 돌아간다.
  */
 
@@ -24,20 +26,26 @@ const FILES = import.meta.glob<string>(['../assets/weapons/*.png', '../assets/tr
 /** 저장한 그림에서 게임의 1m가 몇 px인지 */
 export const ART_PX_PER_M = 200;
 
-/** 그림 한 장. key는 src/assets 아래의 파일 경로이자 텍스처 키, width와 height는 그림의 크기(px), hold는 붙이는 자리(그림 px)다. */
+/**
+ * 그림 한 장. key는 src/assets 아래의 파일 경로이자 텍스처 키, width와 height는 그림의 크기(px), hold는 붙이는 자리(그림 px)다.
+ * aim은 그림에서 무기가 hold에서 뻗는 쪽(rad, 오른쪽이 0이고 시계 방향)이다. 적지 않으면 오른쪽이다.
+ */
 export interface ArtPiece {
   key: string;
   width: number;
   height: number;
   hold: Point;
+  aim?: number;
 }
 
 /**
  * 꼬리 끝에 다는 무기 그림. hold가 꼬리 끝에 온다. 스프레이는 손잡이 고리의 가운데, 표창은 가운데의 파란 점이다.
- * 그림의 오른쪽이 꼬리 끝 마디가 뻗는 쪽이다(스프레이는 노즐이 오른쪽을 본다).
+ * 그림의 오른쪽이 꼬리 끝 마디가 뻗는 쪽이다(스프레이는 노즐이 오른쪽을 본다). 독니는 이빨에 끼우는 빈 밑동이 붙는 자리이고,
+ * 끝이 오른쪽 아래를 보게 그려져 있어 aim으로 그 방향을 적는다. 꼬리 끝에 다는 것은 설정의 weapon.ownMoves를 껐을 때뿐이다.
  * 스프레이 통은 세 장 가운데 첫 장의 것을 쓴다. 세 장의 통은 같은 것을 따로 그린 것이라 거의 같다.
  */
 export const WEAPON_ART: Partial<Record<WeaponId, ArtPiece>> = {
+  hidden: { key: 'weapons/fang.png', width: 39, height: 80, hold: { x: 11, y: 4 }, aim: 1.24 },
   heavy: { key: 'weapons/spray-1.png', width: 64, height: 74, hold: { x: 16.3, y: 32 } },
   cutter: { key: 'weapons/shuriken.png', width: 51, height: 60, hold: { x: 25.9, y: 22.1 } },
 };

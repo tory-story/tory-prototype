@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { DEFAULTS } from '../src/config/defaults';
-import { ART_PIECES, artUrl, BUSH_ART, NOZZLE, VINE_TOP, WEAPON_ART } from '../src/view/weaponArt';
+import { WEAPON_GRIP } from '../src/config/receptionLook';
+import type { WeaponId } from '../src/config/weapons';
+import { ART_PIECES, ART_PX_PER_M, artUrl, BUSH_ART, NOZZLE, VINE_TOP, WEAPON_ART } from '../src/view/weaponArt';
 
 /** PNG 파일의 크기(px). IHDR 덩어리의 가로와 세로를 읽는다. */
 function pngSize(key: string): { width: number; height: number } {
@@ -10,7 +12,7 @@ function pngSize(key: string): { width: number; height: number } {
   return { width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
 }
 
-describe('기획 담당의 무기와 덤불 그림(2026-12-12)', () => {
+describe('무기와 덤불 그림(2026-12-12)', () => {
   it('그림 파일의 크기가 놓는 계산에 쓰는 크기와 같고, 붙이는 자리가 그림 안에 있다', () => {
     for (const piece of ART_PIECES) {
       expect(pngSize(piece.key), piece.key).toEqual({ width: piece.width, height: piece.height });
@@ -23,6 +25,23 @@ describe('기획 담당의 무기와 덤불 그림(2026-12-12)', () => {
 
   it('그림마다 불러올 파일 주소가 있다', () => {
     for (const piece of ART_PIECES) expect(artUrl(piece), piece.key).toBeTruthy();
+  });
+
+  it('접수의 쇠갈고리에 걸리는 점이 무기 그림 안에 있다', () => {
+    for (const [kind, art] of Object.entries(WEAPON_ART)) {
+      const grip = WEAPON_GRIP[kind as WeaponId];
+      expect(Math.abs(grip.x) * ART_PX_PER_M, kind).toBeLessThanOrEqual(art.width / 2);
+      expect(Math.abs(grip.y) * ART_PX_PER_M, kind).toBeLessThanOrEqual(art.height / 2);
+    }
+  });
+
+  it('독니의 aim이 빈 밑동에서 그림의 오른쪽 아래에 있는 송곳니 끝을 가리킨다', () => {
+    const fang = WEAPON_ART.hidden;
+    expect(fang?.aim).toBeDefined();
+    if (!fang?.aim) return;
+    const across = fang.hold.x + (fang.height - fang.hold.y) / Math.tan(fang.aim);
+    expect(across).toBeGreaterThan(fang.width * 0.85);
+    expect(across).toBeLessThanOrEqual(fang.width);
   });
 
   it('스프레이 통의 노즐 끝이 통 그림의 오른쪽 끝에 있다', () => {

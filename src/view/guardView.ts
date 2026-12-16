@@ -345,7 +345,7 @@ export class GuardView {
 
   /**
    * 꼬리 끝에 단 무기. 꼬리 끝 마디의 방향으로 무기의 닿는 거리만큼 뻗는다(판정과 같은 길이, sim/strike.ts).
-   * 입으로 무는 무기(숨은 무기의 독니)는 꼬리 끝에 그리지 않는다. 독니는 아직 그림이 없다(2026-12-10 디자인 담당).
+   * 입으로 무는 무기(숨은 무기의 독니)는 꼬리 끝에 그리지 않는다.
    */
   private drawTipWeapon(): void {
     const { weapon } = this.sim.tori;
@@ -376,7 +376,7 @@ export class GuardView {
     }
     this.tipArt ??= this.scene.add.image(0, 0, art.key).setDepth(DEPTH.tip);
     const at = { x: toPx(tip.x), y: toPx(tip.y) };
-    placeArt(this.tipArt, art, at, angle, this.tipMirror);
+    placeArt(this.tipArt, art, at, angle - (art.aim ?? 0) * this.tipMirror, this.tipMirror);
     if (spray) this.drawFlame(art, at, angle, spray);
   }
 
