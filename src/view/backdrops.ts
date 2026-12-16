@@ -91,13 +91,15 @@ export function releaseUnusedBackdrops(scene: Phaser.Scene, keep: RoomData): voi
 export function drawBackdrops(scene: Phaser.Scene, { backdrops = [], foregrounds = [] }: RoomData): Phaser.GameObjects.Image[] {
   const behind = backdrops
     .filter(({ file }) => scene.textures.exists(textureKey(file)))
-    .map(({ file, x, y, width, height }) =>
-      scene.add
+    .map(({ file, x, y, width, height, from = y }) => {
+      const image = scene.add
         .image(toPx(x), toPx(y), textureKey(file))
         .setOrigin(0, 0)
         .setDisplaySize(toPx(width), toPx(height))
-        .setDepth(DEPTH),
-    );
+        .setDepth(DEPTH);
+      const hidden = ((from - y) / height) * image.height;
+      return hidden > 0 ? image.setCrop(0, hidden, image.width, image.height - hidden) : image;
+    });
   const front = foregrounds.flatMap((part, i) => {
     const backdrop = backdrops.find(({ file }) => file === part.file);
     const image = backdrop && drawForeground(scene, backdrop, part, `foreground-${part.file}-${i}`);

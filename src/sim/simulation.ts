@@ -1080,7 +1080,7 @@ export class Simulation {
 
   /**
    * 토리의 그림이 발을 디딜 땅. 윗면이 토리의 발보다 높은 한쪽 발판은 땅으로 치지 않는다. 치면 승강기에 실려 바닥의 뚜껑을 지나는 마지막 0.4m에서
-   * 그림만 뚜껑 위로 먼저 튀어 오른다(known-issues 206번).
+   * 그림만 뚜껑 위로 먼저 튀어 오른다(known-issues 208번).
    */
   groundUnderTori(x: number, y: number, maxDistance: number): number | null {
     return this.groundBelow(x, y, maxDistance, this.tori.standable);

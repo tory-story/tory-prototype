@@ -438,7 +438,7 @@ export class Tori {
   /**
    * 지금 디딜 수 있는 한쪽 발판만 남기는 거르개. 한쪽 발판은 발이 윗면 위에 있을 때만 막는다. 밑에서 뛰어오르거나 옆에서 걸어 들어오면
    * 지나간다(TerrainData.oneWay). 몸이 막히는 것과 그림이 재는 바닥이 같은 것을 써야, 승강기에 실려 바닥의 뚜껑을 지나는 동안 그림만
-   * 뚜껑 위로 먼저 튀어 오르지 않는다(known-issues 206번).
+   * 뚜껑 위로 먼저 튀어 오르지 않는다(known-issues 208번).
    */
   get standable(): ReturnType<typeof oneWayFilter> {
     return oneWayFilter(this.world, { x: this.at.x, y: this.at.y + this.standDistance }, this.footReach);

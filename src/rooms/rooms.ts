@@ -775,6 +775,8 @@ export interface ForegroundData {
  */
 export interface BackdropData extends AreaData {
   file: string;
+  /** 이 높이(y, m)보다 위는 그리지 않는다. 위층 방의 그림과 겹치는 부분을 그대로 두면 그 그림의 투명한 곳으로 비쳐 보인다(known-issues 209번). */
+  from?: number;
 }
 
 /** 바닥 윗면의 y. 아래 도우미는 이 높이에서 위로 잰 값(h)을 받는다. */
