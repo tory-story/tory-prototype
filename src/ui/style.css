@@ -13,7 +13,7 @@ body {
 
 /* 왼쪽 아래 무기 칸의 폭(아래의 .weapon-hud). 빌드 번호가 그 옆에 서고 칸 안의 글자도 이 폭을 따른다. --hud-scale은 main.ts가 적는다 */
 :root {
-  --weapon-hud-width: calc(var(--hud-scale, 1) * 264px);
+  --weapon-hud-width: calc(var(--hud-scale, 1) * 258px);
 }
 
 /* Phaser가 이 상자 크기에 맞춰 캔버스를 키운다. 안쪽 여백을 주면 크기를 잘못 잰다.
@@ -452,11 +452,11 @@ kbd {
 
 /* 왼쪽 아래의 무기 칸(개발 담당이 준 그림, 2026-12-16 밤에 새 그림으로 바꿈). 꼬리에 든 무기(X), 바꾸기 키로 들 무기(V), 독니(C)를 보인다.
    오른쪽을 보고 선 토리는 화면 왼쪽에서 304px에 서고 꼬리 끝은 240px, 바닥 선은 화면 아래에서 100px이다(config/defaults.ts의 camera).
-   폭 264(높이 127)는 꼬리에 닿지 않는 가장 큰 크기다. 이보다 넓히면 오른쪽 위의 빛살이 꼬리 끝을 가린다 */
+   폭 258(높이 124)은 꼬리에 단 무기까지 가리지 않는 가장 큰 크기다. 264로 띄웠더니 오른쪽 위의 빛살이 꼬리의 무기에 걸렸다 */
 .weapon-hud {
   position: fixed;
-  bottom: calc(var(--game-top, 0px) + var(--hud-scale, 1) * 2px);
-  left: calc(var(--game-left, 0px) + var(--hud-scale, 1) * 4px);
+  bottom: calc(var(--game-top, 0px) + var(--hud-scale, 1) * 1px);
+  left: calc(var(--game-left, 0px) + var(--hud-scale, 1) * 3px);
   width: var(--weapon-hud-width);
   aspect-ratio: 1409 / 678;
   pointer-events: none;

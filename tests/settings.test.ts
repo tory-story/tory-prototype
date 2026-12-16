@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEFAULTS } from '../src/config/defaults';
-import { actionOf, assignable, clearKey, DEFAULT_KEYS, GAME_ACTIONS, keyNames, keysOf, parseKeys, rebind } from '../src/config/keys';
+import { actionOf, assignable, clearKey, DEFAULT_KEYS, GAME_ACTIONS, keyNames, keysOf, parseKeys, rebind, TRIAL_KEYS, trialKeys } from '../src/config/keys';
 import { DEFAULT_SETTINGS, parseSettings, serializeSettings, withUserVolume } from '../src/config/userSettings';
 import { idleSeconds, secondsLeft } from '../src/ui/idleReset';
 import { actionsOf } from '../src/view/inputReader';
@@ -85,6 +85,35 @@ describe('키 바꾸기', () => {
     expect(names).toEqual({ left: ['←'], right: ['→'], jump: ['Space'], attack: ['X'], bite: ['C'], dash: ['Shift'], swap: ['V'], interact: ['E'] });
     expect(actionsOf('KeyC', DEFAULT_KEYS)).toEqual(['bite']);
     for (const code of ['KeyA', 'KeyD', 'KeyJ', 'KeyK', 'KeyZ']) expect(actionOf(DEFAULT_KEYS, code), code).toBeNull();
+  });
+
+  it('주소의 layout으로 비교용 배치를 열고, 모르는 이름이면 쓰지 않는다', () => {
+    expect(trialKeys('?layout=asd')).toMatchObject({ attack: ['KeyD', null], bite: ['KeyS', null], swap: ['KeyA', null], jump: ['Space', null], dash: ['ShiftLeft', null] });
+    expect(trialKeys('?layout=wasd')).toMatchObject({ left: ['KeyA', null], right: ['KeyD', null], attack: ['KeyJ', null] });
+    for (const search of ['', '?layout=', '?layout=toString', '?debug=1']) expect(trialKeys(search), search).toBeNull();
+    // 저장해 둔 키를 읽을 때의 검사(빠진 동작, 겹친 키)를 그대로 지난다
+    for (const [name, keys] of Object.entries(TRIAL_KEYS)) expect(parseKeys(JSON.parse(JSON.stringify(keys))), name).toEqual(keys);
+  });
+
+  it('비교용 배치로 열어 소리를 바꿔도 저장된 키는 그대로고, 키를 바꾸면 그 키를 저장한다', async () => {
+    const mine = rebind(DEFAULT_KEYS, 'attack', 0, 'KeyF').keys;
+    const store = new Map([['tory-settings', serializeSettings({ ...DEFAULT_SETTINGS, keys: mine })]]);
+    const stored = (): ReturnType<typeof parseSettings> => parseSettings(store.get('tory-settings') ?? null);
+    vi.stubGlobal('localStorage', { getItem: (name: string) => store.get(name) ?? null, setItem: (name: string, text: string) => store.set(name, text) });
+    vi.stubGlobal('location', { search: '?layout=asd' });
+    vi.resetModules();
+    try {
+      const { changeSettings, userSettings } = await import('../src/config/userSettings');
+      expect(userSettings().keys.attack).toEqual(['KeyD', null]);
+      changeSettings({ music: 40 });
+      expect(userSettings().keys.attack).toEqual(['KeyD', null]);
+      expect(stored()).toEqual({ ...DEFAULT_SETTINGS, music: 40, keys: mine });
+      changeSettings({ keys: rebind(userSettings().keys, 'attack', 0, 'KeyG').keys });
+      expect(stored().keys.attack).toEqual(['KeyG', null]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
   });
 });
 

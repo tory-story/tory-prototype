@@ -48,7 +48,7 @@ const PICTURES: readonly { kind: WeaponId; url: string }[] = [
 
 /**
  * 그림의 키 셋(원본 px). box는 키의 네모고, letter는 그 위에 쓰는 글자의 크기다. 그림에는 X, V, C가 그려져 있었는데, 게임 화면에서는 높이가 7px뿐이라
- * 글자를 지우고 1.35배로 다시 쓴다. 그래서 키를 바꾸면(설정 화면, 주소의 keys) 글자도 따라 바뀐다.
+ * 글자를 지우고 1.35배로 다시 쓴다. 그래서 키를 바꾸면(설정 화면, 주소의 layout) 글자도 따라 바뀐다.
  * edge는 동그라미 위로 내려온 키의 테두리(장식까지)다. 무기 그림에 덮이지 않게 무기 그림 앞에 한 번 더 그린다. V는 동그라미에 걸치지 않는다.
  */
 const CAPS: readonly { action: GameAction; box: { x: number; y: number; w: number; h: number }; letter: number; edge: readonly (readonly [number, number])[] }[] = [

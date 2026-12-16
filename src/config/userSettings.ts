@@ -1,5 +1,5 @@
 import type { GameConfig } from './defaults';
-import { DEFAULT_KEYS, parseKeys } from './keys';
+import { DEFAULT_KEYS, parseKeys, trialKeys } from './keys';
 import type { KeyBindings } from './keys';
 
 /**
@@ -50,15 +50,19 @@ function load(): UserSettings {
   }
 }
 
-let current = load();
+const saved = load();
+/** 주소의 layout으로 연 비교용 배치. 이 페이지를 보는 동안만 쓰고 저장하지 않는다 */
+const trial = typeof location === 'undefined' ? null : trialKeys(location.search);
+let current: UserSettings = trial ? { ...saved, keys: trial } : saved;
 const listeners = new Set<() => void>();
 
 export const userSettings = (): UserSettings => current;
 
 export function changeSettings(change: Partial<UserSettings>): void {
   current = { ...current, ...change };
+  const kept = current.keys === trial ? { ...current, keys: saved.keys } : current;
   try {
-    globalThis.localStorage?.setItem(STORE_KEY, serializeSettings(current));
+    globalThis.localStorage?.setItem(STORE_KEY, serializeSettings(kept));
   } catch {
     // 저장하지 못해도 이번 판에는 바뀐 값을 쓴다
   }
