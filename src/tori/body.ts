@@ -227,6 +227,11 @@ export class Tori {
     return this.config.torso.thickness / 2 + this.config.torso.clearance;
   }
 
+  /** 몸통 가운데에서 판정 상자의 둥근 모서리가 바닥에 닿는 자리까지의 가로 거리. 비탈인 한쪽 발판은 이 자리의 윗면으로 잰다 */
+  private get footReach(): number {
+    return Math.max(this.config.torso.footprint / 2, ROUND * 2) - ROUND;
+  }
+
   /** 몸통과 머리의 감지 영역. 결투에서 상대의 공격이 여기에 닿으면 맞은 것이다. 꼬리는 넣지 않는다(PLAN 7.6). */
   get colliders(): readonly RAPIER.Collider[] {
     return [this.bodySensor, this.headSensor];
@@ -392,7 +397,7 @@ export class Tori {
     }
     const groups = this.solidGroups(Group.Terrain | Group.Prop);
     // 한쪽 발판은 발이 윗면 위에 있을 때만 막는다. 밑에서 뛰어오르거나 옆에서 걸어 들어오면 지나간다(TerrainData.oneWay)
-    const platforms = oneWayFilter(this.world, this.at.y + this.standDistance);
+    const platforms = oneWayFilter(this.world, { x: this.at.x, y: this.at.y + this.standDistance }, this.footReach);
     this.controller.computeColliderMovement(this.moveCollider, desired, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups, platforms);
     const { x, y } = this.controller.computedMovement();
     return { x, y };
@@ -415,7 +420,7 @@ export class Tori {
     const flags = RAPIER.QueryFilterFlags.EXCLUDE_SENSORS | RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC;
     const groups = this.solidGroups(Group.Terrain | Group.Prop);
     // 발보다 위에 윗면이 있는 한쪽 발판은 옆에서 지나가므로 턱으로 보지 않는다
-    const platforms = oneWayFilter(this.world, at.y + this.standDistance);
+    const platforms = oneWayFilter(this.world, { x: at.x, y: at.y + this.standDistance }, this.footReach);
     const free = (point: Point): boolean =>
       this.world.intersectionWithShape(point, rotation, shape, flags, groups, this.moveCollider, undefined, platforms) === null;
     const up = { x: at.x, y: at.y - raise };
@@ -550,7 +555,7 @@ export class Tori {
     this.probeLines = [];
     for (const offset of [-probeSpread, 0, probeSpread]) {
       const from = { x: this.at.x + offset, y: this.at.y };
-      const hit = this.world.castRay(new RAPIER.Ray(from, DOWN), length, true, undefined, groups, undefined, undefined, oneWayFilter(this.world, from.y));
+      const hit = this.world.castRay(new RAPIER.Ray(from, DOWN), length, true, undefined, groups, undefined, undefined, oneWayFilter(this.world, from));
       const distance = hit?.timeOfImpact ?? length;
       this.probeLines.push({ from, to: { x: from.x, y: from.y + distance }, hit: hit !== null });
       if (hit) hits.push({ x: from.x, y: from.y + distance, offset, collider: hit.collider });
@@ -588,7 +593,7 @@ export class Tori {
 
   /** (x, y)에서 아래로 maxDistance까지 디딜 바닥을 찾아 그 y를 준다. solid가 false면 지형 안에서 쏜 빛은 바깥 면까지 지나간다. */
   private castDown(x: number, y: number, maxDistance: number, solid: boolean): number | null {
-    const platforms = oneWayFilter(this.world, y);
+    const platforms = oneWayFilter(this.world, { x, y });
     const hit = this.world.castRay(new RAPIER.Ray({ x, y }, DOWN), maxDistance, solid, undefined, groundProbeGroups(), undefined, undefined, platforms);
     return hit ? y + hit.timeOfImpact : null;
   }

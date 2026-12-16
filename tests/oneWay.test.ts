@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
-import { GI_SECTION } from '../src/rooms/giSection';
+import { GI_CATWALK, GI_SECTION } from '../src/rooms/giSection';
 import type { RoomData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import type { InputState } from '../src/sim/inputState';
@@ -90,5 +90,102 @@ describe('한쪽 발판', () => {
         expect(plank.riding(sim.tori)).toBe(true);
       }
     }
+  });
+});
+
+/**
+ * 위층 왼쪽 방(#7)의 쇠 다리(2026-12-16). 계단을 비탈인 한쪽 발판으로 적어, 위에서는 걸어 오르내리고 아래에서는 뚫고 오른다.
+ */
+describe('쇠 다리의 계단(비탈인 한쪽 발판)', () => {
+  const { landing, deck, stairFoot, stairTop, end, left, fang } = GI_CATWALK;
+  const feet = (sim: Simulation): number => sim.tori.position.y + sim.tori.standDistance;
+  const run = (sim: Simulation, input: InputState, seconds: number, each: (step: number) => void = () => {}): void => {
+    for (let step = 0; step < Math.round(seconds / FIXED_DT); step += 1) {
+      each(step);
+      sim.step(input);
+    }
+  };
+  /** 계단에서 x의 윗면 */
+  const stair = (x: number): number => m(landing) + ((m(deck) - m(landing)) * (x - m(stairFoot))) / (m(stairTop) - m(stairFoot));
+
+  it('건물 계단의 칸에서 오른쪽으로 걷기만 하면 계단참과 계단을 지나 긴 판의 독니 앞에 서고, 왼쪽으로 걸으면 되돌아온다', () => {
+    const { sim, input } = start({ x: m(4400), y: m(landing) - 0.5 });
+    run(sim, input, 0.5);
+    input.moveX = 1;
+    let airborne = 0;
+    run(sim, input, 6, () => {
+      if (sim.tori.position.x >= m(fang)) input.moveX = 0;
+      if (!sim.tori.grounded) airborne += 1;
+    });
+    expect(sim.tori.position.x).toBeGreaterThan(m(fang) - 0.1);
+    expect(feet(sim)).toBeCloseTo(m(deck), 1);
+    expect(airborne).toBeLessThan(3);
+    input.moveX = -1;
+    run(sim, input, 6, () => {
+      if (sim.tori.position.x <= m(4400)) input.moveX = 0;
+    });
+    expect(feet(sim)).toBeCloseTo(m(landing), 1);
+    expect(sim.tori.position.x).toBeLessThan(m(4400) + 0.1);
+  });
+
+  it('계단을 오르다 멈춰 서 있거나, 뛰거나, 쳐도 미끄러지거나 뚫고 떨어지지 않는다', () => {
+    const x = m((stairFoot + stairTop) / 2);
+    for (const [name, play] of Object.entries(PLAYS)) {
+      const { sim, input } = start({ x: m(4500), y: m(landing) - 0.5 });
+      run(sim, input, 0.3);
+      input.moveX = 1;
+      run(sim, input, 3, () => {
+        if (sim.tori.position.x >= x) input.moveX = 0;
+      });
+      const stood = sim.tori.position.x;
+      let sank = 0;
+      run(sim, input, 4, (step) => {
+        play(input, step);
+        // 몸은 높은 쪽 모서리로 닿아 가운데의 발밑은 윗면보다 조금 떠 있다
+        sank = Math.max(sank, feet(sim) - stair(sim.tori.position.x));
+      });
+      expect({ name, held: sank < 0.05, at: Math.abs(stood - x) < 0.5 }).toEqual({ name, held: true, at: true });
+      // 치는 동작은 평지에서도 한 번에 조금씩 앞으로 나가므로, 미끄러지는지는 치지 않을 때만 본다
+      if (!name.includes('공격')) expect({ name, slid: Math.abs(sim.tori.position.x - stood) > 0.1 }).toEqual({ name, slid: false });
+    }
+  });
+
+  it('밑의 칸에서 뛰면 계단참과 계단에 머리가 걸리지 않고, 계단참 밑에서 뛰면 그 위에 올라선다', () => {
+    // 덫이 있는 칸(-2848). 계단참은 0.84m 위라 뚫고 올라서고, 계단 밑에서도 보통 점프의 높이가 줄지 않는다
+    const step = m(-2848);
+    for (const [x, lands] of [[m(4590), null], [m(4700), step]] as const) {
+      const { sim, input } = start({ x, y: step - 0.5 });
+      run(sim, input, 0.5);
+      const from = feet(sim);
+      let top = from;
+      input.pressed.jump = true;
+      input.held.jump = true;
+      run(sim, input, 1.5, () => {
+        top = Math.min(top, feet(sim));
+      });
+      expect(from - top).toBeGreaterThan(DEFAULTS.jump.height - 0.1);
+      expect(feet(sim)).toBeCloseTo(lands ?? stair(sim.tori.position.x + 0.3), 1);
+    }
+    const { sim, input } = start({ x: m(4640), y: step - 0.5 });
+    run(sim, input, 0.3);
+    input.moveX = -1;
+    input.pressed.jump = true;
+    input.held.jump = true;
+    run(sim, input, 0.4);
+    run(sim, input, 1, () => {
+      if (sim.tori.position.x < m((left + stairFoot) / 2)) input.moveX = 0;
+    });
+    expect(feet(sim)).toBeCloseTo(m(landing), 1);
+  });
+
+  it('긴 판의 오른쪽 끝은 그림의 건물에 막혀 떨어지지 않고, 방패 몬스터의 벽은 판까지 솟지 않는다', () => {
+    const sim = new Simulation(cloneConfig(DEFAULTS), { ...WAY, guards: GI_SECTION.guards, spawn: { x: m(5000), y: m(deck) - 0.5 } }, 'B', {});
+    const input = createInputState();
+    run(sim, input, 0.3);
+    input.moveX = 1;
+    run(sim, input, 4);
+    expect(feet(sim)).toBeCloseTo(m(deck), 1);
+    expect(sim.tori.position.x).toBeGreaterThan(m(end) - 1.5);
+    expect(sim.tori.position.x).toBeLessThan(m(end));
   });
 });

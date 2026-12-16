@@ -4,10 +4,10 @@ import { FIXED_DT } from '../config/defaults';
 import type { GameConfig } from '../config/defaults';
 import { collisionGroups } from '../physics/groups';
 import { markOneWay } from '../physics/world';
-import type { PhysicsWorld } from '../physics/world';
+import type { OneWayTop, PhysicsWorld } from '../physics/world';
 import type { Grabbable } from '../tori/grab';
 import { appears } from '../rooms/rooms';
-import type { BoxData, BranchData, NpcData, RoomData, Surface, TerrainData } from '../rooms/rooms';
+import type { BoxData, BranchData, NpcData, Point, RoomData, Surface, TerrainData } from '../rooms/rooms';
 import type { GameState } from '../state/gameState';
 import { SEEN_MACHINE } from '../state/memory';
 import { Caterpillars } from './caterpillars';
@@ -155,9 +155,17 @@ export class Room {
     if (!desc) throw new Error('지형 다각형의 점이 한 직선 위에 있다');
     const collider = world.createCollider(desc.setCollisionGroups(collisionGroups('Terrain')), body);
     this.surfaces.set(collider.handle, surface);
-    if (oneWay) markOneWay(world, collider, Math.min(...points.map(({ y }) => y)));
+    if (oneWay) markOneWay(world, collider, topEdge(points));
     return collider;
   }
+}
+
+/** 한쪽 발판의 윗면. 왼쪽 끝과 오른쪽 끝의 가장 위 점을 잇는다. 두 점의 높이가 같으면 평평한 판이다 */
+function topEdge(points: readonly Point[]): OneWayTop {
+  const end = (x: number): Point => points.filter((p) => Math.abs(p.x - x) < 1e-6).reduce((top, p) => (p.y < top.y ? p : top));
+  const left = end(Math.min(...points.map(({ x }) => x)));
+  const right = end(Math.max(...points.map(({ x }) => x)));
+  return left.y === right.y ? left.y : { left, right };
 }
 
 function addBranch(physics: PhysicsWorld, { x, y, length, thickness }: BranchData): Grabbable {
