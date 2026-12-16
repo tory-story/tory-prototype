@@ -7,6 +7,7 @@ import { queuePassageArt } from '../view/entranceView';
 import { queueMidBossArt } from '../view/midBossArt';
 import { queueTailTip } from '../view/tailTip';
 import { queueEdgeProps } from '../view/edgePropsView';
+import { queueHoistArt } from '../view/hoistArt';
 import { queueLiftArt } from '../view/liftArt';
 import { queueFoe1Art } from '../view/foe1Art';
 import { queueNaruArt } from '../view/naruArt';
@@ -38,6 +39,7 @@ export class BootScene extends Phaser.Scene {
     queueTailTip(this);
     queueEdgeProps(this);
     queueLiftArt(this);
+    queueHoistArt(this);
     queueCaterpillarArt(this);
     queueWeaponArt(this);
     queueWalkerArt(this);

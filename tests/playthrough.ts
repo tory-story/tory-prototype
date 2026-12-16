@@ -76,7 +76,6 @@ const byId = <T extends { id: string }>(list: readonly T[] | undefined, id: stri
 };
 
 const TRAP_2 = byId(GI_SECTION.traps, 'scene-2-trap');
-const TRAP_7 = byId(GI_SECTION.traps, 'scene-7-trap');
 const TRAP_9 = byId(GI_SECTION.traps, 'scene-9-trap');
 const WALL_3 = byId(GI_SECTION.vineWalls, 'scene-3-wall');
 const THORN = byId(GI_SECTION.vineWalls, 'scene-4-thorn');
@@ -86,8 +85,6 @@ const weaponSpot = (kind: string): Point => (GI_SECTION.weapons ?? []).find((eac
 const RUNGS = GI_LOOP.talkRungs.map(([left, right, top]) => box(left, right, top));
 const LANDING: Box = { ...box(...GI_LOOP.landing), right: m(GI_LOOP.lift.right) };
 const DECK = box(...GI_LOOP.deck);
-/** 독니가 놓인 뚜껑 밑의 단 */
-const LEDGE = box(...GI_LOOP.ledge);
 const LID = box(GI_LOOP.lid.left, GI_LOOP.lid.right, GI_LOOP.lid.top);
 const STEPS_5 = [box(4546, 4906, 551), box(5116, 5476, 379), box(5686, 6926, 206)];
 const SHAFT_UP = [box(7297, 7636, -2020), box(6550, 7087, -2174), box(7297, 7636, -2313), box(6672, 7087, -2451), box(4835, 6672, -2590)];
@@ -293,10 +290,8 @@ export class Playthrough {
         this.jump();
         since = this.time;
       }
-      for (const trap of [TRAP_7, TRAP_9]) {
-        const ahead = (trap.x - x) * dir;
-        if (Math.abs(this.center.y - trap.y) < 1.5 && ahead > 0 && ahead < 0.95 && this.sim.tori.grounded) this.jump();
-      }
+      const ahead = (TRAP_9.x - x) * dir;
+      if (Math.abs(this.center.y - TRAP_9.y) < 1.5 && ahead > 0 && ahead < 0.95 && this.sim.tori.grounded) this.jump();
       // 바위 조각의 표시가 뜨면 그 앞에 서서 떨어지기를 기다린다
       if (this.sim.hazards.rockDrops.some(({ data, phase }) => (phase === 'warning' || phase === 'falling') && (data.x - x) * dir > 0 && (data.x - x) * dir < 1.8)) {
         this.out.moveX = 0;
@@ -540,9 +535,9 @@ function* toLoop(play: Playthrough): Walk {
   throw play.stuck('큰 방 고리에 오르지 못했다');
 }
 
-/** 큰 방의 위쪽에서 긴 판의 몬스터를 쓰러뜨리고, 판 끝의 작은 리프트를 타고 올라 뚜껑 밑의 단에 선다. 단에 서면 독니를 집는다 */
-function* climbToLedge(play: Playthrough): Walk {
-  if (play.on(LEDGE)) return;
+/** 큰 방의 위쪽에서 긴 판의 몬스터를 쓰러뜨리고, 판 끝의 승강기를 탄다. 오르면서 독니를 집고, 뚜껑을 밀고 #7의 바닥에 선다 */
+function* rideToLid(play: Playthrough): Walk {
+  if (play.on(LID)) return;
   const [lift, lidLift] = ['scene-4-lift', 'scene-4-lid-lift'].map((id) => byId(GI_SECTION.lifts, id));
   if (!onLoop(play)) yield* goDown(play);
   yield* toLoop(play);
@@ -551,8 +546,7 @@ function* climbToLedge(play: Playthrough): Walk {
     if (!(yield* play.leap(DECK, lift.right - 0.2, 1))) return;
   }
   if (!(yield* play.clear(['scene-4-guard-1', 'scene-4-guard-2'], [DECK.left, lidLift.left], DECK.top + 1, bestWeapon(play)))) return;
-  if (!(yield* play.ride('scene-4-lid-lift'))) throw play.stuck('뚜껑 밑으로 오르는 리프트가 올라가지 않는다');
-  yield* play.leap(LEDGE, 0, 0);
+  if (!(yield* play.ride('scene-4-lid-lift'))) throw play.stuck('위층으로 가는 승강기가 올라가지 않는다');
 }
 
 const GOALS: readonly Goal[] = [
@@ -665,17 +659,14 @@ const GOALS: readonly Goal[] = [
     },
   },
   {
-    name: '#4 덤불 너머로 올라 뚜껑 밑의 독니 얻기',
+    name: '#4 덤불 너머로 올라 승강기를 타고 독니 얻기',
     done: has('hidden'),
-    go: climbToLedge,
+    go: rideToLid,
   },
   {
     name: '#4 뚜껑을 밀고 #7로 오르기',
     done: (play) => opened(FANG_WALL.id)(play) || inWest(play),
-    *go(play) {
-      yield* climbToLedge(play);
-      if (play.on(LEDGE)) yield* play.leap(LID, 0, 0);
-    },
+    go: rideToLid,
   },
   {
     name: '#7 지붕의 줄기 벽을 독니로 열기',

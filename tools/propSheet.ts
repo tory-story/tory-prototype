@@ -221,7 +221,8 @@ function page(sheet: Sheet): { html: string; width: number; height: number } {
 
 /** #2의 눕은 덩굴. 서 있는 줄기의 칸들도 이 자리의 오르막에 세워 본다 */
 const TRAP_2 = GI_SECTION.traps![0];
-const TRAP_7 = GI_SECTION.traps![1];
+/** #9의 서 있는 줄기(위층 복도). 2026-12-16까지는 #7의 계단에도 같은 줄기가 있었다 */
+const TRAP_9 = GI_SECTION.traps!.find(({ id }) => id === 'scene-9-trap')!;
 const SLOPE_2 = -Math.atan(0.384);
 const guardOf = (id: string) => GI_SECTION.guards!.find((guard) => guard.id === id)!;
 /** 등이 달린 방의 목도리 방패(#5)와 위층 왼쪽 방의 목도리 방패(#7). 둘 다 큰 몬스터다. */
@@ -266,8 +267,8 @@ const guard = (data: { x: number; y: number; width: number; height: number; faci
 function plantSheet(): Sheet {
   const root2 = { x: TRAP_2.x, y: TRAP_2.y };
   const visible2 = (TRAP_2.height ?? 0.9) + 0.1;
-  const root7 = { x: TRAP_7.x, y: TRAP_7.y };
-  const visible7 = (TRAP_7.height ?? 0.5) + 0.1;
+  const root9 = { x: TRAP_9.x, y: TRAP_9.y };
+  const visible9 = (TRAP_9.height ?? 0.5) + 0.1;
   const view2 = { center: { x: root2.x + 0.2, y: root2.y - 0.75 }, size: [4.2, 3] as const };
   const held = { x: root2.x + 0.05, y: root2.y - 0.255 };
   const wrap = (grow: number, squeeze = 0): { back: Paint[]; front: Paint[] } =>
@@ -286,8 +287,8 @@ function plantSheet(): Sheet {
     { title: '서 있는 줄기 묶음 (2배)', ...view2, zoom: 2, tori: held, ...wrap(1) },
     { title: '서 있는 줄기 풀린 뒤 늘어짐 (2배)', ...view2, zoom: 2, back: plantPaints(plant(root2, visible2, { slope: SLOPE_2, droop: 1, glow: 0.15 })) },
     { title: '#2 눕은 덩굴, 게임 화면 크기', center: { x: band.x, y: band.y - 1.6 }, size: [12.8, 7.2], zoom: 1, tori: { x: band.x - band.width / 2 - 1, y: groundUnder(band.x - band.width / 2 - 1, band.y) - 0.255 }, back: creeperPaints({ ground: bandGround, grow: 1, glow: 0.8, droop: 0, time: 0.5 }) },
-    { title: '#7 계단 첫 턱 (2배)', center: { x: root7.x + 0.3, y: root7.y - 0.6 }, size: [4.2, 3], zoom: 2, back: plantPaints(plant(root7, visible7, { curl: -1 })) },
-    { title: '#7 게임 화면 크기', center: { x: root7.x + 2.5, y: root7.y - 1.2 }, size: [12.8, 7.2], zoom: 1, tori: { x: root7.x + 4, y: m(-2590) - 0.255 }, back: plantPaints(plant(root7, visible7, { curl: -1 })) },
+    { title: '#9 위층 복도 (2배)', center: { x: root9.x + 0.3, y: root9.y - 0.6 }, size: [4.2, 3], zoom: 2, back: plantPaints(plant(root9, visible9, { curl: -1 })) },
+    { title: '#9 게임 화면 크기', center: { x: root9.x + 2.5, y: root9.y - 1.2 }, size: [12.8, 7.2], zoom: 1, tori: { x: root9.x + 4, y: root9.y - 0.255 }, back: plantPaints(plant(root9, visible9, { curl: -1 })) },
   ];
   if (ARENA) {
     const y = ARENA.floorY;
@@ -406,7 +407,7 @@ function guardSheet(): Sheet {
     size: [12.8, 7.2],
     zoom: 1,
     frame: facingTori(GUARD_2, 3.2),
-    back: [...guardPaints(guard(GUARD_2)), ...plantPaints(plant({ x: TRAP_7.x, y: TRAP_7.y }, (TRAP_7.height ?? 0.5) + 0.1, { curl: -1 }))],
+    back: guardPaints(guard(GUARD_2)),
   });
   cells.push({
     title: '경비 2 게임 화면 크기: 쉬는 틈',
@@ -414,7 +415,7 @@ function guardSheet(): Sheet {
     size: [12.8, 7.2],
     zoom: 1,
     frame: facingTori(GUARD_2, 1.7),
-    back: [...guardPaints(guard(GUARD_2, { phase: 'recover', progress: 0.5, time: 1.4 })), ...plantPaints(plant({ x: TRAP_7.x, y: TRAP_7.y }, (TRAP_7.height ?? 0.5) + 0.1, { curl: -1 }))],
+    back: guardPaints(guard(GUARD_2, { phase: 'recover', progress: 0.5, time: 1.4 })),
   });
   return { name: 'guard', cells, columns: 3 };
 }

@@ -10,8 +10,8 @@ import type { LiftData } from '../rooms/rooms';
  */
 const FILES = import.meta.glob<string>('../assets/lift/*.png', { eager: true, query: '?url&no-inline', import: 'default' });
 const KEYS = { base: 'lift-base', cab: 'lift-cab', rail: 'lift-rail', top: 'lift-top' } as const;
-/** 칸 그림: 폭과 바닥 윗면의 y */
-const CAB = { width: 327, deck: 193 };
+/** 칸 그림: 폭과 높이와 바닥 윗면의 y */
+export const LIFT_CAB = { key: KEYS.cab, width: 327, height: 244, deck: 193 };
 /** 기초 구조물: 폭, 판이 맨 아래에 섰을 때 칸 바닥 윗면의 y, 칸 가운데의 x */
 const BASE = { width: 599, deck: 492.5, centerX: 301 };
 /**
@@ -23,15 +23,11 @@ const FLOOR_UNDER: Readonly<Record<string, number>> = { 'scene-4-lift': 719 / 15
 /** 기초 구조물의 발이 끝나는 y(그림 px). 밑의 지지대를 이만큼에서 조금 겹쳐 시작한다 */
 const BASE_FOOT = { y: 649, overlap: 12 };
 /**
- * 지지대가 닿는 천장의 높이(y, m). 지지대를 여기서 자르고 윗단은 얹지 않아, 천장을 받치고 선 것으로 보인다. 큰 방의 두 리프트 위는 위층 왼쪽 방의
- * 바닥(gi-west-1의 아래 끝)이다. 자르지 않으면 윗단이 4.7m 더 솟아, 위층의 보라 덤불 앞에서 화면 왼쪽 아래에 떠 보였다(2026-12-16).
+ * 천장이 어둠에 묻힌 방의 리프트. 지지대를 from(y, m)부터 흐리게 해 to에서 다 사라지게 하고 윗단은 얹지 않는다. 큰 방의 리프트 위는 어두운 천장이고,
+ * 그 위가 위층 왼쪽 방의 바닥(gi-west-1의 아래 끝)이다. 그대로 쌓으면 윗단이 4.7m 더 솟아 위층의 보라 덤불 앞에서 화면 왼쪽 아래에 떠 보였고,
+ * 바닥의 밑면에서 곧게 자르면 위층으로 오르는 승강기에서 잘린 탑이 검은 자리에 서 있는 것으로 보였다(2026-12-16, known-issues 206번).
  */
-const CEILING: Readonly<Record<string, number>> = { 'scene-4-lift': -2372 / 150, 'scene-4-lid-lift': -2372 / 150 };
-/**
- * 기초 구조물의 발을 승강장 발판 위에 딛고 서는 리프트. 여느 리프트는 기초의 발이 승강장보다 낮은데, 허공에 걸린 얇은 판 위에 그렇게 놓으면 발이
- * 판 밑에 떠 보인다(2026-12-16).
- */
-const STANDS_ON_DECK: ReadonlySet<string> = new Set(['scene-4-lid-lift']);
+const FADE: Readonly<Record<string, { from: number; to: number }>> = { 'scene-4-lift': { from: -1800 / 150, to: -2300 / 150 } };
 /** 철골 지지대: 높이와, 기초 구조물의 왼쪽 끝에서 잰 지지대 그림의 왼쪽 끝(기둥 자리를 맞춘다) */
 const RAIL = { height: 766, offsetX: 16.6 };
 /** 지지대 맨 위에 얹는 윗단(그림 px). 기둥 자리가 기초 구조물과 같다(왼쪽 끝이 기초 구조물의 왼쪽 끝에서 TOP.offsetX) */
@@ -39,12 +35,13 @@ const TOP = { offsetX: 0.2 };
 /**
  * 엘리베이터 그림 전체에 곱하는 색. 배경의 어두운 초록에 섞이게 톤을 누른다(2026-12-16 연출 담당 "더 톤 다운"). 자리값이다
  */
-const LIFT_TINT = 0x858f82;
+export const LIFT_TINT = 0x858f82;
 /** 칸의 지붕 위 끝이 바닥 윗면에서 위로 떨어진 거리(그림 px). 지지대를 이 위까지 쌓는다 */
 const CAB_ROOF = 193;
 /** 그리는 깊이. 구조물은 칸 뒤, 칸은 판 자리(roomView의 DEPTH.lift)다 */
 // 2026-12-16 연출 담당: 임시 발판(쇠 발판 그림, 깊이 -9.9)보다 뒤에 그린다
-const DEPTH = { frame: -10.6, cab: -10.5 };
+export const LIFT_DEPTH = { frame: -10.6, cab: -10.5 };
+const DEPTH = LIFT_DEPTH;
 
 /** 그림을 불러오기 목록에 넣는다. 게임을 열 때 한 번 부른다(scenes/BootScene.ts) */
 export function queueLiftArt(scene: Phaser.Scene): void {
@@ -67,12 +64,12 @@ export class LiftArt {
   private readonly centerX: number;
 
   constructor(scene: Phaser.Scene, data: LiftData) {
-    this.k = (data.right - data.left) / CAB.width;
+    this.k = (data.right - data.left) / LIFT_CAB.width;
     this.centerX = (data.left + data.right) / 2;
     const k = this.k;
     const scale = toPx(k);
     const baseLeft = this.centerX - BASE.centerX * k;
-    const baseTop = data.low - (STANDS_ON_DECK.has(data.id) ? BASE_FOOT.y : BASE.deck) * k;
+    const baseTop = data.low - BASE.deck * k;
     const base = scene.add.image(toPx(baseLeft), toPx(baseTop), KEYS.base).setOrigin(0, 0).setScale(scale).setDepth(DEPTH.frame).setTint(LIFT_TINT);
     this.frame.push(base);
     // 바닥 위에 떠 있는 기초 구조물은 지지대로 방 바닥까지 받친다. 바닥 밑으로 내려가는 부분은 잘라 낸다
@@ -85,8 +82,9 @@ export class LiftArt {
       }
     }
     // 기초 구조물 위로, 판이 위 끝에 섰을 때 칸의 지붕과 줄을 매단 높이를 넘을 때까지 지지대를 쌓는다
-    const ceiling = CEILING[data.id];
-    const top = ceiling ?? Math.min(data.ropeTop, data.high - CAB_ROOF * k);
+    const fade = FADE[data.id];
+    const top = fade?.to ?? Math.min(data.ropeTop, data.high - CAB_ROOF * k);
+    const solid = (y: number): number => (fade ? Math.min(1, Math.max(0, (y - fade.to) / (fade.from - fade.to))) : 1);
     let bottom = baseTop;
     for (; bottom > top; bottom -= RAIL.height * k) {
       const rail = scene.add
@@ -95,19 +93,20 @@ export class LiftArt {
         .setScale(scale)
         .setDepth(DEPTH.frame - 0.01)
         .setTint(LIFT_TINT);
-      if (ceiling !== undefined) {
+      if (fade) {
         const over = Math.max(0, RAIL.height - (bottom - top) / k);
-        rail.setCrop(0, over, rail.width, RAIL.height - over);
+        const [upper, lower] = [solid(bottom - (RAIL.height - over) * k), solid(bottom)];
+        rail.setCrop(0, over, rail.width, RAIL.height - over).setAlpha(upper, upper, lower, lower);
       }
       this.frame.push(rail);
     }
     // 맨 위 지지대 위에 윗단을 얹는다(2026-12-16 연출 담당)
-    if (ceiling === undefined && scene.textures.exists(KEYS.top)) {
+    if (!fade && scene.textures.exists(KEYS.top)) {
       this.frame.push(
         scene.add.image(toPx(baseLeft + TOP.offsetX * k), toPx(bottom), KEYS.top).setOrigin(0, 1).setScale(scale).setDepth(DEPTH.frame).setTint(LIFT_TINT),
       );
     }
-    this.cab = scene.add.image(0, 0, KEYS.cab).setOrigin(0.5, CAB.deck / 244).setScale(scale).setDepth(DEPTH.cab).setTint(LIFT_TINT);
+    this.cab = scene.add.image(0, 0, KEYS.cab).setOrigin(0.5, LIFT_CAB.deck / LIFT_CAB.height).setScale(scale).setDepth(DEPTH.cab).setTint(LIFT_TINT);
   }
 
   /** top은 지금 판 윗면의 y(m)다 */

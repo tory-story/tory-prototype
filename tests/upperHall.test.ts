@@ -123,9 +123,8 @@ describe('둘째 장치와 그 앞의 덫', () => {
   const left = TRAP.x - TRAP.width / 2;
   const room: RoomData = { ...GI_SECTION, rockDrops: [] };
 
-  it('덫은 세로 통로 왼쪽 방의 덫과 같은 줄기이고, 둘째 장치의 덩굴이 지나가는 줄 위에 있다', () => {
-    const twin = (GI_SECTION.traps ?? []).find(({ id }) => id === 'scene-7-trap')!;
-    expect([TRAP.width, TRAP.height]).toEqual([twin.width, twin.height]);
+  it('덫은 폭 0.4m, 키 0.3m의 줄기이고, 둘째 장치의 덩굴이 지나가는 줄 위에 있다', () => {
+    expect([TRAP.width, TRAP.height]).toEqual([0.4, 0.3]);
     expect(TRAP.x).toBeCloseTo(m(10250), 6);
     expect(shooter.x - TRAP.x).toBeLessThan(shooter.range);
     // 첫째 장치 둘레에는 덫이 없어 덩굴만 먼저 만난다

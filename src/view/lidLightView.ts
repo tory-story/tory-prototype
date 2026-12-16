@@ -8,13 +8,19 @@ import { glowTexture, WEAPON_LOOK, weaponGroup } from './guardView';
 /**
  * 뚜껑 밑의 무기가 내는 빛(2026-12-16 플레이테스트). 위층에서 격자 뚜껑을 내려다본 사람이 밑에 무엇이 있다는 것을 알아보게, 무기의 색으로 구멍 속을
  * 밝히고 뚜껑의 살 사이로 빛줄기와 빛 티끌을 올린다. 무기를 집으면 fadeSeconds에 걸쳐 꺼진다.
- * 무기는 view/guardView.ts가, 뚜껑과 구멍의 검은 바탕은 view/roomView.ts가 그린다.
+ * 빛은 구멍 밑으로도 길게 떨어져, 아래층에서 승강기를 타러 온 사람에게 위에 무엇이 있다는 것을 알린다.
+ * 무기는 view/guardView.ts가, 뚜껑과 구멍 안쪽은 view/hoistArt.ts가 그린다.
  */
 const LOOK = {
-  /** 구멍 속을 채우는 빛: 반지름(m)과 짙기 */
-  pool: { radius: 1.15, alpha: 0.5 },
+  /**
+   * 구멍 속을 채우는 빛: 반지름(m)과 짙기. 반지름이 구멍의 반폭(0.88m)을 조금 넘어 옆벽에 닿을 때 거의 꺼진다. 1.15m였을 때는 구멍의 네 변에서
+   * 빛이 뚝 잘려, 구멍이 보라색 상자를 붙인 것으로 보였다(2026-12-16 플레이테스트)
+   */
+  pool: { radius: 0.98, alpha: 0.62 },
   /** 무기 바로 뒤의 밝은 빛 */
   core: { radius: 0.42, alpha: 0.75 },
+  /** 구멍 밑으로 떨어지는 빛: 구멍의 폭에 대한 폭, 길이(m), 짙기 */
+  fall: { width: 1.25, height: 4.6, alpha: 0.3 },
   /** 뚜껑 위로 오르는 빛줄기: 수, 높이(m), 뚜껑 폭을 줄기 수로 나눈 칸에 대한 폭, 양 끝 줄기가 바깥으로 기우는 각(라디안), 짙기 */
   beam: { count: 6, height: 2.1, width: 2.2, lean: 0.12, alpha: 0.75 },
   /** 빛줄기를 타고 오르는 티끌: 수, 지름(m), 오르는 빠르기(m/s), 짙기. 색은 무기의 색에 흰빛을 섞는다 */
@@ -23,14 +29,15 @@ const LOOK = {
   pulse: { hz: 0.45, depth: 0.22 },
   fadeSeconds: 0.5,
 } as const;
-/** 구멍 속의 빛은 구멍의 검은 바탕(roomView.ts의 DEPTH.hole)과 단 사이, 빛줄기는 뚜껑(-8.5)의 앞이자 인물과 토리의 뒤다 */
-const DEPTH = { pool: -10.3, beam: -8.3 };
+/** 구멍 속의 빛은 구멍 안쪽과 승강기의 칸(view/hoistArt.ts)의 앞, 빛줄기는 뚜껑(-8.5)의 앞이자 인물과 토리의 뒤다. 떨어지는 빛은 칸의 뒤다 */
+const DEPTH = { pool: -10.3, fall: -10.7, beam: -8.3 };
 const BEAM = { key: 'lid-beam', width: 32, height: 128 };
 
 interface Light {
   data: LidLightData;
   pool: Phaser.GameObjects.Image;
   core: Phaser.GameObjects.Image;
+  fall: Phaser.GameObjects.Image;
   beams: Phaser.GameObjects.Image[];
   motes: Phaser.GameObjects.Image[];
   /** 켜진 정도(0~1) */
@@ -75,11 +82,18 @@ export class LidLightView {
       scene.add.image(0, 0, key).setDepth(depth).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.lights = (sim.roomData.lidLights ?? []).map((data) => {
       const color = config[weaponGroup(data.weapon)].color;
-      const center = { x: toPx(data.x + data.width / 2), y: toPx(data.ledge - WEAPON_LOOK.lift) };
+      const center = { x: toPx(data.x + data.width / 2), y: toPx(data.shelf - WEAPON_LOOK.lift) };
       const glow = (): Phaser.GameObjects.Image => add(glowTexture(scene), DEPTH.pool).setPosition(center.x, center.y).setTint(color);
       const beams = Array.from({ length: LOOK.beam.count }, () => add(beamTexture(scene), DEPTH.beam).setOrigin(0.5, 1).setTint(color));
       const motes = Array.from({ length: LOOK.mote.count }, () => add(glowTexture(scene), DEPTH.beam).setTint(whiten(color, LOOK.mote.white)));
-      return { data, pool: glow(), core: glow(), beams, motes, shown: this.waiting(data) ? 1 : 0 };
+      const { fall } = LOOK;
+      const below = add(beamTexture(scene), DEPTH.fall)
+        .setOrigin(0.5, 0)
+        .setFlipY(true)
+        .setPosition(center.x, toPx(data.y + data.height))
+        .setDisplaySize(toPx(data.width * fall.width), toPx(fall.height))
+        .setTint(color);
+      return { data, pool: glow(), core: glow(), fall: below, beams, motes, shown: this.waiting(data) ? 1 : 0 };
     });
   }
 
@@ -96,6 +110,7 @@ export class LidLightView {
       light.shown = Math.max(0, Math.min(1, light.shown + (this.waiting(light.data) ? step : -step)));
       placeGlow(light.pool, light.data, LOOK.pool.radius, LOOK.pool.alpha * light.shown * pulse);
       placeGlow(light.core, light.data, LOOK.core.radius, LOOK.core.alpha * light.shown * pulse);
+      light.fall.setAlpha(LOOK.fall.alpha * light.shown * pulse).setVisible(light.shown > 0);
       this.placeBeams(light, light.shown * pulse);
       this.placeMotes(light);
     }
@@ -120,7 +135,7 @@ export class LidLightView {
   /** 무기에서 뚜껑 위까지 떠오르며 나타났다 사라지는 빛 티끌 */
   private placeMotes({ data, motes, shown }: Light): void {
     const { size, speed, alpha } = LOOK.mote;
-    const from = data.ledge - WEAPON_LOOK.lift;
+    const from = data.shelf - WEAPON_LOOK.lift;
     const way = from - (data.lidTop - LOOK.beam.height);
     motes.forEach((mote, i) => {
       const t = ((this.time * speed * (0.7 + 0.6 * scatter(i, 4))) / way + scatter(i, 5)) % 1;
@@ -134,7 +149,7 @@ export class LidLightView {
   }
 
   destroy(): void {
-    for (const { pool, core, beams, motes } of this.lights) for (const image of [pool, core, ...beams, ...motes]) image.destroy();
+    for (const { pool, core, fall, beams, motes } of this.lights) for (const image of [pool, core, fall, ...beams, ...motes]) image.destroy();
     this.lights.length = 0;
   }
 }

@@ -3,7 +3,7 @@ import { cloneConfig, DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import type { GameConfig } from '../src/config/defaults';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
-import type { BoulderData, GuardData, Point, RoomData } from '../src/rooms/rooms';
+import type { BoulderData, Point, RoomData } from '../src/rooms/rooms';
 import { sceneAt } from '../src/rooms/scenes';
 import { createInputState } from '../src/sim/inputState';
 import type { SimEvent } from '../src/sim/simulation';
@@ -11,7 +11,7 @@ import type { Vine } from '../src/sim/vines';
 import { Simulation } from '../src/sim/simulation';
 import type { GameState } from '../src/state/gameState';
 
-// 길의 덫과 장애물(PLAN 10절 묶음 너): #7의 덩굴 덫, #9의 덩굴을 쏘는 장치와 구르는 바위, #3의 덩굴 벽, #1의 나무상자.
+// 길의 덫과 장애물(PLAN 10절 묶음 너): #7의 계단(덫을 뺌), #9의 덩굴을 쏘는 장치와 구르는 바위, #3의 덩굴 벽, #1의 나무상자.
 // 좌표는 피그마 px을 150으로 나눈 미터다.
 
 beforeAll(() => initPhysics());
@@ -111,110 +111,27 @@ class Run {
   }
 }
 
-describe('#7의 덩굴 덫(10절 8단계에서 정리의 표시인 계단 둘째 칸의 왼쪽 끝으로 옮김)', () => {
-  const trap = byId(GI_SECTION.traps, 'scene-7-trap');
-  const guard: GuardData = byId(GI_SECTION.guards, 'scene-7-guard');
-  const [left, right] = [trap.x - trap.width / 2, trap.x + trap.width / 2];
-  const front = guard.x + guard.width / 2;
-  /** 아래층 바닥, 계단 둘째 칸의 윗면과 왼쪽 끝과 오른쪽 끝, 넷째 칸의 윗면 */
-  const [floor, secondTop, secondLeft, secondRight, fourthTop] = [m(-2590), m(-2848), m(4525), m(4715), m(-2974)];
-  const DOWN: Partial<GameState> = { ...AFTER_CUT, guardsDown: [guard.id] };
-
-  it('처음부터 보이고, 계단 둘째 칸의 왼쪽 끝(정리의 표시)에서 셋째 칸의 턱에 붙어 선 폭 0.4m, 키 0.3m의 식물 한 줄기다', () => {
-    const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B');
-    expect(sim.hazards.traps.find(({ data }) => data.id === trap.id)).toMatchObject({ revealed: true, standing: true });
-    expect(trap).toMatchObject({ width: 0.4, height: 0.3 });
-    expect(left).toBeGreaterThanOrEqual(secondLeft - 1e-6);
-    expect(left).toBeLessThan(secondLeft + 0.05);
-    expect(trap.y).toBeCloseTo(secondTop, 6);
+describe('#7의 계단(2026-12-16에 덫을 뺌)', () => {
+  it('길의 덫은 구르는 바위, 첫 전투, 덩굴을 쏘는 장치처럼 묶인 틈을 노리는 것 곁에만 있고, #7에는 없다', () => {
+    expect((GI_SECTION.traps ?? []).map(({ id }) => id)).toEqual(['scene-2-trap', 'scene-9-trap', 'scene-8-vine-ground']);
   });
 
-  it('몬스터를 쓰러뜨린 뒤 둘째 칸에서 왼쪽으로 걸으면 걸리고, 보통 점프로는 둘째 칸의 오른쪽 0.5m 넘게 어디서 뛰어도 넘어 위 칸에 선다', () => {
-    // 2026-12-15에 대시 점프를 보통 점프 가까이 낮추자(10절 8단계) 첫 턱 끝의 줄기는 어떤 점프로도 넘지 못해 이 자리로 옮겼다.
-    // 대시는 둘째 칸이 짧아 뜨기 전에 줄기에 닿으므로 여기서는 보통 점프로 넘는다
-    const leap = (jumpAt: number | null): 'caught' | 'over' | 'other' => {
-      const run = Run.on(GI_SECTION, { x: secondRight - 0.05, y: secondTop }, DOWN);
-      run.wait(0.3);
-      run.input.moveX = -1;
-      run.until(10, () => (jumpAt !== null && run.x <= jumpAt) || run.sim.hazards.bound);
-      if (jumpAt !== null) {
-        run.input.pressed.jump = true;
-        run.step();
-        run.until(3, () => run.sim.tori.grounded || run.sim.hazards.bound);
-        run.input.moveX = 0;
-      } else run.wait(1);
-      run.wait(0.3);
-      if (run.events.includes('trap-caught')) return 'caught';
-      return run.x < left && run.sim.tori.grounded && run.foot < secondTop - 0.2 ? 'over' : 'other';
-    };
-    expect(leap(null)).toBe('caught');
-    const takeoffs = Array.from({ length: 8 }, (_, i) => secondRight - 0.07 - i * 0.1);
-    expect(takeoffs.filter((at) => leap(at) === 'over').length).toBeGreaterThanOrEqual(5);
-  });
-
-  it('몬스터와 싸우거나 몬스터에게 대시해 부딪는 동안에는 덫에 걸리지 않는다', () => {
-    // 방패 몬스터만 보려고 그 앞의 돌진 몬스터는 쓰러뜨린 것으로 둔다
-    const solo: Partial<GameState> = { ...AFTER_CUT, guardsDown: ['scene-7-guard-2'] };
-    const rush = Run.on(GI_SECTION, { x: front + 2.5, y: floor }, solo);
-    rush.wait(0.3);
-    rush.input.moveX = -1;
-    rush.input.pressed.dash = true;
-    rush.wait(1.5);
-    expect(rush.events).not.toContain('trap-caught');
-
-    const run = Run.on(GI_SECTION, { x: front + 2, y: floor }, solo);
-    let leftmost = Infinity;
-    // 방패 몬스터는 목도리로 앞을 막아(guard.armor) 예고를 끌어내 피하고, 밀친 뒤 쉬는 틈에 다가가 친다. 몬스터는 움직이므로 지금 자리로 잰다
-    const { noticeRange, shoveReach } = DEFAULTS.guard;
-    for (let i = 0; i < Math.round(40 / FIXED_DT); i += 1) {
-      const live = run.sim.guards.list.find(({ data }) => data.id === guard.id);
-      const distance = run.x - ((live?.x ?? guard.x) + guard.width / 2);
-      const near = distance <= 0.75;
-      const phase = live?.phase;
-      if (phase === 'recover') run.input.moveX = near ? 0 : -1;
-      else if (phase === 'windup') run.input.moveX = distance < shoveReach + 0.3 ? 1 : 0;
-      else run.input.moveX = distance > noticeRange - 0.2 ? -1 : 0;
-      run.input.pressed.attack = phase === 'recover' && near && i % 15 === 0;
-      run.step();
-      leftmost = Math.min(leftmost, run.x);
-      if (run.sim.state.guardsDown.includes(guard.id)) break;
-    }
-    expect(run.sim.state.guardsDown).toContain(guard.id);
-    expect(run.events).not.toContain('trap-caught');
-    // 줄기는 몬스터의 등 뒤, 뚜껑 너머의 턱 위에 있다
-    expect(guard.x - guard.width / 2 - right).toBeGreaterThan(1.3);
-    expect(leftmost).toBeGreaterThan(right);
-  });
-
-  it('걸리면 정한 시간(hazard.trapSeconds) 동안 묶였다가 풀리고, 꼬리는 그대로다', () => {
-    // 계단 둘째 칸에서 왼쪽으로 걸으면 셋째 칸의 턱에 막혀 줄기 안에 서서 걸린다
-    const run = Run.on(GI_SECTION, { x: m(4680), y: secondTop }, DOWN);
+  it('뚜껑 위에서 왼쪽으로 걸으며 막힐 때마다 보통 점프로 뛰면, 묶이지 않고 지붕까지 오른다', () => {
+    const down = (GI_SECTION.guards ?? []).filter(({ id }) => id.startsWith('scene-7')).map(({ id }) => id);
+    const run = Run.on(GI_SECTION, { x: m(4968), y: m(-2590) }, { ...AFTER_CUT, guardsDown: down });
     run.wait(0.3);
     run.input.moveX = -1;
-    expect(run.until(3, () => run.sim.hazards.bound)).toBe(true);
-    run.input.moveX = 0;
-    run.wait(DEFAULTS.hazard.trapSeconds - 0.1);
-    expect(run.sim.hazards.bound).toBe(true);
-    run.wait(0.2);
-    expect(run.sim.hazards.bound).toBe(false);
-    expect(run.events).toContain('trap-free');
-    expect(run.sim.state.lights).toBe(FULL - 1);
-  });
-
-  it('계단을 내려올 때는 넷째 칸에서 걷든 뛰든 덫 위의 쇠 다리로 올라서서 줄기에 걸리지 않는다', () => {
-    // 2026-12-16에 쇠 다리를 밟히게 만들기 전에는 넷째 칸에서 뛰어 줄기를 넘었다
-    for (const jump of [false, true]) {
-      const run = Run.on(GI_SECTION, { x: m(4380), y: fourthTop }, DOWN);
-      run.wait(0.3);
-      if (jump) run.leap(1, m(4430), false);
-      run.input.moveX = 1;
-      run.until(5, () => run.x > right + 0.5 && run.sim.tori.grounded);
-      run.input.moveX = 0;
-      run.wait(0.3);
-      expect(run.events, `뛰기 ${jump}`).not.toContain('trap-caught');
-      expect(run.x, `뛰기 ${jump}`).toBeGreaterThan(right);
-      expect(run.foot, `뛰기 ${jump}`).toBeLessThan(fourthTop + 0.05);
+    let mark = run.x;
+    for (let i = 0; i < Math.round(20 / FIXED_DT) && run.foot > m(-3238) + 0.05; i += 1) {
+      if (i % 12 === 0) {
+        if (Math.abs(run.x - mark) < 0.1 && run.sim.tori.grounded) run.input.pressed.jump = true;
+        mark = run.x;
+      }
+      run.input.held.jump = true;
+      run.step();
     }
+    expect(run.foot).toBeLessThan(m(-3238) + 0.05);
+    expect(run.events).not.toContain('trap-caught');
   });
 });
 

@@ -119,7 +119,7 @@ export class ToriView {
       grounded: tori.grounded && !tori.downed,
       downed: tori.downed,
       pinned: tori.pinned,
-      groundBelow: (x, y, maxDistance) => this.sim.groundBelow(x, y, maxDistance),
+      groundBelow: (x, y, maxDistance) => this.sim.groundUnderTori(x, y, maxDistance),
     });
 
     const { links } = tori.tail;
@@ -207,7 +207,7 @@ export class ToriView {
         pointed,
         lights: lit,
         legs: this.rig.legs,
-        ground: this.sim.groundBelow(pose.x, pose.y, GROUND_SEARCH),
+        ground: this.sim.groundUnderTori(pose.x, pose.y, GROUND_SEARCH),
       });
       this.body.draw(pose, paints, config.look.detail);
     }
@@ -358,7 +358,7 @@ export class ToriView {
   private settleOn(dt: number, canvas: { width: number; height: number }, body: Point, facing: number): Settle {
     const { tori } = this.sim;
     const { frames } = this.config;
-    const footing = measureFooting(frames, canvas, body, tori.standDistance, facing, (x, y, max) => this.sim.groundBelow(x, y, max));
+    const footing = measureFooting(frames, canvas, body, tori.standDistance, facing, (x, y, max) => this.sim.groundUnderTori(x, y, max));
     return this.settle.update(dt, frames, footing, tori.grounded, body.y + tori.standDistance);
   }
 

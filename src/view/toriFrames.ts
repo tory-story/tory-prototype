@@ -585,7 +585,7 @@ export function placeFrame(
   };
 }
 
-/** 땅 아래로 쏘는 레이. (x, y)에서 아래로 maxDistance 안의 땅의 y를 돌려주고, 없으면 null이다(Simulation.groundBelow). */
+/** 땅 아래로 쏘는 레이. (x, y)에서 아래로 maxDistance 안의 땅의 y를 돌려주고, 없으면 null이다(Simulation.groundUnderTori). */
 export type GroundProbe = (x: number, y: number, maxDistance: number) => number | null;
 
 /** 몸통 가운데 x에서 프레임의 발 선이 놓일 땅의 높이(y, m)와 기울기(angle, 라디안, 오른쪽이 내려가면 +) */

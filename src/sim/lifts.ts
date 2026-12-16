@@ -22,6 +22,12 @@ const SINK_SLACK = 0.005;
 const EDGE_SLACK = 0.1;
 /** 오르는 판이 토리를 구멍(LiftData.mouth) 안쪽으로 옮기는 가장 빠른 빠르기(m/s). 걷는 빠르기보다 느려 발이 끌려 보이지 않는다. */
 const MOUTH_SPEED = 0.6;
+/** 판 위에 선 몸(0.38m)이 구멍에 들기 시작하는 높이. 판 윗면이 구멍의 밑면보다 이만큼(m) 아래에 올 때까지 다 옮긴다. */
+const MOUTH_HEAD = 0.5;
+/** 구멍에 들기 직전에는 깔때기처럼 좁아지는 벽이 막는다. 1m 아래에서 벽이 구멍보다 벌어진 폭(m)이다. 바깥으로 걷던 토리가 한 번에 밀리지 않는다. */
+const MOUTH_FUNNEL = 0.8;
+/** 위 끝이 이만큼(m) 안이면 구멍 밖으로 걸어 나갈 수 있어 더 막지 않는다. STAND_SLACK보다 커야, 먼저 위층에 발을 올린 토리를 판이 도로 끌어오지 않는다. */
+const MOUTH_OUT = 0.1;
 
 /**
  * 리프트 하나(새 계획 7.4). 판은 지형과 같은 충돌 그룹의 한쪽 발판이고, 코드가 정한 빠르기 곡선으로 옮긴다(CLAUDE.md 반드시 지킬 것 4번).
@@ -30,6 +36,8 @@ const MOUTH_SPEED = 0.6;
  * 움직임: 멈춘 끝에서 토리가 새로 올라서면 lift.departSeconds 뒤에 반대쪽 끝으로 간다. 리프트가 없는 쪽 끝의 승강장(판과 같은 높이,
  * 판의 양 끝에서 lift.callReach 안)에 토리가 서면 그쪽으로 온다. 끝에 닿은 채 토리가 위에 남아 있으면 다시 떠나지 않고, 내렸다가 다시 올라서야 떠난다.
  * 부른 리프트가 승강장에 선 토리 밑으로 와서 멈추면 그때 올라선 것으로 쳐서 곧 떠난다. 오는 동안 빈 통로로 떨어진 토리를 받아 태운 때도 같다. 가는 동안 토리가 뛰어내려도 끝까지 간다.
+ *
+ * 위로만 나르는 리프트(LiftData.upOnly, 위층 바닥의 뚜껑을 밀고 올라오는 승강기)는 위 끝에 서면 그대로 있다. 태워 내려가지도, 위에서 불려 오지도 않는다.
  *
  * 결투에 묶인 리프트(LiftData.duel, #8)는 결투가 시작되면 위로(LiftData.heldAt, 없으면 위 끝) 올라가 싸우는 동안 그 자리에 붙들린다. 올라가는 동안은 판이 단단하지 않아
  * 토리가 올라타 싸움을 빠져나가지 못한다. 이기면 아래 끝으로 내려오고, 그 밑에 서 있던 토리는 lift.wonDepartSeconds를 기다렸다가 태워 간다.
@@ -123,16 +131,17 @@ export class Lift {
       this.wait = null;
       if (this.target !== null || this.at !== 'high' || this.y !== this.parkedAt) this.target = 'high';
     } else if (this.target === null && !still) {
-      if (boarded) this.wait = lift.departSeconds;
-      if (!riding) this.wait = null;
       const other = this.at === 'low' ? 'high' : 'low';
+      const { upOnly } = this.data;
+      if (boarded && !(upOnly && other === 'low')) this.wait = lift.departSeconds;
+      if (!riding) this.wait = null;
       if (this.wait !== null) {
         this.wait -= FIXED_DT;
         if (this.wait <= 1e-9) {
           this.wait = null;
           this.target = other;
         }
-      } else if (!riding && this.waitingAt(tori, other, lift.callReach)) {
+      } else if (!riding && !(upOnly && other === 'high') && this.waitingAt(tori, other, lift.callReach)) {
         this.target = other;
         this.called = true;
       }
@@ -168,20 +177,25 @@ export class Lift {
     markOneWay(this.world, this.collider, this.y);
     // 결투가 붙들어 올리는 동안은 단단하지 않다. 위 끝에 닿으면 다시 단단해진다(바닥에서 닿지 않는 높이다).
     this.collider.setEnabled(!(held && this.target !== null));
-    if (riding && !held) tori.carry(dy, dy < 0 ? this.towardMouth(tori.position.x, torso.footprint / 2, step / Math.abs(left)) : 0);
+    // 오르는 판은 발이 판 윗면에 닿을 만큼만 올린다. 위 끝의 바닥에 먼저 올라선 토리를 판이 한 번 더 들어 올리지 않는다
+    if (riding && !held) tori.carry(dy < 0 ? Math.min(0, Math.max(dy, this.y - feet(tori))) : dy, dy < 0 ? this.towardMouth(tori.position.x, torso.footprint / 2, step) : 0);
     else if (!held && dy < 0) this.catchRising(tori, before);
   }
 
   /**
-   * 오르는 판 위의 토리를 구멍(LiftData.mouth) 안쪽으로 이번 스텝에 옮길 거리. half는 몸의 판정 상자의 반폭이고, share는 남은 길 가운데
-   * 이번 스텝에 간 몫이다. 남은 길에 고르게 나눠, 위 끝에 닿을 때 다 옮긴다.
+   * 오르는 판 위의 토리를 구멍(LiftData.mouth) 안쪽으로 이번 스텝에 옮길 거리. half는 몸의 판정 상자의 반폭이고, step은 이번 스텝에 오른 높이다.
+   * 구멍에 들 때까지 남은 높이에 고르게 나눠 옮긴다. 구멍 안에서는 벽이 막는 것과 같다. carry는 부딪힘을 보지 않아, 막지 않으면 판 끝으로
+   * 걸어 나간 토리의 몸이 구멍 둘레의 땅에 박힌다.
    */
-  private towardMouth(x: number, half: number, share: number): number {
-    const { mouth } = this.data;
-    if (!mouth) return 0;
-    const goal = Math.min(Math.max(x, mouth[0] + half), mouth[1] - half);
+  private towardMouth(x: number, half: number, step: number): number {
+    const { mouth, high } = this.data;
+    if (!mouth || this.y - high < MOUTH_OUT) return 0;
+    const off = (slack: number): number => Math.min(Math.max(x, mouth.left + half - slack), mouth.right - half + slack) - x;
+    const before = this.y - (mouth.y + MOUTH_HEAD);
+    const walled = off(Math.max(0, before) * MOUTH_FUNNEL);
+    if (walled !== 0 || before <= 0) return walled;
     const most = MOUTH_SPEED * FIXED_DT;
-    return Math.min(most, Math.max(-most, (goal - x) * share));
+    return Math.min(most, Math.max(-most, (off(0) * step) / (before + step)));
   }
 
   /**

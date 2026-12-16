@@ -272,7 +272,7 @@ describe('프레임을 땅에 붙이기', () => {
       if (step === jumpAt) input.pressed.jump = true;
       sim.step(input);
       const body = tori.torso.translation();
-      const footing = measureFooting(frames, CANVAS, body, tori.standDistance, tori.facing, (x, y, max) => sim.groundBelow(x, y, max));
+      const footing = measureFooting(frames, CANVAS, body, tori.standDistance, tori.facing, (x, y, max) => sim.groundUnderTori(x, y, max));
       const offset = settle.update(FIXED_DT, frames, footing, tori.grounded, body.y + tori.standDistance);
       clock.advance(FIXED_DT, tori.grounded && Math.abs(tori.velocity.x) > frames.walkSpeed, frames.fps);
       const index = clock.index(4);

@@ -221,11 +221,11 @@ describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다'
   });
 
   it('위층 왼쪽 방에서는 독니를 집을 때까지 화면이 낮게 머물러, 바닥에서는 뚜껑 밑의 독니가, 지붕에서는 뚜껑이 보인다(2026-12-16)', () => {
-    const { lid, ledge } = GI_LOOP;
+    const { lid, fangShelf } = GI_LOOP;
     const bottom = (torso: Point, held: readonly string[] = []): number | null => viewFloorAt(GI_SECTION, torso, held);
-    // 바닥, 건물 계단, 쇠 다리. 독니가 놓인 단의 윗면과 그 밑 0.3m까지 보인다
+    // 바닥, 건물 계단, 쇠 다리. 독니가 놓인 선반의 윗면과 그 밑 0.3m까지 보인다
     for (const spot of [standing(5800, -2590), standing(4967, -2590), standing(4400, -2974), standing(5000, -3151)]) {
-      expect(bottom(spot)! - px(ledge[2])).toBeGreaterThan(0.3);
+      expect(bottom(spot)! - px(fangShelf)).toBeGreaterThan(0.3);
       expect(bottom(spot, ['heavy', 'hidden'])).toBeNull();
       // 화면을 낮춰도 토리의 등은 화면 왼쪽 위의 꼬리와 체력 표시(위 끝에서 약 1.5m)보다 아래에 있다
       expect(spot.y - 0.3 - (bottom(spot)! - HALF.y * 2)).toBeGreaterThan(1.5);

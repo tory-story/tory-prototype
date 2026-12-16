@@ -123,7 +123,7 @@ export function handOver(room: RoomData, state: GameState, config: GameConfig): 
 }
 
 /**
- * 앞에 서기만 해도 집는 무기(onTouch)는 같은 바닥에 선 토리만 집는다. 몸통 중심에서 무기가 놓인 바닥까지의 거리(m)이고, 같은 바닥에 서면 0.26이다.
+ * 닿기만 해도 집는 무기(onTouch)는 그 높이를 지나는 토리만 집는다. 몸통 중심에서 무기가 놓인 바닥까지의 거리(m)이고, 같은 바닥에 서면 0.26이다.
  * weapon.height(1.2)로 재면 격자 뚜껑 위(1.2017)에서 2mm만 낮아져도 뚜껑 밑의 독니가 집혔다(2026-12-16)
  */
 const TOUCH_HEIGHT = 0.6;

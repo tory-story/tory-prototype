@@ -1069,13 +1069,21 @@ export class Simulation {
    * 이번 스텝의 자리를 주었더니 리프트가 움직이는 동안 그려진 발과 바닥의 차이가 프레임마다 0~5cm로 바뀌어,
    * 발을 바닥에 붙이는 계산이 토리를 오르내려 덜덜 떨렸다(2026-12-15 사용자 지적, known-issues 124번).
    */
-  groundBelow(x: number, y: number, maxDistance: number): number | null {
+  groundBelow(x: number, y: number, maxDistance: number, platforms?: (collider: RAPIER.Collider) => boolean): number | null {
     const ray = new RAPIER.Ray({ x, y }, { x: 0, y: 1 });
-    const hit = this.world.castRay(ray, maxDistance, true, undefined, groundProbeGroups());
+    const hit = this.world.castRay(ray, maxDistance, true, undefined, groundProbeGroups(), undefined, undefined, platforms);
     if (!hit) return null;
     const body = hit.collider.parent();
     const drawn = body ? this.poseOf(body).y - body.translation().y : 0;
     return y + hit.timeOfImpact + drawn;
+  }
+
+  /**
+   * 토리의 그림이 발을 디딜 땅. 윗면이 토리의 발보다 높은 한쪽 발판은 땅으로 치지 않는다. 치면 승강기에 실려 바닥의 뚜껑을 지나는 마지막 0.4m에서
+   * 그림만 뚜껑 위로 먼저 튀어 오른다(known-issues 206번).
+   */
+  groundUnderTori(x: number, y: number, maxDistance: number): number | null {
+    return this.groundBelow(x, y, maxDistance, this.tori.standable);
   }
 
   // ---- 대화하는 인물 ----
@@ -1142,9 +1150,12 @@ export class Simulation {
     this.events.push('weapon-taken');
   }
 
-  /** 앞에 서기만 해도 집는 무기(뚜껑 밑의 독니)를 집는다. 그 자리에 발을 디뎌야 집고, 뛰어 지나가는 동안에는 집지 않는다. */
+  /**
+   * 닿기만 해도 집는 무기(뚜껑 밑의 독니)를 집는다. 승강기가 그 앞을 0.3초 만에 지나므로, 그때 뛰어 떠 있어도 집는다. 발을 디뎌야 집게 하면
+   * 타고 가며 뛰던 사람은 독니를 지나치고, 위로만 나르는 승강기라 돌아올 길이 멀다(2026-12-16).
+   */
   private takeTouched(): void {
-    const weapon = this.tori.grounded ? this.nearWeapon : null;
+    const weapon = this.nearWeapon;
     if (weapon?.onTouch) this.pickUp(weapon);
   }
 

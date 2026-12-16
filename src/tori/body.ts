@@ -402,7 +402,7 @@ export class Tori {
     this.motion.settle(moved, touching, blockedX, blockedUp, dt);
     this.at = { x: this.at.x + moved.x, y: this.at.y + moved.y };
     this.torso.setNextKinematicTranslation(this.at);
-    if (this.motion.grounded && primed) this.groundY = this.castDown(this.at.x, this.at.y, this.standDistance + this.config.torso.probeReach, true);
+    if (this.motion.grounded && primed) this.groundY = this.castDown(this.at.x, this.at.y, this.standDistance + this.config.torso.probeReach, true, this.standable);
 
     this.rig.step(dt, this.bodyState(), this.downed ? this.limp() : command, (x, y, max) => this.castDown(x, y, max, false));
     this.placeSensors();
@@ -435,6 +435,15 @@ export class Tori {
     return this.world.intersectionWithShape(at, this.moveCollider.rotation(), this.moveCollider.shape, undefined, filter, this.moveCollider) !== null;
   }
 
+  /**
+   * 지금 디딜 수 있는 한쪽 발판만 남기는 거르개. 한쪽 발판은 발이 윗면 위에 있을 때만 막는다. 밑에서 뛰어오르거나 옆에서 걸어 들어오면
+   * 지나간다(TerrainData.oneWay). 몸이 막히는 것과 그림이 재는 바닥이 같은 것을 써야, 승강기에 실려 바닥의 뚜껑을 지나는 동안 그림만
+   * 뚜껑 위로 먼저 튀어 오르지 않는다(known-issues 206번).
+   */
+  get standable(): ReturnType<typeof oneWayFilter> {
+    return oneWayFilter(this.world, { x: this.at.x, y: this.at.y + this.standDistance }, this.footReach);
+  }
+
   private moveBody(desired: Point): Point {
     // 방을 만든 뒤 첫 스텝에는 아직 지형이 질의에 잡히지 않는다(물리 스텝이 한 번 돌아야 한다). 그 스텝은 움직이지 않는다.
     if (!this.primed) {
@@ -442,9 +451,7 @@ export class Tori {
       return { x: 0, y: 0 };
     }
     const groups = this.solidGroups(Group.Terrain | Group.Prop);
-    // 한쪽 발판은 발이 윗면 위에 있을 때만 막는다. 밑에서 뛰어오르거나 옆에서 걸어 들어오면 지나간다(TerrainData.oneWay)
-    const platforms = oneWayFilter(this.world, { x: this.at.x, y: this.at.y + this.standDistance }, this.footReach);
-    this.controller.computeColliderMovement(this.moveCollider, desired, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups, platforms);
+    this.controller.computeColliderMovement(this.moveCollider, desired, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups, this.standable);
     const { x, y } = this.controller.computedMovement();
     return { x, y };
   }
@@ -597,11 +604,12 @@ export class Tori {
     const { probeSpread, probeReach } = this.config.torso;
     const length = this.standDistance + probeReach;
     const groups = groundProbeGroups();
+    const platforms = this.standable;
     const hits: GroundHit[] = [];
     this.probeLines = [];
     for (const offset of [-probeSpread, 0, probeSpread]) {
       const from = { x: this.at.x + offset, y: this.at.y };
-      const hit = this.world.castRay(new RAPIER.Ray(from, DOWN), length, true, undefined, groups, undefined, undefined, oneWayFilter(this.world, from));
+      const hit = this.world.castRay(new RAPIER.Ray(from, DOWN), length, true, undefined, groups, undefined, undefined, platforms);
       const distance = hit?.timeOfImpact ?? length;
       this.probeLines.push({ from, to: { x: from.x, y: from.y + distance }, hit: hit !== null });
       if (hit) hits.push({ x: from.x, y: from.y + distance, offset, collider: hit.collider });
@@ -637,9 +645,11 @@ export class Tori {
     return Number.isFinite(best) ? y + best : null;
   }
 
-  /** (x, y)에서 아래로 maxDistance까지 디딜 바닥을 찾아 그 y를 준다. solid가 false면 지형 안에서 쏜 빛은 바깥 면까지 지나간다. */
-  private castDown(x: number, y: number, maxDistance: number, solid: boolean): number | null {
-    const platforms = oneWayFilter(this.world, { x, y });
+  /**
+   * (x, y)에서 아래로 maxDistance까지 디딜 바닥을 찾아 그 y를 준다. solid가 false면 지형 안에서 쏜 빛은 바깥 면까지 지나간다.
+   * 한쪽 발판은 쏘는 자리보다 낮은 것만 본다. 선 몸의 바닥을 찾을 때는 platforms에 standable을 준다.
+   */
+  private castDown(x: number, y: number, maxDistance: number, solid: boolean, platforms = oneWayFilter(this.world, { x, y })): number | null {
     const hit = this.world.castRay(new RAPIER.Ray({ x, y }, DOWN), maxDistance, solid, undefined, groundProbeGroups(), undefined, undefined, platforms);
     return hit ? y + hit.timeOfImpact : null;
   }

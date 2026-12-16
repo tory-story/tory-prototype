@@ -730,19 +730,20 @@ describe('무기(묶음 거)', () => {
     return weapon;
   };
 
-  it('무기 셋이 #5, #7, #9에 하나씩 있고 땅 위에 놓인다. 독니는 2026-12-16에 #4에서 #7의 쇠 다리로 옮겼다', () => {
+  it('무기 셋이 #5, #7, #9에 하나씩 있고 땅 위에 놓인다. 독니는 2026-12-16에 #4에서 #7로 오르는 승강기의 길목으로 옮겼다', () => {
     const sim = new Simulation(cloneConfig(DEFAULTS), GI_SECTION, 'B', AFTER_CUT);
     hold(sim, 1, () => undefined);
     const kinds = (GI_SECTION.weapons ?? []).map(({ kind }) => kind);
     expect(kinds).toEqual(['hidden', 'heavy', 'cutter']);
     const scenes = kinds.map((kind) => {
-      const { x, y } = weaponAt(kind);
-      expect(sim.groundBelow(x, y - 0.05, 0.2)).not.toBeNull();
+      const { x, y, onTouch } = weaponAt(kind);
+      // 승강기가 지나며 집는 독니(onTouch)는 구멍 안벽의 선반에 놓인 그림이라 발판이 없다. 그 밑은 승강기가 다니는 빈자리다
+      if (!onTouch) expect(sim.groundBelow(x, y - 0.05, 0.2)).not.toBeNull();
       return [4, 5, 6, 7, 8, 9, 10].find((scene) => arrivalState(GI_SECTION, scene + 1, FULL)?.weaponsHeld.includes(kind));
     });
     expect(scenes).toEqual([7, 5, 9]);
     expect(arrivalState(GI_SECTION, 5, FULL)).toMatchObject({ weapon: null, weaponsHeld: [] });
-    // #7에 오면 근접 강타 무기만 지녔다. 독니는 그 방의 쇠 다리에서 얻는다
+    // #7에 오면 근접 강타 무기만 지녔다. 독니는 그 방으로 오르는 승강기에서 얻는다
     expect(arrivalState(GI_SECTION, 7, FULL)).toMatchObject({ weapon: 'heavy', weaponsHeld: ['heavy'] });
     // #8의 첫 전투에는 근접 강타 무기를 달고 간다. 나중에 집은 독니는 꼬리에 들지 않고 깨물기 키로 쓴다(2026-12-16)
     expect(arrivalState(GI_SECTION, 8, FULL)).toMatchObject({ weapon: 'heavy', weaponsHeld: ['heavy', 'hidden'] });

@@ -19,6 +19,7 @@ import { PLATFORM_PICTURE } from '../art/propPictures';
 import { placePlatform, platformArtReady, topEdgeOf } from './platformArt';
 import { drawEdgeProps, drawSeamShades, keyOf } from './edgePropsView';
 import { glowTexture } from './guardView';
+import { HoistArt, hoistArtReady } from './hoistArt';
 import { LiftArt, liftArtReady } from './liftArt';
 import { ART_PX_PER_M, ROCK_ART, ROCK_FRONT_ART, ROCK_FRONT_AT, ROCK_SINK, ROCK_TINT } from './weaponArt';
 
@@ -177,7 +178,7 @@ export class RoomView {
   /** 리프트마다의 판 그림(자리만 옮긴다)과, 판이 움직이면 다시 긋는 줄 */
   private readonly liftPlates: Phaser.GameObjects.Graphics[];
   private readonly liftRopes: Phaser.GameObjects.Graphics;
-  private readonly liftArts: LiftArt[];
+  private readonly liftArts: (LiftArt | HoistArt)[];
   private liftDrawnAt: number[] = [];
   /** 코드로 그리는 땅(격자 뚜껑 'grate', 돌담 'stonewall')마다의 캔버스와 그림. 가만히 있으므로 한 번 칠한 뒤 다시 칠하지 않는다 */
   private readonly grates: { surface: PropSurface; center: Point; paints: () => Paint[]; stamp: string }[];
@@ -309,14 +310,26 @@ export class RoomView {
     this.keyItems = scene.add.graphics().setDepth(DEPTH.box);
     this.liftRopes = scene.add.graphics().setDepth(DEPTH.lift);
     this.liftPlates = sim.lifts.items.map(({ data }) => drawLiftPlate(scene, data));
-    // 엘리베이터 그림(2026-12-16 연출 담당, view/liftArt.ts). 그림이 있으면 코드로 그린 판과 줄 대신 쓴다
-    this.liftArts = liftArtReady(scene) ? sim.lifts.items.map(({ data }) => new LiftArt(scene, data)) : [];
+    // 엘리베이터 그림(2026-12-16 연출 담당, view/liftArt.ts). 그림이 있으면 코드로 그린 판과 줄 대신 쓴다.
+    // 바닥의 격자 뚜껑을 밀고 올라오는 승강기(LiftData.mouth)는 뚜껑 두 짝까지 함께 그린다(view/hoistArt.ts)
+    const hatches = new Set<TerrainData>();
+    this.liftArts =
+      liftArtReady(scene) && hoistArtReady(scene)
+        ? sim.lifts.items.map(({ data }) => {
+            const { mouth } = data;
+            const lid = mouth && roomData.terrain.find(({ look, points }) => look === 'grate' && Math.abs(Math.min(...points.map(({ x }) => x)) - mouth.left) < 1e-6);
+            if (!mouth || !lid) return new LiftArt(scene, data);
+            hatches.add(lid);
+            return new HoistArt(scene, data, mouth, Math.max(...lid.points.map(({ y }) => y)) - data.high);
+          })
+        : [];
     if (this.liftArts.length > 0) {
       for (const plate of this.liftPlates) plate.setVisible(false);
       this.liftRopes.setVisible(false);
     }
-    this.grates = roomData.terrain.flatMap(({ points, look }) => {
-      if (look !== 'grate' && look !== 'stonewall') return [];
+    this.grates = roomData.terrain.flatMap((piece) => {
+      const { points, look } = piece;
+      if ((look !== 'grate' && look !== 'stonewall') || hatches.has(piece)) return [];
       const xs = points.map(({ x }) => x);
       const ys = points.map(({ y }) => y);
       const [left, top] = [Math.min(...xs), Math.min(...ys)];
@@ -418,6 +431,11 @@ export class RoomView {
     this.bubble.setPosition(aside?.x ?? 0, aside?.y ?? 0);
     // 떠나 버린 나루(view/naruTalk.ts)의 자리에는 띄우지 않는다
     if (near && !this.naruTalk.isGone(near.id)) drawBubble(this.bubble, near);
+  }
+
+  /** 이번 프레임에 승강기가 바닥의 뚜껑을 밀어 열기 시작했거나, 내려가며 뚜껑이 닫혔는지 */
+  get hatchKnocked(): boolean {
+    return this.liftArts.some((art) => art instanceof HoistArt && art.knocked);
   }
 
   /** 리프트의 판을 보간한 자리로 옮기고, 판이 움직였으면 줄을 다시 긋는다 */

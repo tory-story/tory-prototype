@@ -147,6 +147,8 @@ const DROP_SHAKE = { ms: 250, intensity: 0.012 };
 const RUMBLE_SHAKE_MS = 120;
 /** 결투장의 등이 하나씩 켜질 때(view/arenaRevealView.ts) */
 const LAMP_SHAKE = { ms: 110, intensity: 0.0025 };
+/** 승강기가 바닥의 뚜껑을 밀어 열거나 뚜껑이 닫힐 때의 흔들림 */
+const HATCH_SHAKE = { ms: 120, intensity: 0.0025 };
 /** 보스전에서 결투장의 기계가 깨어나기 시작할 때 */
 const WAKE_SHAKE = { ms: 520, intensity: 0.0035 };
 /** 장면 전환에서 화면을 덮는 검은 판. 디버그 그림(1000)보다도 앞이다. */
@@ -536,6 +538,11 @@ export class RoomScene extends Phaser.Scene {
     // 위기에는 세상이 거의 멈추므로 시뮬레이션 밖에서 움직이는 그림(불티, 나뭇잎, 장치의 빛)도 그만큼만 나아간다
     const viewDt = this.paused ? 0 : dt * this.sim.worldPace;
     this.roomView?.update(view.backdropShade, viewDt, this.session.config);
+    // 승강기가 바닥의 뚜껑을 밀어 열거나, 내려간 뒤 뚜껑이 닫히는 "철컥"(view/hoistArt.ts)
+    if (this.roomView?.hatchKnocked) {
+      this.soundPlayer.play('rack-hang');
+      this.cameras.main.shake(HATCH_SHAKE.ms, HATCH_SHAKE.intensity);
+    }
     this.duelView?.update(viewDt);
     this.caterpillarView?.update(viewDt, this.paused ? 0 : dt);
     this.arenaView?.update(viewDt);
@@ -602,7 +609,7 @@ export class RoomScene extends Phaser.Scene {
     // 보라 덤불에 막히면 바닥의 뚜껑 밑에 놓인 독니로 갔다가 돌아온다
     const lid = this.sim.roomData.lidLights?.[0];
     if (lid && this.fangLook && this.fangLook.time !== null) {
-      this.lookAway({ x: toPx(lid.x + lid.width / 2), y: toPx(lid.ledge) }, this.fangLook.time, config.fangLook);
+      this.lookAway({ x: toPx(lid.x + lid.width / 2), y: toPx(lid.shelf) }, this.fangLook.time, config.fangLook);
     }
     this.aimTrapCamera(torso);
     this.aimBombCamera(torso);

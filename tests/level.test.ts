@@ -205,14 +205,11 @@ describe('#4 큰 방(레-3): 인물, 가시덤불, 고리', () => {
     expect(run.sim.tori.position.y).toBeLessThan(m(top));
   });
 
-  it('뚜껑 위는 #7의 저장 띠이고, 덫은 뚜껑 왼쪽의 계단 둘째 칸 위에, 경비 몬스터 2는 뚜껑의 오른쪽에 있다', () => {
+  it('뚜껑 위는 #7의 저장 띠이고, 경비 몬스터 2는 뚜껑의 오른쪽에 있다', () => {
     const run = Run.on({ x: m((GI_LOOP.lid.left + GI_LOOP.lid.right) / 2), y: m(GI_LOOP.lid.top) }, { ...AFTER_CUT, checkpoints: [2] });
     run.wait(0.3);
     expect(run.sim.state.checkpoints).toEqual([2, 7]);
-    const trap = byId(GI_SECTION.traps, 'scene-7-trap');
     const guard = byId(GI_SECTION.guards, 'scene-7-guard');
-    expect(trap.x + trap.width / 2).toBeLessThan(m(GI_LOOP.lid.left));
-    expect(trap.y).toBeLessThan(m(GI_LOOP.lid.top) - 1);
     expect(guard.x).toBeGreaterThan(m(GI_LOOP.lid.right));
   });
 });
@@ -220,10 +217,10 @@ describe('#4 큰 방(레-3): 인물, 가시덤불, 고리', () => {
 describe('#7 위층 왼쪽 방: 지붕의 줄기 벽과 뚜껑 밑의 독니(2026-12-16)', () => {
   const gate = byId(GI_SECTION.vineWalls, FANG_GATE);
   const fang = byId(GI_SECTION.weapons?.map((weapon) => ({ ...weapon, id: weapon.kind })), 'hidden');
-  const { lid, ledge } = GI_LOOP;
+  const { lid, lidLift, fangShelf } = GI_LOOP;
 
-  it('독니는 바닥의 격자 뚜껑 바로 밑의 단에 놓여 있고, 벽 앞에서 걸어 내려와 뚜껑 위에 서도 집히지 않는다', () => {
-    expect(fang).toMatchObject({ x: m((lid.left + lid.right) / 2), y: m(ledge[2]), onTouch: true });
+  it('독니는 바닥의 격자 뚜껑 바로 밑의 선반에 놓여 있고, 벽 앞에서 걸어 내려와 뚜껑 위에 서도 집히지 않는다', () => {
+    expect(fang).toMatchObject({ x: m((lid.left + lid.right) / 2), y: m(fangShelf), onTouch: true });
     expect(fang.y - m(lid.top)).toBeLessThan(1);
     const run = Run.on({ x: gate.x + 1.2, y: gate.y }, { ...AFTER_CUT, checkpoints: [2, 7] });
     // 독니가 없으면 쳐도 깨물어도 벽이 열리지 않는다
@@ -244,13 +241,10 @@ describe('#7 위층 왼쪽 방: 지붕의 줄기 벽과 뚜껑 밑의 독니(202
     expect(run.sim.state.weaponsHeld).toEqual([]);
   });
 
-  it('뚜껑 밑의 단에 서면 독니를 집고, 뚜껑을 밀고 나와 지붕으로 가서 깨물면 벽이 열린다', () => {
-    const run = Run.on({ x: fang.x, y: fang.y }, { ...AFTER_CUT, checkpoints: [2, 7] });
-    run.wait(0.3);
+  it('승강기를 타면 독니를 집고 위층 바닥에 서며, 지붕으로 가서 깨물면 벽이 열린다', () => {
+    const run = Run.on({ x: fang.x, y: m(lidLift.low) }, { ...AFTER_CUT, checkpoints: [2, 7], guardsDown: (GI_SECTION.guards ?? []).map(({ id }) => id) });
+    expect(run.until(6, () => run.sim.tori.grounded && run.sim.tori.position.y < m(lid.top))).toBe(true);
     expect(run.sim.state.weaponsHeld).toEqual(['hidden']);
-    run.until(3, () => !run.sim.stowing);
-    run.leap(false);
-    expect(run.sim.tori.position.y).toBeLessThan(m(lid.top));
     // 벽까지의 건물 계단은 막히면 뛰어오른다
     let stuck = 0;
     let last = run.x;
