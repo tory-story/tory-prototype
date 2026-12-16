@@ -60,6 +60,18 @@ export function oneWayFilter(world: RAPIER.World, { x, y }: { x: number; y: numb
   };
 }
 
+/**
+ * 토리를 처음 놓을 때 쓰는 바닥의 높이. 바닥(floor)이 비탈인 한쪽 발판이면 몸의 높은 쪽 모서리가 닿는 높이로 올린다(oneWayFilter의 reach와 같은 셈).
+ * 가운데의 높이에 그대로 놓으면 모서리가 비탈에 박혀, 뚫고 오르는 중으로 보여 그대로 떨어진다.
+ */
+export function restOnOneWay(world: RAPIER.World, x: number, floor: number, reach: number): number {
+  let rest = floor;
+  for (const top of oneWayTops.get(world)?.values() ?? []) {
+    if (Math.abs(topAt(top, x) - floor) <= ONE_WAY_SLACK) rest = Math.min(rest, topAt(top, x - reach), topAt(top, x + reach));
+  }
+  return rest;
+}
+
 /** 한쪽 발판을 모두 빼는 거르개. 머리 높이에서 앞을 잴 때 쓴다(머리는 발판의 옆과 밑을 지나간다). */
 export function skipOneWay(world: RAPIER.World): ((collider: RAPIER.Collider) => boolean) | undefined {
   const tops = oneWayTops.get(world);

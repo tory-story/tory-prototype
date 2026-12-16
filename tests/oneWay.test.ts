@@ -150,6 +150,45 @@ describe('쇠 다리의 계단(비탈인 한쪽 발판)', () => {
     }
   });
 
+  it('계단 위 어디에 바로 놓여도(주소의 at, 전체 맵 보기) 그 자리에 서 있다', () => {
+    for (let px = stairFoot + 20; px < stairTop; px += 24) {
+      const { sim, input } = start({ x: m(px), y: stair(m(px)) });
+      run(sim, input, 1);
+      expect({ px, sank: feet(sim) - stair(m(px)) > 0.05 }).toEqual({ px, sank: false });
+    }
+  });
+
+  it('계단과 그 둘레를 마구 걷고 뛰고 대시하고 쳐도 계단을 뚫고 떨어지지 않는다', () => {
+    let seed = 7;
+    const roll = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const on = (sim: Simulation): boolean => sim.tori.position.x > m(stairFoot) && sim.tori.position.x < m(stairTop) && Math.abs(feet(sim) - stair(sim.tori.position.x)) < 0.4;
+    let stood = 0;
+    for (let round = 0; round < 8; round += 1) {
+      const { sim, input } = start({ x: m(4500 + 60 * round), y: Math.min(m(landing), stair(m(4500 + 60 * round))) - 0.3 });
+      run(sim, input, 0.5);
+      let was = on(sim) && sim.tori.grounded;
+      run(sim, input, 12, () => {
+        if (roll() < 0.03) input.moveX = [-1, 0, 1][Math.floor(roll() * 3)];
+        // 계단 쪽으로 자꾸 돌아온다
+        if (sim.tori.position.x < m(4400)) input.moveX = 1;
+        if (sim.tori.position.x > m(5100)) input.moveX = -1;
+        if (roll() < 0.02) input.pressed.jump = true;
+        input.held.jump = roll() < 0.7;
+        if (roll() < 0.01) input.pressed.dash = true;
+        if (roll() < 0.02) input.pressed.attack = true;
+        const now = on(sim) && sim.tori.grounded;
+        if (now) stood += 1;
+        // 딛고 있던 계단에서 발이 윗면보다 깊이 내려가면 뚫고 빠진 것이다
+        const { x } = sim.tori.position;
+        const under = x > m(stairFoot) && x < m(stairTop) && feet(sim) - stair(x) > 0.05 && feet(sim) - stair(x) < 0.4;
+        expect({ round, x, fell: was && under }).toEqual({ round, x, fell: false });
+        was = now && !under;
+      });
+    }
+    // 시험이 헛돌지 않았는지 본다
+    expect(stood).toBeGreaterThan(300);
+  });
+
   it('밑의 칸에서 뛰면 계단참과 계단에 머리가 걸리지 않고, 계단참 밑에서 뛰면 그 위에 올라선다', () => {
     // 덫이 있는 칸(-2848). 계단참은 0.84m 위라 뚫고 올라서고, 계단 밑에서도 보통 점프의 높이가 줄지 않는다
     const step = m(-2848);

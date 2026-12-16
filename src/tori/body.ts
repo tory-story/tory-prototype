@@ -5,7 +5,7 @@ import type { GameConfig } from '../config/defaults';
 import { BARE } from '../config/weapons';
 import type { WeaponStats } from '../config/weapons';
 import { collisionGroups, ghostGroups, Group, groundProbeGroups } from '../physics/groups';
-import { oneWayFilter, skipOneWay } from '../physics/world';
+import { oneWayFilter, restOnOneWay, skipOneWay } from '../physics/world';
 import type { PhysicsWorld } from '../physics/world';
 import type { Point, Surface } from '../rooms/rooms';
 import type { InputState } from '../sim/inputState';
@@ -124,7 +124,8 @@ export class Tori {
     this.motion.facing = facing;
 
     // 처음 자리 바로 아래에 바닥이 있으면 그 위에 세운다. 방을 다시 만들 때 떨어지며 시작하지 않게 한다.
-    const floor = this.floorBeforeFirstStep(spawn.x, spawn.y - 0.1, 1.5);
+    const under = this.floorBeforeFirstStep(spawn.x, spawn.y - 0.1, 1.5);
+    const floor = under === null ? null : restOnOneWay(this.world, spawn.x, under, this.footReach);
     this.at = floor === null ? { ...spawn } : { x: spawn.x, y: floor - this.standDistance };
     this.motion.grounded = floor !== null;
     this.groundY = floor;
