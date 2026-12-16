@@ -576,6 +576,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     enabled: boolean;
     moveSeconds: number;
     holdSeconds: number;
+    carryOver: boolean;
   };
   /** #2의 첫 덩굴에 처음 걸렸을 때의 연출(ui/trapScene.ts, 2026-12-16 연출 담당) */
   trapScene: {
@@ -1498,6 +1499,7 @@ export const DEFAULTS: GameConfig = {
     enabled: true,
     moveSeconds: 1,
     holdSeconds: 1.8,
+    carryOver: true, // 비춘 뒤 끊긴 다리 너머로 바로 넘어간다(2026-12-16 연출 담당). 끄면 그 자리에서 이어 간다
   },
   // #2의 첫 덩굴 연출(2026-12-16 연출 담당). 시간과 배율은 자리값이다
   trapScene: {
@@ -2166,6 +2168,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'rewindScene.captions': { label: '회귀 뒤 검은 화면의 글' },
   'bridgeLook.enabled': { label: '#3 다리 비추기' },
   'bridgeLook.moveSeconds': { label: '다리로 옮겨 가는 시간 (초)', min: 0.2, max: 4, step: 0.1 },
+  'bridgeLook.carryOver': { label: '비춘 뒤 다리 너머로 넘기기' },
   'bridgeLook.holdSeconds': { label: '다리를 비추는 시간 (초)', min: 0, max: 6, step: 0.1 },
   'trapScene.enabled': { label: '#2 첫 덩굴 연출' },
   'trapScene.zoom': { label: '토리에게 다가간 배율', min: 1, max: 3.5, step: 0.05 },

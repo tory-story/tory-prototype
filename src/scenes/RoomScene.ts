@@ -56,7 +56,7 @@ import { WakeView } from '../view/wakeView';
 import { IntroWake, IntroZoom, introBounds } from '../view/introView';
 import { resetNaruActs } from '../view/naruTalk';
 import { IntroCaption, LineCaption } from '../ui/introCaption';
-import { sceneAt } from '../rooms/scenes';
+import { findScene, sceneAt } from '../rooms/scenes';
 import { backdropAt } from '../rooms/mapSheet';
 import { BRIDGE_MONOLOGUE, FACTORY_MONOLOGUE, FACTORY_TITLE, FANG_GATE_LINES, LAST_CHANCE_LINES, REWIND_LINES, TRAP_LINES } from '../config/dialogue';
 import { OPENING } from '../config/opening';
@@ -80,6 +80,10 @@ const CUT_SHAKE = { ms: 150, intensity: 0.004 };
 let bridgeLooked = false;
 /** 폐품공장 입구의 이름을 이번 판에 띄웠는지 */
 let factoryShown = false;
+/** 폐품공장 이름이 검은 화면에 나타나고 걷히는 시간(초) */
+const FACTORY_TITLE_FADE = { in: 0.6, out: 0.9 };
+/** 다리를 비춘 뒤 끊긴 자리의 오른쪽 끝에서 이만큼(m) 너머에 세운다 */
+const BRIDGE_LANDING = 1.5;
 /** 안개를 깔 땅을 맵 그림의 아래 끝에서 이만큼(m) 위부터 찾는다 */
 const FOG_FLOOR_PROBE = 4;
 /** 독니로 여는 문 앞의 속말을 이번 판에 띄웠는지 */
@@ -134,6 +138,8 @@ export class RoomScene extends Phaser.Scene {
   private bridgeLook: { time: number; caption: LineCaption } | null = null;
   /** 폐품공장 입구를 지날 때의 검은 화면과 이름, 그 뒤의 속말 */
   private factoryTitle: RewindCaption | null = null;
+  private factoryTitleSeconds = 0;
+  private factoryMoved = false;
   /** 세 번째 회귀에 거꾸로 감을, 지나온 게임 화면을 작게 찍어 둔 것(오래된 것부터). 오프닝의 되감기와 같은 간격과 크기다 */
   private pastFrames: HTMLCanvasElement[] = [];
   private frameClock = 0;
@@ -390,6 +396,13 @@ export class RoomScene extends Phaser.Scene {
     this.watchFactoryGate();
     if (this.factoryTitle) {
       this.factoryTitle.update(deltaMs / 1000);
+      // 화면이 검어지면 폐품공장 안(#4의 입구)으로 바로 옮긴다(2026-12-16 연출 담당)
+      this.factoryTitleSeconds += deltaMs / 1000;
+      if (!this.factoryMoved && this.factoryTitleSeconds >= FACTORY_TITLE_FADE.in) {
+        this.factoryMoved = true;
+        const entry = findScene(this.sim.roomData, FACTORY_SCENES.from)?.entry;
+        if (entry) this.moveToriTo(entry);
+      }
       if (this.factoryTitle.finished) {
         this.factoryTitle = null;
         this.factoryLine = new LineCaption(document.body, FACTORY_MONOLOGUE);
@@ -408,6 +421,9 @@ export class RoomScene extends Phaser.Scene {
       if (this.bridgeLook.time >= moveSeconds * 2 + holdSeconds) {
         this.bridgeLook.caption.destroy();
         this.bridgeLook = null;
+        // 다리를 비춘 뒤에는 끊긴 다리 너머(폐품공장 입구 쪽)로 바로 넘어간다(2026-12-16 연출 담당)
+        const span = this.sim.roomData.brokenSpans?.[0];
+        if (span && this.session.config.bridgeLook.carryOver) this.moveToriTo({ x: span.right + BRIDGE_LANDING, y: span.deck - 0.1 });
       }
     }
     this.updateTrapScene(this.paused ? 0 : deltaMs / 1000);
@@ -778,7 +794,9 @@ export class RoomScene extends Phaser.Scene {
     if (factoryShown || gate.closed || this.factoryTitle || this.rewindScene || this.rewindCaption || this.sim.rewinding || this.sim.waking) return;
     if (this.sim.tori.position.x < gate.data.x + 1) return;
     factoryShown = true;
-    this.factoryTitle = new RewindCaption([FACTORY_TITLE], { in: 0.6, out: 0.9 });
+    this.factoryTitle = new RewindCaption([FACTORY_TITLE], FACTORY_TITLE_FADE);
+    this.factoryTitleSeconds = 0;
+    this.factoryMoved = false;
   }
 
   /** 토리가 #3(다리)에 처음 땅을 딛고 들어서면 속말을 띄우고 부서진 다리를 비춘다(2026-12-16 연출 담당). 판마다 한 번이다 */
@@ -967,6 +985,12 @@ export class RoomScene extends Phaser.Scene {
       return;
     }
     this.sim.enterRoom(this.sim.roomData, this.torsoAt(spot));
+  }
+
+  /** 토리를 발밑 자리 근처의 땅 위로 옮긴다. 설 땅이 없으면 옮기지 않는다 */
+  private moveToriTo(feet: Point): void {
+    const spot = standSpot(this.sim.roomData, feet, mapStandBody(this.session.config));
+    if (spot) this.sim.enterRoom(this.sim.roomData, this.torsoAt(spot));
   }
 
   private torsoAt(spot: Point): Point {
