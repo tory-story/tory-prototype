@@ -225,48 +225,61 @@ describe('길의 경비 몬스터(2026-12-15 다시 짬)', () => {
     expect(hurts).toBe(0);
   });
 
-  /** 고리의 긴 판 왼쪽 끝에 선 토리. 둘 다 서 있다 */
-  const onDeck = (x = m(4020)): { sim: Simulation; first: Guard; charger: Guard } => {
-    const sim = new Simulation(cloneConfig(DEFAULTS), NO_HAZARDS, 'B', AFTER_CUT);
-    sim.enterRoom(NO_HAZARDS, { x, y: m(-1470) - 0.5 });
-    return { sim, first: guardIn(sim, 'scene-4-guard-2'), charger: guardIn(sim, 'scene-4-guard-1') };
+  /** 고리의 긴 판에 선 토리. 앞의 돌진과 안쪽의 돌진이 서 있다 */
+  const onDeck = (x = m(4020), room: RoomData = NO_HAZARDS): { sim: Simulation; ahead: Guard; inner: Guard } => {
+    const sim = new Simulation(cloneConfig(DEFAULTS), room, 'B', AFTER_CUT);
+    sim.enterRoom(room, { x, y: m(-1470) - 0.5 });
+    return { sim, ahead: guardIn(sim, 'scene-4-guard-2'), inner: guardIn(sim, 'scene-4-guard-1') };
   };
 
-  it('고리에서는 돌진 둘을 하나씩 만난다. 앞의 것을 쓰러뜨릴 때까지 안쪽의 것은 토리를 알아보지 못하고 안쪽 구역만 오간다', () => {
-    const { sim, first: ahead, charger } = onDeck();
-    let lunges = 0;
+  it('고리의 긴 판에서는 돌진 둘이 함께 덤빈다. 건너온 자리에 서 있으면 어느 쪽의 돌진도 닿지 않는다(2026-12-16)', () => {
+    const { sim, ahead, inner } = onDeck();
+    const lunged = new Set<string>();
+    const events: SimEvent[] = [];
     hold(sim, Math.round(12 / FIXED_DT), () => {
-      if (ahead.phase === 'attack') lunges += 1;
-      const [left, right] = charger.data.after?.zone ?? [0, 0];
-      expect(charger.phase).toBe('idle');
-      expect(charger.x - charger.data.width / 2).toBeGreaterThanOrEqual(left - 1e-6);
-      expect(charger.x + charger.data.width / 2).toBeLessThanOrEqual(right + 1e-6);
+      for (const guard of [ahead, inner]) if (guard.phase === 'attack') lunged.add(guard.data.id);
+      events.push(...sim.drainEvents());
     });
-    expect(lunges).toBeGreaterThan(0);
-    // 쓰러뜨리면 잠깐 쉬었다가 공격한다
+    expect([...lunged].sort()).toEqual(['scene-4-guard-1', 'scene-4-guard-2']);
+    expect(events).not.toContain('guard-shove');
+  });
+
+  /** 앞의 것을 쓰러뜨려야 안쪽의 것이 알아보게(GuardData.after) 한 방. 지금 길에는 이렇게 놓은 몬스터가 없지만 규칙은 남아 있다 */
+  const ONE_BY_ONE: RoomData = {
+    ...NO_HAZARDS,
+    guards: ALL.map((each) => (each.id === 'scene-4-guard-1' ? { ...each, x: m(4780), after: { id: 'scene-4-guard-2', zone: [m(4660), m(4905)] as const } } : each)),
+  };
+
+  it('먼저 만날 몬스터가 있으면(after) 그것이 쓰러질 때까지 토리를 알아보지 못하고 좁은 구역만 오간다. 쓰러지면 잠깐 쉬었다가 공격한다', () => {
+    const { sim, ahead, inner } = onDeck(m(4020), ONE_BY_ONE);
+    hold(sim, Math.round(12 / FIXED_DT), () => {
+      const [left, right] = inner.data.after?.zone ?? [0, 0];
+      expect(inner.phase).toBe('idle');
+      expect(inner.x - inner.data.width / 2).toBeGreaterThanOrEqual(left - 1e-6);
+      expect(inner.x + inner.data.width / 2).toBeLessThanOrEqual(right + 1e-6);
+    });
     ahead.health = 0;
     ahead.phase = 'down';
     let first = Infinity;
     hold(sim, Math.round(6 / FIXED_DT), (_input, i) => {
-      if (charger.phase === 'windup') first = Math.min(first, i * FIXED_DT);
+      if (inner.phase === 'windup') first = Math.min(first, i * FIXED_DT);
     });
     expect(first).toBeLessThan(6);
     expect(first).toBeGreaterThanOrEqual(DEFAULTS.guard.wakeSeconds - 2 * FIXED_DT);
   });
 
-  it('앞의 돌진을 두고 안쪽 구역에 들어서거나, 안쪽의 몬스터를 치면 그때부터 알아본다. 앞의 것을 쓰러뜨리고 다시 만든 방에서도 알아본다', () => {
-    const walked = onDeck(m(4700));
-    hold(walked.sim, 2, () => undefined);
-    expect(walked.charger.awake).toBe(true);
-    // 뚜껑 밑으로 내려와 뒤에서 온 때
-    const behind = onDeck(m(5000));
-    hold(behind.sim, 2, () => undefined);
-    expect(behind.charger.awake).toBe(true);
-    const struck = onDeck();
-    struck.charger.strike(true, true, 1, DEFAULTS, NO_RULES, struck.sim.tori.position);
-    expect(struck.charger.awake).toBe(true);
-    const again = new Simulation(cloneConfig(DEFAULTS), NO_HAZARDS, 'B', { ...AFTER_CUT, guardsDown: ['scene-4-guard-2'] });
-    again.enterRoom(NO_HAZARDS, { x: m(4020), y: m(-1470) - 0.5 });
+  it('after가 있어도 좁은 구역에 들어서거나 그 몬스터를 치면 그때부터 알아본다. 앞의 것을 쓰러뜨리고 다시 만든 방에서도 알아본다', () => {
+    // 앞에서 들어선 때와, 뒤에서 온 때
+    for (const x of [m(4700), m(5000)]) {
+      const { sim, inner } = onDeck(x, ONE_BY_ONE);
+      hold(sim, 2, () => undefined);
+      expect(inner.awake).toBe(true);
+    }
+    const struck = onDeck(m(4020), ONE_BY_ONE);
+    struck.inner.strike(true, true, 1, DEFAULTS, NO_RULES, struck.sim.tori.position);
+    expect(struck.inner.awake).toBe(true);
+    const again = new Simulation(cloneConfig(DEFAULTS), ONE_BY_ONE, 'B', { ...AFTER_CUT, guardsDown: ['scene-4-guard-2'] });
+    again.enterRoom(ONE_BY_ONE, { x: m(4020), y: m(-1470) - 0.5 });
     hold(again, 2, () => undefined);
     expect(guardIn(again, 'scene-4-guard-1').awake).toBe(true);
   });
@@ -414,7 +427,7 @@ describe('길의 경비 몬스터(2026-12-15 다시 짬)', () => {
   });
 
   it('돌진: 토리가 바로 앞(foeCharge.minRange 안)에 있으면 달려들지 않고 돌아서서 물러나 등을 보인다', () => {
-    const { sim, guard } = facing('scene-7-guard-2', 0.9);
+    const { sim, guard } = facing('scene-4-guard-2', 0.9);
     const start = guard.x;
     let windups = 0;
     hold(sim, Math.round(0.5 / FIXED_DT), () => {
@@ -518,15 +531,17 @@ describe('길의 경비 몬스터(2026-12-15 다시 짬)', () => {
     }
   });
 
-  it('방패: 등 뒤에서 친 꼬리, 밀친 뒤 쉬는 틈에 친 꼬리, 불(근접 강타 무기)은 목도리에 막히지 않는다', () => {
+  it('방패: 등 뒤에서 친 꼬리, 밀친 뒤 쉬는 틈에 친 꼬리, 불(근접 강타 무기)과 독니는 목도리에 막히지 않는다', () => {
     const { sim, guard } = facing(GUARD_1.id, 1.2, { windupSeconds: 99 });
     const front = sim.tori.position;
     const behind = { x: guard.x - (front.x - guard.x), y: front.y };
     expect(swing(sim, guard, front)).toBe('blocked');
     expect(swing(sim, guard, behind)).toBe('hit');
-    const fire = weaponStats(DEFAULTS, 'heavy');
-    expect(fire.piercesArmor).toBe(true);
-    expect(swing(sim, guard, front, fire.damage, fire)).toBe('hit');
+    for (const id of ['heavy', 'hidden'] as const) {
+      const piercing = weaponStats(DEFAULTS, id);
+      expect(piercing.piercesArmor).toBe(true);
+      expect(swing(sim, guard, front, 0.5, piercing)).toBe('hit');
+    }
     // 목도리는 튕긴 한 번만 깎였다
     expect(guard.armor).toBe(DEFAULTS.foeShield.armorPoints - 1);
     // 쉬는 틈에 앞에서 친 꼬리

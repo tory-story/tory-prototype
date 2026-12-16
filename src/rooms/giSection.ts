@@ -564,7 +564,8 @@ const SCENES: readonly SceneData[] = [
     entry: { ...onGround(5940, WEST_FLOOR), facing: -1 },
     // 오른쪽(세로 통로)에서 들어오는 입구와 큰 방의 고리로 뚜껑을 지나 들어오는 입구(묶음 레-3, PLAN 2.10)
     save: saveBand(5740, 6002, WEST_FLOOR),
-    alsoSave: [saveBand(LID.left, LID.right, WEST_FLOOR)],
+    // 세로 통로에서 막 올라선 바닥 끝에서도 저장한다. 방패가 6300까지 나와 있어 쓰러뜨리기 전에는 위의 띠에 닿지 못한다(2026-12-16)
+    alsoSave: [saveBand(LID.left, LID.right, WEST_FLOOR), saveBand(6400, 6672, WEST_FLOOR)],
     arrivalRewinds: 1,
   },
   { number: 8, pictures: ['gi-west-2'], entry: { ...onGround(2900, -3218), facing: -1 }, arrivalRewinds: 1 },
@@ -730,22 +731,29 @@ const WEAPONS: readonly WeaponData[] = [
  *   적 하나를 먼저 만나게 한 뒤 다른 적과 섞는다. 들어서는 자리(1400)에서 4.5m 앞(2080)까지 다가가기 전에는 토리를 알아보지 못하고 거기서
  *   끝까지만 오간다(after). 알아본 뒤에는 잠깐 쉬었다가 예고하고, 물러나면 들어선 자리의 2.3m 앞에서 돌진이 멈춘다. 처음에는 들어서자마자 5.5m
  *   앞에서 알아보고 달려들어 당황스럽다는 지적을 받았다(2026-12-15 저녁). 오른쪽 끝은 인물에게 오르는 첫 칸(TALK_RUNGS, 2460) 앞이다. 첫 칸은 바닥에서 1.15m라 밑에 두면 칸에 올라선 토리가 치지 못한다(143번).
- * - #4 큰 방 고리의 긴 판(LOOP_DECK): 돌진 둘을 하나씩 만난다. 앞의 것을 쓰러뜨리면 안쪽의 것이 알아본다(2026-12-15 개발 담당). 앞의 것은
- *   뛰어들기였는데, 길에서 여기에만 나와 2026-12-16에 개발 담당이 작은 몬스터를 돌진 하나로 통일했다(침도 같은 날 뺐다).
- *   안쪽의 돌진은 앞의 것이 쓰러지거나 토리가 자기 구역에 들어오기 전에는 토리를 알아보지 못한다(after). 리프트에서 건너오는 토리(왼쪽)를 본다. 둘의 구역은 판의 왼쪽 끝에서 1.4m 안쪽에서 끝나, 건너온 자리에 서 있으면
- *   공격이 코앞에서 멈춘다(예고와 쉬는 틈을 다치지 않고 본다). 돌진은 위층으로 오르는 승강기(LID_LIFT)의 가운데에 선 토리에게 닿지 않는다.
+ * - #4 큰 방 고리의 긴 판(LOOP_DECK): 돌진 둘이 함께 덤빈다(2026-12-16 개발 담당). 둘의 구역이 같아 먼저 달려든 것을 넘으면 뒤의 것이 온다.
+ *   전날에는 앞의 것을 쓰러뜨려야 안쪽의 것이 알아보게(after) 했는데, 하나씩 덤벼 위협이 되지 않았다. 앞의 것은 뛰어들기였고 침도 있었는데,
+ *   길에서 여기에만 나와 작은 몬스터를 돌진 하나로 통일했다. 리프트에서 건너오는 토리(왼쪽)를 본다. 구역은 판의 왼쪽 끝에서 1.4m 안쪽에서
+ *   끝나, 건너온 자리에 서 있으면 공격이 코앞에서 멈춘다(예고와 쉬는 틈을 다치지 않고 본다). 위층으로 오르는 승강기(LID_LIFT)의 가운데에 선
+ *   토리에게 닿지 않는다.
  * - #5 등이 달린 방(경비 몬스터 1): 방패 몬스터 하나. 긴 발판 위 세로 통로 입구(6002)에서 리프트 앞(6520)까지를 오가고, 토리를 보면 통로 입구에
  *   선다. 몸의 벽이 통로 왼쪽 벽과 이어져 리프트를 막으므로, 쓰러뜨려야 세로 통로로 간다(8.2). 앞은 긴 발판 끝까지 2.1m라 더 나오지 않는다.
  *   불 무기(근접 강타 무기)를 막 얻은 자리라, 불이 목도리를 뚫는 것을 익힌다.
- * - #7 위층 왼쪽 방(경비 몬스터 2): 방패 몬스터와 그 앞(오른쪽)의 돌진 몬스터. 오른쪽에서 오는 토리를 본다. 방패는 뚜껑(LID)의 오른쪽부터
- *   6050까지 오가고, 돌진은 그 오른쪽부터 바닥 끝(6672) 앞까지 오간다. 고리로 뚜껑에서 올라오면 방패의 등 뒤에 선다.
+ * - #7 위층 왼쪽 방(경비 몬스터 2): 방패 몬스터와 돌진 몬스터. 오른쪽에서 오는 토리를 본다. 방패는 뚜껑(LID)의 오른쪽부터 6300까지, 돌진은
+ *   같은 자리부터 바닥 끝(6672) 앞까지 오가서 둘을 함께 상대한다(2026-12-16 개발 담당). 그 전에는 방패가 6050까지만 나오고 돌진이 그 앞만 오가,
+ *   돌진을 뛰어넘은 뒤 방패를 따로 만났고 방패에게는 다칠 일이 없었다. 세로 통로에서 올라선 자리(6640)는 방패가 알아채 밀치는 거리(guard.noticeRange) 밖이다.
+ *   고리로 뚜껑에서 올라오면 방패의 왼쪽에 선다. 독니는 목도리를 뚫는다(weaponHidden.piercesArmor).
  * - #1의 작은 경비 몬스터는 다른 세션이 허수아비로 바꾸므로 2026-12-14까지의 제자리 몬스터(post) 그대로 둔다.
  */
 const SHIELD = { kind: 'shield' as const, width: 1.18, height: 1.8 };
 /** 돌진 몬스터. 낮고 긴 몸이라 보통 점프로 넘는다. 맨꼬리 두 번에 쓰러진다. */
 const CHARGER = { kind: 'charger' as const, width: 0.95, height: 0.5, health: 2 };
-/** 경비 몬스터 2의 처음 자리. 뚜껑(LID)의 오른쪽이다. 뚜껑으로 들어오면 몬스터의 왼쪽(등 뒤)에 선다. */
-const GUARD_7_X = 5330;
+/**
+ * #7의 방패와 돌진의 처음 자리. 회귀하면 서는 자리(#7의 entry, 5940)의 앞쪽에 둘을 함께 둔다. 방패가 앞에서 다가오고 돌진이 그 뒤에서 달려 나온다.
+ * 돌진이 회귀 자리의 뒤(6300)에 있었을 때는 되살아난 지 0.7초에 등 뒤에서 받혔고, 지금은 피하지 않고 서 있어도 1초 뒤에 처음 맞는다(2026-12-16 측정).
+ */
+const GUARD_7_X = 5400;
+const CHARGER_7_X = 5250;
 /** 피그마 x 둘로 적은 구역을 미터로 */
 const zone = (left: number, right: number): readonly [number, number] => [m(left), m(right)];
 /**
@@ -753,10 +761,10 @@ const zone = (left: number, right: number): readonly [number, number] => [m(left
  * 리프트 앞(4843)에서 끝냈더니 토리와 벌릴 거리(foeCharge.minRange)가 0.4m 더 모자라, 4547 오른쪽에 선 토리를 보고도 달려들지 못하고 서 있었다(2026-12-16).
  */
 const DECK_FOES_RIGHT = 4905;
-/** 고리의 긴 판에서 앞의 돌진이 가는 오른쪽 끝이자, 안쪽의 돌진이 기다리는 구역의 왼쪽 끝. 둘이 겹쳐 보이지 않는다 */
-const DECK_SPLIT = 4660;
-/** 고리의 긴 판에서 안쪽의 돌진이 앞의 것이 쓰러질 때까지 오가는 구역(1.6m) */
-const DECK_WAIT = { id: 'scene-4-guard-2', zone: zone(DECK_SPLIT, DECK_FOES_RIGHT) };
+/** 고리의 긴 판에서 돌진 둘이 함께 쓰는 구역 */
+const DECK_ZONE = zone(4150, DECK_FOES_RIGHT);
+/** 위층 왼쪽 방에서 둘의 구역이 시작하는 왼쪽 끝(뚜껑의 오른쪽) */
+const WEST_FOES_LEFT = 5115;
 /*
  * #1에는 허수아비만 세우고 몬스터를 놓지 않는다. 적은 다리를 건너 나루를 다시 만나는 #4에서 처음 나온다(2026-12-15 개발 담당
  * "초반에는 허수아비만 나오고 적은 그 다리 건너 npc 있는 곳에서 처음으로 나오게 해줘"). 그 전에는 같은 날 팀 회의 목록의
@@ -765,10 +773,10 @@ const DECK_WAIT = { id: 'scene-4-guard-2', zone: zone(DECK_SPLIT, DECK_FOES_RIGH
 const GUARDS: readonly GuardData[] = [
   // 큰 방의 아래층. 길에서 처음 만나는 적이다
   { id: 'scene-4-guard-first', ...onGround(2250, HALL_FLOOR), ...CHARGER, facing: -1, zone: zone(1750, 2440), after: { zone: zone(2080, 2440) } },
-  // 고리의 긴 판(3940~5190). 안쪽의 돌진과 앞의 돌진. 앞의 것은 뛰어들기였고 안쪽에는 침 몬스터(scene-4-guard-3)도 있었는데, 길에서 여기에만 나와
+  // 고리의 긴 판(3940~5190). 안쪽의 돌진과 앞의 돌진이 함께 덤빈다. 앞의 것은 뛰어들기였고 안쪽에는 침 몬스터(scene-4-guard-3)도 있었는데, 길에서 여기에만 나와
   // 2026-12-16에 개발 담당이 둘 다 뺐다. 동작과 값은 남겼다(sim/guards.ts의 leaper와 spitter)
-  { id: 'scene-4-guard-1', ...at(4780, LOOP_DECK[2]), ...CHARGER, facing: -1, zone: zone(4150, DECK_FOES_RIGHT), after: DECK_WAIT },
-  { id: 'scene-4-guard-2', ...at(4480, LOOP_DECK[2]), ...CHARGER, facing: -1, zone: zone(4150, DECK_SPLIT) },
+  { id: 'scene-4-guard-1', ...at(4780, LOOP_DECK[2]), ...CHARGER, facing: -1, zone: DECK_ZONE },
+  { id: 'scene-4-guard-2', ...at(4480, LOOP_DECK[2]), ...CHARGER, facing: -1, zone: DECK_ZONE },
   // 위층 왼쪽 방의 지붕에 묶음 레-5에서 세웠던 작은 경비 몬스터(scene-8-guard-roof)는 밀도 규칙을 채우려고 놓은 것이라
   // 새 계획 3.2와 10절 1단계에서 뺐다(known-issues 119번)
   {
@@ -783,8 +791,8 @@ const GUARDS: readonly GuardData[] = [
   },
   // 벽의 높이는 몸의 키 그대로다(blockHeight 없음). 점프로는 발이 1.33m까지만 올라 1.8m인 몸을 넘지 못한다. 2026-12-16까지는 문과 같은 4.2m라,
   // 머리 위로 지나는 쇠 다리(바닥에서 3.74m)까지 보이지 않는 벽이 솟았다
-  { id: 'scene-7-guard', ...onGround(GUARD_7_X, WEST_FLOOR), ...SHIELD, health: 3, facing: 1, zone: zone(5115, 6050), scene: 7 },
-  { id: 'scene-7-guard-2', ...onGround(6300, WEST_FLOOR), ...CHARGER, facing: 1, zone: zone(6080, 6655), scene: 7 },
+  { id: 'scene-7-guard', ...onGround(GUARD_7_X, WEST_FLOOR), ...SHIELD, health: 3, facing: 1, zone: zone(WEST_FOES_LEFT, 6300), scene: 7 },
+  { id: 'scene-7-guard-2', ...onGround(CHARGER_7_X, WEST_FLOOR), ...CHARGER, facing: 1, zone: zone(WEST_FOES_LEFT, 6655), scene: 7 },
 ];
 
 /** #8의 첫 전투를 이기면 나오는 열쇠. 기획 담당이 짚은 gi-west-2의 73%(2050), 바닥 위다(PLAN 2.8). 자리값이다. */

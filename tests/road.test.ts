@@ -22,7 +22,7 @@ const FULL = DEFAULTS.tail.sections;
 const HEALTH = DEFAULTS.road.health;
 /** 첫 절단을 겪고 #2의 입구에서 저장한 상태 */
 const AFTER_CUT: Partial<GameState> = { rewinds: 1, lights: FULL - 1, checkpoints: [2] };
-/** 덫과 바위를 뺀 방. 고리의 몬스터가 앞의 몬스터를 기다리지 않고(after) 처음부터 토리를 알아보게 한다 */
+/** 덫과 바위를 뺀 방. 몬스터가 기다리지 않고(after) 처음부터 토리를 알아보게 한다 */
 const NO_HAZARDS: RoomData = { ...GI_SECTION, traps: [], boulders: [], guards: GI_SECTION.guards?.map((guard) => ({ ...guard, after: undefined })) };
 const SMALL = guardData('scene-4-guard-1');
 const BIG = guardData('scene-7-guard');
@@ -77,8 +77,8 @@ const mashE = (input: InputState, i: number): void => {
 describe('길의 체력(2026-12-08)', () => {
   it('처음에는 꽉 차 있고, 경비 몬스터의 밀치기에 맞으면 밀려나며 한 칸 깎인다. 입구로 돌려보내기(guard.sendBack)를 켜도 깎인 채다', () => {
     for (const sendBack of [false, true]) {
-      // #7의 입구(저장 지점)를 이미 지나온 상태다. 지나지 않았으면 입구로 돌아가며 저장해 다시 꽉 찬다
-      const sim = inFront(BIG, 0.9, { ...AFTER_CUT, checkpoints: [2, 7] }, {}, { sendBack });
+      // 같은 구역의 돌진은 쓰러뜨려 두고 큰 몬스터만 본다. #7의 입구(저장 지점)를 이미 지나온 상태다. 지나지 않았으면 입구로 돌아가며 저장해 다시 꽉 찬다
+      const sim = inFront(BIG, 0.9, { ...AFTER_CUT, checkpoints: [2, 7], guardsDown: ['scene-7-guard-2'] }, {}, { sendBack });
       expect(sim.roadHealth).toBe(HEALTH);
       const events = run(sim, 4);
       expect(tally(events, 'guard-shove')).toBe(1);

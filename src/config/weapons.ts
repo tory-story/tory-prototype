@@ -241,6 +241,8 @@ export const WEAPON_DEFAULTS: WeaponGroups = {
     cutsVines: false,
     hitStop: 0.08,
     ...NO_RULES,
+    // 독니를 집고 뚜껑으로 올라서면 바로 앞이 목도리 방패다. 막 얻은 무기가 첫 타부터 튕겨 나서, 불처럼 목도리를 뚫게 했다(2026-12-16 개발 담당)
+    piercesArmor: true,
     openingDamage: 1.5,
     openingNeedsMiss: true,
     poisonSeconds: 3,

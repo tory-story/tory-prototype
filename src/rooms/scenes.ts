@@ -67,7 +67,8 @@ export function arrivalState(room: RoomData, number: number, fullSections: numbe
     duelsWon: room.duels.filter((duel) => before({ x: duel.opponentX, y: duel.floorY - 0.5 })).map(({ id }) => id),
     keys: (room.keys ?? []).filter((key) => before({ x: key.x, y: key.y - 0.5 })).map(({ id }) => id),
     ...carriedWeapons(room, number),
-    guardsDown: (room.guards ?? []).filter((guard) => before({ x: guard.x, y: guard.y - 0.5 })).map(({ id }) => id),
+    // 장면 번호가 적힌 몬스터는 그 번호로 본다. #7의 둘은 처음 자리가 세로 통로(#6)의 그림 위라, 자리로만 보면 #7로 건너뛸 때 사라졌다(2026-12-16)
+    guardsDown: (room.guards ?? []).filter((guard) => (guard.scene !== undefined ? guard.scene < number : before({ x: guard.x, y: guard.y - 0.5 }))).map(({ id }) => id),
     wallsOpened: (room.vineWalls ?? []).filter((wall) => before({ x: wall.x, y: wall.y - 0.5 })).map(({ id }) => id),
     rewinds,
     lights: fullSections - rewinds,
