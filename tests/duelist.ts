@@ -2,6 +2,7 @@ import { expect } from 'vitest';
 import { cloneConfig, DEFAULTS, FIXED_DT, setParam } from '../src/config/defaults';
 import type { ParamValue } from '../src/config/defaults';
 import type { Scheme } from '../src/config/presets';
+import { BITE_WEAPON } from '../src/config/weapons';
 import type { DuelData, Point, RoomData, ScriptedEventData, TalkerData } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import type { InputState } from '../src/sim/inputState';
@@ -54,10 +55,22 @@ export const PASSIVE = { 'foe1.measureMinSeconds': 20, 'foe1.measureMaxSeconds':
 /** 토리가 맞아도 세상이 멈추지 않게 하는 설정(config의 hurt). 맞은 뒤의 시간을 스텝으로 세는 테스트에서 쓴다 */
 export const NO_FREEZE = { 'hurt.freezeSmall': 0, 'hurt.freezeBig': 0 };
 
+/**
+ * 정해 둔 입력과 사람 흉내는 치는 순간을 모두 pressed.attack에 적는다. 독니로 치기로 했으면(biting) 스텝에 넘기기 전에 깨물기 키로 바꾼다.
+ * 독니는 꼬리에 드는 무기가 아니라 깨물기 키로 늘 쓰는 것이라(2026-12-16) 무기를 바꿔 드는 대신 누르는 키를 고른다.
+ */
+export function pressBite(input: InputState, biting: boolean): void {
+  if (!biting || !input.pressed.attack) return;
+  input.pressed.attack = false;
+  input.pressed.bite = true;
+}
+
 export class Duelist {
   readonly sim: Simulation;
   readonly input: InputState = createInputState();
   readonly events: SimEvent[] = [];
+  /** 꼬리 대신 독니로 치는지(pressBite) */
+  biting = false;
 
   constructor(scheme: Scheme, roomData: RoomData, config: Record<string, ParamValue> = {}, initial: Partial<GameState> = {}) {
     const values = cloneConfig(DEFAULTS);
@@ -68,6 +81,7 @@ export class Duelist {
   seconds(seconds: number, each?: (time: number) => void): this {
     for (let i = 0; i < Math.round(seconds / FIXED_DT); i += 1) {
       each?.(i * FIXED_DT);
+      pressBite(this.input, this.biting);
       this.sim.step(this.input);
       this.events.push(...this.sim.drainEvents());
     }
@@ -115,6 +129,11 @@ export class Duelist {
     this.input.pointerActive = true;
     this.input.pointer = { x: x + dx, y: y + dy };
     return this;
+  }
+
+  /** 지금 치는 데 쓰는 무기. 독니로 치는 중이면 hidden이고, 아니면 꼬리에 든 무기다(없으면 null) */
+  get using(): string | null {
+    return this.biting ? BITE_WEAPON : this.sim.state.weapon;
   }
 
   get duel() {

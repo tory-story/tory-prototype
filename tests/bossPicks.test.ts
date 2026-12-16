@@ -2,7 +2,7 @@ import { ArenaEntrance } from '../src/sim/arenaEntrance';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULTS, FIXED_DT } from '../src/config/defaults';
 import { DIALOGUES } from '../src/config/dialogue';
-import { tailWeapons } from '../src/config/weapons';
+import { BITE_WEAPON, tailWeapons } from '../src/config/weapons';
 import { initPhysics } from '../src/physics/world';
 import { GI_SECTION } from '../src/rooms/giSection';
 import { findScene } from '../src/rooms/scenes';
@@ -279,7 +279,7 @@ describe('보스전 들어서기', () => {
   });
 });
 
-/** 고른 둘을 맡기고 보스전을 시작해, 떨어진 무기를 걸어가 집는다 */
+/** 고른 무기를 맡기고 보스전을 시작해, 떨어진 무기를 걸어가 집는다 */
 function armed(picks: string[]): Duelist {
   // 떨어지는 동안 달려가면 지나쳐 버리므로 바닥에 놓일 때까지 기다렸다가 걸어간다(tests/bossRun.ts의 collect)
   const run = collect(fighting(new Duelist('B', AT_10, {}, { ...ARRIVED, weaponsHeld: ALL, weapon: null, bossPicks: picks })));
@@ -288,21 +288,21 @@ function armed(picks: string[]): Duelist {
 }
 
 /**
- * 실수하지 않는 플레이어(tests/humanPlayer.ts의 Flawless)로 무기 둘의 조합마다 치르는 보스전. 보스의 패턴에 맞는 무기를 집었으면 그것으로
- * 바꿔 치고(가시덤불 갑옷에 불, 꽃망울 줄기에 독니, 매듭 밧줄에 표창), 그 밖에는 독니, 표창, 불 차례로 든다(tests/bossRun.ts의 wantWeapon).
- * 보스의 공격을 모두 피할 수 있는지와 어느 조합으로도 이길 수 있는지만 본다. 사람이 얼마나 지는지는 npm run balance로 잰다(새 계획 6.5).
+ * 실수하지 않는 플레이어(tests/humanPlayer.ts의 Flawless)로 맡긴 무기마다 치르는 보스전. 보스의 패턴에 맞는 무기가 있으면 그것으로
+ * 치고(가시덤불 갑옷에 불, 꽃망울 줄기에 독니, 매듭 밧줄에 표창), 그 밖에는 독니로 깨문다(tests/bossRun.ts의 wantWeapon).
+ * 보스의 공격을 모두 피할 수 있는지와 어느 무기를 맡겨도 이길 수 있는지만 본다. 사람이 얼마나 지는지는 npm run balance로 잰다(새 계획 6.5).
+ * 2026-12-16 플레이테스트 뒤로 독니는 늘 쓰고 무기는 하나만 맡긴다. 그 전에는 셋 가운데 둘을 골랐다.
  */
-describe('보스전의 무기 조합 밸런스', () => {
+describe('보스전에 맡긴 무기마다의 밸런스', () => {
   // 2026-12-16에 공격을 일곱으로 늘리고 장치와 끝 부분을 더한 뒤 60~105초다. 그 전에는 23~46초였다
-  it('실수하지 않으면 어느 무기 둘로도 40~150초에 체력을 남기고 이긴다', () => {
-    for (const picks of [['hidden', 'heavy'], ['hidden', 'cutter'], ['heavy', 'cutter']]) {
+  it('실수하지 않으면 어느 무기를 맡겨도 40~150초에 체력을 남기고 이긴다', () => {
+    for (const picks of [['heavy'], ['cutter']]) {
       const run = armed(picks);
       const { fly, weakness } = humanBoss(run, new Flawless());
       const name = picks.join('+');
       let time = 0;
       run.until(() => {
-        const want = wantWeapon({ foe: { weakness: weakness() } } as Duelist, picks);
-        if (want && run.sim.state.weapon !== want && run.sim.canSwap && Math.round(time / FIXED_DT) % 10 === 0) run.input.pressed.swap = true;
+        run.biting = wantWeapon({ foe: { weakness: weakness() } } as Duelist, picks) === BITE_WEAPON;
         fly(time);
         time += FIXED_DT;
         return run.duel.phase !== 'fighting';
@@ -312,12 +312,13 @@ describe('보스전의 무기 조합 밸런스', () => {
     }
   }, 120_000);
 
-  // 2026-12-07에 사용자가 짚은 "붙어서 J만 누르면 이긴다"에 무기 바꾸기를 더한 입력이다
-  it('보스 쪽으로 걸으며 J만 누르고 2초마다 무기를 바꿔도 보스의 체력을 절반 밑으로 깎지 못한다', () => {
-    for (const picks of [['hidden', 'heavy'], ['hidden', 'cutter'], ['heavy', 'cutter']]) {
+  // 2026-12-07에 사용자가 짚은 "붙어서 공격만 누르면 이긴다"에 깨물기를 더한 입력이다
+  it('보스 쪽으로 걸으며 꼬리 공격이나 깨물기만 누르거나 2초마다 둘을 바꿔 눌러도 보스의 체력을 절반 밑으로 깎지 못한다', () => {
+    const ways = { tail: () => false, bite: () => true, both: (time: number) => Math.floor(time / 2) % 2 === 1 };
+    for (const [way, biting] of Object.entries(ways)) for (const picks of [['heavy'], ['cutter']]) {
       const run = armed(picks);
+      const name = `${way} ${picks.join('+')}`;
       let last = -1;
-      let swapped = 0;
       run.seconds(60, (time) => {
         run.input.moveX = 0;
         if (run.sim.dialogue) {
@@ -326,17 +327,14 @@ describe('보스전의 무기 조합 밸런스', () => {
         }
         if (run.duel.phase !== 'fighting') return;
         run.input.moveX = Math.sign(run.foe.x - run.center.x);
-        if (time - swapped >= 2) {
-          run.input.pressed.swap = true;
-          swapped = time;
-        }
+        run.biting = biting(time);
         if (time - last >= 0.3) {
           run.input.pressed.attack = true;
           last = time;
         }
       });
-      expect(run.duel.phase, picks.join('+')).not.toBe('won');
-      expect(run.foe.health, picks.join('+')).toBeGreaterThanOrEqual(run.foe.maxHealth * DEFAULTS.boss2.atHealth - 1e-6);
+      expect(run.duel.phase, name).not.toBe('won');
+      expect(run.foe.health, name).toBeGreaterThanOrEqual(run.foe.maxHealth * DEFAULTS.boss2.atHealth - 1e-6);
     }
   });
 });

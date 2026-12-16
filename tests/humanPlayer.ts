@@ -20,7 +20,7 @@ const REACH: Record<string, Reach> = {
   heavy: { strike: 1.9, stand: 1.4 },
   cutter: { strike: 2.7, stand: 0.6 },
 };
-const reachOf = (run: Duelist): Reach => REACH[run.sim.state.weapon ?? 'none'] ?? REACH.none;
+const reachOf = (run: Duelist): Reach => REACH[run.using ?? 'none'] ?? REACH.none;
 
 /**
  * 사람처럼 늦고 틀리는 플레이어(2026-12-15). 한 판에 회귀를 몇 번 하는지 재려고(tools/balance.mjs) 만들었다.
@@ -485,7 +485,7 @@ function humanPhaseOne(run: Duelist, human: Human, weakness: () => string | null
       return;
     }
     const weak = weakness();
-    const held = run.sim.state.weapon ?? '';
+    const held = run.using ?? '';
     const reach = reachOf(run);
     // 덮친 자리에서 번지는 가시는 첫 전투의 충격파처럼 내려설 때를 가늠해 뛴다
     if (wave) {

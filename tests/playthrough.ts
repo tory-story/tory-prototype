@@ -1,10 +1,12 @@
 import { DEFAULTS } from '../src/config/defaults';
+import { BITE_WEAPON, tailWeapons } from '../src/config/weapons';
 import { GI_BRIDGE_GAP, GI_LOOP, GI_SECTION } from '../src/rooms/giSection';
 import type { Point } from '../src/rooms/rooms';
 import { createInputState } from '../src/sim/inputState';
 import type { Action, InputState } from '../src/sim/inputState';
 import type { Simulation } from '../src/sim/simulation';
 import { wantWeapon } from './bossRun';
+import { pressBite } from './duelist';
 import type { Duelist } from './duelist';
 import { skilled } from './firstFightBot';
 import { groupPolicy } from './foeBot';
@@ -27,13 +29,13 @@ export interface PlayOptions {
    * heavy는 #5의 불 무기를 지나치고, thorn은 불을 얻고도 #4로 돌아가지 않고, fang은 고리에서 독니를 집지 않고 오른다.
    */
   detour?: 'heavy' | 'thorn' | 'fang';
-  /** 보스전에 맡길 무기 둘 */
+  /** 보스전에 맡길 무기. 꼬리에 다는 무기 하나다(weapon.bossPicks) */
   picks?: readonly string[];
   /** 몬스터의 예고를 놓칠 확률과 반응하는 데 걸리는 시간(tests/foeBot.ts) */
   foes?: { miss?: number; reaction?: number; attackEvery?: number; jitter?: number; timing?: number; seed?: number };
   /** 사람처럼 늦고 틀리는 플레이어. 주면 몬스터, 첫 전투, 보스전, 다리와 바위에서 이 사람의 실수를 섞는다(tools/balance.ts) */
   human?: Human;
-  /** 첫 전투에서 들 무기. 없거나 잃었으면 지닌 것 가운데 처음 것을 든다 */
+  /** 첫 전투에서 칠 무기. 주지 않았거나 아직 없으면 독니다 */
   duelWeapon?: string;
 }
 
@@ -106,6 +108,8 @@ export class Playthrough {
   private line: object | null = null;
   private lineAt = 0;
   private lastMash = 0;
+  /** 꼬리 대신 독니로 치는지(equip, tests/duelist.ts의 pressBite) */
+  biting = false;
 
   /** source는 지금 도는 시뮬레이션을 준다(배포된 빌드에서는 window.tori.sim이다) */
   constructor(source: () => Simulation, options: PlayOptions = {}) {
@@ -120,6 +124,10 @@ export class Playthrough {
   /** tests/bossRun.ts와 tests/firstFightBot.ts의 입력이 읽는 이름들 */
   get input(): InputState {
     return this.out;
+  }
+
+  get using(): string | null {
+    return this.biting ? BITE_WEAPON : this.sim.state.weapon;
   }
 
   get center(): Point {
@@ -165,6 +173,7 @@ export class Playthrough {
 
   /** 한 스텝 넘긴다. 대사는 읽고 넘기고, 쓰러졌으면 E를 눌러 꼬리를 자르고, 묶였으면 연타한다 */
   *step(): Walk {
+    pressBite(this.out, this.biting);
     yield;
     this.time += DT;
     for (const action of Object.keys(this.out.pressed) as Action[]) this.out.pressed[action] = false;
@@ -348,7 +357,10 @@ export class Playthrough {
 
   // ---- 손에 든 것 ----
 
+  /** 그 무기로 치게 한다. 독니는 깨물기 키로 치고, 나머지는 바꾸기 키로 꼬리에 든다 */
   *equip(kind: string): Walk {
+    this.biting = kind === BITE_WEAPON && this.sim.canBite;
+    if (this.biting) return;
     for (let i = 0; i < 8 && this.sim.state.weapon !== kind; i += 1) {
       this.out.pressed.swap = true;
       yield* this.rest(0.25);
@@ -731,9 +743,9 @@ const GOALS: readonly Goal[] = [
       const host = byId(GI_SECTION.talkers, 'scene-10-host');
       if (!(yield* play.walk(1, 20, () => play.center.x > host.x - 0.6))) throw play.stuck('진행자에게 닿지 못했다');
       yield* play.talkTo(host.id);
-      const { state } = play.sim;
-      const wish = (play.options.picks ?? ['hidden', 'cutter']).filter((kind) => state.weaponsHeld.includes(kind));
-      const picks = [...wish, ...state.weaponsHeld.filter((kind) => !wish.includes(kind))].slice(0, Math.min(2, state.weaponsHeld.length));
+      const owned = tailWeapons(play.sim.state.weaponsHeld);
+      const wish = (play.options.picks ?? ['cutter']).filter((kind) => owned.includes(kind));
+      const picks = [...wish, ...owned.filter((kind) => !wish.includes(kind))].slice(0, DEFAULTS.weapon.bossPicks);
       for (const kind of picks) {
         yield* play.equip(kind);
         play.out.pressed.interact = true;
@@ -757,13 +769,8 @@ const GOALS: readonly Goal[] = [
       // 사람 흉내를 주지 않으면 실수하지 않는 플레이어로 싸운다. 예전의 정해 둔 입력(bossRun.ts의 pilot)은 가까이에서 쓰는 공격을 피할 줄 몰라 진다
       const { fly, weakness } = humanBoss(play as unknown as Duelist, play.options.human ?? new Flawless());
       const start = play.time;
-      let swapped = 0;
       while (duel().phase === 'fighting' && play.time - start < 240) {
-        const want = wantWeapon({ foe: { weakness: weakness() } } as unknown as Duelist, picks);
-        if (want && play.sim.state.weapon !== want && play.sim.canSwap && play.time - swapped > 0.17) {
-          play.out.pressed.swap = true;
-          swapped = play.time;
-        }
+        play.biting = wantWeapon({ foe: { weakness: weakness() } } as unknown as Duelist, picks) === BITE_WEAPON;
         fly(play.time - start);
         yield* play.step();
       }

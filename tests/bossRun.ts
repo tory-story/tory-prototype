@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
 import { DEFAULTS, FIXED_DT } from '../src/config/defaults';
-import { weaponStats } from '../src/config/weapons';
+import { BITE_WEAPON, weaponStats } from '../src/config/weapons';
 import { GI_SECTION } from '../src/rooms/giSection';
 import type { RoomData } from '../src/rooms/rooms';
 import type { FoeHitRules } from '../src/sim/opponent';
@@ -26,14 +26,13 @@ export const ARRIVED: Partial<GameState> = {
 };
 
 /**
- * 정해 둔 입력이 들 무기. 보스의 패턴에 맞는 무기(무기 상성)를 집었으면 그것을, 매달린 보스에는 표창을, 그 밖에는 독니, 표창, 불 차례로
- * 집은 것 가운데 앞의 것을 든다. 불은 가시덤불 갑옷을 벗길 때가 아니면 가장 느리게 깎는다. collected는 보스전에서 바닥에서 집은 무기다.
+ * 정해 둔 입력이 칠 무기. 보스의 패턴에 맞는 무기(무기 상성)가 있으면 그것으로, 그 밖에는 독니로 친다. 독니는 깨물기 키로 늘 쓸 수 있고
+ * (Duelist.biting), 꼬리에는 맡긴 무기 하나만 달린다(2026-12-16). collected는 보스전에서 바닥에서 집은 무기다.
  */
-export function wantWeapon(run: Duelist, collected: readonly string[]): string | null {
+export function wantWeapon(run: Duelist, collected: readonly string[]): string {
   const weak = run.foe.weakness;
-  const match = weak === 'fire' ? 'heavy' : weak === 'fang' ? 'hidden' : weak === 'star' ? 'cutter' : null;
-  if (match && collected.includes(match)) return match;
-  return ['hidden', 'cutter', 'heavy'].find((kind) => collected.includes(kind)) ?? null;
+  const match = weak === 'fire' ? 'heavy' : weak === 'star' ? 'cutter' : null;
+  return match && collected.includes(match) ? match : BITE_WEAPON;
 }
 
 /** 싸움이 시작되며 떨어진 무기가 바닥에 놓이면 걸어가 모두 집는다 */
@@ -200,8 +199,8 @@ export function pilot(run: Duelist): (time: number) => void {
       // 무기 상성(config/opponents.ts의 MatchConfig): 패턴에 맞는 무기를 들었으면 다가가 친다. 불은 가시덤불이 찌르지 않는 거리에서 뿜고,
       // 독니는 붙어서 문다. 맞는 무기가 없으면 가시덤불 갑옷에 닿지 않게 물러서서 넘긴다
       const weak = foe.weakness;
-      const held = run.sim.state.weapon;
-      const matched = (weak === 'fire' && held === 'heavy') || (weak === 'fang' && held === 'hidden');
+      const held = run.using;
+      const matched = (weak === 'fire' && held === 'heavy') || (weak === 'fang' && held === BITE_WEAPON);
       if (matched) {
         const stop = weak === 'fire' ? 0.7 : 0.1;
         input.moveX = gap > stop ? toward : 0;

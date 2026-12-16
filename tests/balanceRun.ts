@@ -36,9 +36,10 @@ export function playOne(skill: number, seed: number, values: Record<string, Para
   for (const [path, value] of Object.entries(values)) setParam(config, path, value);
   const sim = new Simulation(config, GI_SECTION, 'B');
   const human = new Human(skill, seed * 7919 + 13);
-  // 첫 전투 바로 앞의 줄기 벽을 독니로 열고 들어가므로 그대로 독니를 들고 싸우는 사람이 많다. 셋에 한 사람은 불로 바꿔 든다고 본다
+  // 첫 전투 바로 앞의 줄기 벽을 독니로 열고 들어가므로 그대로 독니로 싸우는 사람이 많다. 셋에 한 사람은 불을 뿜는다고 본다
   const duelWeapon = human.roll() < 0.65 ? 'hidden' : 'heavy';
-  const picks = pick([['hidden', 'heavy'], ['hidden', 'cutter'], ['heavy', 'cutter']], human.roll());
+  // 보스전에는 꼬리에 다는 무기 하나만 맡긴다. 독니는 깨물기 키로 늘 쓴다(2026-12-16)
+  const picks = pick([['heavy'], ['cutter']], human.roll());
   const play = new Playthrough(() => sim, { human, duelWeapon, picks });
   const result: GameResult = { skill, seed, end: 'stuck', rewinds: 0, places: [], overAt: null, seconds: 0, fights: [] };
   const walk = play.run();
