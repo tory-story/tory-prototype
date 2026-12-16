@@ -14,7 +14,7 @@ import { SettingsPanel } from './settingsPanel';
 import { TailHud } from './tailHud';
 import type { TailStatus } from './tailHud';
 import { WeaponHud } from './weaponHud';
-import type { ScreenArea, WeaponSlots } from './weaponHud';
+import type { ScreenPoint, WeaponSlots } from './weaponHud';
 
 const TOAST_MS = 2500;
 
@@ -213,7 +213,7 @@ export class Hud {
    * 왼쪽 아래의 무기 칸. 프레임마다 불러도 바뀔 때만 고친다. quiet면 감추고(쓰러지거나 회귀하는 동안), 토리가 칸 뒤로 들어가면 옅어진다.
    * 대사와 장면을 보여 주는 동안에는 저절로 감춘다(style.css의 .talking, .cinema).
    */
-  showWeapons(slots: WeaponSlots, quiet: boolean, tori: ScreenArea): void {
+  showWeapons(slots: WeaponSlots, quiet: boolean, tori: readonly ScreenPoint[]): void {
     this.weapons.show(slots, quiet || this.helpReaches(), tori);
   }
 

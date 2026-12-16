@@ -134,10 +134,11 @@ const DOWN_SHAKE = { ms: 300, intensity: 0.012 };
 /** 보스를 쓰러뜨린 마지막 타. 세상이 멈춰 있는 동안 흔들린다(duel.finishFreezeSeconds) */
 const FINISH_SHAKE = { ms: 360, intensity: 0.012 };
 /**
- * 왼쪽 아래의 무기 칸과 겹치는지 볼 때 토리로 치는 자리(m). 몸통 가운데에서 양옆(꼬리와 머리까지), 위, 아래다.
- * 아래는 서 있는 높이(0.255m)보다 조금 작게 두어, 바닥 선에 서 있거나 내려서며 눌릴 때는 겹친 것으로 치지 않는다
+ * 왼쪽 아래의 무기 칸과 겹치는지 볼 때 토리로 치는 자리(m). 발은 몸통 가운데에서 양옆과 아래고(서 있는 높이 0.255m보다 조금 위), 꼬리는 뒤쪽이다.
+ * 그림의 꼬리는 몸통 높이에서 위로 들려 있어서 시뮬레이션의 꼬리 점(바닥 쪽으로 처진다)을 쓰지 않는다
  */
-const TORI_AREA = { across: 1.1, above: 0.5, below: 0.2 };
+const TORI_FEET = { across: 0.3, below: 0.2 };
+const TORI_TAIL = 0.6;
 /** 엔딩이 정해진 뒤(이긴 뒤 대사를 닫거나, 쓰러진 채 시간이 다 된 뒤) 엔딩의 선택지를 띄울 때까지(ms) */
 const FINALE_DELAY_MS = 1200;
 /** 대본 사건의 구조물이 바닥이나 토리에 떨어질 때 흔들린다(ms, 세기) */
@@ -651,10 +652,12 @@ export class RoomScene extends Phaser.Scene {
   /** 왼쪽 아래의 무기 칸. x와 y는 방 좌표(m)를 게임 화면에서의 비율(0~1)로 바꾼다. 쓰러지거나 회귀하는 동안에는 감춘다 */
   private showWeapons(x: (at: number) => number, y: (at: number) => number): void {
     const { sim } = this;
-    const { torso } = sim.toriLook();
+    const { torso, head, turn } = sim.toriLook();
     const quiet = sim.tailCut !== null || sim.rewinding || sim.waking || sim.eliminatedOn !== null || sim.sight.shade > 0;
-    const { across, above, below } = TORI_AREA;
-    this.hud.showWeapons(sim.weaponSlots, quiet, { left: x(torso.x - across), right: x(torso.x + across), top: y(torso.y - above), bottom: y(torso.y + below) });
+    const feet = [-1, 1].map((side) => ({ x: torso.x + side * TORI_FEET.across, y: torso.y + TORI_FEET.below }));
+    const tail = { x: torso.x - turn * TORI_TAIL, y: torso.y };
+    const points = [torso, head, tail, ...feet].map((at) => ({ x: x(at.x), y: y(at.y) }));
+    this.hud.showWeapons(sim.weaponSlots, quiet, points);
   }
 
   /** 보스전 접수. 맡긴 무기가 걸리는 소리와 문이 들리는 소리도 여기서 낸다. 접수에 있는 동안 통로의 그림을 한 장씩 미리 칠한다 */
