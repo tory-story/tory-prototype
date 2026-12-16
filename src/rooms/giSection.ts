@@ -277,9 +277,13 @@ const WEST_STEPS: readonly (readonly [left: number, right: number, top: number])
  * 많이 헤맨다고 해서, 벽 앞에서 바로 보이는 이 판의 등불 옆으로 독니를 옮기고 밟히게 만들었다(known-issues 190번).
  * - 계단참은 건물 계단의 -2974 칸과 높이가 같아 걸어서 이어진다. 한쪽 발판이라, 그 아래 칸의 덫을 넘으려고 뛰면 뚫고 올라선다.
  * - 계단(29.9도)은 디딤판의 끝을 잇는 비탈 하나로 적는다(TerrainData.oneWay). 속이 찬 땅이면 그 밑의 칸에서 덫을 넘는 점프가 머리에 걸린다.
- * - 긴 판은 바닥에서 3.74m 위라 바닥에서는 닿지 않는다. 오른쪽 끝은 그림의 건물에 박혀 있어 건물의 면(end)에 벽을 세운다.
+ * - 긴 판은 바닥에서 3.74m 위라 바닥에서는 닿지 않는다. 오른쪽 끝(end)은 부서져 끊겼고, 거기서 걸어 나가면 바닥에 내려선다.
+ *   계단참이 건물 계단과 이어져 있어 지붕에서 오른쪽으로 걸으면 늘 다리로 올라선다. 아래로 뚫고 내려가는 키가 없으므로, 다리 끝이 막혀 있으면
+ *   첫 전투를 이기고 돌아오는 길이 여기서 끊긴다. 받은 그림에서는 다리가 천장에서 내려온 건물 덩어리(CATWALK_CHUNK)에 닿아 있었다.
  */
-const CATWALK = { left: 4465, stairFoot: 4560, stairTop: 4868, end: 5545, landing: -2974, deck: -3151 };
+const CATWALK = { left: 4465, stairFoot: 4560, stairTop: 4868, end: 5304, landing: -2974, deck: -3151 };
+/** 끊긴 다리 건너편, 천장에서 내려온 건물 덩어리. 다리 끝에서 뛰면 여기에 부딪혀 바닥으로 떨어진다 */
+const CATWALK_CHUNK = { left: 5545, right: 5620, bottom: -3010 };
 /** 쇠 다리의 긴 판에서 독니가 놓인 자리(피그마 x). 계단을 다 오르면 바로 앞이고, 오른쪽에 그림의 등불(5000)이 켜져 있다 */
 const FANG_X = 4915;
 
@@ -420,7 +424,7 @@ const TERRAIN: readonly TerrainData[] = [
     ...look('picture'),
   }),
   platform(block(CATWALK.stairTop, CATWALK.end, CATWALK.deck, CATWALK.deck + RUNG, 'picture')),
-  block(CATWALK.end, CATWALK.end + 50, -3812, -3090, 'picture'),
+  block(CATWALK_CHUNK.left, CATWALK_CHUNK.right, -3812, CATWALK_CHUNK.bottom, 'picture'),
   // 위층 복도 두 장(그림 아래 끝 115px이 바닥 판이다)
   block(7636, 14407, UPPER_FLOOR, -1774, 'picture'),
   // 결투장 윗단. 복도에서 이어지고, 오른쪽 끝에서 결투장 바닥으로 2.9m 내려간다.

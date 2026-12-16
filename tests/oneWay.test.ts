@@ -217,14 +217,34 @@ describe('쇠 다리의 계단(비탈인 한쪽 발판)', () => {
     expect(feet(sim)).toBeCloseTo(m(landing), 1);
   });
 
-  it('긴 판의 오른쪽 끝은 그림의 건물에 막혀 떨어지지 않고, 방패 몬스터의 벽은 판까지 솟지 않는다', () => {
-    const sim = new Simulation(cloneConfig(DEFAULTS), { ...WAY, guards: GI_SECTION.guards, spawn: { x: m(5000), y: m(deck) - 0.5 } }, 'B', {});
-    const input = createInputState();
+  it('지붕에서 오른쪽으로 걷기만 하면 다리를 건너 끊긴 끝에서 바닥에 내려서고 방의 오른쪽 끝까지 간다(열쇠를 얻고 돌아오는 길)', () => {
+    // 계단참이 건물 계단과 이어져 늘 다리로 올라서므로, 다리 끝이 막혀 있으면 바닥으로 내려갈 길이 없다(아래로 뚫고 내려가는 키가 없다)
+    const { sim, input } = start({ x: m(3900), y: m(-3238) - 0.5 });
     run(sim, input, 0.3);
     input.moveX = 1;
-    run(sim, input, 4);
-    expect(feet(sim)).toBeCloseTo(m(deck), 1);
-    expect(sim.tori.position.x).toBeGreaterThan(m(end) - 1.5);
-    expect(sim.tori.position.x).toBeLessThan(m(end));
+    let onDeck = false;
+    run(sim, input, 9, () => {
+      onDeck ||= sim.tori.grounded && Math.abs(feet(sim) - m(deck)) < 0.05;
+      if (sim.tori.position.x > m(6600)) input.moveX = 0;
+    });
+    expect(onDeck).toBe(true);
+    expect(sim.tori.position.x).toBeGreaterThan(m(6600) - 0.1);
+    expect(feet(sim)).toBeCloseTo(m(-2590), 1);
+  });
+
+  it('바닥에서는 끊긴 끝 밑에서 대시 점프를 해도 다리에 올라서지 못해, 독니는 계단으로만 얻는다', () => {
+    for (const x of [m(end) - 1, m(end) + 0.2, m(end) + 1.5]) {
+      for (const dir of [-1, 1] as const) {
+        const { sim, input } = start({ x, y: m(-2590) - 0.5 });
+        run(sim, input, 0.3);
+        input.moveX = dir;
+        input.pressed.dash = true;
+        input.pressed.jump = true;
+        input.held.jump = true;
+        let top = feet(sim);
+        run(sim, input, 1.2, () => (top = Math.min(top, feet(sim))));
+        expect(top).toBeGreaterThan(m(deck) + 1.5);
+      }
+    }
   });
 });
