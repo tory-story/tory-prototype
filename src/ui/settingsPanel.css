@@ -1,9 +1,6 @@
-/* 설정 화면(settingsPanel.ts). 타이틀과 게임에서 같은 모양으로 화면 전체를 덮는다.
+/* 설정 화면(settingsPanel.ts). 타이틀과 게임에서 같은 모양으로 화면 전체를 덮는다. 창틀, 덩굴, 제목, 버튼은 menuBox.css에 있다.
    크기는 창 높이에 맞춘다. 높이 650px쯤의 노트북 브라우저에서도 굴리지 않고 다 보인다. */
 .settings {
-  /* 타이틀 그림의 창문 불빛. 고른 칸에만 쓴다 */
-  --settings-glow: #f0a35e;
-  --settings-text: #ece4d0;
   --settings-row: clamp(32px, 5vh, 46px);
   --settings-cap: 88px;
 
@@ -15,60 +12,21 @@
   scrollbar-color: #6b6358 transparent;
   scrollbar-width: thin;
   background: rgb(5 8 6 / 66%);
-  color: var(--settings-text);
+  color: var(--menu-text);
   font-size: 17px;
   cursor: default;
 }
 
-/* margin: auto는 창이 낮을 때 위가 잘리지 않고 굴러가게 한다. 창틀 그림은 안쪽까지 어둡게 칠해져 있다(tools/settings-frame.py) */
+/* margin: auto는 창이 낮을 때 위가 잘리지 않고 굴러가게 한다 */
 .settings-box {
-  position: relative;
-  box-sizing: border-box;
   width: min(540px, 100%);
   margin: auto;
   padding-block: clamp(6px, 2vh, 20px);
   padding-inline: 22px;
-  border: 26px solid transparent;
-  border-image: url('../assets/hud/settings-frame.webp') 44 fill / 26px stretch;
 }
 
-/* 창틀 모서리에 걸친 덩굴. 왼쪽 위 꼬리 게이지의 장식과 같은 그림이다 */
-.settings-vine {
-  position: absolute;
-  width: 190px;
-  pointer-events: none;
-}
-
-.settings-vine.top {
-  top: -44px;
-  left: -40px;
-}
-
-.settings-vine.bottom {
-  right: -40px;
-  bottom: -44px;
-  transform: rotate(180deg);
-}
-
-.settings :is(h2, h3, .settings-name, .settings-button) {
+.settings-name {
   font-family: ToryStory, serif;
-  font-weight: normal;
-}
-
-.settings h2 {
-  margin: 0 0 clamp(2px, 1vh, 12px);
-  font-size: 30px;
-  letter-spacing: 0.2em;
-  text-indent: 0.2em;
-  text-align: center;
-}
-
-.settings h3 {
-  margin: clamp(4px, 1.4vh, 16px) 0 4px;
-  padding-bottom: 4px;
-  border-bottom: 1px solid rgb(138 62 54 / 80%);
-  color: #b9ab90;
-  font-size: 16px;
 }
 
 .settings-row,
@@ -92,7 +50,7 @@
 }
 
 .settings-row:focus-within .settings-name {
-  color: var(--settings-glow);
+  color: var(--menu-glow);
   opacity: 1;
 }
 
@@ -185,28 +143,14 @@
 
 /* 누를 키를 기다리는 동안 눌린 채로 있는다 */
 .settings-key.waiting {
-  background: var(--settings-glow);
+  background: var(--menu-glow);
   box-shadow: 0 1px 0 #6b6358;
   font-size: 13px;
   transform: translateY(3px);
 }
 
-.settings-button {
-  padding: 7px 20px;
-  border: 1px solid #8a3e36;
-  border-radius: 3px;
-  background: #241513;
-  color: inherit;
-  font-size: 16px;
-  cursor: pointer;
-}
-
-.settings-button:hover {
-  background: #3a1f1c;
-}
-
 .settings :is(button, input):focus {
-  outline: 2px solid var(--settings-glow);
+  outline: 2px solid var(--menu-glow);
   outline-offset: 2px;
 }
 
@@ -215,7 +159,7 @@
   outline: 0;
   box-shadow:
     0 4px 0 #6b6358,
-    0 2px 0 4px var(--settings-glow);
+    0 2px 0 4px var(--menu-glow);
 }
 
 .settings .settings-key.waiting:focus {
@@ -239,11 +183,6 @@
 
 .settings-fixed kbd {
   margin-right: 6px;
-  padding: 1px 6px;
-  border: 1px solid #6b6358;
-  border-radius: 3px;
-  font-size: 12px;
-  opacity: 1;
 }
 
 .settings-buttons {
@@ -253,30 +192,17 @@
   margin-top: clamp(8px, 1.8vh, 18px);
 }
 
-.settings-hint {
-  position: relative;
-  z-index: 1;
-  min-height: 1.5em;
-  margin: clamp(6px, 1.4vh, 12px) 0 0;
-  color: #b9ab90;
-  font-size: 14px;
-  line-height: 1.5;
-  text-align: center;
-  white-space: pre-wrap;
-  word-break: keep-all;
-}
-
 /* 낮은 창에서는 덩굴이 창 아래로 나가 스크롤 막대를 만들지 않게 안쪽으로 들이고, 들인 만큼 줄여 안내 줄을 가리지 않게 한다 */
 @media (max-height: 800px) {
-  .settings-vine {
+  .settings .menu-vine {
     width: 140px;
   }
 
-  .settings-vine.top {
+  .settings .menu-vine.top {
     top: -26px;
   }
 
-  .settings-vine.bottom {
+  .settings .menu-vine.bottom {
     bottom: -34px;
   }
 }
@@ -309,16 +235,16 @@
     font-size: 12px;
   }
 
-  .settings-vine {
+  .settings .menu-vine {
     width: 110px;
   }
 
-  .settings-vine.top {
+  .settings .menu-vine.top {
     top: -26px;
     left: -24px;
   }
 
-  .settings-vine.bottom {
+  .settings .menu-vine.bottom {
     right: -24px;
     bottom: -26px;
   }
@@ -330,15 +256,24 @@
   inset: 0;
   z-index: 60;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
   padding: 20px;
   background: rgb(5 8 6 / 72%);
-  color: #f4f1e6;
+}
+
+.idle-box {
+  --menu-vine: 120px;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 22px 26px;
+  font-family: ToryStory, serif;
   font-size: 20px;
   text-align: center;
+  word-break: keep-all;
 }
 
 .idle-notice[hidden] {

@@ -1,0 +1,114 @@
+/* 게임의 창(일시정지, 설정, 도움말, 안내)이 함께 쓰는 창틀, 덩굴, 글꼴, 버튼(2026-12-16 개발 담당).
+   창을 새로 만들면 색과 글꼴을 따로 정하지 않고 이 클래스를 쓴다. */
+:root {
+  /* 타이틀 그림의 창문 불빛. 고른 칸에만 쓴다 */
+  --menu-glow: #f0a35e;
+  --menu-text: #ece4d0;
+  --menu-dim: #b9ab90;
+  --menu-line: #8a3e36;
+}
+
+/* 창틀. 그림은 안쪽까지 어둡게 칠해져 있다(tools/settings-frame.py) */
+.menu-box {
+  position: relative;
+  box-sizing: border-box;
+  border: 26px solid transparent;
+  border-image: url('../assets/hud/settings-frame.webp') 44 fill / 26px stretch;
+  color: var(--menu-text);
+  cursor: default;
+}
+
+/* 창틀 모서리에 걸친 덩굴. 왼쪽 위 꼬리 게이지의 장식과 같은 그림이다 */
+.menu-vine {
+  position: absolute;
+  width: var(--menu-vine, 190px);
+  pointer-events: none;
+}
+
+.menu-vine.top {
+  top: -44px;
+  left: -40px;
+}
+
+.menu-vine.bottom {
+  right: -40px;
+  bottom: -44px;
+  transform: rotate(180deg);
+}
+
+.menu-box :is(h2, h3, .hud-button) {
+  font-family: ToryStory, serif;
+  font-weight: normal;
+}
+
+.menu-box h2 {
+  margin: 0 0 clamp(2px, 1vh, 12px);
+  font-size: 30px;
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
+  text-align: center;
+}
+
+.menu-box h3 {
+  margin: clamp(4px, 1.4vh, 16px) 0 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgb(138 62 54 / 80%);
+  color: var(--menu-dim);
+  font-size: 16px;
+}
+
+.menu-box kbd {
+  padding: 1px 6px;
+  border: 1px solid #6b6358;
+  border-radius: 3px;
+  font-size: 12px;
+  opacity: 1;
+}
+
+.hud-button {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid var(--menu-line);
+  border-radius: 3px;
+  background: #241513;
+  color: var(--menu-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.hud-button:hover {
+  background: #3a1f1c;
+}
+
+.hud-button[aria-pressed='true'] {
+  border-color: var(--menu-glow);
+  color: var(--menu-glow);
+}
+
+.hud-button:focus {
+  outline: 2px solid var(--menu-glow);
+  outline-offset: 2px;
+}
+
+.menu-box .hud-button {
+  justify-content: center;
+  padding: 7px 20px;
+  font-size: 16px;
+}
+
+/* 창 맨 아래의 안내 줄 */
+.menu-hint {
+  position: relative;
+  z-index: 1;
+  min-height: 1.5em;
+  margin: clamp(6px, 1.4vh, 12px) 0 0;
+  color: var(--menu-dim);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+  white-space: pre-wrap;
+  word-break: keep-all;
+}

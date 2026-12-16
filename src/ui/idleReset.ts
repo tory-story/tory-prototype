@@ -1,4 +1,5 @@
 import { element } from './dom';
+import { menuBox } from './menuBox';
 
 /**
  * 전시장에서 오래 입력이 없으면 첫 화면으로 돌아간다(2026-12-16 개발 담당). 앞사람이 하다 만 게임을 다음 사람이 이어받지 않게 한다.
@@ -40,11 +41,13 @@ export function watchIdle(limit: number, playing: () => boolean, onIdle: () => v
   const box = element('div', 'idle-notice');
   const count = element('p', 'idle-count');
   box.setAttribute('role', 'alert');
-  box.append(
+  const frame = menuBox('idle-box');
+  frame.append(
     element('p', '', '입력이 없어 곧 첫 화면으로 돌아갑니다.'),
     count,
     element('p', '', '계속하려면 아무 키나 눌러 주세요.'),
   );
+  box.append(frame);
   box.hidden = true;
   document.body.append(box);
 

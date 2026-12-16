@@ -9,6 +9,7 @@ import type { SystemCommands } from '../view/inputReader';
 import { commonKeys, keyList, SCHEME_GUIDES, systemKeys } from './controlsGuide';
 import { button as makeButton, element } from './dom';
 import { phrasesOf, sentencesOf } from './sentences';
+import { menuBox } from './menuBox';
 import { SettingsPanel } from './settingsPanel';
 import { TailHud } from './tailHud';
 import type { TailStatus } from './tailHud';
@@ -55,11 +56,15 @@ export class Hud {
   private readonly root: HTMLElement;
   private readonly debug: boolean;
   private readonly pausePanel = element('div', 'hud-pause');
+  /** 일시정지 창의 버튼. 위아래 키로 옮겨 다닌다 */
+  private readonly pauseButtons: HTMLButtonElement[] = [];
+  private paused = false;
+  private readonly detach = new AbortController();
   private readonly buttons = new Map<ToggleName, HTMLButtonElement>();
   private readonly status = element('div', 'hud-status');
-  private readonly help = element('div', 'hud-help');
+  private readonly help = element('div', 'menu-box hud-help');
   private readonly toast = element('div', 'hud-toast');
-  private readonly copyBox = element('div', 'hud-copy');
+  private readonly copyBox = element('div', 'menu-box hud-copy');
   private readonly copyText = element('textarea', '');
   private readonly dialogue = element('div', 'dialogue');
   private readonly speaker = element('p', 'dialogue-speaker');
@@ -106,10 +111,17 @@ export class Hud {
       bar.append(button);
     }
 
-    this.pausePanel.append(element('h2', '', '일시정지'), makeButton('계속하기', 'hud-button', () => commands.togglePause()));
-    this.pausePanel.append(makeButton('설정', 'hud-button', () => this.openSettings()));
-    if (debug) this.pausePanel.append(makeButton('처음부터', 'hud-button', () => commands.restartRoom()));
-    this.pausePanel.append(makeButton('첫 화면으로', 'hud-button', () => commands.toStart()));
+    this.pauseButtons.push(makeButton('계속하기', 'hud-button', () => commands.togglePause()));
+    this.pauseButtons.push(makeButton('설정', 'hud-button', () => this.openSettings()));
+    if (debug) this.pauseButtons.push(makeButton('처음부터', 'hud-button', () => commands.restartRoom()));
+    this.pauseButtons.push(makeButton('첫 화면으로', 'hud-button', () => commands.toStart()));
+    const pauseBox = menuBox();
+    pauseBox.append(element('h2', '', '일시정지'), ...this.pauseButtons, element('p', 'menu-hint', '↑↓ 이동   Enter 선택   Esc 계속하기'));
+    this.pausePanel.setAttribute('role', 'dialog');
+    this.pausePanel.setAttribute('aria-label', '일시정지');
+    this.pausePanel.append(pauseBox);
+    // 게임의 InputReader보다 먼저 등록해, 메뉴를 옮기는 키를 게임이 받지 않게 한다
+    window.addEventListener('keydown', (event) => this.onPauseKey(event), { capture: true, signal: this.detach.signal });
     this.pausePanel.hidden = true;
     this.help.hidden = true;
     this.toast.hidden = true;
@@ -317,15 +329,35 @@ export class Hud {
       () => {
         this.settings = null;
         this.onSettings?.(false);
+        this.pausePanel.hidden = !this.paused;
+        this.pauseButtons.find(({ textContent }) => textContent === '설정')?.focus();
       },
       (name) => this.onVolume?.(name),
     );
     this.root.append(this.settings.root);
+    // 설정 화면 뒤로 일시정지 창이 비치지 않게 감춘다
+    this.pausePanel.hidden = true;
     this.settings.focus();
     this.onSettings?.(true);
   }
 
+  /** 일시정지 창의 버튼을 위아래 키로 고른다. Enter와 Space는 브라우저가 고른 버튼을 누른다 */
+  private onPauseKey(event: KeyboardEvent): void {
+    if (this.pausePanel.hidden || event.ctrlKey || event.metaKey || event.altKey) return;
+    // 멈춘 채로 튜닝 패널의 칸을 고치는 중이면 건드리지 않는다
+    if (event.target instanceof Element && event.target.closest('input, textarea, select, .lil-gui')) return;
+    const up = event.code === 'ArrowUp' || event.code === 'KeyW';
+    if (!up && event.code !== 'ArrowDown' && event.code !== 'KeyS') return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const { pauseButtons } = this;
+    const at = pauseButtons.findIndex((button) => button === document.activeElement);
+    const next = at < 0 ? 0 : (at + (up ? -1 : 1) + pauseButtons.length) % pauseButtons.length;
+    pauseButtons[next].focus();
+  }
+
   destroy(): void {
+    this.detach.abort();
     this.settings?.destroy();
     this.settings = null;
     window.clearTimeout(this.toastTimer);
@@ -334,7 +366,9 @@ export class Hud {
   }
 
   setPaused(paused: boolean): void {
-    this.pausePanel.hidden = !paused;
+    this.paused = paused;
+    this.pausePanel.hidden = !paused || this.settings !== null;
+    if (paused && !this.settings) this.pauseButtons[0].focus();
   }
 
   setToggle(name: ToggleName, on: boolean): void {

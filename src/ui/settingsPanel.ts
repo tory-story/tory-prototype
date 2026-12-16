@@ -1,9 +1,9 @@
-import vineUrl from '../assets/hud/vine-deco.png';
 import { assignable, clearKey, GAME_ACTIONS, KEY_SLOTS, keyName, rebind } from '../config/keys';
 import type { GameAction, KeySlot } from '../config/keys';
 import { changeSettings, onSettingsChange, resetSettings, userSettings } from '../config/userSettings';
 import type { VolumeName } from '../config/userSettings';
 import { element } from './dom';
+import { menuBox } from './menuBox';
 import './settingsPanel.css';
 
 const VOLUMES: readonly { name: VolumeName; label: string }[] = [
@@ -38,7 +38,7 @@ const labelOf = (action: GameAction): string => GAME_ACTIONS.find((each) => each
  * 설정 화면(2026-12-16). 소리 크기 셋과 키 바꾸기가 있다. 타이틀의 메뉴와 게임의 일시정지 창에서 연다.
  * 줄마다 왼쪽에 이름, 오른쪽에 값을 두고 위아래로 고르는 틀은 할로우 나이트의 소리 설정과 키보드 설정을 본떴다.
  * 키는 동작마다 기본 키와 보조 키 두 칸이고, 한 칸이 키 하나인 버튼이다. 키가 하나뿐인 동작의 나머지 칸도 글자 없는 버튼으로 둔다.
- * 창틀은 연출 담당의 대화창 그림에서 테두리를 떼어 만들었고(tools/settings-frame.py), 키 버튼은 게임 안의 키 그림(view/keyCap.ts)과 같은 색이다.
+ * 창틀(menuBox.ts)은 연출 담당의 대화창 그림에서 테두리를 떼어 만들었고(tools/settings-frame.py), 키 버튼은 게임 안의 키 그림(view/keyCap.ts)과 같은 색이다.
  * 열려 있는 동안 누른 키는 여기서만 받는다. 게임의 InputReader는 먼저 등록되어 있어 따로 쉬게 한다(InputReader.suspended).
  */
 export class SettingsPanel {
@@ -49,7 +49,7 @@ export class SettingsPanel {
   private readonly rows: HTMLElement[][] = [];
   private readonly sliders = new Map<VolumeName, { input: HTMLInputElement; value: HTMLElement }>();
   private readonly cells: KeyCell[] = [];
-  private readonly hint = element('p', 'settings-hint');
+  private readonly hint = element('p', 'menu-hint');
   private readonly detach = new AbortController();
   private row = 0;
   private column = 0;
@@ -63,8 +63,8 @@ export class SettingsPanel {
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-label', '설정');
     this.hint.setAttribute('role', 'status');
-    const box = element('div', 'settings-box');
-    box.append(this.vine('top'), this.vine('bottom'), element('h2', '', '설정'), element('h3', '', '소리'));
+    const box = menuBox('settings-box');
+    box.append(element('h2', '', '설정'), element('h3', '', '소리'));
     for (const { name, label } of VOLUMES) box.append(this.volumeRow(name, label));
     const keyHead = element('h3', 'settings-key-head');
     keyHead.append(element('span', 'settings-name', '키'), ...KEY_SLOTS.map(({ label }) => element('span', 'settings-slot', label)));
@@ -79,8 +79,8 @@ export class SettingsPanel {
     const buttons = element('div', 'settings-buttons');
     buttons.append(
       ...this.focusableRow([
-        this.button('처음 설정으로', 'settings-button', () => this.reset()),
-        this.button('닫기', 'settings-button', () => this.close()),
+        this.button('처음 설정으로', 'hud-button', () => this.reset()),
+        this.button('닫기', 'hud-button', () => this.close()),
       ]),
     );
     box.append(fixed, buttons, this.hint);
@@ -114,14 +114,6 @@ export class SettingsPanel {
     this.stopWaiting();
     resetSettings();
     this.hint.textContent = '처음 설정으로 되돌렸습니다.';
-  }
-
-  private vine(place: 'top' | 'bottom'): HTMLImageElement {
-    const image = element('img', `settings-vine ${place}`);
-    image.alt = '';
-    image.draggable = false;
-    image.src = vineUrl;
-    return image;
   }
 
   private volumeRow(name: VolumeName, label: string): HTMLElement {
