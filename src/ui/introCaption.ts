@@ -13,6 +13,10 @@ export interface IntroCaptionContext {
   naruOnScreen: boolean;
   /** 인물의 대화창이 열려 있는지. 열려 있으면 속말을 바로 치운다(같은 자리에 겹친다) */
   talking: boolean;
+  /** 같은 자리에 다른 속말이 떠 있는지(덩굴에 걸린 장면). 그때도 지금 줄을 치운다 */
+  covered: boolean;
+  /** 마을을 벗어났는지. 남은 줄은 마을의 이야기라 버린다 */
+  leftVillage: boolean;
 }
 
 /**
@@ -34,6 +38,8 @@ export class IntroCaption {
   private startX: number | null = null;
   private lastX: number | null = null;
   private gone = false;
+  /** 대화창이 열린 적이 있는지. 첫 판의 속말이 뜨는 길에서 말을 걸 수 있는 인물은 나루뿐이다 */
+  private metNaru = false;
 
   constructor(parent: HTMLElement) {
     void loadCaptionFont();
@@ -45,19 +51,22 @@ export class IntroCaption {
   /** dt는 게임 시간(초)이다. 멈춘 동안에는 0을 준다 */
   update(dt: number, { intro }: GameConfig, now: IntroCaptionContext): void {
     if (this.gone) return;
-    if (!intro.enabled || this.index >= this.lines.length) {
+    if (!intro.enabled || now.leftVillage || this.index >= this.lines.length) {
       this.destroy();
       return;
     }
     this.time += dt;
     this.startX ??= now.x;
-    if (now.talking) {
+    if (now.talking) this.metNaru = true;
+    if (now.talking || now.covered) {
       // 대화창과 같은 자리라 겹치지 않게 지금 줄을 치우고, 대화가 끝난 뒤 다음 줄을 기다린다
       if (this.shown !== null) this.next(now.x);
       this.bar.style.opacity = '0';
       return;
     }
     if (this.shown === null) {
+      // 이미 나루와 이야기했으면 "나루다!"는 건너뛴다(2026-12-17)
+      if (this.metNaru && this.lines[this.index] === INTRO_FOLLOW_LINES[1]) this.next(now.x);
       if (!this.ready(intro, now)) return;
       this.text.textContent = this.lines[this.index];
       this.shown = 0;
@@ -97,6 +106,9 @@ export class IntroCaption {
   }
 }
 
+/** 필요 없어진 속말이 걷히는 시간(초) */
+const DISMISS_SECONDS = 0.25;
+
 /**
  * 화면 아래 대사창에 토리의 속말 한 줄을 띄웠다가 치운다(2026-12-16 연출 담당, #3의 다리). 모양과 시간은 첫 판의 속말과 같다
  * (intro.captionFadeSeconds, intro.lineSeconds). 게임 시간으로 흐른다.
@@ -106,6 +118,9 @@ export class LineCaption {
   private readonly text = element('p', 'dialogue-line');
   private time = 0;
   private gone = false;
+  /** 걷히기 시작할 때의 짙기와 그 뒤 지난 시간(초). 걷히는 중이 아니면 null이다 */
+  private leaving: { alpha: number; time: number } | null = null;
+  private alpha = 0;
 
   constructor(parent: HTMLElement, line: string) {
     void loadCaptionFont();
@@ -121,13 +136,26 @@ export class LineCaption {
 
   update(dt: number, { intro }: GameConfig): void {
     if (this.gone) return;
+    if (this.leaving) {
+      this.leaving.time += dt;
+      const left = this.leaving.alpha - this.leaving.time / DISMISS_SECONDS;
+      this.bar.style.opacity = Math.max(0, left).toFixed(3);
+      if (left <= 0) this.destroy();
+      return;
+    }
     this.time += dt;
     const fade = Math.max(intro.captionFadeSeconds, 1e-3);
     const end = fade + intro.lineSeconds + 0.6;
     const t = this.time;
     const alpha = t < fade ? t / fade : t < end ? 1 : Math.max(0, 1 - (t - end) / fade);
+    this.alpha = alpha;
     this.bar.style.opacity = alpha.toFixed(3);
     if (t >= end + fade) this.destroy();
+  }
+
+  /** 다 읽히기를 기다리지 않고 지금부터 짧게 걷는다 */
+  dismiss(): void {
+    this.leaving ??= { alpha: this.alpha, time: 0 };
   }
 
   destroy(): void {

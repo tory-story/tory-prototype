@@ -93,9 +93,13 @@ export const BRIDGE_MONOLOGUE = '좀 전의 지진으로 다리가 부서진 모
 export const TRAP_LINES = ['으어어 왜 이런 곳에 덩쿨이 설치되어 있는거야', '지.. 지진인가?!'] as const;
 
 /**
- * 폐품공장 입구(#3의 철문)를 지나면 화면 위쪽에 뜨는 이름과, 이름이 사라진 뒤 대사창에 뜨는 토리의 속말(2026-12-16 연출 담당이 준 글 그대로)
+ * 구역에 들어서면 화면 위쪽에 뜨는 이름(ui/areaTitle.ts). 폐품공장은 연출 담당이 준 글이고(2026-12-16), 나머지 둘은 그 꼴에 맞췄다(2026-12-17 개발 담당).
+ * 마을은 이름이 정해지지 않았다. 결투장은 게임에 나오는 글이 모두 경기장이라고 불러(엔딩 글, 경기 진행자) 그 말을 쓴다
  */
-export const FACTORY_TITLE = '-폐품공장-';
+export const AREA_TITLES = { village: '-마을-', factory: '-폐품공장-', arena: '-경기장-' } as const;
+export type AreaId = keyof typeof AREA_TITLES;
+
+/** 폐품공장의 이름이 사라진 뒤 대사창에 뜨는 토리의 속말(2026-12-16 연출 담당이 준 글 그대로) */
 export const FACTORY_MONOLOGUE = '엘리베이터 구조물을 활용하고, 아이템을 찾아보자.';
 
 export const INTRO_FOLLOW_LINES = ['꼬리가 뻐근하네.. 오늘따라 기분도 이상해', '나루다!', '나루와 여길 함께 왔었지.'] as const;

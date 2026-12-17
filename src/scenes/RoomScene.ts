@@ -66,13 +66,16 @@ import { IntroWake, IntroZoom, introBounds } from '../view/introView';
 import { resetNaruActs } from '../view/naruTalk';
 import { IntroCaption, LineCaption } from '../ui/introCaption';
 import { sceneAt } from '../rooms/scenes';
-import { BRIDGE_MONOLOGUE, CHANCE_LINES, FACTORY_MONOLOGUE, FACTORY_TITLE, FANG_GATE_LINES, FANG_LOOK_LINE, LAST_CHANCE_LINES, LID_LINES, LOCKED_DOOR_LINES, REWIND_LINES, TRAP_LINES } from '../config/dialogue';
+import { AREA_TITLES, BRIDGE_MONOLOGUE, CHANCE_LINES, FACTORY_MONOLOGUE, FANG_GATE_LINES, FANG_LOOK_LINE, LAST_CHANCE_LINES, LID_LINES, LOCKED_DOOR_LINES, REWIND_LINES, TRAP_LINES } from '../config/dialogue';
+import type { AreaId } from '../config/dialogue';
 import { OPENING } from '../config/opening';
 import { TrapScene } from '../ui/trapScene';
 import { FactoryFog } from '../view/factoryFog';
 import { NaruTalkView } from '../view/naruTalk';
 import type { FogTile } from '../view/factoryFog';
 import { AreaTitle } from '../ui/areaTitle';
+import { SelfTalk } from '../ui/selfTalk';
+import type { Done } from '../ui/selfTalk';
 import { CrisisCaption, RewindCaption } from '../ui/rewindCaption';
 import { RecallSound } from '../ui/recallSound';
 import { RewindScene } from '../ui/rewindScene';
@@ -91,8 +94,8 @@ const MAX_VIEW_SECONDS = 0.1;
 const CUT_SHAKE = { ms: 150, intensity: 0.004 };
 /** #3의 부서진 다리를 이번 판에 비췄는지. 오프닝에서 새로 시작하면 지운다 */
 let bridgeLooked = false;
-/** 폐품공장 입구의 이름을 이번 판에 띄웠는지 */
-let factoryShown = false;
+/** 이름을 이번 판에 띄운 구역 */
+const areasShown = new Set<AreaId>();
 /** 다리를 비춘 뒤 끊긴 자리의 오른쪽 끝에서 이만큼(m) 너머에 세운다 */
 const BRIDGE_LANDING = 1.5;
 /** 중간보스(첫 전투)가 있는 장면. 여기서는 맨 앞 장식을 띄우지 않는다 */
@@ -129,6 +132,8 @@ let trapShown = false;
 let giftShown = false;
 /** 첫 덩굴 연출이 비추는 덫과 바위 */
 const TRAP_SCENE = { trap: 'scene-2-trap', boulder: 'scene-2-boulder' };
+/** 마을의 마지막 장면 번호(#1, #2) */
+const VILLAGE_LAST_SCENE = 2;
 /** 폐품공장의 장면 번호(#4~#9). 결투장(#10)은 들지 않는다 */
 const FACTORY_SCENES = { from: 4, to: 9 };
 /** 잘린 꼬리 끝 그림의 깊이. 상자와 토리보다 앞에 그려 가려지지 않게 한다 */
@@ -189,8 +194,8 @@ export class RoomScene extends Phaser.Scene {
   private fangLook: { closest: number; time: number | null } | null = null;
   /** 밑에 독니가 놓인 뚜껑 위에 멈춰 선 시간(초) */
   private lidStill = 0;
-  /** 폐품공장 입구를 지날 때 화면 위쪽에 뜨는 이름, 그 뒤의 속말 */
-  private factoryTitle: AreaTitle | null = null;
+  /** 구역에 들어설 때 화면 위쪽에 뜨는 이름. then은 이름이 사라진 뒤 이어질 속말이다 */
+  private areaTitle: { view: AreaTitle; then: { text: string; done: Done } | null } | null = null;
   /** #4 나루의 폭탄 연출(2026-12-16 연출 담당). press는 기폭 장치를 누르는 때, pan은 문으로 옮겨 가는 때, hold는 터진 뒤 비추는 때, back은 돌아오는 때다 */
   private naruBomb: {
     stage: 'talk' | 'press' | 'pan' | 'hold' | 'back';
@@ -233,9 +238,7 @@ export class RoomScene extends Phaser.Scene {
   private factoryFog: FactoryFog | null = null;
   /** 마을 바깥길에 날리는 나뭇잎(view/villageLeaves.ts) */
   private villageLeaves: VillageLeaves | null = null;
-  private factoryLine: LineCaption | null = null;
-  /** 차례로 띄울 남은 속말(독니로 여는 문 앞) */
-  private lineQueue: string[] = [];
+  private readonly selfTalk = new SelfTalk();
   private wasRewinding = false;
   private tailTip: Phaser.GameObjects.Image | null = null;
   /** 잘린 꼬리 끝이 토리의 꼬리 끝(from, px)에서 떨어져 바닥(to, px)에 눕는 길. spin은 떨어지며 도는 각(라디안)이다 */
@@ -338,7 +341,7 @@ export class RoomScene extends Phaser.Scene {
     if (data?.fromOpening) {
       resetNaruActs();
       bridgeLooked = false;
-      factoryShown = false;
+      areasShown.clear();
       trapShown = false;
       giftShown = false;
       fangGateShown = false;
@@ -484,25 +487,13 @@ export class RoomScene extends Phaser.Scene {
     }
     this.updateGift(sceneSeconds);
     this.startBridgeLook();
-    this.watchFactoryGate();
-    if (this.factoryTitle) {
-      this.factoryTitle.update(sceneSeconds, this.session.config);
-      // 이름이 떠 있는 동안에도 게임이 이어지므로, 그 사이에 회귀가 시작되면 바로 치우고, 대화나 다른 속말이 떠 있으면 속말은 그 뒤로 미룬다
-      if (this.rewindScene || this.rewindCaption || rewinding) this.factoryTitle.finish();
-      else if (this.factoryTitle.finished && !this.factoryLine && this.lineQueue.length === 0 && this.sim.dialogue === null && !this.sim.waking) {
-        this.factoryTitle = null;
-        this.factoryLine = new LineCaption(document.body, FACTORY_MONOLOGUE);
-      }
-    }
+    this.watchAreas();
+    this.updateAreaTitle(sceneSeconds, rewinding);
     this.watchFangGate();
     this.stepFangLook(sceneSeconds);
     this.watchLid(sceneSeconds);
     this.watchLockedDoor();
-    if (this.factoryLine) {
-      this.factoryLine.update(this.paused ? 0 : deltaMs / 1000, this.session.config);
-      if (this.factoryLine.finished) this.factoryLine = null;
-    }
-    if (!this.factoryLine && this.lineQueue.length > 0) this.factoryLine = new LineCaption(document.body, this.lineQueue.shift() ?? '');
+    this.selfTalk.update(sceneSeconds, this.session.config, this.sim.dialogue !== null);
     if (this.bridgeLook) {
       this.bridgeLook.time += sceneSeconds;
       this.bridgeLook.caption.update(sceneSeconds, this.session.config);
@@ -609,6 +600,8 @@ export class RoomScene extends Phaser.Scene {
         zoomedOut: this.introZoom === null,
         naruOnScreen,
         talking: this.sim.dialogue !== null,
+        covered: this.trapScene !== null || this.bridgeLook !== null || this.selfTalk.showing,
+        leftVillage: (this.settledScene() ?? 0) > VILLAGE_LAST_SCENE,
       });
     }
     const floor = config.camera.confine ? this.viewFloor(anchor) : null;
@@ -812,16 +805,16 @@ export class RoomScene extends Phaser.Scene {
 
   /** 독니로 여는 줄기 벽이 닫힌 채 그 앞에 판마다 처음 오면 토리의 속말 둘을 차례로 띄운다(2026-12-16 연출 담당) */
   private watchFangGate(): void {
-    if (fangGateShown || this.factoryLine || this.sim.waking || this.sim.rewinding) return;
+    if (fangGateShown || this.selfTalk.showing || this.sim.waking || this.sim.rewinding) return;
     const { x, y } = this.sim.tori.position;
-    const near = this.sim.breakables.walls.some(
+    const near = this.sim.breakables.walls.find(
       ({ data, closed }) => closed && data.opensWith === 'hidden' && Math.abs(data.x - x) < FANG_GATE_NEAR.x && Math.abs(data.y - y) < FANG_GATE_NEAR.y,
     );
     if (!near) return;
     fangGateShown = true;
     // 독니가 없으면 둘째 속말은 독니를 비추면서 띄운다(stepFangLook)
     const looks = this.session.config.fangLook.enabled && !ownsBite(this.sim.state) && this.sim.roomData.lidLights !== undefined;
-    this.lineQueue = looks ? [FANG_GATE_LINES[0]] : [...FANG_GATE_LINES];
+    this.selfTalk.say(looks ? [FANG_GATE_LINES[0]] : FANG_GATE_LINES, this.wallGone(near.data.id));
     if (looks) this.fangLook = { closest: Infinity, time: null };
   }
 
@@ -837,7 +830,7 @@ export class RoomScene extends Phaser.Scene {
       const { moveSeconds, holdSeconds } = this.session.config.fangLook;
       if (look.time < moveSeconds * 2 + holdSeconds) return;
       this.fangLook = null;
-      this.lineQueue = [FANG_LOOK_LINE];
+      this.selfTalk.say([FANG_LOOK_LINE], () => ownsBite(this.sim.state));
       // 비추는 동안 누른 공격과 점프가 끝나는 순간 나가지 않게 한다(known-issues 199번)
       this.reader.dropPresses();
       return;
@@ -850,11 +843,9 @@ export class RoomScene extends Phaser.Scene {
     const { position, grounded } = this.sim.tori;
     const away = Math.abs(gate.data.x - position.x);
     look.closest = Math.min(look.closest, away);
-    const read = this.factoryLine === null && this.lineQueue.length === 0;
+    const read = !this.selfTalk.busy;
     if (!grounded || !(read || gate.flash > 0 || away > look.closest + FANG_GATE_LEAVE)) return;
-    this.factoryLine?.destroy();
-    this.factoryLine = new LineCaption(document.body, FANG_GATE_LINES[1]);
-    this.lineQueue = [];
+    this.selfTalk.sayNow(FANG_GATE_LINES[1], this.wallGone(gate.data.id));
     look.time = 0;
     fangLooked = true;
   }
@@ -872,9 +863,10 @@ export class RoomScene extends Phaser.Scene {
     const still = this.lidUnder() !== null && Math.abs(this.sim.tori.motion.velocity.x) < 0.1;
     this.lidStill = still ? this.lidStill + seconds : 0;
     if (lidShown || this.lidStill < this.session.config.fangLook.stillSeconds + LID_LINE_DELAY) return;
-    if (this.factoryLine || this.lineQueue.length > 0 || this.sim.waking || this.sim.rewinding) return;
+    if (this.selfTalk.busy || this.sim.waking || this.sim.rewinding) return;
     lidShown = true;
-    this.lineQueue = [fangLooked ? LID_LINES.again : LID_LINES.first];
+    const weapon = this.lidUnder()?.weapon;
+    this.selfTalk.say([fangLooked ? LID_LINES.again : LID_LINES.first], () => weapon !== undefined && this.sim.state.weaponsHeld.includes(weapon));
   }
 
   /**
@@ -901,15 +893,17 @@ export class RoomScene extends Phaser.Scene {
 
   /** #9 입구의 잠긴 문 앞에 카드키 없이 판마다 처음 오면 토리의 속말 둘을 차례로 띄운다(2026-12-16 연출 담당) */
   private watchLockedDoor(): void {
-    if (lockedDoorShown || this.factoryLine || this.sim.waking || this.sim.rewinding) return;
+    if (lockedDoorShown || this.selfTalk.showing || this.sim.waking || this.sim.rewinding) return;
     const { x, y } = this.sim.tori.position;
-    const near = this.sim.keys.doors.some(
+    const near = this.sim.keys.doors.find(
       ({ data, closed }) =>
         closed && !this.sim.state.keys.includes(data.key) && Math.abs(data.x - x) < FANG_GATE_NEAR.x && y <= data.y + 0.5 && y >= data.y - FANG_GATE_NEAR.y,
     );
     if (!near) return;
     lockedDoorShown = true;
-    this.lineQueue = [...LOCKED_DOOR_LINES];
+    // 카드키를 얻었거나 문이 열렸으면 잠겼다는 말은 필요 없다
+    const { id, key } = near.data;
+    this.selfTalk.say(LOCKED_DOOR_LINES, () => this.sim.state.keys.includes(key) || !this.sim.keys.doors.some(({ data, closed }) => closed && data.id === id));
   }
 
   /** #4의 나루가 문을 열어 주는 순간(문이 닫힘에서 열림으로 바뀔 때) 폭탄 연출을 시작한다(2026-12-16 연출 담당) */
@@ -1107,18 +1101,57 @@ export class RoomScene extends Phaser.Scene {
   }
 
   /**
-   * 폐품공장 입구 철문(look 'gate')을 본다(2026-12-16 연출 담당). 부서진 문을 지나 1m 들어서면 판마다 한 번
-   * 화면 위쪽에 이름(FACTORY_TITLE)을 띄우고, 이름이 사라지면 대사창에 토리의 속말(FACTORY_MONOLOGUE)을 띄운다. 그동안 게임은 멈추지 않는다(2026-12-17 개발 담당)
+   * 구역에 처음 들어서면 판마다 한 번 화면 위쪽에 이름을 띄운다(2026-12-16 연출 담당의 폐품공장, 2026-12-17 개발 담당의 마을과 경기장). 게임은 멈추지 않는다.
+   * 폐품공장에서는 이름이 사라진 뒤 토리의 속말이 이어진다
    */
-  private watchFactoryGate(): void {
-    const gate = this.sim.breakables.walls.find(({ data }) => data.look === 'gate');
-    if (!gate) return;
-    if (factoryShown || gate.closed || this.factoryTitle || this.rewindScene || this.rewindCaption || this.sim.rewinding || this.sim.waking) return;
-    // 폐품공장(#4)으로 넘어가는 화면 전환이 다 끝난 뒤에 이름을 띄운다. 순간이동하지 않는다(2026-12-16 연출 담당)
-    if (this.sim.tori.position.x < gate.data.x + 1) return;
-    if (this.settledScene() !== FACTORY_SCENES.from) return;
-    factoryShown = true;
-    this.factoryTitle = new AreaTitle(FACTORY_TITLE, this.session.config);
+  private watchAreas(): void {
+    if (!this.session.config.areaTitle.enabled || this.areaTitle || this.rewindScene || this.rewindCaption || this.sim.rewinding || this.sim.waking) return;
+    const area = this.enteredArea();
+    if (!area || areasShown.has(area)) return;
+    areasShown.add(area);
+    const then = area === 'factory' ? { text: FACTORY_MONOLOGUE, done: this.factoryTipDone() } : null;
+    this.areaTitle = { view: new AreaTitle(AREA_TITLES[area], this.session.config), then };
+  }
+
+  /** 이름을 띄울 만큼 다 들어선 구역. 들어서는 연출이나 화면 전환이 끝나기 전이면 null이다 */
+  private enteredArea(): AreaId | null {
+    const { sim } = this;
+    // 경기장은 깜깜한 통로를 걸어 나와 빛이 걷힌 뒤다
+    if (this.inArena) return sim.entering ? null : 'arena';
+    const scene = this.settledScene();
+    // 마을은 눈을 뜬 뒤 당겼던 화면이 다 넓어진 때다. 그 전에는 흐린 화면과 첫 속말이 먼저다
+    if (scene !== null && scene <= VILLAGE_LAST_SCENE) return this.introZoom || this.introWake ? null : 'village';
+    if (scene !== FACTORY_SCENES.from) return null;
+    // 폐품공장은 부서진 문을 지나 화면 전환이 다 끝난 뒤다. 순간이동하지 않는다
+    const gate = sim.breakables.walls.find(({ data }) => data.look === 'gate');
+    return gate && !gate.closed && sim.tori.position.x >= gate.data.x + 1 ? 'factory' : null;
+  }
+
+  private updateAreaTitle(dt: number, rewinding: boolean): void {
+    const title = this.areaTitle;
+    if (!title) return;
+    title.view.update(dt, this.session.config);
+    // 이름이 떠 있는 동안에도 게임이 이어지므로, 그 사이에 회귀가 시작되면 바로 치운다. 이어질 속말이 필요 없어졌으면 버린다
+    if (this.rewindScene || this.rewindCaption || rewinding) title.view.finish();
+    if (title.then?.done()) title.then = null;
+    if (!title.view.finished || (title.then && (this.selfTalk.busy || this.sim.waking))) return;
+    if (title.then) this.selfTalk.say([title.then.text], title.then.done);
+    this.areaTitle = null;
+  }
+
+  /** 엘리베이터를 쓰고 아이템을 찾아보라는 속말을 이미 따랐는지. 들어선 뒤로 엘리베이터를 타고 움직였거나 무기를 새로 집었으면 참이다 */
+  private factoryTipDone(): Done {
+    const held = this.sim.state.weaponsHeld.length;
+    let done = false;
+    return () => {
+      done ||= this.sim.state.weaponsHeld.length > held || this.sim.lifts.items.some((lift) => lift.moving && lift.riding(this.sim.tori));
+      return done;
+    };
+  }
+
+  /** 그 줄기 벽이 사라졌는지 */
+  private wallGone(id: string): Done {
+    return () => !this.sim.breakables.walls.some(({ data, closed }) => closed && data.id === id);
   }
 
   /**
@@ -1695,13 +1728,11 @@ export class RoomScene extends Phaser.Scene {
     this.bridgeLook?.caption.destroy();
     this.bridgeLook = null;
     this.fangLook = null;
-    this.factoryTitle?.finish();
-    this.factoryTitle = null;
-    this.factoryLine?.destroy();
-    this.factoryLine = null;
+    this.areaTitle?.view.finish();
+    this.areaTitle = null;
+    this.selfTalk.clear();
     // 멈춘 채 첫 화면으로 나가도 다음 판에서 다시 멈출 수 있게 푼다
     thaw();
-    this.lineQueue = [];
     this.trapScene?.destroy();
     this.trapScene = null;
     this.naruBomb?.graphics?.destroy();

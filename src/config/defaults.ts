@@ -656,10 +656,13 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     fogSink: number;
     /** 첫 전투가 벌어지는 동안 맨 앞의 고철과 풀숲 그림이 보이는 정도(0~1) */
     fightFront: number;
-    /** 공장에 들어설 때 뜨는 이름(ui/areaTitle.ts). 다 나타난 뒤 머무는 시간, 화면 위에서 잰 높이(비율), 이름 둘레에 까는 검은 바탕의 짙기(0~1) */
-    titleSeconds: number;
-    titleHeight: number;
-    titleBand: number;
+  };
+  /** 구역에 들어설 때 뜨는 이름(ui/areaTitle.ts). 다 나타난 뒤 머무는 시간, 화면 위에서 잰 높이(비율), 이름 둘레에 까는 검은 바탕의 짙기(0~1) */
+  areaTitle: {
+    enabled: boolean;
+    seconds: number;
+    height: number;
+    shade: number;
   };
   /** 마을 바깥길(#1, #2)에 날리는 나뭇잎(art/leafDrift.ts, view/villageLeaves.ts) */
   villageLeaves: {
@@ -1670,9 +1673,13 @@ export const DEFAULTS: GameConfig = {
     // 첫 전투 동안 맨 앞 층(고철과 풀숲)을 감춘다(2026-12-16). 화면 양쪽 아래의 통과 상자가 벽 가까이의 토리와 상대를 다 가려서, 어디에 있는지도
     // 무엇을 하는지도 보이지 않았다(known-issues 178번). 싸움이 끝나면 돌아온다. 1이면 길에서와 똑같이 보인다
     fightFront: 0,
-    titleSeconds: 2.2,
-    titleHeight: 0.3,
-    titleBand: 0.65,
+  },
+  // 마을, 폐품공장, 경기장에 들어설 때 뜨는 이름(2026-12-17 개발 담당). 자리값이다
+  areaTitle: {
+    enabled: true,
+    seconds: 2.2,
+    height: 0.3,
+    shade: 0.65,
   },
   // 마을 바깥길(#1, #2)에 날리는 나뭇잎(2026-12-17 개발 담당). 타이틀의 잎과 같은 그림이다. 자리값이다
   villageLeaves: {
@@ -2401,9 +2408,10 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'factoryMood.fogSink': { label: '안개를 땅 아래로 묻는 깊이 (m)', min: -1, max: 2, step: 0.05 },
   'factoryMood.fogWidth': { label: '안개 반쪽의 폭 (비율)', min: 0.2, max: 1.2, step: 0.02 },
   'factoryMood.fightFront': { label: '싸울 때 맨 앞 층 짙기', min: 0, max: 1, step: 0.05 },
-  'factoryMood.titleSeconds': { label: '공장 이름이 머무는 시간 (초)', min: 0.5, max: 6, step: 0.1 },
-  'factoryMood.titleHeight': { label: '공장 이름의 높이 (위에서 비율)', min: 0.1, max: 0.9, step: 0.05 },
-  'factoryMood.titleBand': { label: '공장 이름 둘레 어둡기', min: 0, max: 1, step: 0.05 },
+  'areaTitle.enabled': { label: '구역 이름 띄우기' },
+  'areaTitle.seconds': { label: '이름이 머무는 시간 (초)', min: 0.5, max: 6, step: 0.1 },
+  'areaTitle.height': { label: '이름의 높이 (위에서 비율)', min: 0.1, max: 0.9, step: 0.05 },
+  'areaTitle.shade': { label: '이름 둘레 어둡기', min: 0, max: 1, step: 0.05 },
   'villageLeaves.enabled': { label: '마을에 나뭇잎 날리기' },
   'villageLeaves.count': { label: '토리 뒤의 잎 수 (장)', min: 0, max: 40, step: 1 },
   'villageLeaves.size': { label: '토리 뒤의 잎 크기 (m)', min: 0.05, max: 1, step: 0.05 },
@@ -2578,6 +2586,7 @@ export const GROUP_LABELS: Record<keyof GameConfig, string> = {
   trapScene: '#2 첫 덩굴 연출',
   naruBomb: '#4 나루 폭탄 연출',
   factoryMood: '폐품공장 분위기',
+  areaTitle: '구역 이름',
   villageLeaves: '마을 나뭇잎',
   parallax: '패럴랙스 배경',
   sound: '소리',
