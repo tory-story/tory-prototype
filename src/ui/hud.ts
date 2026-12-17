@@ -92,8 +92,6 @@ export class Hud {
   private shownFinale: EndingSide | null = null;
   /** 엔딩을 고른 뒤의 장면 */
   private endingScene: EndingScene | null = null;
-  /** 엔딩 장면이 보스전 승리로 뜬 것인지 */
-  private finaleScene = false;
   private shownEnding: EarlyEndingKind | null = null;
   private shownDanger: CrisisStage = 0;
   private shownDialogue: Dialogue | null = null;
@@ -301,29 +299,6 @@ export class Hud {
     this.finale.hidden = side === null;
     if (!side) {
       this.finale.replaceChildren();
-      if (this.finaleScene) {
-        this.endingScene?.destroy();
-        this.endingScene = null;
-        this.finaleScene = false;
-      }
-      return;
-    }
-    // 2026-12-16 연출 담당: 보스전을 이겨도 탈락할 때와 같은 엔딩 장면을 튼다(ui/endingScene.ts). 끝나면 첫 화면으로 버튼을 얹는다
-    if (side === 'won' && ENDING_SCENE.enabled) {
-      this.finale.replaceChildren();
-      this.finale.hidden = true;
-      this.endingScene?.destroy();
-      this.finaleScene = true;
-      this.endingScene = new EndingScene(() => {
-        const toStart = makeButton('첫 화면으로', 'hud-button', () => {
-          this.endingScene?.destroy();
-          this.endingScene = null;
-          this.commands.toStart();
-        });
-        Object.assign(toStart.style, { position: 'absolute', left: '50%', bottom: '12vh', transform: 'translateX(-50%)' });
-        this.endingScene?.add(toStart);
-        toStart.focus();
-      });
       return;
     }
     // 선택지는 플레이어가 고르는 토리의 말이다
