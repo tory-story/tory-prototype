@@ -43,17 +43,41 @@ const CLIPS = {
 } as const;
 type ClipName = keyof typeof CLIPS;
 
+/** 미리 받아 둔 영상의 주소(blob). 첫 화면으로 돌아왔다가 다시 시작해도 또 받지 않는다 */
+const fetched = new Map<ClipName, string>();
+const fetching = new AbortController();
+let settleClips: () => void = () => undefined;
+const clipsSettled = new Promise<void>((resolve) => (settleClips = resolve));
+
+/**
+ * 첫 화면이 떠 있는 동안 오프닝의 영상을 미리 받는다. 다 받았거나, 다 받기 전에 오프닝이 시작되어 영상을 틀 준비가 끝났으면 돌아온다.
+ * 게임의 그림과 소리는 그 뒤에 받는다(scenes/BootScene.ts). 함께 받으면 먼저 나올 영상이 늦어진다.
+ */
+export function fetchClips(): Promise<void> {
+  const names = Object.keys(CLIPS) as ClipName[];
+  const all = names.map(async (name) => {
+    const response = await fetch(file(CLIPS[name].src), { signal: fetching.signal });
+    if (response.ok) fetched.set(name, URL.createObjectURL(await response.blob()));
+  });
+  // 받지 못한 영상은 오프닝이 스스로 받는다
+  void Promise.allSettled(all).then(() => !fetching.signal.aborted && settleClips());
+  return clipsSettled;
+}
+
 /** 건너뛰면 기다리던 씬이 모두 끝난다 */
 class Skipped extends Error {}
 
 /** 오프닝을 틀고, 끝나거나 건너뛰면 화면을 치운 뒤 돌아온다 */
 export async function playOpening(root: HTMLElement): Promise<void> {
+  // 아직 받는 중인 영상은 그만 받고 오프닝이 바로 받는다
+  fetching.abort();
   const player = new OpeningPlayer(root);
   try {
     await player.run();
   } catch (error) {
     if (!(error instanceof Skipped)) console.error('오프닝을 틀지 못했습니다.', error);
   } finally {
+    settleClips();
     player.destroy();
   }
 }
@@ -122,7 +146,7 @@ class OpeningPlayer {
     for (const name of Object.keys(CLIPS) as ClipName[]) {
       const clip = CLIPS[name];
       const video = element('video', '');
-      Object.assign(video, { muted: true, playsInline: true, preload: 'auto', src: file(clip.src) });
+      Object.assign(video, { muted: true, playsInline: true, preload: 'auto', src: fetched.get(name) ?? file(clip.src) });
       Object.assign(video.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', objectFit: clip.fit, visibility: 'hidden' });
       this.videos[name] = video;
       this.box.append(video);
@@ -284,6 +308,7 @@ class OpeningPlayer {
     this.audio.prepare();
     if (isAway()) this.hold(true);
     await this.ready();
+    settleClips();
     this.snapshotTimer = window.setInterval(() => this.snapshot(), OPENING.rewind.snapshotEvery * 1000);
     await this.scene1();
     await this.scene2();

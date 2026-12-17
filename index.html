@@ -5,11 +5,47 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
     <title>토리 프로토타입</title>
+    <link rel="preload" as="image" href="/src/assets/title-bg.jpg" />
+    <link rel="preload" as="image" href="/src/assets/title-logo.png" />
     <link rel="stylesheet" href="/src/ui/style.css" />
+    <!-- 불러오는 동안의 화면. 다른 파일을 받기 전부터 보이게 여기에 적는다(src/ui/bootNote.ts). 바탕색은 첫 화면이 떠오르기 전의 색과 같다 -->
+    <style>
+      .boot-note {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: #0a0d0b;
+        color: #e8ecf0;
+        font: 18px system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+      }
+      .boot-note p {
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      .boot-note i {
+        width: 160px;
+        height: 2px;
+        background: linear-gradient(90deg, transparent, #9db8a4, transparent) 0 0 / 50% 100% no-repeat rgb(255 255 255 / 12%);
+        animation: boot-note 1.4s linear infinite;
+      }
+      @keyframes boot-note {
+        from {
+          background-position: -100% 0;
+        }
+        to {
+          background-position: 200% 0;
+        }
+      }
+    </style>
   </head>
   <body>
     <div id="game"></div>
     <div id="hud"></div>
+    <div id="boot-note" class="boot-note" role="status"><p>불러오는 중</p><i></i></div>
     <div id="load-error" class="notice" role="alert">
       <p class="title">게임을 불러오지 못했습니다.</p>
       <p>페이지를 새로고침해 주세요.</p>

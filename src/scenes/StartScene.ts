@@ -4,9 +4,11 @@ import { musicLevels } from '../audio/music';
 import { chooseEasy } from '../config/share';
 import type { Session } from '../config/share';
 import { withUserVolume } from '../config/userSettings';
+import { hideBootNote, showBootNote } from '../ui/bootNote';
 import { IDLE_EVENT } from '../ui/idleReset';
 import { playOpening } from '../ui/opening';
 import { hasTitle, StartScreen } from '../ui/startScreen';
+import { whenLoaded } from '../view/gameAssets';
 import { MusicPlayer } from '../view/musicPlayer';
 import { SoundPlayer } from '../view/soundPlayer';
 
@@ -42,7 +44,13 @@ export class StartScene extends Phaser.Scene {
     const start = (easy: boolean): void => {
       opening = true;
       chooseEasy(this.session, easy);
-      void playOpening(root).then(() => this.scene.start('Room', { fromOpening: true }));
+      // 게임의 그림과 소리는 첫 화면과 오프닝 뒤에서 받는다(scenes/BootScene.ts). 오프닝을 일찍 건너뛰어 덜 받았으면 "불러오는 중"을 띄우고 기다린다
+      void playOpening(root)
+        .then(() => whenLoaded(showBootNote))
+        .then(() => {
+          hideBootNote();
+          this.scene.start('Room', { fromOpening: true });
+        });
     };
     const screen = new StartScreen(root, this.session.easy ?? false, start, {
       settingsOpen: (open) => (this.settingsOpen = open),

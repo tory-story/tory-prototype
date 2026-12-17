@@ -3,6 +3,7 @@ import { TITLE } from '../config/title';
 import type { TitleRect } from '../config/title';
 import { userSettings } from '../config/userSettings';
 import type { VolumeName } from '../config/userSettings';
+import { hideBootNote } from './bootNote';
 import { element } from './dom';
 import './startScreen.css';
 import { SettingsPanel } from './settingsPanel';
@@ -257,6 +258,7 @@ export class StartScreen {
       });
     void Promise.all([bg, logo, press].map(settled)).then(() => {
       title.classList.add('ready');
+      hideBootNote();
       this.leaves?.start();
     });
 
