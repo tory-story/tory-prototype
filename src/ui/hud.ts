@@ -263,22 +263,12 @@ export class Hud {
       this.ending.replaceChildren();
       return;
     }
-    // 2026-12-16 연출 담당: 회귀 셋을 다 쓴 뒤 다시 쓰러지면(다리에 빠지거나 체력을 다 잃어도) game over 글 대신 엔딩 장면을 처음부터 튼다(ui/endingScene.ts).
-    // 장면이 끝나 검은 화면이 되면 처음부터 버튼을 얹는다. 예전 글은 장면을 끄면(ENDING_SCENE.enabled) 다시 쓴다
+    // 2026-12-17 연출 담당: 탈락하면(다리에 빠지거나 체력을 다 잃어도) 글 없이 바로 첫 화면으로 돌아간다. 엔딩 장면(ui/endingScene.ts)은
+    // 보스전을 이겼을 때만 튼다(showFinale). 예전 글은 장면을 끄면(ENDING_SCENE.enabled) 다시 쓴다
     if (ENDING_SCENE.enabled && rewindsSpent) {
       this.ending.replaceChildren();
       this.ending.hidden = true;
-      this.endingScene?.destroy();
-      this.endingScene = new EndingScene(() => {
-        const restart = makeButton('처음부터', 'hud-button', () => {
-          this.endingScene?.destroy();
-          this.endingScene = null;
-          this.commands.restartRoom();
-        });
-        Object.assign(restart.style, { position: 'absolute', left: '50%', bottom: '12vh', transform: 'translateX(-50%)' });
-        this.endingScene?.add(restart);
-        restart.focus();
-      });
+      this.commands.toStart();
       return;
     }
     const { title, story, note } = EARLY_ENDINGS[kind];
@@ -304,6 +294,27 @@ export class Hud {
     this.finale.hidden = side === null;
     if (!side) {
       this.finale.replaceChildren();
+      return;
+    }
+    // 2026-12-17 연출 담당: 보스전을 이기면 선택지 대신 엔딩 장면을 틀고, 끝나면 타이틀로 버튼을 얹는다. 보스전에서 지면 바로 첫 화면으로 간다
+    if (ENDING_SCENE.enabled) {
+      this.finale.replaceChildren();
+      this.finale.hidden = true;
+      if (side === 'lost') {
+        this.commands.toStart();
+        return;
+      }
+      this.endingScene?.destroy();
+      this.endingScene = new EndingScene(() => {
+        const toTitle = makeButton('타이틀로', 'hud-button', () => {
+          this.endingScene?.destroy();
+          this.endingScene = null;
+          this.commands.toStart();
+        });
+        Object.assign(toTitle.style, { position: 'absolute', left: '50%', bottom: '12vh', transform: 'translateX(-50%)' });
+        this.endingScene?.add(toTitle);
+        toTitle.focus();
+      });
       return;
     }
     // 선택지는 플레이어가 고르는 토리의 말이다
@@ -403,6 +414,8 @@ export class Hud {
     this.detach.abort();
     this.settings?.destroy();
     this.settings = null;
+    this.endingScene?.destroy();
+    this.endingScene = null;
     window.clearTimeout(this.toastTimer);
     this.root.classList.remove('map-open', 'talking');
     this.root.replaceChildren();
