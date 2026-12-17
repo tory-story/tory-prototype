@@ -298,10 +298,14 @@ export class Hud {
       return;
     }
     // 2026-12-17 연출 담당: 보스전을 이기면 선택지 대신 엔딩 장면을 틀고, 끝나면 타이틀로 버튼을 얹는다.
-    // 보스전에서 지면 선택지와 엔딩 글을 그대로 띄운다(같은 날 개발 담당). 끝까지 온 사람이 결말을 보지 못하고 타이틀로 떨어지지 않게 한다
-    if (ENDING_SCENE.enabled && side === 'won') {
+    // 보스전에서 지면 바로 첫 화면으로 간다. 선택지와 엔딩 글은 장면을 끄면(ENDING_SCENE.enabled) 다시 나온다
+    if (ENDING_SCENE.enabled) {
       this.finale.replaceChildren();
       this.finale.hidden = true;
+      if (side === 'lost') {
+        this.commands.toStart();
+        return;
+      }
       this.endingScene?.destroy();
       // 끝나면 타이틀로 버튼과 안내 글을 띄우고, 버튼이나 아무 키를 누르거나 10초가 지나면 첫 화면으로 간다(ui/endingExit.ts)
       this.endingScene = new EndingScene(() => {

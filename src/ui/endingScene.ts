@@ -41,7 +41,7 @@ const FLY_URL = Object.values(import.meta.glob<string>('../assets/ending/ending-
  * 끝나면 검은 화면에 안내 글을 띄우고, 아무 키나 누르거나 10초가 지나면 onLeave를 불러 첫 화면으로 간다(ui/endingExit.ts). 시간은 ENDING_SCENE에 있는 자리값이다.
  */
 export const ENDING_SCENE = {
-  /** 끄면 탈락했을 때는 예전의 game over 글을, 보스전을 이겼을 때는 선택지와 엔딩 글을 띄운다 */
+  /** 끄면 탈락했을 때는 예전의 game over 글을, 보스전이 끝났을 때는 선택지와 엔딩 글을 띄운다 */
   enabled: true,
   /** 첫 글이 머무는 시간과 바람이 커지는 시간(초) */
   firstSeconds: 3.2,
