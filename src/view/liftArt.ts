@@ -12,7 +12,7 @@ const FILES = import.meta.glob<string>('../assets/lift/*.png', { eager: true, qu
 const KEYS = { base: 'lift-base', cab: 'lift-cab', rail: 'lift-rail', top: 'lift-top' } as const;
 /** 칸 그림: 폭과 높이와 바닥 윗면의 y */
 export const LIFT_CAB = { key: KEYS.cab, width: 327, height: 244, deck: 193 };
-/** 기초 구조물: 폭, 판이 맨 아래에 섰을 때 칸 바닥 윗면의 y, 칸 가운데의 x */
+/** 기초 구조물. 왼쪽의 가는 관 둘이 그림의 윗변에서 잘려 허공에 끝나 보여, 가로대 위로 나온 부분을 그림에서 지웠다(2026-12-17). 폭, 판이 맨 아래에 섰을 때 칸 바닥 윗면의 y, 칸 가운데의 x */
 const BASE = { width: 599, deck: 492.5, centerX: 301 };
 /**
  * 바닥보다 높이 떠 있는 리프트의 기초 밑에서 방 바닥까지 지지대를 이어 세운다. 값은 방 바닥의 y(m)다.

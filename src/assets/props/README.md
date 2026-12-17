@@ -44,3 +44,7 @@ python tools/reception-art.py <거치대.png> <벽걸이.png> <문.png> <통로 
 
 - `rock-edge.png`: 왼쪽을 보는 바위벽. 155×795px. 위 끝은 투명하게 옅어짐.
 - `rock-pillar.png`: 양쪽을 보는 바위 기둥. 176×610px.
+
+## 큰 방 오른쪽 끝의 기둥 (2026-12-17)
+
+- `edge-pillar.png`: 577×2016px. 아래 1016px이 연출 담당이 준 그림 그대로이고, 위 1000px은 같은 그림의 몸통과 전선을 이어 붙여 옅어지게 한 것임. 아래쪽 그림을 바꾸면 그 1016px만 바꾼 뒤 `python tools/edge-pillar-top.py`를 돌리면 됨. 놓는 자리는 `src/config/edgeProps.ts`에 있음.

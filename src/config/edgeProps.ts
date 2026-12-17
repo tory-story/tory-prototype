@@ -17,8 +17,10 @@ export interface EdgeProp {
 }
 
 export const EDGE_PROPS: readonly EdgeProp[] = [
-  // #4(gi-hall-2)의 오른쪽 끝(4138). 연출 담당이 그려 보낸 자리처럼 기둥 몸통이 끝선 바로 오른쪽에 서고, 위는 복도 그림의 위 끝(-268)까지다
-  { file: 'edge-pillar', picture: 'gi-hall-2', x: 4178, bottom: 748, height: 1016, anchorX: 0.76 },
+  // #4(gi-hall-2)의 오른쪽 끝(4138). 연출 담당이 그려 보낸 자리처럼 기둥 몸통이 끝선 바로 오른쪽에 서고, 위는 복도 그림의 위 끝(-268)까지였다.
+  // 거기서 곧게 잘려, 옆의 엘리베이터를 타면 기둥과 전선이 허공에서 끊겨 보였다. 그 위로 1000px을 더 이어 긴 판(LOOP_DECK, -1470) 밑의 어둠 속으로
+  // 옅어지게 했다(2026-12-17, tools/edge-pillar-top.py, known-issues 215번)
+  { file: 'edge-pillar', picture: 'gi-hall-2', x: 4178, bottom: 748, height: 2016, anchorX: 0.76 },
   // #9 위층 복도(gi-upper-1) 입구의 잠긴 문 다음 천장(2026-12-16 연출 담당이 피그마에 짚은 자리). 피그마의 4987x1662 네모를 게임 크기(1.558배 작게)로 옮겼다. 왼쪽 끝이 x다
   { file: 'factory-ceiling', picture: 'gi-upper-1', x: 7800, bottom: -1889, height: 1067, anchorX: 0 },
   // 트인 것처럼 보이는데 막히는 자리를 메우는 바위(2026-12-16 플레이테스트, tools/rock-edge-art.py). 바위 면이 giSection.ts의 TERRAIN에 적은 막는 면과 맞는다.
