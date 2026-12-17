@@ -250,7 +250,8 @@ export class Hud {
   }
 
   /**
-   * 탈락했을 때의 빠른 엔딩 화면(PLAN 2.2, 7.6). 제목이 큰 글씨로 깜빡인 뒤 화면이 어두워지고, 글과 "처음부터" 단추가 차례로 뜬다.
+   * 탈락했을 때의 화면. 엔딩 장면을 틀고 끝나면 첫 화면으로 간다. 장면을 끄면(ENDING_SCENE.enabled) 예전의 빠른 엔딩(옛 계획 2.2, 7.6)이 나온다.
+   * 예전 것은 제목이 큰 글씨로 깜빡인 뒤 화면이 어두워지고, 글과 "처음부터" 단추가 차례로 뜬다.
    * 차례는 style.css의 .early 아래에 있다. kind가 null이면 닫는다. 프레임마다 불러도 바뀔 때만 다시 그린다.
    */
   showEnding(kind: EarlyEndingKind | null, rewindsSpent = false): void {
