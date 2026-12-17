@@ -1027,7 +1027,8 @@ export const DEFAULTS: GameConfig = {
     bottom: 0, // m. 발에서 판정의 아래 끝까지
     // 한 번 무는 피해를 꼬리로 친 한 타의 상한(duel.maxDamage)의 몇 배로 할지. 1이면 맨꼬리로 세게 친 타와 같고, 여기에 무기의 피해 배율과
     // 빈틈 피해, 독이 붙는다(config/weapons.ts의 weaponHidden). 꼬리의 1타는 언제나 상한에 닿으므로 1이면 예전의 숨은 무기와 피해가 같다
-    strength: 1,
+    // 2026-12-17 연출 담당: 근접해 무는 피해를 두 배로 올렸다(1에서 2)
+    strength: 2,
     // 문 상대를 밀어내는 빠르기를 꼬리로 친 타의 상한(duel.maxPush)의 몇 배로 할지
     push: 0.6,
   },
