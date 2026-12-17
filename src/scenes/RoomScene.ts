@@ -72,6 +72,7 @@ import { TrapScene } from '../ui/trapScene';
 import { FactoryFog } from '../view/factoryFog';
 import { NaruTalkView } from '../view/naruTalk';
 import type { FogTile } from '../view/factoryFog';
+import { AreaTitle } from '../ui/areaTitle';
 import { CrisisCaption, RewindCaption } from '../ui/rewindCaption';
 import { RecallSound } from '../ui/recallSound';
 import { RewindScene } from '../ui/rewindScene';
@@ -92,8 +93,6 @@ const CUT_SHAKE = { ms: 150, intensity: 0.004 };
 let bridgeLooked = false;
 /** 폐품공장 입구의 이름을 이번 판에 띄웠는지 */
 let factoryShown = false;
-/** 폐품공장 이름의 바탕이 어두워지고 걷히는 시간(초) */
-const FACTORY_TITLE_FADE = { in: 0.6, out: 0.9 };
 /** 다리를 비춘 뒤 끊긴 자리의 오른쪽 끝에서 이만큼(m) 너머에 세운다 */
 const BRIDGE_LANDING = 1.5;
 /** 중간보스(첫 전투)가 있는 장면. 여기서는 맨 앞 장식을 띄우지 않는다 */
@@ -190,8 +189,8 @@ export class RoomScene extends Phaser.Scene {
   private fangLook: { closest: number; time: number | null } | null = null;
   /** 밑에 독니가 놓인 뚜껑 위에 멈춰 선 시간(초) */
   private lidStill = 0;
-  /** 폐품공장 입구를 지날 때 어두워진 화면 위의 이름, 그 뒤의 속말 */
-  private factoryTitle: RewindCaption | null = null;
+  /** 폐품공장 입구를 지날 때 화면 위쪽에 뜨는 이름, 그 뒤의 속말 */
+  private factoryTitle: AreaTitle | null = null;
   /** #4 나루의 폭탄 연출(2026-12-16 연출 담당). press는 기폭 장치를 누르는 때, pan은 문으로 옮겨 가는 때, hold는 터진 뒤 비추는 때, back은 돌아오는 때다 */
   private naruBomb: {
     stage: 'talk' | 'press' | 'pan' | 'hold' | 'back';
@@ -487,8 +486,10 @@ export class RoomScene extends Phaser.Scene {
     this.startBridgeLook();
     this.watchFactoryGate();
     if (this.factoryTitle) {
-      this.factoryTitle.update(sceneSeconds);
-      if (this.factoryTitle.finished) {
+      this.factoryTitle.update(sceneSeconds, this.session.config);
+      // 이름이 떠 있는 동안에도 게임이 이어지므로, 그 사이에 회귀가 시작되면 바로 치우고, 대화나 다른 속말이 떠 있으면 속말은 그 뒤로 미룬다
+      if (this.rewindScene || this.rewindCaption || rewinding) this.factoryTitle.finish();
+      else if (this.factoryTitle.finished && !this.factoryLine && this.lineQueue.length === 0 && this.sim.dialogue === null && !this.sim.waking) {
         this.factoryTitle = null;
         this.factoryLine = new LineCaption(document.body, FACTORY_MONOLOGUE);
       }
@@ -517,7 +518,7 @@ export class RoomScene extends Phaser.Scene {
     this.updateTrapScene(this.paused ? 0 : deltaMs / 1000);
     this.watchNaruBomb();
     this.updateNaruBomb(this.paused ? 0 : deltaMs / 1000);
-    if (!this.paused && !ended && !this.rewindScene && !this.rewindCaption && !this.gift && !this.bridgeLook && this.fangLook?.time == null && !this.factoryTitle && !this.trapScene?.frozen && (!this.naruBomb || this.naruBomb.stage === 'talk')) this.sim.advance(deltaMs / 1000, this.reader.state);
+    if (!this.paused && !ended && !this.rewindScene && !this.rewindCaption && !this.gift && !this.bridgeLook && this.fangLook?.time == null && !this.trapScene?.frozen && (!this.naruBomb || this.naruBomb.stage === 'talk')) this.sim.advance(deltaMs / 1000, this.reader.state);
     // 회귀하면 바닥에 남은 꼬리 끝을 치운다
     if (this.tailTip && !this.rewindScene && !this.sim.rewinding) {
       this.tailTip.destroy();
@@ -642,7 +643,7 @@ export class RoomScene extends Phaser.Scene {
       this.cameras.main.setZoom(arena.zoom);
       this.cameras.main.centerOn(toPx(arena.x), toPx(arena.y));
     } else this.aimRecallCamera(anchor);
-    // 폐품공장에 들어서면 안개가 좌우에서 다가온다. 입구의 이름이 걷힌 뒤에 나타난다
+    // 폐품공장에 들어서면 안개가 좌우에서 다가온다
     const here = sceneAt(this.sim.roomData, tori.position)?.number;
     if (here !== undefined) this.inFactory = here >= FACTORY_SCENES.from && here <= FACTORY_SCENES.to;
     // 맨 앞 장식은 상대가 말을 걸 때부터 싸움이 끝날 때까지 감춘다(factoryMood.fightFront)
@@ -650,7 +651,7 @@ export class RoomScene extends Phaser.Scene {
     // 뚜껑 밑의 독니를 보여 주는 동안에도 감춘다. 맨 앞 장식이 화면 아래를 덮어 독니를 가린다
     const facing = here === MIDBOSS_SCENE || floor !== null || this.sim.duels.some(({ active, introShown, phase }) => active || (introShown && phase === 'waiting'));
     this.factoryFog ??= new FactoryFog(this, this.fogTiles());
-    this.factoryFog.update(this.paused ? 0 : dt, this.inFactory && !this.factoryTitle, facing, tori.position, config);
+    this.factoryFog.update(this.paused ? 0 : dt, this.inFactory, facing, tori.position, config);
     // 회귀 연출에서 섬광이 걷히는 동안 바닥에 남은 꼬리 끝을 당겨 비춘다
     if (this.rewindScene && this.tailTip && this.rewindScene.revealed > 0) {
       const t = this.rewindScene.revealed;
@@ -1107,8 +1108,7 @@ export class RoomScene extends Phaser.Scene {
 
   /**
    * 폐품공장 입구 철문(look 'gate')을 본다(2026-12-16 연출 담당). 부서진 문을 지나 1m 들어서면 판마다 한 번
-   * 화면 가운데에 이름(FACTORY_TITLE)을 띄웠다가 걷히고, 대사창에 토리의 속말(FACTORY_MONOLOGUE)을 띄운다. 이름이 떠 있는 동안 게임은 멈춘다.
-   * 처음에는 새까만 화면이었고, 게임 화면이 비치고 이름 둘레만 짙은 바탕으로 바꿨다(2026-12-17 개발 담당, factoryMood.titleDim과 titleBand)
+   * 화면 위쪽에 이름(FACTORY_TITLE)을 띄우고, 이름이 사라지면 대사창에 토리의 속말(FACTORY_MONOLOGUE)을 띄운다. 그동안 게임은 멈추지 않는다(2026-12-17 개발 담당)
    */
   private watchFactoryGate(): void {
     const gate = this.sim.breakables.walls.find(({ data }) => data.look === 'gate');
@@ -1118,8 +1118,7 @@ export class RoomScene extends Phaser.Scene {
     if (this.sim.tori.position.x < gate.data.x + 1) return;
     if (this.settledScene() !== FACTORY_SCENES.from) return;
     factoryShown = true;
-    const { titleDim, titleBand } = this.session.config.factoryMood;
-    this.factoryTitle = new RewindCaption([FACTORY_TITLE], FACTORY_TITLE_FADE, { dim: titleDim, band: titleBand });
+    this.factoryTitle = new AreaTitle(FACTORY_TITLE, this.session.config);
   }
 
   /**
