@@ -250,7 +250,7 @@ export class Hud {
   }
 
   /**
-   * 탈락했을 때의 화면. 엔딩 장면을 틀고 끝나면 첫 화면으로 간다. 장면을 끄면(ENDING_SCENE.enabled) 예전의 빠른 엔딩(옛 계획 2.2, 7.6)이 나온다.
+   * 탈락했을 때. 글 없이 바로 첫 화면으로 간다(2026-12-17 연출 담당). 엔딩 장면을 끄면(ENDING_SCENE.enabled) 예전의 빠른 엔딩(옛 계획 2.2, 7.6)이 나온다.
    * 예전 것은 제목이 큰 글씨로 깜빡인 뒤 화면이 어두워지고, 글과 "처음부터" 단추가 차례로 뜬다.
    * 차례는 style.css의 .early 아래에 있다. kind가 null이면 닫는다. 프레임마다 불러도 바뀔 때만 다시 그린다.
    */
@@ -297,14 +297,11 @@ export class Hud {
       this.finale.replaceChildren();
       return;
     }
-    // 2026-12-17 연출 담당: 보스전을 이기면 선택지 대신 엔딩 장면을 틀고, 끝나면 타이틀로 버튼을 얹는다. 보스전에서 지면 바로 첫 화면으로 간다
-    if (ENDING_SCENE.enabled) {
+    // 2026-12-17 연출 담당: 보스전을 이기면 선택지 대신 엔딩 장면을 틀고, 끝나면 타이틀로 버튼을 얹는다.
+    // 보스전에서 지면 선택지와 엔딩 글을 그대로 띄운다(같은 날 개발 담당). 끝까지 온 사람이 결말을 보지 못하고 타이틀로 떨어지지 않게 한다
+    if (ENDING_SCENE.enabled && side === 'won') {
       this.finale.replaceChildren();
       this.finale.hidden = true;
-      if (side === 'lost') {
-        this.commands.toStart();
-        return;
-      }
       this.endingScene?.destroy();
       // 끝나면 타이틀로 버튼과 안내 글을 띄우고, 버튼이나 아무 키를 누르거나 10초가 지나면 첫 화면으로 간다(ui/endingExit.ts)
       this.endingScene = new EndingScene(() => {
@@ -333,6 +330,8 @@ export class Hud {
     const reply = element('div', 'ending-reply');
     reply.append(element('p', 'ending-speaker', TALKER_NAMES.boss), element('p', '', ending.reply));
     const toStart = makeButton('첫 화면으로', 'hud-button', () => this.commands.toStart());
+    // 선택지 버튼이 사라지면 초점도 사라져 키보드로는 누를 것이 없다. 버튼이 다 뜬 뒤에 초점을 준다
+    toStart.addEventListener('animationend', () => toStart.focus(), { once: true });
     const scene = ending.scene.map((line) => {
       const paragraph = element('p', 'ending-scene');
       paragraph.append(...sentences([phrasesOf(line)]));

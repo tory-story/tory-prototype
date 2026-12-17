@@ -22,7 +22,7 @@ const LEAF_URL = Object.values(import.meta.glob<string>('../assets/opening/leaf.
 const FLY_URL = Object.values(import.meta.glob<string>('../assets/ending/ending-fly.jpg', { eager: true, query: '?url&no-inline', import: 'default' }))[0];
 
 /**
- * 꼬리를 다 써서 탈락했을 때의 엔딩 장면(2026-12-16 연출 담당). 예전의 game over 글 대신 이 장면을 처음부터 튼다(ui/hud.ts의 showEnding).
+ * 보스전을 이겼을 때의 엔딩 장면(2026-12-16 연출 담당). 처음에는 탈락했을 때 틀다가 2026-12-17에 이긴 쪽으로 옮겼다(ui/hud.ts의 showFinale).
  * 번호마다 한 장면이고, 글과 그림은 겹치지 않는다.
  * 1. 검은 화면에 "토리야, 그거 알아?"가 뜨고 바람이 솨아악 커진다.
  * 2. 언덕 그림이 오프닝 씬 1처럼 왼쪽에서 오른쪽으로 흐른다. 바람은 조금 작아진다.
@@ -41,7 +41,7 @@ const FLY_URL = Object.values(import.meta.glob<string>('../assets/ending/ending-
  * 끝나면 검은 화면에 안내 글을 띄우고, 아무 키나 누르거나 10초가 지나면 onLeave를 불러 첫 화면으로 간다(ui/endingExit.ts). 시간은 ENDING_SCENE에 있는 자리값이다.
  */
 export const ENDING_SCENE = {
-  /** 끄면 예전의 game over 글을 띄운다 */
+  /** 끄면 탈락했을 때는 예전의 game over 글을, 보스전을 이겼을 때는 선택지와 엔딩 글을 띄운다 */
   enabled: true,
   /** 첫 글이 머무는 시간과 바람이 커지는 시간(초) */
   firstSeconds: 3.2,

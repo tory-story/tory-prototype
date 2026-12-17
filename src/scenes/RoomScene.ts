@@ -1288,7 +1288,7 @@ export class RoomScene extends Phaser.Scene {
         )
       : null;
     this.hud.showScoreboard(board);
-    // 탈락하면 언제든 엔딩 장면을 튼다(2026-12-16 연출 담당. 꼬리를 못 자르고 탈락해도 같다)
+    // 탈락하면 언제든 바로 첫 화면으로 간다(2026-12-17 연출 담당. 꼬리를 못 자르고 탈락해도 같다)
     this.hud.showEnding(this.sim.eliminatedOn, true);
     // 쓰러져 시야가 좁아지는 동안에는 검은 테두리 위에 붉은 빛이 겹치지 않게 걷는다
     // 잔상을 고르는 동안에도 걷는다. 붉은 테두리가 겹치면 푸른 잔상과 빠진 배경색이 묻힌다
