@@ -147,7 +147,7 @@ export class NaruTalkView {
     }
     if (figure.act === 'sit' && data.id === ACT_ID && frames.naruMove) {
       // 토리가 나루 오른쪽의 덩굴 덫에 묶인 것을 기억해 두었다가, 풀려 깨어나면 달려 나간다. 그 덫 하나만 본다. 오른쪽의 덫을 모두 보았더니,
-      // 그 덫을 뛰어넘은 토리가 첫 전투 방의 덤불에 묶였을 때 나루가 거기까지 달려 나왔다(known-issues 216번)
+      // 그 덫을 뛰어넘은 토리가 첫 전투 방의 덤불에 묶였을 때 나루가 거기까지 달려 나왔다(known-issues 217번)
       const trap = this.sim.hazards.traps.find((t) => t.data.id === ACT_TRAP);
       if (trap?.phase === 'holding') trapped.add(data.id);
       const free = !this.sim.hazards.bound && !this.sim.waking;

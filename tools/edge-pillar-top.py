@@ -1,4 +1,4 @@
-"""큰 방(#4) 오른쪽 끝 기둥(src/assets/props/edge-pillar.png)의 위를 어둠 속까지 잇는다(2026-12-17, known-issues 215번).
+"""큰 방(#4) 오른쪽 끝 기둥(src/assets/props/edge-pillar.png)의 위를 어둠 속까지 잇는다(2026-12-17, known-issues 216번).
 
     python tools/edge-pillar-top.py
 
