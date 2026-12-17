@@ -216,6 +216,8 @@ export const ENDING_SCENE_LAST_LINES = ['저 공장과 감시구역을 넘어서
 
 /** 엔딩 장면을 건너뛰는 안내 글. 오프닝의 안내 글(config/opening.ts의 holdSkip.text)과 같은 꼴이다 */
 export const ENDING_SCENE_SKIP = '스페이스 키를 꾹 눌러 엔딩 스킵';
+/** 엔딩 장면이 끝난 검은 화면의 안내 글. 누르면 첫 화면으로 간다(ui/endingExit.ts) */
+export const ENDING_SCENE_EXIT = '아무 키나 눌러 주세요.';
 
 /** 그 쪽의 엔딩 둘 */
 export function endingsFor(side: EndingSide): readonly EndingData[] {

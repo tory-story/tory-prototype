@@ -244,7 +244,7 @@ export class Hud {
     this.danger.dataset.stage = String(stage);
   }
 
-  /** 화면을 모두 덮는 엔딩 장면이 떠 있는지. 장면이 끝나 버튼만 남은 검은 화면도 센다 */
+  /** 화면을 모두 덮는 엔딩 장면이 떠 있는지. 장면이 끝나 안내 글만 남은 검은 화면도 센다 */
   get endingScenePlaying(): boolean {
     return this.endingScene !== null;
   }
@@ -264,21 +264,12 @@ export class Hud {
       return;
     }
     // 2026-12-16 연출 담당: 회귀 셋을 다 쓴 뒤 다시 쓰러지면(다리에 빠지거나 체력을 다 잃어도) game over 글 대신 엔딩 장면을 처음부터 튼다(ui/endingScene.ts).
-    // 장면이 끝나 검은 화면이 되면 처음부터 버튼을 얹는다. 예전 글은 장면을 끄면(ENDING_SCENE.enabled) 다시 쓴다
+    // 장면이 끝나면 아무 키나 눌러 첫 화면으로 간다(2026-12-17, ui/endingExit.ts). 예전 글은 장면을 끄면(ENDING_SCENE.enabled) 다시 쓴다
     if (ENDING_SCENE.enabled && rewindsSpent) {
       this.ending.replaceChildren();
       this.ending.hidden = true;
       this.endingScene?.destroy();
-      this.endingScene = new EndingScene(() => {
-        const restart = makeButton('처음부터', 'hud-button', () => {
-          this.endingScene?.destroy();
-          this.endingScene = null;
-          this.commands.restartRoom();
-        });
-        Object.assign(restart.style, { position: 'absolute', left: '50%', bottom: '12vh', transform: 'translateX(-50%)' });
-        this.endingScene?.add(restart);
-        restart.focus();
-      });
+      this.endingScene = new EndingScene(() => this.commands.toStart());
       return;
     }
     const { title, story, note } = EARLY_ENDINGS[kind];
@@ -401,6 +392,9 @@ export class Hud {
 
   destroy(): void {
     this.detach.abort();
+    // 엔딩 장면은 #hud가 아니라 body에 붙어 있어 따로 치운다. 남으면 검은 화면이 타이틀을 덮는다
+    this.endingScene?.destroy();
+    this.endingScene = null;
     this.settings?.destroy();
     this.settings = null;
     window.clearTimeout(this.toastTimer);

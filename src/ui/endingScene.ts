@@ -6,6 +6,7 @@ import { ENDING_SCENE_LAST_LINES, ENDING_SCENE_LINES, ENDING_SCENE_SKIP } from '
 import { OPENING } from '../config/opening';
 import { gainOf, userSettings } from '../config/userSettings';
 import { element } from './dom';
+import { EndingExit } from './endingExit';
 import { HoldSkip } from './holdSkip';
 import { TitleLeaves } from './titleLeaves';
 import { CAPTION_FONT, loadCaptionFont } from './opening';
@@ -37,7 +38,7 @@ const FLY_URL = Object.values(import.meta.glob<string>('../assets/ending/ending-
  * 13. 시상대 그림이 1초쯤 뜬다.
  * 14. 뚝 끊기고 검은 화면이다.
  * 스페이스 키를 꾹 누르거나 Esc를 누르면 14의 검은 화면으로 건너뛴다(2026-12-17, ui/holdSkip.ts).
- * 끝나면 onDone을 부른다(첫 화면으로 버튼을 띄운다). 시간은 ENDING_SCENE에 있는 자리값이다.
+ * 끝나면 검은 화면에 안내 글을 띄우고, 아무 키나 누르거나 10초가 지나면 onLeave를 불러 첫 화면으로 간다(ui/endingExit.ts). 시간은 ENDING_SCENE에 있는 자리값이다.
  */
 export const ENDING_SCENE = {
   /** 끄면 예전의 game over 글을 띄운다 */
@@ -89,8 +90,10 @@ export class EndingScene {
   private readonly timers: number[] = [];
   private leaves: TitleLeaves | null = null;
   private readonly skipKeys: HoldSkip;
+  /** 장면이 끝난 뒤 첫 화면으로 가는 입력을 기다리는 화면 */
+  private exit: EndingExit | null = null;
 
-  constructor(private readonly onDone: () => void) {
+  constructor(private readonly onLeave: () => void) {
     void loadCaptionFont();
     const t = OPENING.captions;
     Object.assign(this.box.style, { position: 'fixed', inset: '0', background: '#000', zIndex: '1300', overflow: 'hidden' });
@@ -281,11 +284,11 @@ export class EndingScene {
     // 14. 뚝 끊기고 검은 화면
     this.picture.style.transition = 'none';
     this.picture.style.opacity = '0';
-    // 검은 화면에 잠시 머문 뒤 버튼을 띄운다
+    // 검은 화면에 잠시 머문 뒤 안내 글을 띄운다
     await this.wait(1.5);
     if (this.stopped) return;
     this.skipKeys.destroy();
-    this.onDone();
+    this.waitToLeave();
   }
 
   /** 그림과 글과 소리를 치우고 끝의 검은 화면으로 간다 */
@@ -295,7 +298,11 @@ export class EndingScene {
     this.picture.remove();
     this.caption.remove();
     Object.assign(this.box.style, { transition: 'none', backgroundColor: '#000' });
-    this.onDone();
+    this.waitToLeave();
+  }
+
+  private waitToLeave(): void {
+    this.exit = new EndingExit(this.box, this.onLeave);
   }
 
   /** 날개 퍼덕이는 소리. 한 번마다 짧게 부풀었다 가라앉는 바람 소리이고, 점점 작아진다 */
@@ -362,14 +369,11 @@ export class EndingScene {
     wind.gain.linearRampToValueAtTime(level * gainOf(userSettings().master), now + Math.max(0.05, seconds));
   }
 
-  /** 장면 위에 버튼을 얹는다(첫 화면으로) */
-  add(el: HTMLElement): void {
-    this.box.append(el);
-  }
-
   /** 첫 화면으로 나갈 때 */
   destroy(): void {
     this.halt();
+    this.exit?.destroy();
+    this.exit = null;
     this.box.remove();
   }
 
