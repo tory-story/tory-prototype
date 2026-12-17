@@ -210,6 +210,9 @@ export const ENDING_SCENE_LINES = ['토리야, 그거 알아?', '우리도', '�
 /** 엔딩 장면의 끝에 하얀 화면에 검은 글씨로 차례로 뜨는 글(2026-12-16 연출 담당이 준 글 그대로) */
 export const ENDING_SCENE_LAST_LINES = ['저 공장과 감시구역을 넘어서', '드라코가 주최하는 경기장까지 도착하면..!'] as const;
 
+/** 엔딩 장면을 건너뛰는 안내 글. 오프닝의 안내 글(config/opening.ts의 holdSkip.text)과 같은 꼴이다 */
+export const ENDING_SCENE_SKIP = '스페이스 키를 꾹 눌러 엔딩 스킵';
+
 /** 그 쪽의 엔딩 둘 */
 export function endingsFor(side: EndingSide): readonly EndingData[] {
   return ENDINGS.filter((ending) => ending.side === side);

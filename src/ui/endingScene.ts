@@ -2,10 +2,11 @@ import { isMuted } from '../audio/mute';
 import { rush, warmWind } from '../audio/openingSounds';
 import { render } from '../audio/synth';
 import type { Recipe } from '../audio/synth';
-import { ENDING_SCENE_LAST_LINES, ENDING_SCENE_LINES } from '../config/dialogue';
+import { ENDING_SCENE_LAST_LINES, ENDING_SCENE_LINES, ENDING_SCENE_SKIP } from '../config/dialogue';
 import { OPENING } from '../config/opening';
 import { gainOf, userSettings } from '../config/userSettings';
 import { element } from './dom';
+import { HoldSkip } from './holdSkip';
 import { TitleLeaves } from './titleLeaves';
 import { CAPTION_FONT, loadCaptionFont } from './opening';
 
@@ -35,6 +36,7 @@ const FLY_URL = Object.values(import.meta.glob<string>('../assets/ending/ending-
  * 12. 둘의 얼굴 그림이 나타나 1초쯤 보인다.
  * 13. 시상대 그림이 1초쯤 뜬다.
  * 14. 뚝 끊기고 검은 화면이다.
+ * 스페이스 키를 꾹 누르거나 Esc를 누르면 14의 검은 화면으로 건너뛴다(2026-12-17, ui/holdSkip.ts).
  * 끝나면 onDone을 부른다(첫 화면으로 버튼을 띄운다). 시간은 ENDING_SCENE에 있는 자리값이다.
  */
 export const ENDING_SCENE = {
@@ -86,6 +88,7 @@ export class EndingScene {
   private stopped = false;
   private readonly timers: number[] = [];
   private leaves: TitleLeaves | null = null;
+  private readonly skipKeys: HoldSkip;
 
   constructor(private readonly onDone: () => void) {
     void loadCaptionFont();
@@ -117,6 +120,7 @@ export class EndingScene {
     });
     this.box.append(this.picture, this.caption);
     document.body.append(this.box);
+    this.skipKeys = new HoldSkip(this.box, ENDING_SCENE_SKIP, () => this.skip());
     void this.play();
   }
 
@@ -229,6 +233,7 @@ export class EndingScene {
     this.box.style.backgroundColor = '#fff';
     this.caption.style.color = '#000';
     this.caption.style.textShadow = 'none';
+    this.skipKeys.onWhite(true);
     await this.wait(s.fadeSeconds);
     for (const line of ENDING_SCENE_LAST_LINES) {
       await this.say(line, s.whiteSeconds);
@@ -237,6 +242,7 @@ export class EndingScene {
     // 10. 화면이 사라진다. 바람도 잦아든다
     this.windTo(0, 1.5);
     this.box.style.backgroundColor = '#000';
+    this.skipKeys.onWhite(false);
     await this.wait(s.fadeSeconds + 0.6);
     if (this.stopped) return;
     // 11. 나무 아래 둘 위로 나뭇잎이 날린다
@@ -278,6 +284,17 @@ export class EndingScene {
     // 검은 화면에 잠시 머문 뒤 버튼을 띄운다
     await this.wait(1.5);
     if (this.stopped) return;
+    this.skipKeys.destroy();
+    this.onDone();
+  }
+
+  /** 그림과 글과 소리를 치우고 끝의 검은 화면으로 간다 */
+  private skip(): void {
+    if (this.stopped) return;
+    this.halt();
+    this.picture.remove();
+    this.caption.remove();
+    Object.assign(this.box.style, { transition: 'none', backgroundColor: '#000' });
     this.onDone();
   }
 
@@ -352,12 +369,20 @@ export class EndingScene {
 
   /** 첫 화면으로 나갈 때 */
   destroy(): void {
+    this.halt();
+    this.box.remove();
+  }
+
+  /** 장면이 더 나아가지 않게 시간과 나뭇잎과 소리와 건너뛰는 키를 멈춘다 */
+  private halt(): void {
     this.stopped = true;
+    this.skipKeys.destroy();
     this.leaves?.stop();
+    this.leaves?.canvas.remove();
+    this.leaves = null;
     for (const id of this.timers) window.clearTimeout(id);
     const audio = this.audio;
     this.audio = null;
     if (audio) void audio.close().catch(() => undefined);
-    this.box.remove();
   }
 }

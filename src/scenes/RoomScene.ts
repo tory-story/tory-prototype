@@ -392,7 +392,9 @@ export class RoomScene extends Phaser.Scene {
       togglePause: () => (this.mapOpen ? this.closeMap() : this.setPaused(!this.paused)),
       // Esc는 전체 맵 보기를 닫고, 멈춰 있으면 풀고, 대사가 떠 있으면 대사를 닫는다(2026-12-14 팀 회의). 닫을 것이 없으면 멈춘다.
       // 영상이 도는 동안에는 영상을 건너뛴다. 대사를 닫는 것은 끝까지 넘긴 것과 같다. 엔딩의 선택지는 대사가 아니라서 Esc로 건너뛰지 않는다
+      // 엔딩 장면(ui/endingScene.ts)은 화면을 모두 덮으므로 그 뒤에 일시정지 창을 띄우지 않는다. Esc는 장면이 받아 건너뛴다
       escape: () => {
+        if (this.hud.endingScenePlaying) return;
         if (this.mapOpen) this.closeMap();
         else if (this.paused) this.setPaused(false);
         else if (this.cutscene) this.cutscene.skip();

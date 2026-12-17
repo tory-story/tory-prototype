@@ -6,6 +6,7 @@ import { OPENING } from '../config/opening';
 import { isAway, onAwayChange } from './away';
 import { element } from './dom';
 import { freeze, openAudio, thaw } from './freeze';
+import { swallowUntilRelease } from './swallowKey';
 
 /**
  * 오프닝 씬 일곱(2026-12-14 연출 담당). 타이틀에서 시작한 뒤 게임 앞에 한 번 나온다.
@@ -44,31 +45,6 @@ type ClipName = keyof typeof CLIPS;
 
 /** 건너뛰면 기다리던 씬이 모두 끝난다 */
 class Skipped extends Error {}
-
-/**
- * 눌린 채인 키를 뗄 때까지, 그 키가 되풀이해 들어오는 것을 게임(Phaser의 키보드)이 받지 못하게 한다.
- * Phaser는 window에서 키를 듣는다. 캡처 단계에서 먼저 받아 멈춘다
- */
-function swallowUntilRelease(code: string): void {
-  const block = (event: KeyboardEvent): void => {
-    if (event.code !== code) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  };
-  const release = (event: KeyboardEvent): void => {
-    if (event.code !== code) return;
-    block(event);
-    done();
-  };
-  const done = (): void => {
-    window.removeEventListener('keydown', block, true);
-    window.removeEventListener('keyup', release, true);
-    window.removeEventListener('blur', done);
-  };
-  window.addEventListener('keydown', block, true);
-  window.addEventListener('keyup', release, true);
-  window.addEventListener('blur', done);
-}
 
 /** 오프닝을 틀고, 끝나거나 건너뛰면 화면을 치운 뒤 돌아온다 */
 export async function playOpening(root: HTMLElement): Promise<void> {
