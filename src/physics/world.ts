@@ -31,10 +31,33 @@ const oneWayTops = new WeakMap<RAPIER.World, Map<number, OneWayTop>>();
 export const ONE_WAY_SLACK = 0.02;
 
 /** 콜라이더를 아래에서 뚫고 오르는 발판으로 적는다. top은 윗면이다(y는 아래로 커진다). */
-export function markOneWay(world: RAPIER.World, collider: RAPIER.Collider, top: OneWayTop): void {
+export function markOneWay(world: RAPIER.World, collider: RAPIER.Collider, top: OneWayTop, noDrop = false): void {
   let tops = oneWayTops.get(world);
   if (!tops) oneWayTops.set(world, (tops = new Map()));
   tops.set(collider.handle, top);
+  if (noDrop) {
+    let fixed = noDropHandles.get(world);
+    if (!fixed) noDropHandles.set(world, (fixed = new Set()));
+    fixed.add(collider.handle);
+  }
+}
+
+/** 아래로 내려가지 못하는 한쪽 발판(TerrainData.noDrop) */
+const noDropHandles = new WeakMap<RAPIER.World, Set<number>>();
+/** 지금 아래로 지나가는 중인 한쪽 발판. 이 동안은 위에서도 막지 않는다(2026-12-17 연출 담당, 아래 방향키와 점프) */
+const droppedHandles = new WeakMap<RAPIER.World, Set<number>>();
+
+/** 이 콜라이더가 아래로 내려갈 수 있는 한쪽 발판인지 */
+export function canDropThrough(world: RAPIER.World, handle: number): boolean {
+  return (oneWayTops.get(world)?.has(handle) ?? false) && !(noDropHandles.get(world)?.has(handle) ?? false);
+}
+
+/** 한쪽 발판을 지나 내려가기 시작하거나(on) 다시 디딜 수 있게 한다(off) */
+export function setDropThrough(world: RAPIER.World, handle: number, on: boolean): void {
+  let dropped = droppedHandles.get(world);
+  if (!dropped) droppedHandles.set(world, (dropped = new Set()));
+  if (on) dropped.add(handle);
+  else dropped.delete(handle);
 }
 
 /** x에서 잰 윗면의 y. 비탈의 끝 바깥에서는 그 끝의 높이다 */
@@ -54,8 +77,10 @@ function topAt(top: OneWayTop, x: number): number {
 export function oneWayFilter(world: RAPIER.World, { x, y }: { x: number; y: number }, reach = 0): ((collider: RAPIER.Collider) => boolean) | undefined {
   const tops = oneWayTops.get(world);
   if (!tops || tops.size === 0) return undefined;
+  const dropped = droppedHandles.get(world);
   return (collider) => {
     const top = tops.get(collider.handle);
+    if (top !== undefined && dropped?.has(collider.handle)) return false;
     return top === undefined || y <= Math.min(topAt(top, x - reach), topAt(top, x + reach)) + ONE_WAY_SLACK;
   };
 }

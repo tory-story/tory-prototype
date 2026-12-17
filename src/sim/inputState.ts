@@ -5,6 +5,8 @@
 export interface InputState {
   /** 왼쪽 -1, 오른쪽 1 */
   moveX: number;
+  /** 아래 방향키를 누르고 있는지. 점프와 함께 누르면 한쪽 발판 아래로 내려간다(2026-12-17 연출 담당). 테스트가 만드는 입력에는 없어도 된다 */
+  down?: boolean;
   /** 누르고 있는 동안 true */
   held: Record<Action, boolean>;
   /** 눌린 순간 true가 되고, 물리 스텝이 한 번 돌면 지워진다 */
@@ -39,6 +41,7 @@ function emptyActions(): Record<Action, boolean> {
 export function createInputState(): InputState {
   return {
     moveX: 0,
+    down: false,
     held: emptyActions(),
     pressed: emptyActions(),
     pointer: { x: 0, y: 0 },

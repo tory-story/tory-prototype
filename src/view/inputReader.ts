@@ -111,6 +111,7 @@ export class InputReader {
     const { keys } = userSettings();
     const isDown = (action: GameAction): boolean => [...this.down].some((code) => actionOf(keys, code) === action);
     this.state.moveX = Number(isDown('right')) - Number(isDown('left'));
+    this.state.down = this.down.has('ArrowDown');
 
     // 마우스가 가만히 있어도 카메라가 움직이면 가리키는 자리가 바뀐다
     const rect = this.canvas.getBoundingClientRect();
@@ -127,6 +128,7 @@ export class InputReader {
     clearMomentary(this.state);
     for (const action of Object.keys(this.state.held) as Action[]) this.state.held[action] = false;
     this.state.moveX = 0;
+    this.state.down = false;
   }
 
   /**
@@ -189,7 +191,8 @@ export class InputReader {
       return;
     }
 
-    if (actionsOf(event.code, userSettings().keys).length === 0) return;
+    // 아래 방향키는 게임 키 표에 없지만, 점프와 함께 눌러 한쪽 발판 아래로 내려간다(2026-12-17 연출 담당)
+    if (event.code !== 'ArrowDown' && actionsOf(event.code, userSettings().keys).length === 0) return;
     event.preventDefault();
     this.press(event.code);
   }

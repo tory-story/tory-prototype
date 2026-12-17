@@ -102,6 +102,7 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     stepHeight: number;
     probeSpread: number;
     probeReach: number;
+    dropSeconds: number;
     mass: number;
   };
   head: {
@@ -888,6 +889,8 @@ export const DEFAULTS: GameConfig = {
     stepHeight: 0.25, // 이보다 낮은 턱과 계단은 걸어서 오르고 내린다
     probeSpread: 0.35, // 경사를 잴 때 몸통 중심에서 앞뒤 레이캐스트까지. 디디는 상자의 반(footprint / 2)
     probeReach: 0.3, // 서 있는 높이보다 이만큼 더 아래까지 바닥을 찾는다
+    // 아래 방향키와 점프를 함께 누르면 딛고 선 한쪽 발판을 이 시간(초) 동안 지나 내려간다(2026-12-17 연출 담당). 자리값이다
+    dropSeconds: 0.25,
     mass: 3, // kg. 물건과 상대를 몸으로 밀 때 이 무게에 move.accel을 곱한 힘으로 민다
   },
   head: {
@@ -1955,6 +1958,7 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'torso.stepHeight': { label: '걸어서 오르는 턱 높이 (m)', min: 0, max: 0.5, step: 0.01 },
   'torso.probeSpread': { label: '경사 재는 앞뒤 간격 (m)', min: 0.05, max: 0.8, step: 0.01 },
   'torso.probeReach': { label: '아래로 바닥 찾는 거리 (m)', min: 0.05, max: 1, step: 0.01 },
+  'torso.dropSeconds': { label: '발판 아래로 내려가는 시간 (초)', min: 0.05, max: 1, step: 0.01 },
   'torso.mass': { label: '몸으로 미는 무게 (kg)', min: 0.5, max: 20, step: 0.1 },
   'head.radius': { label: '머리 반지름 (m)', min: 0.05, max: 0.4, step: 0.01, rebuild: true },
   'head.neckX': { label: '몸통에서 목까지 앞쪽 (m)', min: 0, max: 1, step: 0.01, rebuild: true },

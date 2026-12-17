@@ -607,15 +607,12 @@ export class Duel {
       if (this.invulnerable > 0) return;
       if (!tori.colliders.some((collider) => boxOverlaps(collider, flying.box(wave)))) continue;
       if (!this.wound(wave.damage * (this.opponent.rage?.damageScale ?? 1))) return;
-      // 토리에 맞은 충격파는 사라진다. 덩굴과 바위 조각처럼 맞은 뒤 계속 지나가지 않는다(2026-12-16 연출 담당)
-      flying.gone = true;
       this.stagger = duel.hurtStaggerSeconds;
       this.invulnerable = duel.hurtInvulnSeconds;
       tori.motion.stopDash();
       tori.knockback(flying.direction, wave.knockback / Math.max(this.abilities.poise, 1e-3), wave.lift);
       this.emit('tori-hurt');
     }
-    this.waves = this.waves.filter(({ gone }) => !gone);
   }
 
   /**

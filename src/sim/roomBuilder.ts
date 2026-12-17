@@ -150,12 +150,12 @@ export class Room {
     }
   }
 
-  private addTerrain(world: RAPIER.World, body: RAPIER.RigidBody, { points, surface, oneWay }: TerrainData): RAPIER.Collider {
+  private addTerrain(world: RAPIER.World, body: RAPIER.RigidBody, { points, surface, oneWay, noDrop }: TerrainData): RAPIER.Collider {
     const desc = RAPIER.ColliderDesc.convexHull(new Float32Array(points.flatMap(({ x, y }) => [x, y])));
     if (!desc) throw new Error('지형 다각형의 점이 한 직선 위에 있다');
     const collider = world.createCollider(desc.setCollisionGroups(collisionGroups('Terrain')), body);
     this.surfaces.set(collider.handle, surface);
-    if (oneWay) markOneWay(world, collider, topEdge(points));
+    if (oneWay) markOneWay(world, collider, topEdge(points), noDrop === true);
     return collider;
   }
 }

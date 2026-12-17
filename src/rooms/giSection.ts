@@ -402,7 +402,7 @@ const TERRAIN: readonly TerrainData[] = [
   // 큰 방(#4): 인물이 선 칸까지의 두 칸, 덤불 너머 고리의 승강장과 긴 판, 위층 왼쪽 방 바닥의 뚜껑
   ...slabs(TALK_RUNGS, RUNG, 'added'),
   ...slabs([LOOP_LANDING, LOOP_DECK], RUNG, 'added'),
-  platform(block(LID.left, LID.right, WEST_FLOOR, WEST_FLOOR + RUNG, 'grate')),
+  { ...platform(block(LID.left, LID.right, WEST_FLOOR, WEST_FLOOR + RUNG, 'grate')), noDrop: true },
   // 큰 기계가 있는 복도와 등이 달린 방 사이. 2026-12-16에 연출 담당의 길목 그림(gi-gap-1)을 깔아 그림 속 바닥을 밟는다
   ...floor([[4138, 719], [5076, 738]], 1000, 'picture'),
   // 등이 달린 방. 그림에는 오른쪽 바닥에 아래로 내려가는 구멍(7226~7956)이 있지만, 2026-12-12에 기획 담당이 아래쪽을 없애기로 했다며

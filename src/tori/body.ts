@@ -5,7 +5,7 @@ import type { GameConfig } from '../config/defaults';
 import { BARE } from '../config/weapons';
 import type { WeaponStats } from '../config/weapons';
 import { collisionGroups, ghostGroups, Group, groundProbeGroups } from '../physics/groups';
-import { oneWayFilter, restOnOneWay, skipOneWay } from '../physics/world';
+import { canDropThrough, oneWayFilter, restOnOneWay, setDropThrough, skipOneWay } from '../physics/world';
 import type { PhysicsWorld } from '../physics/world';
 import type { Point, Surface } from '../rooms/rooms';
 import type { InputState } from '../sim/inputState';
@@ -108,6 +108,8 @@ export class Tori {
   /** 깔린 몸을 붙잡아 두는 x */
   private pinX = 0;
   private time = 0;
+  /** 아래로 지나가는 중인 한쪽 발판과 남은 시간(초). 방을 바꿔도 지난 월드의 것을 풀도록 월드를 같이 적는다(2026-12-17 연출 담당) */
+  private dropping: { world: RAPIER.World; handle: number; left: number } | null = null;
   /** 물리 스텝이 한 번 돌아 지형이 질의에 잡히는지 */
   private primed = false;
   private looks: { previous: ToriLook; current: ToriLook };
@@ -359,6 +361,13 @@ export class Tori {
   step(input: InputState, command: TailCommand): void {
     const dt = FIXED_DT;
     this.time += dt;
+    if (this.dropping) {
+      this.dropping.left -= dt;
+      if (this.dropping.left <= 0) {
+        setDropThrough(this.dropping.world, this.dropping.handle, false);
+        this.dropping = null;
+      }
+    }
     this.readGround(this.probeGround());
 
     let desired: Point;
@@ -380,7 +389,9 @@ export class Tori {
         if (attack.push > 0 && !this.motion.dashing) this.motion.push(attack.side, attack.push, 0);
       }
       const dash = this.canDash && input.pressed.dash;
-      desired = this.motion.plan({ moveX, jump: input.pressed.jump, dash, dashX: input.moveX }, this.surface, dt);
+      // 아래 방향키와 점프를 함께 누르면 뛰지 않고 딛고 선 한쪽 발판 아래로 내려간다(2026-12-17 연출 담당). 못 내려가는 발판이면 그냥 뛴다
+      const jump = input.pressed.jump && !(input.down === true && this.motion.grounded && this.startDrop());
+      desired = this.motion.plan({ moveX, jump, dash, dashX: input.moveX }, this.surface, dt);
       this.updateGhost();
       this.keepHeadClear(desired, dt);
     }
@@ -442,6 +453,18 @@ export class Tori {
    */
   get standable(): ReturnType<typeof oneWayFilter> {
     return oneWayFilter(this.world, { x: this.at.x, y: this.at.y + this.standDistance }, this.footReach);
+  }
+
+  /** 발 밑의 한쪽 발판을 잠시 지나가게 한다. 발 밑이 한쪽 발판이 아니거나 내려가지 못하는 발판(TerrainData.noDrop)이면 false다 */
+  private startDrop(): boolean {
+    const { x, y } = this.at;
+    const reach = this.standDistance + this.config.torso.probeReach;
+    const hit = this.world.castRay(new RAPIER.Ray({ x, y }, DOWN), reach, true, undefined, groundProbeGroups(), undefined, undefined, this.standable);
+    if (!hit || !canDropThrough(this.world, hit.collider.handle)) return false;
+    if (this.dropping) setDropThrough(this.dropping.world, this.dropping.handle, false);
+    setDropThrough(this.world, hit.collider.handle, true);
+    this.dropping = { world: this.world, handle: hit.collider.handle, left: this.config.torso.dropSeconds };
+    return true;
   }
 
   private moveBody(desired: Point): Point {
