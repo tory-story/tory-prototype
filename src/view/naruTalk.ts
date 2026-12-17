@@ -19,6 +19,8 @@ import { NARU_BOMB_KEYS, NARU_BOMB_SIZE, NARU_EYE, NARU_RUN_KEYS, NARU_RUN_SIZE,
  * 걸어 왔는지와 사라졌는지는 회귀해도 남고, 오프닝을 거쳐 새 판이 열리면 지운다(resetNaruActs).
  */
 const ACT_ID = 'scene-2-boss';
+/** 그 나루가 지켜보는 덩굴 덫(rooms/giSection.ts의 TRAPS) */
+const ACT_TRAP = 'scene-2-trap';
 
 /** 걸어 들어오기를 마친 인물과 사라진 인물 */
 const walkedIn = new Set<string>();
@@ -144,11 +146,11 @@ export class NaruTalkView {
       }
     }
     if (figure.act === 'sit' && data.id === ACT_ID && frames.naruMove) {
-      // 토리가 나루 오른쪽의 덩굴 덫에 묶인 것을 기억해 두었다가, 풀려 깨어나면 달려 나간다
-      const traps = this.sim.hazards.traps.filter((t) => t.data.x > data.x);
-      if (traps.some((t) => t.phase === 'holding')) trapped.add(data.id);
+      // 토리가 나루 오른쪽의 덩굴 덫에 묶인 것을 기억해 두었다가, 풀려 깨어나면 달려 나간다. 그 덫 하나만 본다. 오른쪽의 덫을 모두 보았더니,
+      // 그 덫을 뛰어넘은 토리가 첫 전투 방의 덤불에 묶였을 때 나루가 거기까지 달려 나왔다(known-issues 216번)
+      const trap = this.sim.hazards.traps.find((t) => t.data.id === ACT_TRAP);
+      if (trap?.phase === 'holding') trapped.add(data.id);
       const free = !this.sim.hazards.bound && !this.sim.waking;
-      const trap = traps[0];
       if (trapped.has(data.id) && free && trap) {
         figure.act = 'run';
         figure.moved = 0;
