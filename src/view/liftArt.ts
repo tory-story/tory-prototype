@@ -9,7 +9,7 @@ import type { LiftData } from '../rooms/rooms';
  * 아래 숫자는 그림에서 잰 자리값이다(그림 px).
  */
 const FILES = import.meta.glob<string>('../assets/lift/*.png', { eager: true, query: '?url&no-inline', import: 'default' });
-const KEYS = { base: 'lift-base', cab: 'lift-cab', rail: 'lift-rail', top: 'lift-top' } as const;
+const KEYS = { base: 'lift-base', cab: 'lift-cab', rail: 'lift-rail', top: 'lift-top', joint: 'lift-joint' } as const;
 /** 칸 그림: 폭과 높이와 바닥 윗면의 y */
 export const LIFT_CAB = { key: KEYS.cab, width: 327, height: 244, deck: 193 };
 /** 기초 구조물. 왼쪽의 가는 관 둘이 그림의 윗변에서 잘려 허공에 끝나 보여, 가로대 위로 나온 부분을 그림에서 지웠다(2026-12-17). 폭, 판이 맨 아래에 섰을 때 칸 바닥 윗면의 y, 칸 가운데의 x */
@@ -28,6 +28,11 @@ const BASE_FOOT = { y: 649, overlap: 12 };
  * 바닥의 밑면에서 곧게 자르면 위층으로 오르는 승강기에서 잘린 탑이 검은 자리에 서 있는 것으로 보였다(2026-12-16, known-issues 206번).
  */
 const FADE: Readonly<Record<string, { from: number; to: number }>> = { 'scene-4-lift': { from: -1800 / 150, to: -2300 / 150 } };
+/**
+ * 기초 구조물과 첫 지지대가 맞닿는 줄을 덮는 이음쇠 판의 높이(그림 px). 두 그림의 기둥이 4~8px 어긋나고 사선도 이어지지 않아 기둥이 끊겨 보였다
+ * (2026-12-17, tools/lift-joint-art.py, known-issues 216번)
+ */
+const JOINT = { height: 34 };
 /** 철골 지지대: 높이와, 기초 구조물의 왼쪽 끝에서 잰 지지대 그림의 왼쪽 끝(기둥 자리를 맞춘다) */
 const RAIL = { height: 766, offsetX: 16.6 };
 /** 지지대 맨 위에 얹는 윗단(그림 px). 기둥 자리가 기초 구조물과 같다(왼쪽 끝이 기초 구조물의 왼쪽 끝에서 TOP.offsetX) */
@@ -99,6 +104,10 @@ export class LiftArt {
         rail.setCrop(0, over, rail.width, RAIL.height - over).setAlpha(upper, upper, lower, lower);
       }
       this.frame.push(rail);
+    }
+    if (scene.textures.exists(KEYS.joint)) {
+      const y = toPx(baseTop - (JOINT.height / 2) * k);
+      this.frame.push(scene.add.image(toPx(baseLeft), y, KEYS.joint).setOrigin(0, 0).setScale(scale).setDepth(DEPTH.frame + 0.01).setTint(LIFT_TINT));
     }
     // 맨 위 지지대 위에 윗단을 얹는다(2026-12-16 연출 담당)
     if (!fade && scene.textures.exists(KEYS.top)) {

@@ -3,7 +3,7 @@
     python tools/edge-pillar-top.py
 
 연출 담당이 준 그림은 복도 그림의 위 끝에서 곧게 잘려 있어, 옆의 엘리베이터를 타면 기둥과 전선이 허공에서 끊겨 보였다.
-받은 그림(아래 ORIGINAL줄)은 한 점도 고치지 않고, 그 위에 같은 그림의 기둥 몸통과 이음쇠와 전선을 이어 붙인 뒤 위로 갈수록 옅어지게 한다.
+받은 그림(아래 ORIGINAL줄)은 옆 변에서 잘린 전선의 끝만 옅어지게 하고 나머지는 그대로 두며, 그 위에 같은 그림의 기둥 몸통과 이음쇠와 전선을 이어 붙인 뒤 위로 갈수록 옅어지게 한다.
 지금 파일의 아래 ORIGINAL줄만 읽으므로 몇 번을 돌려도 결과가 같다. Pillow와 numpy가 있어야 한다.
 """
 import os
@@ -14,6 +14,8 @@ from PIL import Image, ImageDraw
 FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src', 'assets', 'props', 'edge-pillar.png')
 # 받은 그림의 높이(px)
 ORIGINAL = 1016
+# 옆 변에서 잘린 전선이 있는 줄 수와, 옅어지는 열
+SIDE = {'rows': 130, 'cols': (532, 577)}
 # 위로 잇는 높이와, 그 가운데 다 보이는 아래쪽 높이. 긴 판(LOOP_DECK)의 밑에서 다 사라진다
 EXTRA = 1000
 SOLID = 380
@@ -70,7 +72,12 @@ def over(canvas: np.ndarray, part: np.ndarray, x: int, y: int) -> None:
 
 
 def main() -> None:
-    art = np.asarray(Image.open(FILE).convert('RGBA'))[-ORIGINAL:]
+    art = np.array(Image.open(FILE).convert('RGBA'))[-ORIGINAL:]
+    # 오른쪽 전선 둘은 그림의 옆 변에서 잘려 있어, 변에 닿기 전에 어둠 속으로 옅어지게 한다. 이미 옅어졌으면 그대로 둔다
+    if art[: SIDE['rows'], -1, 3].any():
+        start, end = SIDE['cols']
+        fade = np.clip((end - np.arange(start, end) - 1) / (end - start - 1), 0, 1)
+        art[: SIDE['rows'], start:end, 3] = (art[: SIDE['rows'], start:end, 3] * fade).round().astype(np.uint8)
     width = art.shape[1]
     top = np.zeros((EXTRA, width, 4), np.uint8)
     # 전선은 기둥 뒤에 깐다. 맨 윗줄의 기울기에서 시작해 점점 곧게 서고, 기운 만큼 넓던 폭도 줄어든다
