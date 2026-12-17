@@ -44,6 +44,15 @@ export class CrisisCaption {
   }
 }
 
+/** 글 둘레의 짙은 바탕이 퍼지는 크기. 화면 폭에 대한 비율(vw)로 잰 가로와 세로 반지름이다. 자리값이다 */
+const VEIL = { x: 36, y: 11 };
+
+function veilBackground({ dim, band }: { dim: number; band: number }): string {
+  const stop = (share: number, at: number): string => `rgba(0, 0, 0, ${(band * share).toFixed(3)}) ${at}%`;
+  const glow = `radial-gradient(ellipse ${VEIL.x}vw ${VEIL.y}vw at 50% 50%, ${stop(1, 0)}, ${stop(0.92, 30)}, ${stop(0.5, 62)}, ${stop(0.14, 86)}, ${stop(0, 100)})`;
+  return `${glow}, rgba(0, 0, 0, ${dim})`;
+}
+
 /**
  * 회귀한 뒤 눈을 뜨기 전, 검은 화면 가운데에 글을 차례로 띄운다(2026-12-16 연출 담당, config/dialogue.ts의 REWIND_LINES).
  * 오프닝의 검은 화면 대사(ui/opening.ts의 captionBlack)와 같은 글꼴, 크기, 색, 나타나고 사라지는 시간이다. 그동안 게임은 기다린다.
@@ -63,13 +72,17 @@ export class RewindCaption {
   /** 지금 글의 짙기(0~1) */
   private alpha = 0;
 
-  constructor(lines: readonly string[], fade: { in: number; out: number } = { in: 0, out: 0 }) {
+  /**
+   * veil을 주면 화면을 새까맣게 덮지 않고 게임 화면이 비치게 한다(2026-12-17 개발 담당). dim은 화면 전체를 덮는 검은 바탕의 짙기(0~1),
+   * band는 글 둘레만 더 짙게 까는 검은 바탕의 짙기(0~1)다. 글에서 멀어질수록 옅어져 경계가 보이지 않는다
+   */
+  constructor(lines: readonly string[], fade: { in: number; out: number } = { in: 0, out: 0 }, veil?: { dim: number; band: number }) {
     this.lines = lines;
     this.fadeIn = fade.in;
     this.fadeOut = fade.out;
     void loadCaptionFont();
     const t = OPENING.captions;
-    Object.assign(this.box.style, { position: 'fixed', inset: '0', background: '#000', zIndex: '45', pointerEvents: 'none', opacity: this.fadeIn > 0 ? '0' : '1' });
+    Object.assign(this.box.style, { position: 'fixed', inset: '0', background: veil ? veilBackground(veil) : '#000', zIndex: '45', pointerEvents: 'none', opacity: this.fadeIn > 0 ? '0' : '1' });
     Object.assign(this.text.style, {
       position: 'absolute',
       inset: '0',

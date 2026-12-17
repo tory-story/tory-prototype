@@ -656,6 +656,9 @@ export interface GameConfig extends OpponentGroups, WeaponGroups, CaterpillarGro
     fogSink: number;
     /** 첫 전투가 벌어지는 동안 맨 앞의 고철과 풀숲 그림이 보이는 정도(0~1) */
     fightFront: number;
+    /** 공장 이름이 뜰 때 화면 전체를 덮는 검은 바탕과, 이름 둘레에만 더 까는 검은 바탕의 짙기(0~1) */
+    titleDim: number;
+    titleBand: number;
   };
   /** 마을 바깥길(#1, #2)에 날리는 나뭇잎(art/leafDrift.ts, view/villageLeaves.ts) */
   villageLeaves: {
@@ -1666,6 +1669,8 @@ export const DEFAULTS: GameConfig = {
     // 첫 전투 동안 맨 앞 층(고철과 풀숲)을 감춘다(2026-12-16). 화면 양쪽 아래의 통과 상자가 벽 가까이의 토리와 상대를 다 가려서, 어디에 있는지도
     // 무엇을 하는지도 보이지 않았다(known-issues 178번). 싸움이 끝나면 돌아온다. 1이면 길에서와 똑같이 보인다
     fightFront: 0,
+    titleDim: 0.4, // 1이면 예전처럼 새까맣게 덮는다
+    titleBand: 0.8,
   },
   // 마을 바깥길(#1, #2)에 날리는 나뭇잎(2026-12-17 개발 담당). 타이틀의 잎과 같은 그림이다. 자리값이다
   villageLeaves: {
@@ -2394,6 +2399,8 @@ export const PARAM_META: Record<string, ParamMeta> = {
   'factoryMood.fogSink': { label: '안개를 땅 아래로 묻는 깊이 (m)', min: -1, max: 2, step: 0.05 },
   'factoryMood.fogWidth': { label: '안개 반쪽의 폭 (비율)', min: 0.2, max: 1.2, step: 0.02 },
   'factoryMood.fightFront': { label: '싸울 때 맨 앞 층 짙기', min: 0, max: 1, step: 0.05 },
+  'factoryMood.titleDim': { label: '공장 이름 뒤 화면 어둡기', min: 0, max: 1, step: 0.05 },
+  'factoryMood.titleBand': { label: '공장 이름 둘레 어둡기', min: 0, max: 1, step: 0.05 },
   'villageLeaves.enabled': { label: '마을에 나뭇잎 날리기' },
   'villageLeaves.count': { label: '토리 뒤의 잎 수 (장)', min: 0, max: 40, step: 1 },
   'villageLeaves.size': { label: '토리 뒤의 잎 크기 (m)', min: 0.05, max: 1, step: 0.05 },
