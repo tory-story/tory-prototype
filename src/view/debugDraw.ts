@@ -7,6 +7,7 @@ const PROBE_HIT_COLOR = 0xffd24a;
 const PROBE_MISS_COLOR = 0x8b97a5;
 const TARGET_POSE_COLOR = 0xff6b9d;
 const HIT_BOX_COLOR = 0xff3b3b;
+const TAIL_BOX_COLOR = 0x4ad8ff;
 
 /**
  * Rapier가 주는 콜라이더와 관절 선, 바닥을 찾는 레이캐스트, 꼬리의 목표 자세, 결투 상대의 공격 판정 범위를 그린다.
@@ -44,6 +45,12 @@ export class DebugDraw {
     }
     this.drawTargetPose(tori);
     for (const { opponent } of duels) {
+      // 몸 뒤 꼬리의 맞는 자리(Opponent.tailBox). 몸의 판정은 위의 Rapier 콜라이더 선이 그린다
+      const tail = opponent.tailBox;
+      if (tail) {
+        this.graphics.lineStyle(LINE_WIDTH, TAIL_BOX_COLOR, 1);
+        this.graphics.strokeRect(toPx(tail.left), toPx(tail.top), toPx(tail.right - tail.left), toPx(tail.bottom - tail.top));
+      }
       const box = opponent.hitBox;
       if (!box) continue;
       this.graphics.lineStyle(LINE_WIDTH, HIT_BOX_COLOR, 1);

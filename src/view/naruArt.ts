@@ -15,6 +15,11 @@ export const NARU_IDLE_KEY = 'naru-idle';
 
 /** 그림의 크기(px). 놓는 계산에 쓴다 */
 export const NARU_IDLE_SIZE = { width: 537, height: 461 };
+/**
+ * 싸우는 나루 그림의 키(m). 판정 상자의 키(config/opponents.ts의 boss.height)와 따로 둔다. 2026-12-17에 연출 담당이 판정 상자를 머리 높이까지
+ * 줄이자고 해서 상자는 1.45m가 되었고, 그림은 예전 상자의 키(1.7m) 그대로 그린다
+ */
+export const NARU_ART_HEIGHT = 1.7;
 
 /**
  * 말을 거는 나루(#2와 #4의 대화하는 인물, 역할 boss)의 그림 여덟 장(2026-12-15 연출 담당). 꼬리를 아래에 둔 채 가만히 있다가(1~4번 장)

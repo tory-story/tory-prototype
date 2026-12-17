@@ -19,7 +19,7 @@ import { mix, px, strokeLine, VINE, vine } from './hazardView';
 import { drawMashMark, PULSE_SECONDS } from './mashMark';
 import { MidBossFigure } from './midBossArt';
 import { PlatformPool, platformArtReady } from './platformArt';
-import { NARU_IDLE_KEY } from './naruArt';
+import { NARU_ART_HEIGHT, NARU_IDLE_KEY } from './naruArt';
 import { FALL_SECONDS } from './naruPose';
 import { NaruPuppet } from './naruView';
 import { BURN_TINT, BurnMarks } from './burnMarks';
@@ -404,7 +404,8 @@ export class DuelView {
     rope.shake = foe.ropeLeft < rope.left ? ROPE.shakeSeconds : Math.max(0, rope.shake - dt);
     rope.left = foe.ropeLeft;
     rope.snap = 0;
-    const hand = { x: pose.x, y: pose.y - foe.height / 2 - ROPE.hand };
+    // 줄은 그림의 머리 위에 맨다. 판정 상자(foe.height)는 그림보다 낮다(NARU_ART_HEIGHT)
+    const hand = { x: pose.x, y: pose.y + foe.height / 2 - NARU_ART_HEIGHT - ROPE.hand };
     rope.hand = hand;
     const whole = Math.max(1, second.ropeHits);
     const scale = ROPE.scale * (ROPE.thin + (1 - ROPE.thin) * (whole > 1 ? (foe.ropeLeft - 1) / (whole - 1) : 1));

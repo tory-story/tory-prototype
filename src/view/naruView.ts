@@ -5,7 +5,7 @@ import type { Opponent } from '../sim/opponent';
 import { drawSpikes } from './bossMatchView';
 import type { Spike } from './bossMatchView';
 import { mix } from './hazardView';
-import { makeNaruAura, NARU_AURA, NARU_IDLE_KEY, NARU_IDLE_SIZE } from './naruArt';
+import { makeNaruAura, NARU_ART_HEIGHT, NARU_AURA, NARU_IDLE_KEY, NARU_IDLE_SIZE } from './naruArt';
 import { bendPoint, createNaruMesh, PoseFollower, poseTarget } from './naruPose';
 import type { NaruPose } from './naruPose';
 import { drawOpenStars, OPEN_COLOR, openingLeft } from './openingMark';
@@ -154,9 +154,9 @@ export class NaruPuppet {
     const bent = this.follower.pose;
     this.frame = {
       feet: { x: pose.x, y: pose.y + foe.height / 2 },
-      scale: foe.height / NARU_IDLE_SIZE.height,
+      scale: NARU_ART_HEIGHT / NARU_IDLE_SIZE.height,
       centerX,
-      handUp: foe.roped ? foe.height + handUp : 0,
+      handUp: foe.roped ? NARU_ART_HEIGHT + handUp : 0,
       spin: foe.phase === 'attack' && foe.attack?.kind === 'spin' ? spinScale(foe.elapsed / Math.max(foe.attack.activeSeconds, 1e-3)) : 1,
     };
     const { vertices, rest } = this.mesh;

@@ -694,7 +694,8 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     // 2026-12-16에 340에서 300으로 내렸다. 매달리는 부분의 길이는 boss2.maxFalls가 정한다
     maxHealth: 300,
     width: 0.8,
-    height: 1.7,
+    // 2026-12-17 연출 담당: 머리 높이까지로 줄였다(1.7에서). 그림의 키는 view/naruArt.ts의 NARU_ART_HEIGHT가 따로 정한다
+    height: 1.45,
     mass: 10,
     walkSpeed: 1.6,
     accel: 14,
@@ -727,8 +728,9 @@ export const OPPONENT_DEFAULTS: OpponentGroups = {
     prowlSpeed: 1.3,
     prowlGap: 1.2,
     hopChains: true, // 물러난 자리에서 곧바로 멀리서 쓰는 공격을 한다
-    tailLength: 0,
-    tailTop: 0,
+    // 2026-12-17 연출 담당: 몸 뒤로 꼬리 가운데까지 맞게 했다(0에서). 그림의 꼬리는 몸 가운데에서 약 1.5m 뒤까지 낮게 뻗는다
+    tailLength: 0.65,
+    tailTop: 0.75, // 2026-12-17 연출 담당: 꼬리가 몸 옆에서 바닥 위 0.7m쯤까지 오른다
     tailSwipe: false,
     turnGap: 0,
     slipSeconds: 0,
