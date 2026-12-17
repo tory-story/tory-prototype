@@ -122,8 +122,17 @@ describe('방 5에서 카메라가 갈 데 없는 쪽을 따라가지 않는다'
 
   it('화면보다 좁은 세로 통로에서는 화면이 통로의 가운데에 선다', () => {
     for (const facing of [1, -1] as const) {
-      // 세로 통로(gi-shaft, 폭 1634px)의 디자인 담당의 왼쪽 발판(159:68). 2026-12-14 전에는 사다리 칸에서 쟀다
-      expect(restView(standing(6300, -1460), facing).x).toBeCloseTo(px((6002 + 7636) / 2), 9);
+      // 세로 통로(gi-shaft, 폭 1634px)를 오르는 리프트(6556~6905) 위. 양옆에 그림이 없는 높이다
+      expect(restView({ x: px(6730), y: px(-800) - LIFT }, facing).x).toBeCloseTo(px((6002 + 7636) / 2), 9);
+    }
+  });
+
+  it('세로 통로의 왼쪽 발판에서는 옆에 붙은 지름길 그림(gi-gap-2)까지만 보인다', () => {
+    for (const facing of [1, -1] as const) {
+      // 2026-12-16에 지름길에 그림을 깔기 전에는 왼쪽이 비어 있어 화면이 통로의 가운데에 섰다
+      const view = restView(standing(6300, -1460), facing);
+      expect(left(view)).toBeGreaterThanOrEqual(px(4482) - 1e-9);
+      expect(right(view)).toBeLessThanOrEqual(px(7636) + 1e-9);
     }
   });
 

@@ -317,13 +317,15 @@ describe('#2의 대시 점프 안내', () => {
     }
   });
 
-  it('멈춰 선 자리에서 보통 점프만 하면 덫에 걸린다', () => {
+  it('멈춰 선 자리에서 오른쪽 키를 누른 채 보통 점프만 해도 덫을 넘는다', () => {
+    // 덫의 폭이 2.85m일 때는 걸렸다. 2026-12-16에 1.5m로 줄인 뒤로 넘는다. 폭을 다시 늘리면 이 테스트를 되돌린다
     const run = Run.afterCut();
     expect(run.walkUntilHalted()).toBe(true);
     run.wait(0.3);
     run.input.held.jump = true;
     run.input.pressed.jump = true;
-    expect(run.until(2, () => run.sim.hazards.bound)).toBe(true);
+    expect(run.until(2, () => run.sim.tori.grounded && run.x > TRAP_RIGHT)).toBe(true);
+    expect(run.events).not.toContain('trap-caught');
   });
 
   it('키 그림의 순서와 박자대로 누르면 멈춘 자리에서 덫을 넘는다(그림보다 0.15초 이르거나 0.3초 늦어도)', () => {

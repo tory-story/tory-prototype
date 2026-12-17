@@ -108,6 +108,8 @@ const PLACE_NAMES: Readonly<Record<string, string>> = {
   'gi-hall-1': '끊긴 다리',
   'gi-hall-2': '큰 방 아래층',
   'gi-hall-2-upper': '큰 방 위쪽',
+  'gi-gap-1': '큰 방 오른쪽 길목',
+  'gi-gap-2': '큰 방 위쪽 지름길',
   'gi-hall-3': '불 무기가 있는 방',
   'gi-shaft': '리프트로 오르는 통로',
   'gi-west-1': '위층 왼쪽 방',

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   PICTURE_PX_PER_M,
+  PLATFORM_PICTURE,
   PROP_PICTURES,
   ROPE_CURTAIN_PICTURE,
   ropeBandHeight,
@@ -37,7 +38,8 @@ describe('그림 파일로 그리는 길의 물건', () => {
       expect(pngSize(picture.key), picture.key).toEqual({ width: picture.width, height: picture.height });
       expect(picture.foot.x, picture.key).toBeGreaterThanOrEqual(0);
       expect(picture.foot.x, picture.key).toBeLessThanOrEqual(picture.width);
-      expect(picture.foot.y, picture.key).toBe(picture.height);
+      // 발판 그림은 위 끝을 발판 윗면에 맞추고, 나머지는 아래 끝을 땅에 맞춘다
+      expect(picture.foot.y, picture.key).toBe(picture === PLATFORM_PICTURE ? 0 : picture.height);
       expect(statSync(file(picture.key)).size, picture.key).toBeLessThanOrEqual(2 * 1024 * 1024);
     }
   });

@@ -151,8 +151,9 @@ class Run {
 }
 
 describe('#2의 눕은 덩굴', () => {
-  it('폭 2.85m로 비탈 아랫부분을 덮고, 처음부터 보이며, #2의 인물보다 오른쪽이다', () => {
-    expect(TRAP.width).toBeCloseTo(2.85, 6);
+  it('폭 1.5m로 비탈 아랫부분을 덮고, 처음부터 보이며, #2의 인물보다 오른쪽이다', () => {
+    // 2026-12-16 연출 담당이 덩굴 그림 한 덩이에 맞춰 2.85m에서 줄였다
+    expect(TRAP.width).toBeCloseTo(1.5, 6);
     expect(TRAP.height).toBeUndefined();
     expect(TRAP.x).toBeCloseTo(m(-3689), 6);
     // 키 그림이 뜨며 멈추는 자리가 인물 너머다
@@ -270,12 +271,12 @@ describe('대시 점프를 익히는 비탈(PLAN 8.2의 #2)', () => {
     return !run.events.includes('trap-caught') && run.x > TRAP_RIGHT;
   };
 
-  it('보통 점프로는 어디서 뛰어도 걸리고, 대시 점프로는 1.2m 넘게 넓은 자리(걸어서 0.33초)에서 넘는다', () => {
-    // 보통 점프는 왼쪽 끝에 바짝 붙어 뛸 때 가장 멀리 내려선다(끝에서 2.8m). 걷는 한 스텝이 0.06m라 끝 가까이는 0.01m마다 본다
-    const close = Array.from({ length: 13 }, (_, i) => i * 0.01);
-    const befores = Array.from({ length: 41 }, (_, i) => i * 0.05);
-    expect([...close, ...befores].filter((before) => clears(before, 'jump'))).toEqual([]);
-    expect(befores.filter((before) => clears(before, 'dash')).length * 0.05).toBeGreaterThanOrEqual(1.2);
+  it('대시 점프로는 2.4m 넘게 넓은 자리에서 넘고, 보통 점프로는 1.5m보다 멀리서 뛰면 걸린다', () => {
+    // 폭이 2.85m일 때는 보통 점프로 어디서 뛰어도 걸렸다. 1.5m로 줄인 뒤로는(2026-12-16) 왼쪽 끝의 1.3m 앞까지 다가가 뛰면 보통 점프로도 넘는다
+    const befores = Array.from({ length: 54 }, (_, i) => i * 0.05);
+    const cleared = (how: 'jump' | 'dash') => befores.filter((before) => clears(before, how));
+    expect(cleared('dash').length * 0.05).toBeGreaterThanOrEqual(2.4);
+    expect(Math.max(...cleared('jump'))).toBeLessThan(1.5);
   });
 
   it('대시 점프로 덩굴을, 보통 점프로 바위를 차례로 넘어 #2의 끝에 닿는다', () => {
@@ -334,7 +335,8 @@ describe('대시 점프를 익히는 비탈(PLAN 8.2의 #2)', () => {
     // 덩굴을 넘은 뒤의 키 그림은 점프 하나다(sim/hints.ts의 BOULDER_JUMP_MARK)
     expect(window(true, 'jump', 1)).toBeGreaterThanOrEqual(0.4);
     expect(window(false, 'jump', 3.2)).toBeGreaterThanOrEqual(1.2);
-    expect(window(false, 'dash', 3.2)).toBeGreaterThanOrEqual(0.9);
+    // 덩굴이 2.85m일 때는 0.9초가 넘었다. 폭을 줄인 뒤로 0.6초다
+    expect(window(false, 'dash', 3.2)).toBeGreaterThanOrEqual(0.5);
   });
 
   it('땅에서 대시로 지나가도 걸리고, 보통 점프로 덩굴 위에 내려앉아도 걸린다', () => {
@@ -347,7 +349,7 @@ describe('대시 점프를 익히는 비탈(PLAN 8.2의 #2)', () => {
 
     const jump = Run.afterCut(noBoulder);
     jump.input.moveX = 1;
-    jump.until(10, () => jump.x >= TRAP_LEFT - 0.3);
+    jump.until(10, () => jump.x >= TRAP_LEFT - 1.8);
     jump.input.pressed.jump = true;
     jump.input.held.jump = true;
     jump.step();
