@@ -244,7 +244,7 @@ export class Hud {
     this.danger.dataset.stage = String(stage);
   }
 
-  /** 화면을 모두 덮는 엔딩 장면이 떠 있는지. 장면이 끝나 버튼만 남은 검은 화면도 센다 */
+  /** 화면을 모두 덮는 엔딩 장면이 떠 있는지. 장면이 끝나 안내 글만 남은 검은 화면도 센다 */
   get endingScenePlaying(): boolean {
     return this.endingScene !== null;
   }
@@ -305,15 +305,11 @@ export class Hud {
         return;
       }
       this.endingScene?.destroy();
+      // 끝나면 타이틀로 버튼과 안내 글을 띄우고, 버튼이나 아무 키를 누르거나 10초가 지나면 첫 화면으로 간다(ui/endingExit.ts)
       this.endingScene = new EndingScene(() => {
-        const toTitle = makeButton('타이틀로', 'hud-button', () => {
-          this.endingScene?.destroy();
-          this.endingScene = null;
-          this.commands.toStart();
-        });
-        Object.assign(toTitle.style, { position: 'absolute', left: '50%', bottom: '12vh', transform: 'translateX(-50%)' });
-        this.endingScene?.add(toTitle);
-        toTitle.focus();
+        this.endingScene?.destroy();
+        this.endingScene = null;
+        this.commands.toStart();
       });
       return;
     }
@@ -412,10 +408,11 @@ export class Hud {
 
   destroy(): void {
     this.detach.abort();
-    this.settings?.destroy();
-    this.settings = null;
+    // 엔딩 장면은 #hud가 아니라 body에 붙어 있어 따로 치운다. 남으면 검은 화면이 타이틀을 덮는다
     this.endingScene?.destroy();
     this.endingScene = null;
+    this.settings?.destroy();
+    this.settings = null;
     window.clearTimeout(this.toastTimer);
     this.root.classList.remove('map-open', 'talking');
     this.root.replaceChildren();

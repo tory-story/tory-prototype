@@ -40,7 +40,7 @@ const LEAF = Object.values(import.meta.glob<string>('../assets/opening/leaf.png'
 export const hasTitle = (): boolean => TITLE_LAYERS !== null;
 
 /** 타이틀에서 눌러도 넘어가지 않는 키. 새로고침(F5)과 전체 화면(F11), 개발자 도구(F12), 창 전환 같은 브라우저 동작을 막지 않는다. */
-const PASS_KEYS = /^(F\d+|Tab|Alt|Control|Shift|Meta|OS|ContextMenu|AltGraph|CapsLock|NumLock|ScrollLock)$/;
+export const PASS_KEYS = /^(F\d+|Tab|Alt|Control|Shift|Meta|OS|ContextMenu|AltGraph|CapsLock|NumLock|ScrollLock)$/;
 /** 메뉴에서 위아래로 옮기는 키 */
 const UP_KEYS = new Set(['ArrowUp', 'KeyW']);
 const DOWN_KEYS = new Set(['ArrowDown', 'KeyS']);
